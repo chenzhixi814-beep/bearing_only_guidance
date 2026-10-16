@@ -1,0 +1,30 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+`bearing_only_guidance_sim/` is the ROS 2 `ament_cmake` package. Its `launch/sitl.launch.py` starts PX4 SITL, Gazebo, QGroundControl, and Foxglove Bridge; PlotJuggler is started manually. `scripts/` contains the local bridge installer. `third_party/foxglove_bridge_lyrical/` holds downloaded ROS packages, so avoid editing those files as project source. `px4_msgs/` is a vendored ROS interface package in this repository, with message definitions under `msg/` and `srv/`; it is not a nested Git repository. PX4-Autopilot source is outside this repository. Design notes and frame conventions live in `docs/`. Focused tests live in `bearing_only_guidance_sim/test/`.
+
+## Build, Test, and Development Commands
+
+Run these from the workspace root (`/home/lazzzy/Projects/ros2_ws`) after sourcing ROS 2 Lyrical:
+
+```bash
+source /opt/ros/lyrical/setup.bash
+colcon build --packages-up-to bearing_only_guidance_sim --cmake-args -DPYTHON_EXECUTABLE=/usr/bin/python3 -DPython3_EXECUTABLE=/usr/bin/python3
+source install/setup.bash
+ros2 launch bearing_only_guidance_sim sitl.launch.py
+```
+
+The build installs the launch files; the launch command starts the full local simulation. See `bearing_only_guidance_sim/README.md` for PX4 and QGroundControl prerequisites, launch arguments, and the one-time Foxglove Bridge setup. Run `colcon test --packages-select bearing_only_guidance_sim` and `colcon test-result --verbose` when adding tests.
+
+## Coding Style & Naming Conventions
+
+Follow the existing Python launch file's four-space indentation and `snake_case` names for variables, functions, and launch arguments. Keep ROS package names lowercase with underscores. Make launch defaults and environment overrides explicit, and document new user-facing arguments in the package README. Keep CMake and XML changes consistent with the small existing package files. No repository-wide formatter or linter is configured for this package.
+
+## Testing Guidelines
+
+There is no coverage threshold. For launch changes, build the package, start `sitl.launch.py`, confirm the required processes and ROS topics appear, and stop the session cleanly with `Ctrl+C`. Keep focused `ament` tests in `bearing_only_guidance_sim/test/`; name Python tests `test_*.py`.
+
+## Commit & Pull Request Guidelines
+
+Use short, imperative commit subjects that identify the changed area, such as `sim: document world argument`. In pull requests, describe the behavior changed, list the build or simulation checks run, link any related issue, and include screenshots or logs when changing Gazebo, QGroundControl, or PlotJuggler behavior.

@@ -1,0 +1,14 @@
+tracked_target: target_point
+targets:
+  target_point:
+    position: {x: 0, y: 0, z: 20}
+  target_drone:
+    position: {x: 20, y: 0, z: 20}
+    motion:
+      mode: circle
+      speed: 2
+      line:
+        direction: {x: 1, y: 0}
+        length: 40
+      circle:
+        radius: 2
