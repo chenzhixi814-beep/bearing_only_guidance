@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "host": "localhost",
+  "port": 8765,
+  "duration": 12,
+  "topics": [
+    "/sim/truth/x500_0/state",
+    "/sim/truth/target_point/state",
+    "/sim/truth/target_drone/state",
+    "/fmu/out/sensor_combined"
+  ],
+  "counts": {
+    "/sim/truth/x500_0/state": 600,
+    "/sim/truth/target_point/state": 600,
+    "/sim/truth/target_drone/state": 600,
+    "/fmu/out/sensor_combined": 2998
+  },
+  "shared_truth_timestamps": 600
+}

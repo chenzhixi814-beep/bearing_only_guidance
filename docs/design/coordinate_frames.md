@@ -157,4 +157,4 @@ u_dot = (I - u uᵀ) v_rel / |r|
 - [PX4 ROS 2 坐标系约定](https://docs.px4.io/main/en/ros2/user_guide)
 - [PX4 外部定位参考系说明](https://docs.px4.io/main/en/ros/external_position_estimation)
 - [Gazebo 坐标系说明](https://gazebosim.org/api/sim/10/frame_reference.html)
-- 本地消息定义：[VehicleAttitude](../px4_msgs/msg/VehicleAttitude.msg)、[VehicleLocalPosition](../px4_msgs/msg/VehicleLocalPosition.msg)、[VehicleOdometry](../px4_msgs/msg/VehicleOdometry.msg)、[VehicleAttitudeSetpoint](../px4_msgs/msg/VehicleAttitudeSetpoint.msg)
+- 本地消息定义：[VehicleAttitude](../../px4_msgs/msg/VehicleAttitude.msg)、[VehicleLocalPosition](../../px4_msgs/msg/VehicleLocalPosition.msg)、[VehicleOdometry](../../px4_msgs/msg/VehicleOdometry.msg)、[VehicleAttitudeSetpoint](../../px4_msgs/msg/VehicleAttitudeSetpoint.msg)

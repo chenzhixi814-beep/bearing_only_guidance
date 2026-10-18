@@ -1,0 +1,41 @@
+{
+  "pytest_suites": [
+    {
+      "suite": "test_plotting_probe.xunit",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "test_runtime.xunit",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "test_sim_truth.xunit",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "test_startup.xunit",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "test_target_config.xunit",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "suite": "test_target_drone_trajectory.xunit",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0
+    }
+  ],
+  "tests": 49
+}

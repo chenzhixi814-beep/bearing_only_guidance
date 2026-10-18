@@ -9,6 +9,127 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from sim_truth import enu_to_ned, gazebo_orientation_to_ned_frd, ned_to_enu  # noqa: E402
 from target_drone_trajectory import target_velocity, trajectory  # noqa: E402
+from sim_truth import EkfRelativeTruth  # noqa: E402
+from bearing_only_guidance_msgs.msg import TruthSnapshot  # noqa: E402
+from px4_msgs.msg import VehicleLocalPosition  # noqa: E402
+
+
+def snapshot_at(position, run_id='run-a', epoch=0, stamp_ns=12_000_000_000):
+    msg = TruthSnapshot()
+    msg.run_id, msg.epoch = run_id, epoch
+    msg.header.frame_id = 'gazebo_world_ned'
+    msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(stamp_ns, 1_000_000_000)
+    msg.x500.header = msg.header
+    msg.x500.pose.position.x, msg.x500.pose.position.y, msg.x500.pose.position.z = position
+    msg.x500.pose.orientation.w = 1.0
+    msg.x500.twist.linear.x = 4.0
+    msg.x500.acceleration.linear.x = math.nan
+    return msg
+
+
+def reference_at(stamp_ns):
+    msg = VehicleLocalPosition()
+    msg.xy_global = msg.z_global = True
+    msg.ref_timestamp = stamp_ns // 1000
+    # Deliberately unrelated estimates must never become the translation.
+    msg.x, msg.y, msg.z = 999.0, -888.0, 777.0
+    msg.ref_alt = 1234.0
+    msg.timestamp = msg.timestamp_sample = 1_792_000_000_000_000
+    return msg
+
+
+def test_origin_uses_truth_at_ekf_reference_after_spawn_drop():
+    frame = EkfRelativeTruth()
+    first = snapshot_at((10.0, -20.0, -0.24), stamp_ns=1_000_000_000)
+    assert frame.convert(first) is None
+    assert frame.convert(snapshot_at((10.0, -20.0, -0.14), stamp_ns=1_020_000_000)) is None
+    frame.set_reference(reference_at(1_020_000_000))
+    zero = frame.convert(snapshot_at((10.0, -20.0, -0.14), stamp_ns=1_040_000_000))
+    assert (zero.pose.position.x, zero.pose.position.y, zero.pose.position.z) == (0, 0, 0)
+
+    later = snapshot_at((13.0, -18.0, -5.14), stamp_ns=2_000_000_000)
+    result = frame.convert(later)
+    assert (result.pose.position.x, result.pose.position.y, result.pose.position.z) == pytest.approx((3, 2, -5))
+    assert result.header.frame_id == 'gazebo_ekf_initial_ned'
+    assert result.header.stamp == later.x500.header.stamp
+    assert result.pose.orientation == later.x500.pose.orientation
+    assert result.twist == later.x500.twist
+    assert math.isnan(result.acceleration.linear.x)
+    assert later.x500.header.frame_id == 'gazebo_world_ned'
+    assert later.x500.pose.position.x == 13.0
+    assert first.x500.pose.position.z == -0.24
+    assert frame.origin == (10.0, -20.0, -0.14)
+
+
+def test_delayed_dds_reference_uses_raw_ref_timestamp_and_truth_interpolation():
+    frame = EkfRelativeTruth()
+    frame.convert(snapshot_at((10.0, 20.0, -0.24), stamp_ns=1_000_000_000))
+    frame.convert(snapshot_at((12.0, 22.0, -0.14), stamp_ns=1_020_000_000))
+    frame.set_reference(reference_at(1_010_000_000))
+    result = frame.convert(snapshot_at((15.0, 25.0, -0.14), stamp_ns=1_040_000_000))
+    assert frame.origin == pytest.approx((11.0, 21.0, -0.19))
+    assert result.pose.position.z == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize('run_id,epoch', [('run-a', 1), ('run-b', 0)])
+def test_origin_and_pending_reference_are_cleared_on_new_segment(run_id, epoch):
+    frame = EkfRelativeTruth()
+    frame.set_reference(reference_at(1_000_000_000))
+    assert frame.convert(snapshot_at((10.0, 20.0, -0.14), stamp_ns=1_000_000_000)) is not None
+    assert frame.convert(snapshot_at((100.0, 200.0, -1.0), run_id, epoch, 1_000_000_000)) is None
+    assert frame.origin is None and frame.reference_ns is None
+    frame.set_reference(reference_at(1_000_000_000))
+    result = frame.convert(snapshot_at((100.0, 200.0, -1.0), run_id, epoch, 1_020_000_000))
+    assert (result.pose.position.x, result.pose.position.y, result.pose.position.z) == (0, 0, 0)
+    assert frame.origin == (100.0, 200.0, -1.0)
+
+
+def test_missing_reference_history_is_rejected_without_first_sample_fallback():
+    frame = EkfRelativeTruth()
+    frame.set_reference(reference_at(1_000_000_000))
+    assert frame.convert(snapshot_at((0.0, 0.0, -0.14), stamp_ns=2_000_000_000)) is None
+    assert frame.invalid and frame.origin is None
+
+
+def test_large_truth_gap_at_reference_is_rejected():
+    frame = EkfRelativeTruth()
+    frame.convert(snapshot_at((0.0, 0.0, -0.24), stamp_ns=1_000_000_000))
+    frame.set_reference(reference_at(1_050_000_000))
+    assert frame.convert(snapshot_at((0.0, 0.0, -0.14), stamp_ns=1_100_000_000)) is None
+    assert frame.invalid and frame.origin is None
+
+
+def test_changed_ekf_reference_disables_old_compensation():
+    frame = EkfRelativeTruth()
+    frame.set_reference(reference_at(1_000_000_000))
+    frame.convert(snapshot_at((0.0, 0.0, -0.14), stamp_ns=1_000_000_000))
+    frame.set_reference(reference_at(1_020_000_000))
+    assert frame.convert(snapshot_at((0.0, 0.0, -0.14), stamp_ns=1_040_000_000)) is None
+    assert frame.invalid
+
+
+def test_wait_for_future_truth_and_ignore_invalid_reference():
+    frame = EkfRelativeTruth()
+    msg = reference_at(1_020_000_000)
+    msg.z_global = False
+    frame.set_reference(msg)
+    assert frame.reference_ns is None
+    frame.set_reference(reference_at(1_020_000_000))
+    assert frame.convert(snapshot_at((0.0, 0.0, -0.24), stamp_ns=1_000_000_000)) is None
+    assert frame.convert(snapshot_at((0.0, 0.0, -0.14), stamp_ns=1_020_000_000)) is not None
+
+
+def test_pj_uses_compensated_positions_and_world_velocities():
+    from xml.etree import ElementTree
+
+    layout = Path(__file__).resolve().parents[2] / 'plotjuggler' / 'IMU_Data.pj4.xml'
+    root = ElementTree.parse(layout).getroot()
+    assert 'state_spawn_relative' not in layout.read_text()
+    for field, topic in [('pose/position', '/sim/truth/x500_0/state'),
+                         ('twist/linear', '/sim/truth/x500_0/state')]:
+        for axis in ('x', 'y', 'z'):
+            assert any(curve.get('field') == f'{field}/{axis}' and curve.get('topic') == topic
+                       for curve in root.iter('curve'))
 
 
 def test_ned_to_enu():

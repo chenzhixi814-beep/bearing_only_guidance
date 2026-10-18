@@ -11,7 +11,6 @@ from pathlib import Path
 
 from gz.msgs.boolean_pb2 import Boolean
 from gz.msgs.entity_factory_pb2 import EntityFactory
-from gz.msgs.pose_pb2 import Pose as GazeboPose
 from gz.transport import Node
 
 from target_drone_trajectory import trajectory
@@ -22,27 +21,20 @@ def request(node, service, message):
     return sent and response.data
 
 
-def set_pose(node, world, pose):
-    message = GazeboPose()
-    message.name = 'target_drone'
-    message.position.x = pose.x
-    message.position.y = pose.y
-    message.position.z = pose.z
-    message.orientation.w = math.cos(pose.yaw / 2)
-    message.orientation.z = math.sin(pose.yaw / 2)
-    return request(node, f'/world/{world}/set_pose', message)
-
-
-def model_exists(name):
-    result = subprocess.run(['gz', 'model', '--list'], capture_output=True, text=True,
-                            timeout=10, check=False)
-    return result.returncode == 0 and any(
-        line.strip() == f'- {name}' for line in result.stdout.splitlines())
+def model_exists(name, world):
+    from gz.msgs.empty_pb2 import Empty
+    from gz.msgs.scene_pb2 import Scene
+    node = Node()
+    sent, response = node.request(f'/world/{world}/scene/info', Empty(), Empty, Scene, 5000)
+    if not sent:
+        raise RuntimeError(f'Cannot check model conflicts in world {world}')
+    return any(model.name == name for model in response.model)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('world')
+    parser.add_argument('--world-timeout', type=float, default=600)
     parser.add_argument('model_sdf', type=Path)
     parser.add_argument('--mode', choices=('hover', 'line', 'circle'), default='hover')
     parser.add_argument('--x', type=float, default=80.0)
@@ -75,22 +67,23 @@ def main():
     create = f'/world/{args.world}/create'
     pose_service = f'/world/{args.world}/set_pose'
     print(f'[target_drone] Waiting for Gazebo services {create} and {pose_service}', flush=True)
-    while not {create, pose_service}.issubset(set(node.service_list())):
-        time.sleep(1)
+    deadline = time.monotonic() + args.world_timeout
+    while not {create, pose_service, f'/world/{args.world}/scene/info'}.issubset(set(node.service_list())):
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'World service timeout: {create}')
+        time.sleep(0.2)
 
     try:
-        existing = model_exists('target_drone')
+        existing = model_exists('target_drone', args.world)
         if existing:
-            created = False
-            success = set_pose(node, args.world, initial)
+            raise RuntimeError('target_drone already exists; start a clean world')
         else:
             sdf = ET.parse(args.model_sdf)
             model = sdf.getroot().find('model')
             plugin = ET.SubElement(model, 'plugin', {
-                'filename': 'gz-sim-python-system-loader-system',
-                'name': 'gz::sim::systems::PythonSystemLoader',
+                'filename': 'guidance_truth_system',
+                'name': 'bearing_only_guidance::TruthSystem',
             })
-            ET.SubElement(plugin, 'module_name').text = 'target_drone_system'
             values = {
                 'mode': args.mode,
                 'start_x': args.x, 'start_y': args.y, 'start_z': args.z,
@@ -133,4 +126,7 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(0)

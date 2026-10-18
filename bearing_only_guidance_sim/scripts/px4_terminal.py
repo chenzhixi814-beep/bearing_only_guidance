@@ -10,6 +10,29 @@ import subprocess
 import sys
 import termios
 import tty
+import time
+
+
+def signal_group(child, signum):
+    try:
+        os.killpg(child.pid, signum)
+    except ProcessLookupError:
+        pass
+
+
+def cleanup_group(child, grace=2.0):
+    # A dead group leader can leave living descendants; always address the group.
+    signal_group(child, signal.SIGTERM)
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        child.poll()
+        try:
+            os.killpg(child.pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    signal_group(child, signal.SIGKILL)
+    child.wait(timeout=2)
 
 
 def main():
@@ -48,17 +71,20 @@ def main():
         os.close(slave)
         slave = -1
 
+        stop_at = None
+
         def forward_signal(signum, _frame):
-            if child.poll() is None:
-                try:
-                    os.killpg(child.pid, signum)
-                except ProcessLookupError:
-                    pass
+            nonlocal stop_at
+            signal_group(child, signum)
+            if stop_at is None:
+                stop_at = time.monotonic() + 2.0
 
         signal.signal(signal.SIGINT, forward_signal)
         signal.signal(signal.SIGTERM, forward_signal)
 
         while True:
+            if stop_at is not None and time.monotonic() >= stop_at:
+                break
             sources = [master]
             if terminal is not None and child.poll() is None:
                 sources.append(terminal)
@@ -83,7 +109,8 @@ def main():
             if child.poll() is not None and master not in ready:
                 break
 
-        returncode = child.wait()
+        cleanup_group(child)
+        returncode = child.returncode
         return 128 - returncode if returncode < 0 else returncode
     finally:
         if original_mode is not None and terminal is not None:
@@ -93,12 +120,8 @@ def main():
         os.close(master)
         if slave >= 0:
             os.close(slave)
-        if child is not None and child.poll() is None:
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            child.wait()
+        if child is not None:
+            cleanup_group(child)
 
 
 if __name__ == '__main__':

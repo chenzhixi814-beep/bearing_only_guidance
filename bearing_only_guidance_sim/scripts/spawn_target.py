@@ -4,6 +4,7 @@
 import argparse
 import subprocess
 import time
+from move_target_drone import model_exists
 
 
 def gz_service(*args):
@@ -19,6 +20,7 @@ def gz_service(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('world')
+    parser.add_argument('--world-timeout', type=float, default=600)
     parser.add_argument('model_sdf')
     parser.add_argument('x', type=float)
     parser.add_argument('y', type=float)
@@ -27,14 +29,20 @@ def main():
 
     service = f'/world/{args.world}/create'
     print(f'[target] Waiting for Gazebo service {service}', flush=True)
+    deadline = time.monotonic() + args.world_timeout
     while True:
         try:
             services = gz_service('-l')
-            if services.returncode == 0 and service in services.stdout.splitlines():
+            if services.returncode == 0 and {service, f'/world/{args.world}/scene/info'}.issubset(services.stdout.splitlines()):
                 break
         except (OSError, subprocess.TimeoutExpired):
             pass
-        time.sleep(1)
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'World service timeout: {service}')
+        time.sleep(0.2)
+
+    if model_exists('target_point', args.world):
+        raise RuntimeError('target_point already exists; start a clean world')
 
     request = (
         f'sdf_filename: "{args.model_sdf}" '
@@ -68,4 +76,7 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(0)

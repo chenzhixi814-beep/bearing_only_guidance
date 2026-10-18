@@ -1,0 +1,33 @@
+diff --git a/models/x500_base/model.sdf b/models/x500_base/model.sdf
+index bdeb665..effb789 100644
+--- a/models/x500_base/model.sdf
++++ b/models/x500_base/model.sdf
+@@ -234,23 +234,21 @@
+         <always_on>1</always_on>
+         <update_rate>100</update_rate>
+         <magnetometer>
+-          <!-- TODO: update to fix units and coordinate system when we move past Harmonic -->
+-          <!-- See https://github.com/gazebosim/gz-sim/pull/2460 -->
+-          <!-- 3mgauss RMS: NOTE: noise is in tesla but sensor reports data in gauss -->
+-          <!-- Noise modeled after IIS2MDC -->
++          <!-- Gazebo's ENU/Tesla mode is configured in gz_bridge/server.config. -->
++          <!-- Preserve the previous 0.0001 gauss noise as 1e-8 tesla. -->
+           <x>
+             <noise type="gaussian">
+-              <stddev>0.0001</stddev>
++              <stddev>1e-8</stddev>
+             </noise>
+           </x>
+           <y>
+             <noise type="gaussian">
+-              <stddev>0.0001</stddev>
++              <stddev>1e-8</stddev>
+             </noise>
+           </y>
+           <z>
+             <noise type="gaussian">
+-              <stddev>0.0001</stddev>
++              <stddev>1e-8</stddev>
+             </noise>
+           </z>
+         </magnetometer>

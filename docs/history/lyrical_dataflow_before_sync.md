@@ -1,3 +1,5 @@
+> 历史记录：以下为同步采样改造前的本机操作与数据流记录，不作为当前接口或本次验收依据。当前文档见[接口约定](../design/simulation_interfaces.md)。
+
 # Lyrical 实时绘图与 PX4 仿真数据流
 
 本文记录本仓库在 Lyrical ROS 2、PX4 SITL、Gazebo 和 PlotJuggler 4 环境中的接口现状与绘图操作。**当前已实现**仅指仓库和本机配置已经存在的部分；导引头、纯方位跟踪、制导和 Offboard 控制节点都属于**后续设计**。
@@ -153,7 +155,7 @@ ros2 topic echo /fmu/out/sensor_combined --once
 | Offboard setpoint | 后续控制适配器 → PX4 `/fmu/in` | 遵守 Offboard 模式、持续发布、时间戳、FRD/NED 以及有效性约定；增加状态/超时保护 |
 | 曲线与日志 | PlotJuggler/记录器 | 只观察/记录数据；不能作为控制或真值回流通道 |
 
-已有坐标系决定和数据隔离约定见[坐标系说明](coordinate_frames.md)及[仿真需求草案](simulation_requirements_draft.md)。本仓库现在没有模拟导引头、纯方位跟踪、比例导引或 Offboard 控制节点，不能用本指南推断这些功能已经实现。
+已有坐标系决定和数据隔离约定见[坐标系说明](../design/coordinate_frames.md)及[仿真需求草案](../design/simulation_requirements_draft.md)。本仓库现在没有模拟导引头、纯方位跟踪、比例导引或 Offboard 控制节点，不能用本指南推断这些功能已经实现。
 
 ## 6. 仿真运行时检查与 IMU 绘图
 

@@ -1,16 +1,52 @@
 cmake_minimum_required(VERSION 3.10)
 project(bearing_only_guidance_sim)
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
 find_package(ament_cmake REQUIRED)
+find_package(gz_sim_vendor REQUIRED)
+find_package(gz-sim REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rosgraph_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(bearing_only_guidance_msgs REQUIRED)
+add_library(guidance_truth_system SHARED src/truth_system.cpp)
+target_compile_features(guidance_truth_system PUBLIC cxx_std_17)
+target_link_libraries(guidance_truth_system gz-sim::gz-sim rclcpp::rclcpp
+  ${rosgraph_msgs_TARGETS} ${std_msgs_TARGETS} ${bearing_only_guidance_msgs_TARGETS})
+install(TARGETS guidance_truth_system LIBRARY DESTINATION lib)
+install(DIRECTORY ../environment DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY models DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY scripts DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
 install(DIRECTORY third_party DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
+
+# Capture source identity at build time; the installed launch files cannot infer
+# the checkout path reliably once they live under install/.
+set(BUILD_PROVENANCE_FILE "${CMAKE_CURRENT_BINARY_DIR}/build_provenance.json")
+add_custom_target(build_provenance ALL
+  COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py"
+    --source-root "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    --package-root "${CMAKE_CURRENT_SOURCE_DIR}"
+    --output "${BUILD_PROVENANCE_FILE}"
+    --plugin "$<TARGET_FILE:guidance_truth_system>"
+  DEPENDS guidance_truth_system
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py"
+  VERBATIM
+)
+install(FILES "${BUILD_PROVENANCE_FILE}" DESTINATION share/${PROJECT_NAME})
+install(CODE
+  "execute_process(COMMAND \"${Python3_EXECUTABLE}\" \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py\" --source-root \"${CMAKE_CURRENT_SOURCE_DIR}/..\" --package-root \"${CMAKE_CURRENT_SOURCE_DIR}\" --output \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/build_provenance.json\" --plugin \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_truth_system.so\" RESULT_VARIABLE provenance_result)\nif(NOT provenance_result EQUAL 0)\n  message(FATAL_ERROR \"Failed to write installed build provenance\")\nendif()"
+)
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_target_drone_trajectory test/test_target_drone_trajectory.py)
   ament_add_pytest_test(test_target_config test/test_target_config.py)
   ament_add_pytest_test(test_sim_truth test/test_sim_truth.py)
+  ament_add_pytest_test(test_runtime test/test_runtime.py)
+  ament_add_pytest_test(test_startup test/test_startup.py TIMEOUT 60)
+  ament_add_pytest_test(test_plotting_probe test/test_plotting_probe.py)
 endif()
 ament_package()

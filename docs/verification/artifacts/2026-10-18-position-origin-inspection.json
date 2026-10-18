@@ -1,0 +1,67 @@
+{
+  "matched_truth_samples": 231,
+  "ekf_samples": 236,
+  "world_mean": [
+    -0.0007054852434961662,
+    0.007583722489185821,
+    -0.14102772326587443
+  ],
+  "shifted_mean": [
+    -0.0007054852434961662,
+    0.007583722489185821,
+    0.09881547673412555
+  ],
+  "shift_minus_world": [
+    0.0,
+    0.0,
+    0.23984319999999998
+  ],
+  "translation_range": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.23984319999999998,
+      0.23984319999999998
+    ]
+  ],
+  "ekf_mean": [
+    -0.000161239548691872,
+    0.025620120080282627,
+    0.025900161872475833
+  ],
+  "ekf_reference": {
+    "p": [
+      -0.003529825946316123,
+      0.04097327962517738,
+      0.021358489990234375
+    ],
+    "ref": [
+      37.41217307603939,
+      -121.99887884799475,
+      38.14306640625
+    ],
+    "ref_timestamp": 4128000,
+    "reset": [
+      4,
+      2
+    ]
+  },
+  "distinct_references": 1,
+  "world_origin_geodetic": {
+    "latitude_deg": 37.412173071650805,
+    "longitude_deg": -121.998878727967,
+    "elevation_m": 38.0
+  },
+  "ekf_origin_world_ned_approx": [
+    0.00048798804714701277,
+    -0.0106009137937465,
+    -0.14306640625
+  ],
+  "note": "Read-only current session; truth topics matched by header stamp. EKF means are wall-window summaries, not precision time-aligned errors. Geodetic-to-world values use a small-area approximation."
+}

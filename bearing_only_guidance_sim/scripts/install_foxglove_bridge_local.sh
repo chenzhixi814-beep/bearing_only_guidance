@@ -1,30 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 if [[ ${ROS_DISTRO:-} != lyrical ]]; then
-    printf '%s\n' 'Source /opt/ros/lyrical/setup.bash before running this script.' >&2
+    printf '%s\n' 'Source /opt/ros/lyrical/setup.bash first.' >&2
     exit 1
 fi
-
 package_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 install_root=$package_dir/third_party/foxglove_bridge_lyrical
-download_dir=$(mktemp -d)
-
-(
-    cd "$download_dir"
-    apt download ros-lyrical-foxglove-bridge ros-lyrical-rosx-introspection
-)
-
-mkdir -p "$install_root"
-for package in ros-lyrical-foxglove-bridge ros-lyrical-rosx-introspection; do
-    packages=("$download_dir"/"$package"_*.deb)
-    if [[ ! -f ${packages[0]} ]]; then
-        printf 'Download missing for %s\n' "$package" >&2
-        exit 1
+mkdir -p "$(dirname "$install_root")"
+staging=$(mktemp -d "$(dirname "$install_root")/.bridge-install.XXXXXX")
+backup=
+cleanup() {
+    if [[ -n $backup && -d $backup && ! -d $install_root ]]; then
+        mv "$backup" "$install_root"
     fi
-    dpkg-deb -x "${packages[0]}" "$install_root"
+    rm -rf "$staging"
+}
+trap cleanup EXIT
+mkdir "$staging/download" "$staging/root"
+# Optional exact versions make a recorded installation reproducible.
+bridge=ros-lyrical-foxglove-bridge${FOXGLOVE_VERSION:+=$FOXGLOVE_VERSION}
+introspection=ros-lyrical-rosx-introspection${ROSX_VERSION:+=$ROSX_VERSION}
+(cd "$staging/download" && apt download "$bridge" "$introspection")
+manifest=$staging/root/manifest.tsv
+printf 'package\tversion\tarchitecture\tsha256\n' > "$manifest"
+for name in ros-lyrical-foxglove-bridge ros-lyrical-rosx-introspection; do
+    packages=("$staging/download/$name"_*.deb)
+    [[ ${#packages[@]} == 1 && -f ${packages[0]} ]]
+    archive=${packages[0]}
+    [[ $(dpkg-deb -f "$archive" Package) == "$name" ]]
+    dpkg-deb --contents "$archive" > /dev/null
+    dpkg-deb -x "$archive" "$staging/root"
+    printf '%s\t%s\t%s\t%s\n' "$name" "$(dpkg-deb -f "$archive" Version)" \
+        "$(dpkg-deb -f "$archive" Architecture)" "$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$manifest"
 done
-
-find "$download_dir" -maxdepth 1 -type f -delete
-rmdir "$download_dir"
-printf 'Foxglove Bridge installed in %s\n' "$install_root/opt/ros/lyrical"
+# Retain exact archives for offline replay and verification.
+mv "$staging/download" "$staging/root/packages"
+if [[ -e $install_root ]]; then
+    backup=$staging/previous
+    mv "$install_root" "$backup"
+fi
+mv "$staging/root" "$install_root"
+printf 'Installed and recorded Bridge packages: %s/manifest.tsv\n' "$install_root"

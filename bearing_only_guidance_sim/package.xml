@@ -12,7 +12,11 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>px4_msgs</exec_depend>
   <exec_depend>simulation_interfaces</exec_depend>
-  <exec_depend>gz_sim_vendor</exec_depend>
+  <depend>gz_sim_vendor</depend>
+  <depend>rclcpp</depend>
+  <depend>rosgraph_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>bearing_only_guidance_msgs</depend>
   <exec_depend>gz_transport_vendor</exec_depend>
   <exec_depend>gz_msgs_vendor</exec_depend>
   <test_depend>ament_cmake_pytest</test_depend>

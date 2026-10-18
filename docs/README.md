@@ -1,0 +1,48 @@
+# 文档索引
+
+日常构建与启动请先看[仿真包快速启动](../bearing_only_guidance_sim/README.md)。后续问题分析和手动调整记录集中在[待办清单](todo_list.md)。
+
+## 设计与接口 · `design/`
+
+| 文档 | 用途与状态 |
+|---|---|
+| [仿真接口约定](design/simulation_interfaces.md) | 当前真值接口、采样时间、坐标与 QoS；区分已实现功能、导引头骨架和未来能力 |
+| [坐标系与视线角定义](design/coordinate_frames.md) | 坐标变换和已确定约定，含仍需确认的设计项 |
+| [Gazebo/PX4 坐标关系源码复核](design/2026-10-18-navigation-frame-source-review.md) | 逐条解释机体轴、两种姿态真值、EKF 初始化、位置原点及地球模型边界 |
+| [仿真需求草案](design/simulation_requirements_draft.md) | 目标场景、数据边界和未来闭环需求；讨论稿，不代表全部已实现 |
+
+## 运行与环境 · `operations/`
+
+| 文档 | 用途 |
+|---|---|
+| [当前仿真数据流](operations/lyrical_plotting_and_simulation_dataflow.md) | PX4、Gazebo、ROS、Bridge 与 PJ 的数据流和阅读入口 |
+| [环境复现与只读检查](operations/environment_reproduction.md) | 环境清单、外部 PX4 补丁、Bridge 安装和验证命令 |
+
+文档中的项目命令按各自说明从源码或工作区根目录执行，不以文档所在目录为工作目录。
+
+## 验收记录 · `verification/`
+
+| 记录 | 用途 |
+|---|---|
+| [启动修复验收记录](verification/2026-10-16-startup-repair.md) | 启动环境修复、自动化检查、实际抓流与当时的验收边界 |
+| [初始化参考点平移验收](verification/2026-10-18-ekf-reference-origin-fix.md) | 修正首帧原点选择，保留单个 X500 state；实际 SITL 采样验证 |
+| [初次实施交接记录](verification/2026-10-16-handoff.md) | 首轮实施的历史状态与后续接手线索 |
+| [原始结果数据](verification/artifacts/) | 抓流计数、暂停检查、端口检查和测试统计 JSON |
+
+验收记录反映执行当时的事实。用户后来确认遥控器操作和 PJ 曲线监视未发现新问题，该补充记录见[待办清单的当前依据](todo_list.md#当前依据与调整约束)。
+
+## 历史记录 · `history/`
+
+- [本机操作与桌面兼容记录](history/local_simulation_notes.md)：保留手柄、Qt、绘图等既有经验；部分内容描述旧实现。
+- [同步采样改造前的数据流](history/lyrical_dataflow_before_sync.md)：仅用于追溯，当前接口以 `design/` 和 `operations/` 文档为准。
+
+## 参考资料 · `references/`
+
+- [纯方位目标跟踪及捷联导引头视线角速率提取方法研究](<references/(匿评)纯方位目标跟踪及捷联导引头视线角速率提取方法研究.pdf>)：论文参考材料，不作为当前实现或验收结论。
+
+## 维护约定
+
+- 待办分析保留在 `todo_list.md`，完成后补充实际修改、验证证据和剩余限制。
+- 当前接口与运行说明更新到对应主题目录；不要用历史笔记替代当前约定。
+- 新验收说明放在 `verification/`，原始结果放在 `verification/artifacts/`，保留日期和场景名称。
+- 移动文档时同时更新 Markdown 引用；参考资料保留原文件，不在分类时改写内容。

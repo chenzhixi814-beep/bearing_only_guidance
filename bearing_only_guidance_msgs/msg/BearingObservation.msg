@@ -1,0 +1,10 @@
+# Original simulation sample time; frame_id = body_guidance_c. Angles in radians.
+std_msgs/Header header
+string run_id
+uint64 epoch
+float64 q_beta
+float64 q_alpha
+bool valid
+uint8 NOT_IMPLEMENTED=1
+uint8 status
+string reason

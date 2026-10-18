@@ -4,7 +4,9 @@ import os
 import shutil
 import socket
 import sys
-import threading
+import traceback
+import json
+import yaml
 from pathlib import Path
 
 from ament_index_python.packages import (
@@ -23,11 +25,14 @@ from launch.actions import (
 )
 from launch.event_handlers import OnProcessExit, OnProcessIO, OnProcessStart, OnShutdown
 from launch.events import Shutdown
-from launch.logging import launch_config
+from launch.logging import get_logger, launch_config
 from launch.substitutions import LaunchConfiguration
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from target_config import load_target_config  # noqa: E402
+from environment_manifest import capture
+from runtime_preflight import run_preflight
+from session_lifecycle import SessionLifecycle
 
 
 # SDL's default gamepad mapping treats the TX16S throttle (a2) as a trigger.
@@ -70,54 +75,19 @@ def _foxglove_prefix():
     )
 
 
-def _check_readiness(port, stop):
-    """Report a listening Bridge and one actual PX4 IMU sample, once each."""
-    while not stop.is_set():
-        try:
-            with socket.create_connection(('127.0.0.1', port), timeout=0.5):
-                break
-        except OSError:
-            stop.wait(0.5)
-    if stop.is_set():
-        return
-    print(f'[READY] Foxglove Bridge is reachable at ws://localhost:{port}', flush=True)
-
-    try:
-        import rclpy
-        from px4_msgs.msg import SensorCombined
-        from rclpy.executors import SingleThreadedExecutor
-        from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-
-        ros_context = rclpy.context.Context()
-        rclpy.init(context=ros_context)
-        node = rclpy.create_node('sitl_imu_readiness', context=ros_context)
-        executor = SingleThreadedExecutor(context=ros_context)
-        executor.add_node(node)
-        received = threading.Event()
-        node.create_subscription(
-            SensorCombined,
-            '/fmu/out/sensor_combined',
-            lambda _msg: received.set(),
-            QoSProfile(
-                depth=1,
-                reliability=ReliabilityPolicy.BEST_EFFORT,
-                durability=DurabilityPolicy.VOLATILE,
-            ),
-        )
-        try:
-            while not stop.is_set() and not received.is_set():
-                executor.spin_once(timeout_sec=0.5)
-            if received.is_set() and not stop.is_set():
-                print('[READY] Received IMU data on /fmu/out/sensor_combined', flush=True)
-        finally:
-            executor.shutdown()
-            node.destroy_node()
-            rclpy.shutdown(context=ros_context)
-    except Exception as exc:
-        print(f'[CHECK FAILED] Could not verify IMU data: {exc}; see the ROS launch log.', flush=True)
-
-
 def _start(context):
+    # Persist errors raised before any ExecuteProcess has been scheduled.
+    try:
+        return _start_session(context)
+    except Exception:
+        path = Path(launch_config.log_dir) / 'startup-error.log'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(traceback.format_exc())
+        get_logger('sitl').error(f'[STARTUP FAILED] Diagnostics: {path}')
+        raise
+
+
+def _start_session(context):
     px4_dir = Path(LaunchConfiguration('px4_dir').perform(context)).expanduser()
     qgc_appimage = Path(LaunchConfiguration('qgc_appimage').perform(context)).expanduser()
     camera_follow = LaunchConfiguration('camera_follow').perform(context).lower()
@@ -127,6 +97,21 @@ def _start(context):
     package_share = Path(get_package_share_directory('bearing_only_guidance_sim'))
     config = load_target_config(LaunchConfiguration('target_config').perform(context))
     target_config_path = LaunchConfiguration('target_config').perform(context)
+    def enabled(name):
+        value = LaunchConfiguration(name).perform(context).lower()
+        if value not in ('true', 'false'):
+            raise RuntimeError(f'{name} must be true or false')
+        return value == 'true'
+    enable_qgc = enabled('enable_qgc')
+    enable_bridge = enabled('enable_bridge')
+    enable_gui = enabled('enable_gui')
+    enable_seeker = enabled('enable_seeker')
+    world_timeout = LaunchConfiguration('world_timeout').perform(context)
+    init_timeout = LaunchConfiguration('init_timeout').perform(context)
+    imu_timeout = LaunchConfiguration('imu_timeout').perform(context)
+    for value in (world_timeout, init_timeout, imu_timeout):
+        if not 0 < float(value) < float('inf'):
+            raise RuntimeError('timeouts must be finite and positive')
     tracked_target = config['tracked_target']
     point_position = config['targets']['target_point']['position']
     drone_position = config['targets']['target_drone']['position']
@@ -135,9 +120,9 @@ def _start(context):
 
     if not (px4_dir / 'Makefile').is_file():
         raise RuntimeError(f'PX4 source directory is missing or has no Makefile: {px4_dir}')
-    if not qgc_appimage.is_file():
+    if enable_qgc and not qgc_appimage.is_file():
         raise RuntimeError(f'QGC AppImage does not exist: {qgc_appimage}')
-    if not qgc_appimage.stat().st_mode & 0o111:
+    if enable_qgc and not qgc_appimage.stat().st_mode & 0o111:
         raise RuntimeError(f'QGC AppImage is not executable: {qgc_appimage}')
     if camera_follow not in ('true', 'false'):
         raise RuntimeError("camera_follow must be 'true' or 'false'")
@@ -147,11 +132,41 @@ def _start(context):
         raise RuntimeError("qgc_display_backend must be 'auto', 'wayland', or 'xcb'")
     if not foxglove_port.isdecimal() or not 1 <= int(foxglove_port) <= 65535:
         raise RuntimeError('foxglove_port must be a TCP port from 1 to 65535')
+    run_dir = Path(launch_config.log_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    runtime = run_preflight(get_package_prefix('bearing_only_guidance_sim'), run_dir)
     agent_executable = _executable('MicroXRCEAgent')
-    foxglove_prefix, foxglove_executable = _foxglove_prefix()
+    foxglove_prefix, foxglove_executable = _foxglove_prefix() if enable_bridge else (Path('/'), Path('/bin/true'))
+    for port, kind in [(8888, socket.SOCK_DGRAM)] + ([(int(foxglove_port), socket.SOCK_STREAM)] if enable_bridge else []):
+        with socket.socket(socket.AF_INET, kind) as probe:
+            if kind == socket.SOCK_STREAM:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(('0.0.0.0', port))
+            except OSError as exc:
+                raise RuntimeError(f'Port {port} is already occupied: {exc}') from exc
     _executable('gz')
 
-    qgc_env = {'SDL_GAMECONTROLLERCONFIG': _TX16S_SDL_MAPPING}
+    target_config_path = str(run_dir / 'targets.resolved.yaml')
+    Path(target_config_path).write_text(yaml.safe_dump(config, sort_keys=False))
+    (run_dir / 'environment.json').write_text(json.dumps(capture(
+        px4_dir, qgc_appimage, runtime=runtime,
+        package_share=package_share, prefix=get_package_prefix('bearing_only_guidance_sim')),
+        indent=2))
+    (run_dir / 'launch.resolved.json').write_text(json.dumps({
+        name: LaunchConfiguration(name).perform(context) for name in (
+            'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
+            'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
+            'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping')}, indent=2))
+    parameter_dir = run_dir / 'px4_parameters'
+    parameter_dir.mkdir(exist_ok=True)
+    for pattern in ('build/px4_sitl_default/rootfs/parameters*',
+                    'ROMFS/px4fmu_common/init.d-posix/airframes/4001*'):
+        for path in px4_dir.glob(pattern):
+            if path.is_file():
+                shutil.copy2(path, parameter_dir / path.name)
+
+    qgc_env = {'SDL_GAMECONTROLLERCONFIG': LaunchConfiguration('joystick_mapping').perform(context)}
     if qgc_display_backend == 'wayland' or (
         qgc_display_backend == 'auto' and os.environ.get('XDG_SESSION_TYPE') == 'wayland'
     ):
@@ -168,7 +183,9 @@ def _start(context):
         sigterm_timeout='10',
     )
     foxglove = ExecuteProcess(
-        cmd=[str(foxglove_executable), '--ros-args', '-p', f'port:={foxglove_port}'],
+        cmd=[str(foxglove_executable), '--ros-args', '-p', f'port:={foxglove_port}',
+             '-p', 'topic_whitelist:=["^/(fmu|sim|seeker)/.*$"]',
+             '-p', 'sysinfo:=false'],
         additional_env={
             'AMENT_PREFIX_PATH': f"{foxglove_prefix}:{os.environ.get('AMENT_PREFIX_PATH', '')}",
             'LD_LIBRARY_PATH': os.pathsep.join([
@@ -186,7 +203,9 @@ def _start(context):
         additional_env={
             'PX4_GZ_NO_FOLLOW': '1' if camera_follow == 'false' else '',
             'PX4_GZ_WORLD': world,
+            'HEADLESS': '' if enable_gui else '1',
             'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join([
+                str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib'),
                 str(package_share / 'scripts'),
                 os.environ.get('GZ_SIM_SYSTEM_PLUGIN_PATH', ''),
             ]),
@@ -201,8 +220,9 @@ def _start(context):
             world,
             str(package_share / 'models/target_point/model.sdf'),
             *(str(point_position[axis]) for axis in ('x', 'y', 'z')),
+            '--world-timeout', world_timeout,
         ],
-        output='screen',
+        output='both',
     )
     drone = ExecuteProcess(
         cmd=[
@@ -210,6 +230,7 @@ def _start(context):
             str(package_share / 'scripts/move_target_drone.py'),
             world,
             str(package_share / 'models/target_drone/model.sdf'),
+            '--world-timeout', world_timeout,
             '--mode', motion['mode'],
             '--x', str(drone_position['x']),
             '--y', str(drone_position['y']),
@@ -222,16 +243,15 @@ def _start(context):
             '--line-length', str(line['length']),
             '--circle-radius', str(motion['circle']['radius']),
         ],
-        output='screen',
+        output='both',
     )
     truth = ExecuteProcess(
-        cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py'),
-             world, target_config_path],
-        output='screen',
+        cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py')],
+        output='both',
         sigterm_timeout='10',
     )
     camera_action = []
-    if camera_follow == 'true':
+    if camera_follow == 'true' and enable_gui:
         camera_action.append(ExecuteProcess(
             cmd=[
                 sys.executable,
@@ -239,7 +259,7 @@ def _start(context):
                 world,
                 'x500_0',
             ],
-            output='screen',
+            output='both',
         ))
     qgc = ExecuteProcess(
         cmd=[str(qgc_appimage)],
@@ -247,7 +267,8 @@ def _start(context):
         output={'both': 'log'},
         sigterm_timeout='10',
     )
-    console_stop = threading.Event()
+    lifecycle = SessionLifecycle()
+    logger = get_logger('sitl')
 
     print(f'[STARTING] Agent, Bridge, PX4/Gazebo, QGC, targets, truth states; tracking selection: {tracked_target}; component details: {launch_config.log_dir}/launch.log', flush=True)
 
@@ -256,46 +277,67 @@ def _start(context):
             print(f'[STARTED] {name} process started', flush=True)
         return callback
 
-    def report_exit(name):
+    def process_exit(name, *, one_shot=False, degraded=False):
         def callback(event, _context):
-            if not console_stop.is_set():
-                print(f'[PROCESS EXIT] {name} exited (return code {event.returncode}); see {launch_config.log_dir}/launch.log', flush=True)
+            if degraded:
+                if event.returncode and not lifecycle.stopping:
+                    logger.warning(f'[DEGRADED] {name} exited with code {event.returncode}; logs: {run_dir}')
+                return []
+            reason = lifecycle.process_exit(name, event.returncode, one_shot=one_shot)
+            if reason is None:
+                return []
+            (run_dir / 'session-status.json').write_text(json.dumps({
+                'status': 'failed', 'component': name, 'returncode': event.returncode,
+                'reason': reason}, indent=2))
+            logger.error(f'[SESSION FAILED] {reason}; logs: {run_dir}')
+            return [EmitEvent(event=Shutdown(reason=reason))]
         return callback
 
-    def start_readiness(_event, _context):
-        threading.Thread(
-            target=_check_readiness,
-            args=(int(foxglove_port), console_stop),
-            name='sitl-readiness',
-            daemon=True,
-        ).start()
-
     def stop_console(_event, _context):
-        console_stop.set()
+        lifecycle.shutdown()
+        if lifecycle.failure is None:
+            (run_dir / 'session-status.json').write_text(json.dumps({'status': 'stopped'}, indent=2))
+        logger.info('[SHUTDOWN] Stopping remaining components')
 
     def show_px4_output(event):
         # ROS launch buffers unterminated lines; write raw bytes so pxh> stays visible.
         os.write(sys.stdout.fileno(), event.text)
 
+    monitor = ExecuteProcess(
+        cmd=[sys.executable, str(package_share / 'scripts/session_monitor.py'), world,
+             '--world-timeout', world_timeout, '--init-timeout', init_timeout,
+             '--imu-timeout', imu_timeout,
+             '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
+        output='both')
+    seeker = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/sim_seeker.py'),
+                                 target_config_path], output='both')
+
+    process_handlers = [
+        RegisterEventHandler(OnProcessExit(target_action=action, on_exit=process_exit(name, one_shot=one_shot)))
+        for action, name, one_shot in (
+            (target, 'target_point creation', True), (drone, 'target_drone creation', True),
+            (agent, 'MicroXRCEAgent', False), (px4, 'PX4', False),
+            (truth, 'sim_truth', False), (monitor, 'session_monitor', False),
+            *(([(foxglove, 'Foxglove Bridge', False)]) if enable_bridge else []),
+            *(([(qgc, 'QGC', False)]) if enable_qgc else []),
+            *(([(seeker, 'sim_seeker', False)]) if enable_seeker else []),
+        )
+    ]
+    process_handlers.extend(
+        RegisterEventHandler(OnProcessExit(target_action=action,
+                                          on_exit=process_exit('camera follow', degraded=True)))
+        for action in camera_action)
     return [
+        *process_handlers,
         RegisterEventHandler(OnProcessStart(target_action=agent, on_start=report_started('MicroXRCEAgent'))),
         RegisterEventHandler(OnProcessStart(target_action=foxglove, on_start=report_started('Foxglove Bridge'))),
-        RegisterEventHandler(OnProcessStart(target_action=foxglove, on_start=start_readiness)),
         RegisterEventHandler(OnProcessStart(target_action=qgc, on_start=report_started('QGC'))),
         RegisterEventHandler(OnProcessIO(target_action=px4, on_stdout=show_px4_output)),
         RegisterEventHandler(OnShutdown(on_shutdown=stop_console)),
-        RegisterEventHandler(OnProcessExit(target_action=agent, on_exit=report_exit('MicroXRCEAgent'))),
-        RegisterEventHandler(OnProcessExit(target_action=agent, on_exit=[EmitEvent(event=Shutdown(reason='MicroXRCEAgent exited'))])),
-        RegisterEventHandler(OnProcessExit(target_action=foxglove, on_exit=report_exit('Foxglove Bridge'))),
-        RegisterEventHandler(OnProcessExit(target_action=foxglove, on_exit=[EmitEvent(event=Shutdown(reason='Foxglove Bridge exited'))])),
-        RegisterEventHandler(OnProcessExit(target_action=px4, on_exit=[EmitEvent(event=Shutdown(reason='PX4 exited'))])),
-        RegisterEventHandler(OnProcessExit(target_action=qgc, on_exit=report_exit('QGC'))),
-        RegisterEventHandler(OnProcessExit(target_action=qgc, on_exit=[EmitEvent(event=Shutdown(reason='QGC exited'))])),
-        RegisterEventHandler(OnProcessExit(target_action=truth, on_exit=report_exit('sim_truth'))),
-        RegisterEventHandler(OnProcessExit(target_action=truth, on_exit=[EmitEvent(event=Shutdown(reason='sim_truth exited'))])),
         agent,
-        TimerAction(period=1.0, actions=[foxglove]),
-        TimerAction(period=2.0, actions=[px4, qgc, target, drone, truth, *camera_action]),
+        TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
+        TimerAction(period=2.0, actions=[px4, target, drone, truth, monitor, *([qgc] if enable_qgc else []),
+                                          *([seeker] if enable_seeker else []), *camera_action]),
     ]
 
 
@@ -303,6 +345,15 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('px4_dir', default_value='/home/lazzzy/Projects/PX4-Autopilot'),
         DeclareLaunchArgument('qgc_appimage', default_value='/home/lazzzy/Projects/QGC/QGroundControl-x86_64.AppImage'),
+        DeclareLaunchArgument('enable_qgc', default_value='true'),
+        DeclareLaunchArgument('enable_bridge', default_value='true'),
+        DeclareLaunchArgument('enable_gui', default_value='true'),
+        DeclareLaunchArgument('enable_seeker', default_value='false'),
+        DeclareLaunchArgument('world_timeout', default_value='600'),
+        DeclareLaunchArgument('init_timeout', default_value='30'),
+        DeclareLaunchArgument('imu_timeout', default_value='2',
+                              description='Maximum wall-clock interval without advancing PX4 IMU time'),
+        DeclareLaunchArgument('joystick_mapping', default_value=_TX16S_SDL_MAPPING),
         DeclareLaunchArgument('camera_follow', default_value='false'),
         DeclareLaunchArgument('world', default_value='baylands'),
         DeclareLaunchArgument('qgc_display_backend', default_value='auto'),
