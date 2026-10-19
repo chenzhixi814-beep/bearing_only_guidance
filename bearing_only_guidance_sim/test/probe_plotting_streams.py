@@ -18,8 +18,13 @@ IMU_TOPIC = '/fmu/out/sensor_combined'
 SEEKER_TOPIC = '/seeker/observation'
 
 
-def required_topics(expect_seeker=False):
-    return (*TRUTH_TOPICS, IMU_TOPIC, *((SEEKER_TOPIC,) if expect_seeker else ()))
+GUIDANCE_TOPICS = ('/sim/guidance/status', '/sim/guidance/los_ned',
+                   '/sim/evaluation/target_point/relative_position')
+
+
+def required_topics(expect_seeker=False, expect_guidance=False):
+    return (*TRUTH_TOPICS, IMU_TOPIC, *((SEEKER_TOPIC,) if expect_seeker or expect_guidance else ()),
+            *(GUIDANCE_TOPICS if expect_guidance else ()))
 
 
 class WebSocket:
@@ -116,14 +121,17 @@ class WebSocket:
 
 
 def probe_streams(host='localhost', port=8765, duration=12, expect_seeker=False,
-                  *, min_messages=100):
+                  *, min_messages=100, expect_guidance=False):
     from rclpy.serialization import deserialize_message
     from simulation_interfaces.msg import EntityState
     from px4_msgs.msg import SensorCombined
-    if expect_seeker:
+    if expect_seeker or expect_guidance:
         from bearing_only_guidance_msgs.msg import BearingObservation
+    if expect_guidance:
+        from bearing_only_guidance_msgs.msg import GuidanceStatus
+        from geometry_msgs.msg import Vector3Stamped
 
-    names = required_topics(expect_seeker)
+    names = required_topics(expect_seeker, expect_guidance)
     result = {'ok': False, 'host': host, 'port': port, 'duration': duration,
               'topics': list(names), 'counts': dict.fromkeys(names, 0),
               'shared_truth_timestamps': 0}
@@ -163,7 +171,9 @@ def probe_streams(host='localhost', port=8765, duration=12, expect_seeker=False,
                 sid = struct.unpack('<I', payload[1:5])[0]
                 name = channels[sid]
                 kind = (EntityState if name in stamps else
-                        SensorCombined if name == IMU_TOPIC else BearingObservation)
+                        SensorCombined if name == IMU_TOPIC else
+                        BearingObservation if name == SEEKER_TOPIC else
+                        GuidanceStatus if name == '/sim/guidance/status' else Vector3Stamped)
                 msg = deserialize_message(payload[13:], kind)
                 result['counts'][name] += 1
                 if name in stamps:
@@ -177,9 +187,15 @@ def probe_streams(host='localhost', port=8765, duration=12, expect_seeker=False,
                         raise RuntimeError(f'Non-finite plotting state on {name}')
                     stamps[name].add((msg.header.stamp.sec, msg.header.stamp.nanosec))
                 elif name == SEEKER_TOPIC:
-                    if (msg.valid or msg.status != BearingObservation.NOT_IMPLEMENTED or
-                            not math.isnan(msg.q_beta) or not math.isnan(msg.q_alpha)):
-                        raise RuntimeError('Seeker skeleton produced a non-skeleton observation')
+                    if (not msg.valid or msg.status != BearingObservation.VALID or
+                            not all(math.isfinite(v) for v in (msg.q_beta, msg.q_alpha))):
+                        raise RuntimeError('Ideal seeker did not produce valid finite angles')
+                elif name in GUIDANCE_TOPICS[1:]:
+                    values = (msg.vector.x, msg.vector.y, msg.vector.z)
+                    if not all(math.isfinite(v) for v in values):
+                        raise RuntimeError('Non-finite guidance monitoring vector')
+                    if name == '/sim/guidance/los_ned' and abs(math.hypot(*values)-1) > 1e-6:
+                        raise RuntimeError('Guidance LOS is not unit length')
         result['shared_truth_timestamps'] = len(set.intersection(*stamps.values()))
         missing = [name for name, count in result['counts'].items() if count < min_messages]
         if missing:
@@ -201,8 +217,10 @@ def main():
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--duration', type=float, default=12)
     parser.add_argument('--expect-seeker', action='store_true')
+    parser.add_argument('--expect-guidance', action='store_true')
     args = parser.parse_args()
-    result = probe_streams(args.host, args.port, args.duration, args.expect_seeker)
+    result = probe_streams(args.host, args.port, args.duration, args.expect_seeker,
+                           expect_guidance=args.expect_guidance)
     print(json.dumps(result, indent=2))
     return 0 if result['ok'] else 1
 

@@ -73,7 +73,7 @@ def test_rotations_and_quaternion_sign(angles):
         assert rotate(negative, v) == pytest.approx(expected)
 
 
-def test_synthetic_seeker_is_restricted_and_invalid():
+def test_synthetic_seeker_rejects_zero_geometry():
     snapshot = TruthSnapshot()
     snapshot.header.stamp.sec = 123
     snapshot.header.stamp.nanosec = 456
@@ -82,7 +82,7 @@ def test_synthetic_seeker_is_restricted_and_invalid():
     assert msg.header.stamp == snapshot.header.stamp
     assert msg.header.frame_id == 'body_guidance_c'
     assert msg.run_id == snapshot.run_id and msg.epoch == 42
-    assert not msg.valid and msg.status == BearingObservation.NOT_IMPLEMENTED
+    assert not msg.valid and msg.status == BearingObservation.INVALID_GEOMETRY
     assert math.isnan(msg.q_beta) and math.isnan(msg.q_alpha)
     assert set(msg.get_fields_and_field_types()) == {
         'header', 'run_id', 'epoch', 'q_beta', 'q_alpha', 'valid', 'status', 'reason'}

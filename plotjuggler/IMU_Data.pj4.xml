@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='UTF-8'?>
+<?xml version="1.0" ?>
 <root binding="source" format="PlotJuggler" pj4_version="4">
   <tabbed_widget id="" name="main" parent="main_window">
     <Tab containers="1" id="a88218e8-5dfd-41e5-8222-a370fa8022a9" tab_name="IMU_X">
@@ -219,7 +219,105 @@
       </Container>
     </Tab>
     <currentTabIndex index="7"/>
-  </tabbed_widget>
+  <Tab containers="1" id="4990dd5a-379a-498d-afb3-15a4ef51c20e" tab_name="guidance_seeker">
+<Container>
+<DockSplitter count="3" orientation="-" sizes="0.3333333333333333;0.3333333333333333;0.3333333333333333">
+<DockArea id="9039828a-7126-47cc-bf14-27db69b38f4f" name="...">
+<plot id="cd89298c-db33-4492-8255-6a3afaec83c1" line_width="1.0" mode="TimeSeries" style="Lines" title="LOS angles [deg]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="q_beta_deg" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="q_alpha_deg" visible="true"/>
+</plot>
+</DockArea>
+<DockArea id="ab34f6ad-843c-4f25-9507-d066aff5a992" name="...">
+<plot id="74d119b9-11cd-4dbd-b29c-b41d8fe9b933" line_width="1.0" mode="TimeSeries" style="Lines" title="Observation valid" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="valid" markers_visible="true" topic="/seeker/observation" visible="true"/>
+</plot>
+</DockArea>
+<DockArea id="624cb8f1-f582-4548-8959-50b28e556c0e" name="...">
+<plot id="97dfea7b-a7e5-4153-889a-9d56b4ebebae" line_width="1.0" mode="TimeSeries" style="Lines" title="LOS NED [dimensionless]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/guidance/los_ned" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/guidance/los_ned" visible="true"/>
+<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/guidance/los_ned" visible="true"/>
+</plot>
+</DockArea>
+</DockSplitter>
+</Container>
+</Tab>
+<Tab containers="1" id="4fedd444-3afd-41ea-9398-74722bf88845" tab_name="guidance_velocity">
+<Container>
+<DockSplitter count="3" orientation="-" sizes="0.3333333333333333;0.3333333333333333;0.3333333333333333">
+<DockArea id="5dc89238-fa6e-444b-9166-e903daa3495d" name="...">
+<plot id="2f1eb274-ba24-48cf-bb95-08c17882d9f6" line_width="1.0" mode="TimeSeries" style="Lines" title="X velocity [m/s]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/x" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+</plot>
+</DockArea>
+<DockArea id="b0536790-f930-433d-9670-f313a4aed991" name="...">
+<plot id="7574670a-a349-4f31-a467-d8831696d4f2" line_width="1.0" mode="TimeSeries" style="Lines" title="Y velocity [m/s]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/y" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+</plot>
+</DockArea>
+<DockArea id="0600b322-5e22-406f-a667-44e1cf616124" name="...">
+<plot id="dbe5bdd8-fef8-4dd1-bc8d-8035c0292761" line_width="1.0" mode="TimeSeries" style="Lines" title="Z velocity [m/s]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/z" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+</plot>
+</DockArea>
+</DockSplitter>
+</Container>
+</Tab>
+<Tab containers="1" id="bbf8ef45-e1d3-4d6e-8670-c8c1f9e384b2" tab_name="guidance_status">
+<Container>
+<DockSplitter count="2" orientation="-" sizes="0.5;0.5">
+<DockArea id="9b0bfcaa-aef7-4ee9-9546-61f67f7b7a4b" name="...">
+<plot id="2821ef2c-276a-40c6-a3c1-bee54cc55b48" line_width="1.0" mode="TimeSeries" style="Lines" title="Guidance state" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="ready" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="offboard_active" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="heartbeat_published" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+<curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="setpoint_published" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+</plot>
+</DockArea>
+<DockArea id="6a4c82a9-e821-420b-bec8-ca765a2b1cc1" name="...">
+<plot id="571a2359-2c45-49c0-a6ca-6a2059eadf74" line_width="1.0" mode="TimeSeries" style="Lines" title="Observation age [s]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="observation_age" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+</plot>
+</DockArea>
+</DockSplitter>
+</Container>
+</Tab>
+<Tab containers="1" id="93f8314c-6a8c-411e-8da1-dbc3ed23fd91" tab_name="guidance_target">
+<Container>
+<DockSplitter count="2" orientation="-" sizes="0.5;0.5">
+<DockArea id="080f03e9-6b3a-4e47-bf67-9c258e3ab1a6" name="...">
+<plot id="b385ab23-1250-4e95-922a-1cd7c64d18a7" line_width="1.0" mode="TimeSeries" style="Lines" title="Relative position NED [m]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/evaluation/target_point/relative_position" visible="true"/>
+<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/evaluation/target_point/relative_position" visible="true"/>
+<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/evaluation/target_point/relative_position" visible="true"/>
+</plot>
+</DockArea>
+<DockArea id="e2ed1be4-a52a-4e2d-b79e-f421a73cde31" name="...">
+<plot id="b310a161-39d9-4ee2-8ce6-091952b0a3dc" line_width="1.0" mode="TimeSeries" style="Lines" title="Distance [m]" tracker_enabled="true">
+<range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="target_distance" visible="true"/>
+</plot>
+</DockArea>
+</DockSplitter>
+</Container>
+</Tab>
+</tabbed_widget>
   <data_processors>
     <transform api_version="1" backend="luau" id="attitude/estimate/roll_deg" owner_plugin="toolbox-transform-editor">
       <input column="2" dataset_source="[stream] Foxglove Bridge" field="quaternion/w" name="/sim/estimate/x500_0/attitude/quaternion/w" topic="/sim/estimate/x500_0/attitude"/>
@@ -229,8 +327,11 @@
       <output name="attitude/estimate/roll_deg"/>
       <output name="attitude/estimate/pitch_deg"/>
       <output name="attitude/estimate/yaw_deg"/>
-      <params><![CDATA[{"extra_sources":["/sim/estimate/x500_0/attitude/quaternion/x","/sim/estimate/x500_0/attitude/quaternion/y","/sim/estimate/x500_0/attitude/quaternion/z"],"function_body":"local w, x, y, z = value, v1, v2, v3\nlocal roll = math.deg(math.atan2(\n    2*(w*x + y*z),\n    1 - 2*(x*x + y*y)\n))\nlocal pitch = math.deg(math.asin(\n    math.max(-1, math.min(1, 2*(w*y - z*x)))\n))\nlocal yaw = math.deg(math.atan2(\n    2*(w*z + x*y),\n    1 - 2*(y*y + z*z)\n))\nreturn roll, pitch, yaw","global_code":"","language":"luau","mode":"single","output_name":"attitude/estimate/roll_deg,attitude/estimate/pitch_deg,attitude/estimate/yaw_deg","primary_index":0,"source_series":"/sim/estimate/x500_0/attitude/quaternion/w","sources":["/sim/estimate/x500_0/attitude/quaternion/w","/sim/estimate/x500_0/attitude/quaternion/x","/sim/estimate/x500_0/attitude/quaternion/y","/sim/estimate/x500_0/attitude/quaternion/z"]}]]></params>
-      <script><![CDATA[-- pj-script: luau
+      <params>
+<![CDATA[{"extra_sources":["/sim/estimate/x500_0/attitude/quaternion/x","/sim/estimate/x500_0/attitude/quaternion/y","/sim/estimate/x500_0/attitude/quaternion/z"],"function_body":"local w, x, y, z = value, v1, v2, v3\nlocal roll = math.deg(math.atan2(\n    2*(w*x + y*z),\n    1 - 2*(x*x + y*y)\n))\nlocal pitch = math.deg(math.asin(\n    math.max(-1, math.min(1, 2*(w*y - z*x)))\n))\nlocal yaw = math.deg(math.atan2(\n    2*(w*z + x*y),\n    1 - 2*(y*y + z*z)\n))\nreturn roll, pitch, yaw","global_code":"","language":"luau","mode":"single","output_name":"attitude/estimate/roll_deg,attitude/estimate/pitch_deg,attitude/estimate/yaw_deg","primary_index":0,"source_series":"/sim/estimate/x500_0/attitude/quaternion/w","sources":["/sim/estimate/x500_0/attitude/quaternion/w","/sim/estimate/x500_0/attitude/quaternion/x","/sim/estimate/x500_0/attitude/quaternion/y","/sim/estimate/x500_0/attitude/quaternion/z"]}]]>
+</params>
+      <script>
+<![CDATA[-- pj-script: luau
 local function _pj_make()
 
   return function(time, value, v1, v2, v3)
@@ -254,7 +355,8 @@ T.__index = T
 function T.create(_) return setmetatable({ fn = _pj_make() }, T) end
 function T:calculate(t, v, ...) return self.fn(t, v, ...) end
 return T
-]]></script>
+]]>
+</script>
     </transform>
     <transform api_version="1" backend="luau" id="attitude/truth/roll_deg" owner_plugin="toolbox-transform-editor">
       <input column="2" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/w" name="/sim/truth/x500_0/state/pose/orientation/w" topic="/sim/truth/x500_0/state"/>
@@ -264,8 +366,11 @@ return T
       <output name="attitude/truth/roll_deg"/>
       <output name="attitude/truth/pitch_deg"/>
       <output name="attitude/truth/yaw_deg"/>
-      <params><![CDATA[{"extra_sources":["/sim/truth/x500_0/state/pose/orientation/x","/sim/truth/x500_0/state/pose/orientation/y","/sim/truth/x500_0/state/pose/orientation/z"],"function_body":"local w, x, y, z = value, v1, v2, v3\nlocal roll = math.deg(math.atan2(\n    2*(w*x + y*z),\n    1 - 2*(x*x + y*y)\n))\nlocal pitch = math.deg(math.asin(\n    math.max(-1, math.min(1, 2*(w*y - z*x)))\n))\nlocal yaw = math.deg(math.atan2(\n    2*(w*z + x*y),\n    1 - 2*(y*y + z*z)\n))\nreturn roll, pitch, yaw","global_code":"","language":"luau","mode":"single","output_name":"attitude/truth/roll_deg,attitude/truth/pitch_deg,attitude/truth/yaw_deg","primary_index":0,"source_series":"/sim/truth/x500_0/state/pose/orientation/w","sources":["/sim/truth/x500_0/state/pose/orientation/w","/sim/truth/x500_0/state/pose/orientation/x","/sim/truth/x500_0/state/pose/orientation/y","/sim/truth/x500_0/state/pose/orientation/z"]}]]></params>
-      <script><![CDATA[-- pj-script: luau
+      <params>
+<![CDATA[{"extra_sources":["/sim/truth/x500_0/state/pose/orientation/x","/sim/truth/x500_0/state/pose/orientation/y","/sim/truth/x500_0/state/pose/orientation/z"],"function_body":"local w, x, y, z = value, v1, v2, v3\nlocal roll = math.deg(math.atan2(\n    2*(w*x + y*z),\n    1 - 2*(x*x + y*y)\n))\nlocal pitch = math.deg(math.asin(\n    math.max(-1, math.min(1, 2*(w*y - z*x)))\n))\nlocal yaw = math.deg(math.atan2(\n    2*(w*z + x*y),\n    1 - 2*(y*y + z*z)\n))\nreturn roll, pitch, yaw","global_code":"","language":"luau","mode":"single","output_name":"attitude/truth/roll_deg,attitude/truth/pitch_deg,attitude/truth/yaw_deg","primary_index":0,"source_series":"/sim/truth/x500_0/state/pose/orientation/w","sources":["/sim/truth/x500_0/state/pose/orientation/w","/sim/truth/x500_0/state/pose/orientation/x","/sim/truth/x500_0/state/pose/orientation/y","/sim/truth/x500_0/state/pose/orientation/z"]}]]>
+</params>
+      <script>
+<![CDATA[-- pj-script: luau
 local function _pj_make()
 
   return function(time, value, v1, v2, v3)
@@ -289,9 +394,66 @@ T.__index = T
 function T.create(_) return setmetatable({ fn = _pj_make() }, T) end
 function T:calculate(t, v, ...) return self.fn(t, v, ...) end
 return T
-]]></script>
+]]>
+</script>
     </transform>
-  </data_processors>
+  <transform api_version="1" backend="luau" id="q_beta_deg" owner_plugin="toolbox-transform-editor">
+<input column="2" dataset_source="[stream] Foxglove Bridge" field="q_beta" name="/seeker/observation/q_beta" topic="/seeker/observation"/>
+<output name="q_beta_deg"/>
+<params>
+<![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "q_beta_deg", "primary_index": 0, "source_series": "/seeker/observation/q_beta", "sources": ["/seeker/observation/q_beta"]}]]>
+</params>
+<script>
+<![CDATA[-- pj-script: luau
+local T = { id = "q_beta_deg", name = "q_beta_deg", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value)
+return math.deg(value)
+end
+return T
+]]>
+</script>
+</transform>
+<transform api_version="1" backend="luau" id="q_alpha_deg" owner_plugin="toolbox-transform-editor">
+<input column="2" dataset_source="[stream] Foxglove Bridge" field="q_alpha" name="/seeker/observation/q_alpha" topic="/seeker/observation"/>
+<output name="q_alpha_deg"/>
+<params>
+<![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "q_alpha_deg", "primary_index": 0, "source_series": "/seeker/observation/q_alpha", "sources": ["/seeker/observation/q_alpha"]}]]>
+</params>
+<script>
+<![CDATA[-- pj-script: luau
+local T = { id = "q_alpha_deg", name = "q_alpha_deg", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value)
+return math.deg(value)
+end
+return T
+]]>
+</script>
+</transform>
+<transform api_version="1" backend="luau" id="target_distance" owner_plugin="toolbox-transform-editor">
+<input column="2" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/evaluation/target_point/relative_position/vector/x" topic="/sim/evaluation/target_point/relative_position"/>
+<input column="3" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/evaluation/target_point/relative_position/vector/y" topic="/sim/evaluation/target_point/relative_position"/>
+<input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/evaluation/target_point/relative_position/vector/z" topic="/sim/evaluation/target_point/relative_position"/>
+<output name="target_distance"/>
+<params>
+<![CDATA[{"extra_sources": ["/sim/evaluation/target_point/relative_position/vector/y", "/sim/evaluation/target_point/relative_position/vector/z"], "function_body": "return math.sqrt(value*value + v1*v1 + v2*v2)", "global_code": "", "language": "luau", "mode": "single", "output_name": "target_distance", "primary_index": 0, "source_series": "/sim/evaluation/target_point/relative_position/vector/x", "sources": ["/sim/evaluation/target_point/relative_position/vector/x", "/sim/evaluation/target_point/relative_position/vector/y", "/sim/evaluation/target_point/relative_position/vector/z"]}]]>
+</params>
+<script>
+<![CDATA[-- pj-script: luau
+local T = { id = "target_distance", name = "target_distance", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value, v1, v2)
+return math.sqrt(value*value + v1*v1 + v2*v2)
+end
+return T
+]]>
+</script>
+</transform>
+</data_processors>
   <right_panel_state splitter_sizes="1567,0" style="0" width="1"/>
   <left_panel_state sources_tab="stream" streaming_buffer="5" streaming_source="Foxglove Bridge"/>
   <curve_list_state custom_filter="" datasets_filter="" show_topics="false" show_values="false"/>

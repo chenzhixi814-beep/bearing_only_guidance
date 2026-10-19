@@ -145,6 +145,8 @@ def main():
         elif sample_stamp_ns is not None and stamp_ns < sample_stamp_ns:
             record_reset('truth timestamp moved backward')
             return
+        if not msg.x500_valid:
+            return
         sample = stamp_ns
         sample_stamp_ns = stamp_ns
         epoch = new_epoch
@@ -198,7 +200,7 @@ def main():
             if not stats_fresh: missing.append('fresh Gazebo world statistics')
             imu_ready = imu_progress_received is not None
             if not imu_ready: missing.append('PX4 IMU')
-            if sample is None: missing.append('complete truth / target motion plugin')
+            if sample is None: missing.append('valid X500 truth / world system')
             if clock_ns is None or clocks != 1: missing.append('Gazebo ROS clock')
             if not bridge_ok: missing.append('Foxglove WebSocket handshake')
             reason = monitor_failure_reason(ready, stats_fresh, missing, now, init_deadline)

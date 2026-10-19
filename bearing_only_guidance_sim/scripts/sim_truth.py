@@ -9,6 +9,7 @@ from rclpy.qos import qos_profile_sensor_data
 from bearing_only_guidance_msgs.msg import TruthSnapshot
 from px4_msgs.msg import VehicleLocalPosition
 from simulation_interfaces.msg import EntityState
+from geometry_msgs.msg import Vector3Stamped
 from frame_math import enu_to_ned, ned_to_enu, gazebo_orientation_to_ned_frd
 
 
@@ -101,6 +102,7 @@ class SimTruth(Node):
         self.publishers_by_entity = {
             name: self.create_publisher(EntityState, f'/sim/truth/{name}/state', 10)
             for name in ('target_point', 'target_drone')}
+        self.relative_publisher = self.create_publisher(Vector3Stamped, '/sim/evaluation/target_point/relative_position', 10)
         self.local_frame = EkfRelativeTruth()
         self.last_alignment_status = None
         self.local_publisher = self.create_publisher(
@@ -110,8 +112,17 @@ class SimTruth(Node):
                                  self.local_frame.set_reference, qos_profile_sensor_data)
 
     def on_snapshot(self, msg):
-        for name, state in zip(self.publishers_by_entity, (msg.target_point, msg.target_drone)):
-            self.publishers_by_entity[name].publish(state)
+        if msg.x500_valid and msg.target_point_valid:
+            evaluation = Vector3Stamped()
+            evaluation.header = msg.header
+            for axis in 'xyz':
+                setattr(evaluation.vector, axis, getattr(msg.target_point.pose.position, axis) - getattr(msg.x500.pose.position, axis))
+            self.relative_publisher.publish(evaluation)
+        for name in self.publishers_by_entity:
+            if getattr(msg, name + '_valid'):
+                self.publishers_by_entity[name].publish(getattr(msg, name))
+        if not msg.x500_valid:
+            return
         relative = self.local_frame.convert(msg)
         if self.local_frame.status != self.last_alignment_status:
             log = self.get_logger().error if self.local_frame.invalid else self.get_logger().info

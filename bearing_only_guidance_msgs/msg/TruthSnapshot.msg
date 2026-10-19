@@ -8,3 +8,8 @@ uint64 epoch
 simulation_interfaces/EntityState x500
 simulation_interfaces/EntityState target_point
 simulation_interfaces/EntityState target_drone
+
+# Per-entity validity. Missing/invalid state numeric fields are NaN, never stale.
+bool x500_valid
+bool target_point_valid
+bool target_drone_valid

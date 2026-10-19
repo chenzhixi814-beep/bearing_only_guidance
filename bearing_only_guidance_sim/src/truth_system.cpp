@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <random>
+#include <iostream>
 #include <gz/plugin/Register.hh>
 #include <gz/sim/System.hh>
 #include <gz/sim/Model.hh>
@@ -72,12 +73,31 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     result.acceleration.angular.x = result.acceleration.angular.y = result.acceleration.angular.z = nan;
     return result;
   }
+  static State Missing(int64_t ns) {
+    State state;
+    state.header.stamp = rclcpp::Time(ns); state.header.frame_id = "gazebo_world_ned";
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    state.pose.position.x = state.pose.position.y = state.pose.position.z = nan;
+    state.pose.orientation.x = state.pose.orientation.y = state.pose.orientation.z = state.pose.orientation.w = nan;
+    state.twist.linear.x = state.twist.linear.y = state.twist.linear.z = nan;
+    state.twist.angular.x = state.twist.angular.y = state.twist.angular.z = nan;
+    state.acceleration.linear.x = state.acceleration.linear.y = state.acceleration.linear.z = nan;
+    state.acceleration.angular.x = state.acceleration.angular.y = state.acceleration.angular.z = nan;
+    return state;
+  }
  public:
   ~TruthSystem() override { if (context) context->shutdown("Gazebo system destroyed"); }
   void Configure(const gz::sim::Entity &entity, const std::shared_ptr<const sdf::Element> &sdf,
                  gz::sim::EntityComponentManager &ecm, gz::sim::EventManager &) override {
-    target = entity;
-    world = ecm.EntityByComponents(gz::sim::components::World());
+    if (!ecm.Component<gz::sim::components::World>(entity)) {
+      const auto name = ecm.Component<gz::sim::components::Name>(entity);
+      std::cerr << "TruthSystem rejected non-world entity id=" << entity
+                << " name=" << (name ? name->Data() : "<none>")
+                << "; actual world id=" << ecm.EntityByComponents(gz::sim::components::World())
+                << std::endl;
+      return;  // Reject the attachment without aborting the Gazebo server.
+    }
+    world = entity;
     mode = sdf->Get<std::string>("mode");
     start = Vec(sdf->Get<double>("start_x"), sdf->Get<double>("start_y"), sdf->Get<double>("start_z"));
     center = Vec(sdf->Get<double>("center_x"), sdf->Get<double>("center_y"), start.Z());
@@ -102,10 +122,12 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     Report("INITIALIZED: motion and PostUpdate sampler");
   }
   void Reset(const gz::sim::UpdateInfo &, gz::sim::EntityComponentManager &) override {
+    if (!node) return;
     ++epoch; start_ns = previous_ns = next_ns = applied_ns = -1;
     Report("RESET: rediscovering entities");
   }
   void PreUpdate(const gz::sim::UpdateInfo &info, gz::sim::EntityComponentManager &ecm) override {
+    if (!node) return;
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
     if (previous_ns >= 0 && ns < previous_ns) Reset(info, ecm);
     previous_ns = ns;
@@ -117,6 +139,8 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       if (link) gz::sim::Link(link).EnableVelocityChecks(ecm);
     }
     if (info.paused) return;
+    target = Find(ecm, "target_drone");
+    if (!target) { applied_ns = -1; return; }
     if (start_ns < 0) start_ns = ns;
     const double elapsed = (ns - start_ns) * 1e-9;
     Vec position = start; double yaw = 0; velocity = Vec::Zero;
@@ -138,40 +162,55 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
   }
   void PostUpdate(const gz::sim::UpdateInfo &info,
                   const gz::sim::EntityComponentManager &ecm) override {
-    if (info.paused) return;
+    if (!node || info.paused) return;
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
     rosgraph_msgs::msg::Clock tick; tick.clock = rclcpp::Time(ns); clock->publish(tick);
     if (next_ns >= 0 && ns < next_ns) return;
     // Anchor deadlines to simulated time; never synthesize missed samples.
     if (next_ns < 0) next_ns = ns;
     do { next_ns += 20000000; } while (next_ns <= ns);
+    Snapshot msg; msg.header.stamp = tick.clock; msg.header.frame_id = "gazebo_world_ned";
+    msg.run_id = run_id; msg.epoch = epoch;
+    msg.x500 = Missing(ns); msg.target_point = Missing(ns); msg.target_drone = Missing(ns);
+    auto x500 = Find(ecm, "x500_0"), point = Find(ecm, "target_point");
     try {
-      auto x500 = Find(ecm, "x500_0"), point = Find(ecm, "target_point");
-      if (!x500 || !point || !ecm.HasEntity(target)) throw std::runtime_error("missing entity");
+      if (!x500) throw std::runtime_error("missing x500");
       auto link_id = gz::sim::Model(x500).LinkByName(ecm, "base_link");
       if (!link_id) link_id = gz::sim::Model(x500).CanonicalLink(ecm);
       gz::sim::Link link(link_id);
       auto pose = link.WorldPose(ecm);
       auto inertial = ecm.Component<gz::sim::components::Inertial>(link_id);
       if (!pose || !inertial) throw std::runtime_error("missing physical link pose/inertia");
-      // Reference point is the base link inertial COM; orientation stays body FLU.
       const auto offset = inertial->Data().Pose().Pos();
       auto v = link.WorldLinearVelocity(ecm, offset);
       if (!v) throw std::runtime_error("missing physical link velocity");
       pose->Pos() += pose->Rot().RotateVector(offset);
-      const auto actual = gz::sim::worldPose(target, ecm);
-      if (applied_ns != ns || !actual.IsFinite() ||
-          (actual.Pos() - applied.Pos()).Length() > 1e-6 ||
-          std::abs(std::abs(actual.Rot().Dot(applied.Rot())) - 1.0) > 1e-6)
-        throw std::runtime_error("trajectory command not applied in current step");
-      Snapshot msg; msg.header.stamp = tick.clock; msg.header.frame_id = "gazebo_world_ned";
-      msg.run_id = run_id; msg.epoch = epoch;
       msg.x500 = Convert(ns, *pose, *v);
-      msg.target_point = Convert(ns, gz::sim::worldPose(point, ecm), Vec::Zero);
-      msg.target_drone = Convert(ns, actual, velocity);
-      publisher->publish(msg);
-      Report("VALID: complete synchronous snapshot");
-    } catch (const std::exception &error) { Report(std::string("INVALID: ") + error.what()); }
+      msg.x500_valid = true;
+    } catch (const std::exception &) {}  // Per-entity validity; clock never depends on a model.
+    try {
+      if (point) {
+        msg.target_point = Convert(ns, gz::sim::worldPose(point, ecm), Vec::Zero);
+        msg.target_point_valid = true;
+      }
+    } catch (const std::exception &) {}
+    try {
+      const auto current_target = Find(ecm, "target_drone");
+      if (current_target && current_target == target && applied_ns == ns) {
+        const auto actual = gz::sim::worldPose(current_target, ecm);
+        if (!actual.IsFinite() || (actual.Pos() - applied.Pos()).Length() > 1e-6 ||
+            std::abs(std::abs(actual.Rot().Dot(applied.Rot())) - 1.0) > 1e-6)
+          throw std::runtime_error("trajectory command not applied in current step");
+        msg.target_drone = Convert(ns, actual, velocity);
+        msg.target_drone_valid = true;
+      }
+    } catch (const std::exception &) {}
+    publisher->publish(msg);
+    Report(msg.x500_valid && msg.target_point_valid && msg.target_drone_valid
+      ? "VALID: complete synchronous snapshot"
+      : "PARTIAL: x500=" + std::to_string(msg.x500_valid) +
+        " target_point=" + std::to_string(msg.target_point_valid) +
+        " target_drone=" + std::to_string(msg.target_drone_valid));
   }
 };
 }

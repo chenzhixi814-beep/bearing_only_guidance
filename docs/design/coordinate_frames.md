@@ -1,5 +1,6 @@
 # 坐标系与视线角定义（草案 v0.8）
 
+> 2026-10-19 实施基线：本次采用全空间、无噪声/延迟、零杆臂的理想 C 系测角与局部 NED 恒速速度 Offboard；不考虑安装偏角或 FOV。本文相机和有限视场分析为后续方案，不限制当前理想试验。消息和控制均为 rad，只有 PJ 显示转为 deg。接口见 [simulation_interfaces.md](simulation_interfaces.md)。
 > 本文是供修改的接口草案。标为“已知”的内容来自当前 PX4 消息定义或 Gazebo/ROS 约定；固定相机按名义 30° 安装分析，完整外参仍待标定。本文保留 `C/F` 坐标含义，不要求保留旧跟踪或制导方法；当前选型见[单目纯方位制导分析](monocular_bearing_only_guidance.md)。修改约定时，应同时更新[仿真需求说明](simulation_requirements_draft.md)。
 
 ## 1. 坐标系总览

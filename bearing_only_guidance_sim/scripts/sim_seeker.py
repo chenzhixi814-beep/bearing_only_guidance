@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Interface skeleton only: no bearing, tracking, evaluation or control math."""
+"""Ideal full-sphere, zero-lever-arm bearing sensor from synchronous truth."""
 import argparse
 import math
 import rclpy
 from rclpy.node import Node
 from bearing_only_guidance_msgs.msg import BearingObservation, TruthSnapshot
 from target_config import load_target_config
+from guidance_math import bearing
 
 
-def observation(snapshot):
+def observation(snapshot, tracked_target="target_point"):
     msg = BearingObservation()
     msg.header.stamp = snapshot.header.stamp
     msg.header.frame_id = 'body_guidance_c'
@@ -16,7 +17,17 @@ def observation(snapshot):
     msg.q_beta = msg.q_alpha = math.nan
     msg.valid = False
     msg.status = BearingObservation.NOT_IMPLEMENTED
-    msg.reason = 'NOT_IMPLEMENTED'
+    try:
+        if not snapshot.x500_valid or not getattr(snapshot, tracked_target + '_valid'):
+            raise ValueError('missing or invalid x500 / ' + tracked_target)
+        source = snapshot.x500.pose
+        target = getattr(snapshot, tracked_target).pose.position
+        relative = tuple(getattr(target, a)-getattr(source.position, a) for a in 'xyz')
+        q = source.orientation
+        msg.q_beta, msg.q_alpha = bearing(relative, (q.w, q.x, q.y, q.z))
+        msg.valid, msg.status, msg.reason = True, BearingObservation.VALID, 'VALID'
+    except ValueError as exc:
+        msg.status, msg.reason = BearingObservation.INVALID_GEOMETRY, str(exc)
     return msg
 
 
@@ -26,12 +37,10 @@ class SimSeeker(Node):
         self.tracked_target = tracked_target
         self.output = self.create_publisher(BearingObservation, '/seeker/observation', 10)
         self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.on_snapshot, 10)
-        self.get_logger().info(f'Interface skeleton enabled; selected {tracked_target}; all observations invalid')
+        self.get_logger().info(f'Ideal full-sphere seeker enabled; selected {tracked_target}; angles rad')
 
     def on_snapshot(self, msg):
-        # Resolve selection now; the future sensor implementation belongs here.
-        selected = getattr(msg, self.tracked_target)
-        self.output.publish(observation(msg))
+        self.output.publish(observation(msg, self.tracked_target))
 
 
 def main():

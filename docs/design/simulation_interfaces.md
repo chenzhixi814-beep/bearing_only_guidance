@@ -2,7 +2,9 @@
 
 ## 已实现：同步真值
 
-`guidance_truth_system` 通过 `target_drone` SDF 加载，在 `PreUpdate` 执行解析轨迹，在物理计算后的 `PostUpdate` 读取同一步状态。只有实际目标位姿与本步命令一致、三个实体齐全且有限时，才发布 `/sim/truth/snapshot`（`bearing_only_guidance_msgs/msg/TruthSnapshot`）。`/sim/truth/status` 提供初始化、有效、重置或缺失原因（reliable/transient-local/depth 1）。该链路无需 PX4 DDS groundtruth 扩展。
+`guidance_truth_system` 由 `load_world_system.py` 通过 Gazebo 的 `/world/<world>/entity/system/add` 服务挂载到 **world 实体**。插件拒绝挂载到任何模型；目标生成脚本只创建可视模型，不承载公共设施。在 `PreUpdate` 执行存在的运动目标轨迹，在物理计算后的 `PostUpdate` 读取同一步状态，发布 `/sim/truth/snapshot`（`bearing_only_guidance_msgs/msg/TruthSnapshot`）。`/clock` 的生命周期仅依赖 world，与任何目标或载机模型无关。`/sim/truth/status` 提供 INITIALIZED、VALID、PARTIAL（各实体有效标志）或 RESET（reliable/transient-local/depth 1）。该链路无需 PX4 DDS groundtruth 扩展。
+
+每个快照携带 `x500_valid`、`target_point_valid`、`target_drone_valid`。缺失或异常实体只影响其自身标志；对应 EntityState 保留本步 Header，数值字段全 NaN，绝不复用旧值或伪造零值。其他实体继续有效采样，整个 world 即使没有模型也仍然发布时钟与无效实体快照。
 
 采样按仿真时间 20 ms 截止点调度，使用实际物理步时间，步长不整除时有至多一步量化误差；不补造遗漏样本。墙钟传输延迟不会改写采样时间。暂停不新增样本；重置递增 `epoch`，清空轨迹/采样时间并重新发现实体；插件重启改变 `run_id`。消费者只能在相同 `(run_id, epoch)` 内配对，且仍应检查采样时间新鲜度。
 
@@ -12,7 +14,7 @@ X500 的位置参考点为物理 `base_link` 惯性参数中的质心，姿态�
 
 固定目标位置取实际模型位姿，速度零。运动目标位置取实际应用的位姿，速度取同一系统本步执行的解析轨迹导数，**不使用静态可视模型默认速度组件**。直线折返点采用离开端点的单侧速度，瞬时不连续；圆周速度与圆切线一致。参考公式仍在 `target_drone_trajectory.py`，真实 C++ 系统由集成测试核对。
 
-`sim_truth` 将完整快照发布为三个 `/sim/truth/.../state`。两个目标直接拆分；X500 的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
+`sim_truth` 只将各有效实体发布到对应 `/sim/truth/.../state`。目标缺失时停止其自身 state，红球或 X500 无效时停发相对位置评估；其他流继续。两个有效目标直接拆分；X500 的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
 
 用于 PJ 位置对比的 `/sim/truth/x500_0/state`（`EntityState`）直接采用补偿位置，删除临时 `state_spawn_relative` 话题。原点改为 **EKF 建立局部参考的仿真时刻对应的 X500 真值位置**，不再采用模型刚生成的首帧。节点等待 PX4 局部位置中的有效全局参考，以 `ref_timestamp` 选择真值历史样本；不足整采样点时线性插值，括区最大 40 ms，历史最多 3000 个样本。原点的三轴数值只取 Gazebo 真值，不使用 PX4 的估计位置或参考经纬高计算平移。
 
@@ -20,18 +22,18 @@ X500 的位置参考点为物理 `base_link` 惯性参数中的质心，姿态�
 
 输出位置为 `p_world_ned - p_truth_at_reference`，`header.frame_id=gazebo_ekf_initial_ned`。时间戳、姿态、速度和其他字段保留输入值。原点建立前或无法找到真值括区时不输出补偿数据；不会退回首帧、最近到达样本或外推。新 run/epoch 清空历史和参考，EKF 参考时刻变化后停发并要求重启；原点一旦确定保持固定。日志打印采用的真值原点、参考仿真时间及时间段。原始世界真值仍在 `/sim/truth/snapshot.x500` 中，两个目标的 `state` 保持世界原点。PJ 三轴位置、速度统一使用 `/sim/truth/x500_0/state`；平移不改变速度分量。
 
-## 接口骨架：导引头
+## 理想虚拟导引头
 
-默认不启动。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。输出 `/seeker/observation`：
+默认不启动。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。只检查 X500 与所选目标的有效性；删除其他目标不影响测角。所选目标缺失时持续输出带原采样时间的无效观测，制导停止心跳/轨迹，但不关闭 Gazebo。输出 `/seeker/observation`：
 
 | 字段 | 约定 |
 |---|---|
 | `header.stamp` | 原输入采样时间 |
 | `header.frame_id` | `body_guidance_c`，已定义的机体制导系 C |
 | `run_id`、`epoch` | 输入时间段标识 |
-| `q_beta`、`q_alpha` | 弧度；当前永远 NaN |
-| `valid` | 当前永远 false |
-| `status`、`reason` | `NOT_IMPLEMENTED` |
+| `q_beta`、`q_alpha` | 弧度；按 C 系两角定义，几何无效为 NaN |
+| `valid` | 几何有效时 true |
+| `status`、`reason` | VALID=0；保留 NOT_IMPLEMENTED=1；INVALID_GEOMETRY=2 并附原因 |
 
 QoS 为 reliable、volatile、keep-last 10。输出没有目标位置、速度、距离、真值姿态或角速率。该节点不发布 PX4 控制命令。下游必须检查有效性、时间段及采样时间，不能把可靠传输等同于新鲜数据。
 
@@ -39,10 +41,28 @@ QoS 为 reliable、volatile、keep-last 10。输出没有目标位置、速度�
 
 唯一 ROS `/clock` 发布者是 Gazebo 采样系统，发布物理更新的仿真时间；所有本项目 ROS 节点使用 `use_sim_time=true`。不要同时启动其他 clock bridge，监视器检测多源后会结束会话。
 
-uORB 原始时间字段通常为 PX4 启动后微秒。DDS 客户端可能根据时间同步偏移转换为 ROS 端的时间基准；不能从字段名或消息注释推断其仍是启动后时间。Gazebo 时间独立，重置时可回退。**尚未实现 PX4 估计状态与 Gazebo 的时间及局部原点映射**。可选 PX4 groundtruth 速度来自外部桥接代码的位置差分，不是本接口物理 link 速度。
+uORB 原始时间字段通常为 PX4 启动后微秒。DDS 客户端可能根据时间同步偏移转换为 ROS 端的时间基准；不能从字段名或消息注释推断其仍是启动后时间。Gazebo 时间独立，重置时可回退。本机启动器设 `UXRCE_DDS_SYNCT=0`，在 Gazebo lockstep 下统一采样时钟；位置比较按上述真值参考平移。实机或不同配置仍需显式时间和空间标定。可选 PX4 groundtruth 速度来自外部桥接代码的位置差分，不是本接口物理 link 速度。
 
 精确离线评估入口为 [`aligned_evaluator.py`](../../bearing_only_guidance_sim/scripts/aligned_evaluator.py)。它读取归一化 JSONL 真值/估计记录、显式时间分段映射与空间标定，输出独立 JSONL 误差记录；不会订阅、改写或重发布既有曲线。映射段必须按已知初始化条件或独立标定产生，不能通过整段估计轨迹拟合得到。缺失段、超出标定区间、真值插值区间过大、PX4 重置计数不匹配及跨 `(run_id, epoch)` 配对均拒绝给出有效误差。接口和记录格式见 [`aligned_evaluator.md`](aligned_evaluator.md)。目前尚无经独立标定的本机时间映射和 `T_NG` 数值，故工具不会自行生成可用于实验结论的标定。
 
-测角公式、FOV、噪声、遮挡、跟踪、固定制导系冻结、评估及控制均未实现；坐标定义文档中这些部分仍为未来设计。
+当前已实现全空间、无噪声/延迟、零杆臂的理想测角、NED 恒速速度 Offboard 与目标相对位置评估。安装偏角、FOV、遮挡、固定 F 系冻结、到达判定、自动减速和轨迹优化留待后续；本次理想模型优先于相机方案草案中的 FOV 约束。
 
 Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1Link.html)，速度检查在 PreUpdate 中启用。
+
+
+## 速度制导与监视接口
+
+`velocity_guidance.py` 仅订阅 `/seeker/observation`、`/fmu/out/vehicle_attitude`、`/fmu/out/vehicle_local_position_v1`、`/fmu/out/vehicle_control_mode`。从 `q_alpha=α`、`q_beta=β` 重建 `ℓ_C=[cosα cosβ,sinα,−cosα sinβ]`，按 `R_NB_est R_BC` 恢复 NED，并输出 `v_d=guidance_speed ℓ_N`。无目标真值或距离输入。
+
+姿态缓存 2 s；在观测采样时刻 SLERP（最短四元数弧，括区 ≤100 ms，不外推）。测角、姿态和速度 ≤0.5 s，控制模式 ≤0.6 s（适配 PX4 Commander 的约 504 ms 稳态周期）；时间回退、观测段变化、姿态重置、无效速度或非有限数清空缓存，停发心跳/速度。接管中故障锁定到收到非 Offboard 模式，随后重新准备。50 Hz 仿真时钟心跳先于轨迹，连续 >1 s 才 ready；手动仅心跳，Offboard 且 armed 且 ready 才发轨迹。
+
+| 话题 | 类型 / 时间 / 单位 |
+|---|---|
+| `/sim/guidance/los_ned` | Vector3Stamped；匹配观测采样时间；local_ned，无量纲 |
+| `/sim/guidance/velocity_setpoint` | Vector3Stamped；输入有效时发布期望速度，包含手动阶段预览；当前计算周期时间；local_ned，m/s |
+| `/sim/guidance/status` | GuidanceStatus；当前周期 Header；ready、offboard_active、heartbeat_published、setpoint_published、observation_age（s，缺失为 NaN）、reason |
+| `/sim/evaluation/target_point/relative_position` | Vector3Stamped；原同步真值 Header；gazebo_world_ned，m；由 sim_truth 独立计算，控制器不读取 |
+
+`/fmu/in/offboard_control_mode` 只有 velocity=true；`/fmu/in/trajectory_setpoint` 的 position、acceleration、jerk 全 NaN，velocity=NED，yaw=每次接管锁存估计航向（rad），yawspeed=0。时间戳为当前仿真时间微秒；不发 VehicleCommand。发布与模式约束参考 [PX4 Offboard](https://docs.px4.io/main/en/flight_modes/offboard)。
+
+world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system/add 请求；服务已公布不代表 world 实体已构造。错误挂载只输出诊断并停用该插件，不再抛出异常终止 Gazebo。

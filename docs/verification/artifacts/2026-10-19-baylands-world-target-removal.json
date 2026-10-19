@@ -1,0 +1,23 @@
+{
+  "target_drone": {
+    "snapshots": 101,
+    "clock_ticks": 500,
+    "x500_valid": true,
+    "target_point_valid": true,
+    "target_drone_valid": false,
+    "seeker_valid": true,
+    "guidance_ready": true,
+    "heartbeats": 100
+  },
+  "target_point": {
+    "snapshots": 100,
+    "clock_ticks": 500,
+    "x500_valid": true,
+    "target_point_valid": false,
+    "target_drone_valid": false,
+    "seeker_valid": false,
+    "guidance_ready": false,
+    "heartbeats": 0
+  },
+  "ok": true
+}

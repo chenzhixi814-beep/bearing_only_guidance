@@ -77,8 +77,8 @@ def server():
                             elif topic == IMU_TOPIC:
                                 msg = SensorCombined()
                             else:
-                                msg = BearingObservation(); msg.status = msg.NOT_IMPLEMENTED
-                                msg.q_beta = msg.q_alpha = float('nan')
+                                msg = BearingObservation(); msg.status = msg.VALID; msg.valid = True
+                                msg.q_beta = msg.q_alpha = 0.0
                             payload = bytes([1]) + struct.pack('<IQ', i, 0) + serialize_message(msg)
                             connection.sendall(frame(2, payload))
                     # Let the client's bounded sample window end.

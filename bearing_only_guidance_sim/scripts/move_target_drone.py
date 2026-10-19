@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spawn and move a visual target using Gazebo simulation time."""
+"""Spawn a visual target; world-owned simulation system drives its motion."""
 
 import argparse
 import math
@@ -79,22 +79,6 @@ def main():
             raise RuntimeError('target_drone already exists; start a clean world')
         else:
             sdf = ET.parse(args.model_sdf)
-            model = sdf.getroot().find('model')
-            plugin = ET.SubElement(model, 'plugin', {
-                'filename': 'guidance_truth_system',
-                'name': 'bearing_only_guidance::TruthSystem',
-            })
-            values = {
-                'mode': args.mode,
-                'start_x': args.x, 'start_y': args.y, 'start_z': args.z,
-                'center_x': args.center_x, 'center_y': args.center_y,
-                'speed': args.speed,
-                'line_dir_x': args.line_dir_x, 'line_dir_y': args.line_dir_y,
-                'line_length': args.line_length,
-                'circle_radius': args.circle_radius,
-            }
-            for key, value in values.items():
-                ET.SubElement(plugin, key).text = str(value)
             factory = EntityFactory()
             factory.sdf = ET.tostring(sdf.getroot(), encoding='unicode')
             factory.name = 'target_drone'

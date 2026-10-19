@@ -4,13 +4,19 @@
 flowchart LR
   PX4[PX4 uORB] --> DDS[MicroXRCE DDS]
   DDS --> ROS[原 PX4 ROS 话题]
-  GZ[Gazebo 物理步与目标轨迹] --> SNAP[同步 TruthSnapshot]
+  GZ[world 层公共系统：时钟/物理采样/目标轨迹] --> SNAP[同步 TruthSnapshot + 每实体有效标志]
   GZ --> CLOCK[唯一 ROS /clock]
   SNAP --> SPLIT[sim_truth 拆分]
   SPLIT --> LEGACY[目标 EntityState 话题]
   SPLIT --> REL[X500 state 初始化参考点相对真值]
-  SNAP --> SEEK[可选 sim_seeker 骨架]
-  SEEK --> OBS[无效 BearingObservation]
+  SNAP --> SEEK[可选 sim_seeker 理想测角]
+  SEEK --> OBS[C 系两角 rad]
+  OBS --> GUIDE[velocity_guidance]
+  ROS --> GUIDE
+  GUIDE --> CMD[心跳与人工速度 Offboard]
+  GUIDE --> BRIDGE
+  SPLIT --> EVAL[独立目标相对位置评估]
+  EVAL --> BRIDGE
   ROS --> BRIDGE[Foxglove Bridge]
   LEGACY --> BRIDGE
   REL --> BRIDGE
@@ -28,3 +34,13 @@ PJ 布局已从原始 `/fmu` 字段改为 `plot_samples.py` 输出的五个带 H
 启动器固定 `PX4_PARAM_UXRCE_DDS_SYNCT=0`；所有 PJ 曲线应使用消息时间戳，
 从仿真零点起计秒，切换后清空旧缓存。详细话题映射、恢复参数及手动测试见
 [bearing_only_guidance_sim/README.md](../../bearing_only_guidance_sim/README.md)。
+
+
+## 人工速度 Offboard 数据流（2026-10-19）
+
+启用 `enable_velocity_guidance:=true`（`guidance_speed:=1.0` m/s）自动启动 seeker，目标必须为 target_point。同步真值 → C 系两角（rad）→ 采样时刻估计姿态 SLERP → NED 单位 LOS → PX4 速度设定值。PX4 自身速度环闭合；独立 sim_truth 相对位置/距离仅送 PJ。
+手动飞行时连续 50 Hz 心跳超过 1 s 提示可接管；用户拨杆切入且 armed 后才发轨迹，切回即停发。故障停止心跳/指令，接管故障需先人工切回再重新准备。
+新增 guidance_seeker / guidance_velocity / guidance_status / guidance_target 四页，保留八个旧页。沿用消息 Header 时间戳；仅显示层将测角乘 180/π，名称 q_beta_deg / q_alpha_deg，轴标题 deg。速度 m/s，位置和距离 m，年龄 s，单位 LOS 无量纲。详情与操作见 [包 README](../../bearing_only_guidance_sim/README.md#虚拟测角与人工速度-offboard)。
+
+
+公共系统通过 world 的 entity/system/add 服务加载，不属于任何模型。删除未选目标仅使其有效标志为 false、单体监视停发；删除所选目标使测角无效并停制导，world 时钟与其他真值仍继续。缺失实体数值为 NaN，消费者必须检查有效标志。

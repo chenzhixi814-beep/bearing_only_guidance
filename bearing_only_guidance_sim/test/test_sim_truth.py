@@ -16,6 +16,7 @@ from px4_msgs.msg import VehicleLocalPosition  # noqa: E402
 
 def snapshot_at(position, run_id='run-a', epoch=0, stamp_ns=12_000_000_000):
     msg = TruthSnapshot()
+    msg.x500_valid = msg.target_point_valid = msg.target_drone_valid = True
     msg.run_id, msg.epoch = run_id, epoch
     msg.header.frame_id = 'gazebo_world_ned'
     msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(stamp_ns, 1_000_000_000)
@@ -170,3 +171,35 @@ def test_circle_tangent():
     south = trajectory('circle', math.pi / 2, **settings)
     assert target_velocity('circle', west, 2, (0, 0)) == pytest.approx((0, -2, 0), abs=1e-12)
     assert target_velocity('circle', south, 2, (0, 0)) == pytest.approx((2, 0, 0), abs=1e-12)
+
+
+def test_missing_targets_only_stop_their_own_monitoring_streams():
+    from types import SimpleNamespace
+    from sim_truth import SimTruth
+
+    class Publisher:
+        def __init__(self): self.messages = []
+        def publish(self, msg): self.messages.append(msg)
+
+    frame = EkfRelativeTruth()
+    frame.set_reference(reference_at(1_000_000_000))
+    node = SimpleNamespace(
+        relative_publisher=Publisher(), local_publisher=Publisher(), local_frame=frame,
+        publishers_by_entity={name: Publisher() for name in ('target_point', 'target_drone')},
+        last_alignment_status=None,
+        get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
+    msg = snapshot_at((0., 0., 0.), stamp_ns=1_000_000_000)
+    SimTruth.on_snapshot(node, msg)
+    msg.target_drone_valid = False
+    msg.header.stamp.nanosec = 20_000_000
+    SimTruth.on_snapshot(node, msg)
+    assert len(node.publishers_by_entity['target_drone'].messages) == 1
+    assert len(node.publishers_by_entity['target_point'].messages) == 2
+    assert len(node.relative_publisher.messages) == 2
+    assert len(node.local_publisher.messages) == 2
+    msg.target_point_valid = False
+    msg.header.stamp.nanosec = 40_000_000
+    SimTruth.on_snapshot(node, msg)
+    assert len(node.publishers_by_entity['target_point'].messages) == 2
+    assert len(node.relative_publisher.messages) == 2
+    assert len(node.local_publisher.messages) == 3

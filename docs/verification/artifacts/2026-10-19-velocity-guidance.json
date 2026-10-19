@@ -1,0 +1,17 @@
+{
+  "counts": {
+    "relative": 597,
+    "observation": 548,
+    "status": 547,
+    "los": 547,
+    "heartbeat": 547
+  },
+  "reasons": {
+    "ready: \u53ef\u62e8\u6746\u5207\u5165 Offboard": 547
+  },
+  "ready_cycles": 547,
+  "shared_sample_timestamps": 414,
+  "max_los_truth_error_rad": 0.001752492921415496,
+  "heartbeat_max_interval_sim_us": 20000,
+  "errors": []
+}
