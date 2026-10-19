@@ -1,0 +1,26 @@
+{
+  "baseline_commit": "849a0b2c99fadc9ffa425d7faffb94ccf71d02ef",
+  "remote_verified": "origin/main matched local main before implementation",
+  "default_origin_ned": [
+    -0.000703968209170024,
+    0.007569591739678626,
+    -0.14103815881241827
+  ],
+  "default_reference_sim_s": 2.1,
+  "offset_origin_ned": [
+    19.98587774762771,
+    10.01289369974605,
+    -0.18367090240214715
+  ],
+  "offset_reference_sim_s": 2.072,
+  "px4_parameter": "UXRCE_DDS_SYNCT: 1 -> 0 observed in PX4 startup log",
+  "colcon_tests": {
+    "tests": 84,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "pj_gui": "Not verified: computer-use inventory exposes no apps or browsers; native control disabled",
+  "pj_local_setting": "Foxglove use_timestamp changed false -> true in ~/.config/PlotJuggler/PlotJuggler4.conf; backup .conf.before-sample-time",
+  "cache": "PJ process is running but no controllable desktop surface is exposed; active process settings/cache unmodified. Confirm use_timestamp and clear old data in PJ before reconnecting"
+}

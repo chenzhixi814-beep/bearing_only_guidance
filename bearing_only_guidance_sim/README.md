@@ -91,3 +91,39 @@ PlotJuggler 同屏监视 PX4 与 Gazebo 时，保留原操作：Foxglove 连接�
 ```
 
 默认检查三路原真值与 PX4 IMU，不要求默认关闭的 seeker。支持 `--host localhost --port 8765 --duration 12`；输出消息计数、共同真值时间戳及错误原因，失败返回非零。暂停测试应单独执行，避免把预期停止采样判为抓流失败。抓流通过不等同于已人工检查 PlotJuggler 桌面曲线。
+
+### PlotJuggler 采样时间轴（本地 SITL）
+
+启动器固定传入 `PX4_PARAM_UXRCE_DDS_SYNCT=0`，在
+`launch.resolved.json` 记录该设置。Gazebo lockstep 的 PX4 微秒时间不再经
+DDS 转为主机时间。此参数可能保存到 SITL 的本机参数文件；退出本启动器后，
+在 PX4 shell 执行 `param set UXRCE_DDS_SYNCT 1`、`param save` 并重启可恢复。
+下次使用本启动器仍会设置为 0。此方案仅用于当前本地 SITL，真实飞控需单独设计时钟同步。
+
+`plot_samples.py` 保留原 `/fmu` 数据，发布以下带 `header.stamp` 的数据：
+
+| 话题 | 类型 | 采样时间（微秒） |
+|---|---|---|
+| `/sim/estimate/x500_0/position` | PointStamped | LocalPosition.timestamp_sample |
+| `/sim/estimate/x500_0/velocity` | Vector3Stamped | LocalPosition.timestamp_sample |
+| `/sim/estimate/x500_0/attitude` | QuaternionStamped | VehicleAttitude.timestamp_sample |
+| `/sim/imu/gyro` | Vector3Stamped | SensorCombined.timestamp |
+| `/sim/imu/acceleration` | Vector3Stamped | timestamp + accelerometer_timestamp_relative |
+
+使用整数拆分秒和纳秒，不使用接收时间；原值不变，四元数仅从 wxyz 排列到 xyzw。
+位置和速度必须各自三个轴均有效；非有限数、无效加速度相对时间、零或负采样时间不输出。
+就绪检查等待全部五路输出。位置真值继续仅减去参考建立时刻的 Gazebo 真值位置，
+初始化期间保持机体静止，估计误差保留。
+
+加载仓库 `plotjuggler/IMU_Data.pj4.xml`。在 Foxglove Bridge 数据源中启用
+消息时间戳（`use_timestamp=true`），停止旧流并清空旧缓存后重新连接；
+不能混用之前的主机时间数据。横轴为从仿真零点起的秒数。
+全部八个页面保留，姿态真值和角度公式现在使用同一个
+`/sim/truth/x500_0/state.pose.orientation` 与其 Header 时间。
+页面范围初始为 0–5 秒，开始流后使用跟随/自动缩放查看当前数据。
+
+手动验收（先构建、source ROS 和工作空间）：
+`python3 bearing_only_guidance_sim/test/manual_plot_sample_time.py`
+检查当前静止 SITL 的 0.5×/1×/2× 和暂停恢复；退出时恢复 1×。
+`python3 bearing_only_guidance_sim/test/manual_plot_sample_delay.py`
+在隔离的 ROS domain 185 中延迟 250 ms 发送原始消息，确认输出采样时间不变。

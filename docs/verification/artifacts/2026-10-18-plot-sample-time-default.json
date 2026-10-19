@@ -1,0 +1,37 @@
+{
+  "0.5": {
+    "measured_rate": 0.49998120120879813,
+    "clock_ns": 29416000000,
+    "sample_ns": {
+      "/sim/estimate/x500_0/position": 29396000000,
+      "/sim/estimate/x500_0/velocity": 29396000000,
+      "/sim/estimate/x500_0/attitude": 29404000000,
+      "/sim/imu/gyro": 29412000000,
+      "/sim/imu/acceleration": 29412000000
+    }
+  },
+  "1.0": {
+    "measured_rate": 0.9985999485413194,
+    "clock_ns": 34404000000,
+    "sample_ns": {
+      "/sim/estimate/x500_0/position": 34396000000,
+      "/sim/estimate/x500_0/velocity": 34396000000,
+      "/sim/estimate/x500_0/attitude": 34404000000,
+      "/sim/imu/gyro": 34404000000,
+      "/sim/imu/acceleration": 34404000000
+    }
+  },
+  "2.0": {
+    "measured_rate": 1.9719395330975822,
+    "clock_ns": 44276000000,
+    "sample_ns": {
+      "/sim/estimate/x500_0/position": 44252000000,
+      "/sim/estimate/x500_0/velocity": 44252000000,
+      "/sim/estimate/x500_0/attitude": 44256000000,
+      "/sim/imu/gyro": 44260000000,
+      "/sim/imu/acceleration": 44260000000
+    }
+  },
+  "pause": "clock held for 2 seconds",
+  "resume": "clock and output samples resumed"
+}

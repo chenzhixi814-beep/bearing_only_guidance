@@ -12,6 +12,7 @@ from rclpy.qos import qos_profile_sensor_data
 from gz.transport import Node as GzNode
 from gz.msgs import world_stats_pb2
 from px4_msgs.msg import SensorCombined
+from plot_samples import OUTPUT_TYPES
 from rosgraph_msgs.msg import Clock
 from bearing_only_guidance_msgs.msg import TruthSnapshot
 
@@ -97,6 +98,7 @@ def main():
     imu_resume_grace_until = 0
     sample = None
     clock_ns = None
+    plotting_received = set()
     ready = False
     epoch = None
     reset_reason = None
@@ -163,6 +165,8 @@ def main():
     node.create_subscription(SensorCombined, '/fmu/out/sensor_combined', on_imu, qos_profile_sensor_data)
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', on_sample, 10)
     node.create_subscription(Clock, '/clock', on_clock, qos_profile_sensor_data)
+    for topic, kind in OUTPUT_TYPES.items():
+        node.create_subscription(kind, topic, lambda msg, topic=topic: plotting_received.add(topic), 10)
     gz.subscribe(world_stats_pb2.WorldStatistics,
                  f'/world/{args.world}/stats', on_world_stats)
     try:
@@ -187,7 +191,7 @@ def main():
             clocks = node.count_publishers('/clock')
             if clocks > 1:
                 raise RuntimeError(f'{clocks} /clock publishers; exactly one is allowed')
-            missing = []
+            missing = [topic for topic in OUTPUT_TYPES if topic not in plotting_received]
             stats_timeout = max(args.imu_timeout, 2.0)
             stats_fresh = (world_stats_received is not None
                            and now - world_stats_received <= stats_timeout)
@@ -209,7 +213,7 @@ def main():
                 raise RuntimeError('truth source interrupted while simulation clock advances')
             if not missing and not ready:
                 ready = True
-                print('[READY] Complete session: IMU, targets/motion, synchronous truth, clock and enabled Bridge', flush=True)
+                print('[READY] Complete session: IMU, targets/motion, synchronous truth, clock, five plotting sample streams and enabled Bridge', flush=True)
     except KeyboardInterrupt:
         return 0
     except Exception as exc:

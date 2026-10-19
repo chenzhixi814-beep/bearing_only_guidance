@@ -157,7 +157,8 @@ def _start_session(context):
         name: LaunchConfiguration(name).perform(context) for name in (
             'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
-            'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping')}, indent=2))
+            'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping')
+        } | {'PX4_PARAM_UXRCE_DDS_SYNCT': '0'}, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
     parameter_dir.mkdir(exist_ok=True)
     for pattern in ('build/px4_sitl_default/rootfs/parameters*',
@@ -203,6 +204,7 @@ def _start_session(context):
         additional_env={
             'PX4_GZ_NO_FOLLOW': '1' if camera_follow == 'false' else '',
             'PX4_GZ_WORLD': world,
+            'PX4_PARAM_UXRCE_DDS_SYNCT': '0',
             'HEADLESS': '' if enable_gui else '1',
             'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join([
                 str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib'),
@@ -250,6 +252,9 @@ def _start_session(context):
         output='both',
         sigterm_timeout='10',
     )
+    plotting = ExecuteProcess(
+        cmd=[sys.executable, str(package_share / 'scripts/plot_samples.py')],
+        output='both', sigterm_timeout='10')
     camera_action = []
     if camera_follow == 'true' and enable_gui:
         camera_action.append(ExecuteProcess(
@@ -317,7 +322,7 @@ def _start_session(context):
         for action, name, one_shot in (
             (target, 'target_point creation', True), (drone, 'target_drone creation', True),
             (agent, 'MicroXRCEAgent', False), (px4, 'PX4', False),
-            (truth, 'sim_truth', False), (monitor, 'session_monitor', False),
+            (truth, 'sim_truth', False), (plotting, 'plot_samples', False), (monitor, 'session_monitor', False),
             *(([(foxglove, 'Foxglove Bridge', False)]) if enable_bridge else []),
             *(([(qgc, 'QGC', False)]) if enable_qgc else []),
             *(([(seeker, 'sim_seeker', False)]) if enable_seeker else []),
@@ -336,7 +341,7 @@ def _start_session(context):
         RegisterEventHandler(OnShutdown(on_shutdown=stop_console)),
         agent,
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
-        TimerAction(period=2.0, actions=[px4, target, drone, truth, monitor, *([qgc] if enable_qgc else []),
+        TimerAction(period=2.0, actions=[px4, target, drone, truth, plotting, monitor, *([qgc] if enable_qgc else []),
                                           *([seeker] if enable_seeker else []), *camera_action]),
     ]
 

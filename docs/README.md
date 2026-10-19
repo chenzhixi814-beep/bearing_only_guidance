@@ -7,6 +7,7 @@
 | 文档 | 用途与状态 |
 |---|---|
 | [仿真接口约定](design/simulation_interfaces.md) | 当前真值接口、采样时间、坐标与 QoS；区分已实现功能、导引头骨架和未来能力 |
+| [单目纯方位制导分析](design/monocular_bearing_only_guidance.md) | 重新评估指令层级、30° 安装和带裕量视场内接近方案；穿越仅作扩展讨论，未验证控制实现 |
 | [坐标系与视线角定义](design/coordinate_frames.md) | 坐标变换和已确定约定，含仍需确认的设计项 |
 | [Gazebo/PX4 坐标关系源码复核](design/2026-10-18-navigation-frame-source-review.md) | 逐条解释机体轴、两种姿态真值、EKF 初始化、位置原点及地球模型边界 |
 | [仿真需求草案](design/simulation_requirements_draft.md) | 目标场景、数据边界和未来闭环需求；讨论稿，不代表全部已实现 |
