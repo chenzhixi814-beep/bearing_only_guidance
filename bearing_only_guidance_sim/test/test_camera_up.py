@@ -85,3 +85,55 @@ def test_camera_dds_profile_has_room_for_multiple_rgb_frames():
     shm = next(d for d in descriptors if d.findtext('dds:type', namespaces=namespace) == 'SHM')
     assert int(shm.findtext('dds:segment_size', namespaces=namespace)) == 64*1024*1024
     assert any(d.findtext('dds:type', namespaces=namespace) == 'UDPv4' for d in descriptors)
+
+
+@pytest.mark.parametrize('degrees', [0, 30, 90, -35, 125])
+def test_mount_geometry_and_roundtrip(tmp_path, degrees):
+    from guidance_math import camera_axes, camera_optical_quaternion, bearing, los_ned, unit
+    tilt = math.radians(degrees)
+    axes = camera_axes(tilt)
+    s, c = math.sin(tilt), math.cos(tilt)
+    assert axes[0] == pytest.approx((s, 0, -c))
+    assert axes[1] == pytest.approx((-c, 0, -s))
+    assert axes[2] == (0, 1, 0)
+    # Optical right/down/forward in FRD and then FLU.
+    optical = [axes[2], tuple(-v for v in axes[1]), axes[0]]
+    q = camera_optical_quaternion(tilt)
+    source = tmp_path / 'px4/Tools/simulation/gz/models/x500_base'
+    source.mkdir(parents=True)
+    (source / 'model.sdf').write_text('<sdf><model><link name="base_link"/></model></sdf>')
+    config = yaml.safe_load((PACKAGE / 'config/camera_up.yaml').read_text())
+    config['tilt_deg'] = degrees
+    path = tmp_path / 'camera.yaml'
+    path.write_text(yaml.safe_dump(config))
+    overlay, _, _ = prepare_camera(tmp_path / 'px4', tmp_path / 'run', path)
+    sensor = ET.parse(overlay / 'x500_base/model.sdf').find(".//sensor[@name='camera_up']")
+    pitch = float(sensor.findtext('pose').split()[4])
+    gz_q = (math.cos(pitch/2), 0, math.sin(pitch/2), 0)
+    for optical_axis, expected, gz_axis in zip(
+            [(1, 0, 0), (0, 1, 0), (0, 0, 1)], optical,
+            [(0, -1, 0), (0, 0, -1), (1, 0, 0)]):
+        flu = (expected[0], -expected[1], -expected[2])
+        assert rotate(q, optical_axis) == pytest.approx(flu)
+        assert rotate(gz_q, gz_axis) == pytest.approx(flu)
+    for attitude in [(1, 0, 0, 0), unit((1, .2, -.3, .4)), (0, 1, 0, 0)]:
+        for sight in [(1, 2, -3), (-2, 1, 4), (0, 0, -1), (1, 0, 0)]:
+            beta, alpha = bearing(sight, attitude, tilt)
+            assert los_ned(alpha, beta, attitude, tilt) == pytest.approx(unit(sight), abs=1e-12)
+    if degrees == 0:
+        assert bearing((1, 2, -3), (1, 0, 0, 0)) == bearing((1, 2, -3), (1, 0, 0, 0), 0)
+
+
+@pytest.mark.parametrize('value', [float('nan'), float('inf'), -float('inf'), '30', None, True])
+def test_invalid_tilt_config(tmp_path, value):
+    from camera_up import load_camera_config
+    path = tmp_path / 'camera.yaml'
+    path.write_text(yaml.safe_dump({'tilt_deg': value}))
+    with pytest.raises(ValueError, match='tilt_deg must be a finite number'):
+        load_camera_config(path)
+    if isinstance(value, float):
+        from guidance_math import bearing, los_ned
+        with pytest.raises(ValueError, match='tilt must be finite'):
+            bearing((1, 0, 0), (1, 0, 0, 0), value)
+        with pytest.raises(ValueError, match='tilt must be finite'):
+            los_ned(0, 0, (1, 0, 0, 0), value)

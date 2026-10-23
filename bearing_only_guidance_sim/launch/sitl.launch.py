@@ -1,6 +1,7 @@
 """Start PX4 Gazebo SITL, QGC, and the ROS 2 Foxglove Bridge."""
 
 import os
+import math
 import shutil
 import socket
 import sys
@@ -33,7 +34,8 @@ from target_config import load_target_config  # noqa: E402
 from environment_manifest import capture
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle
-from camera_up import prepare_camera
+from camera_up import prepare_camera, load_camera_config
+from guidance_math import camera_optical_quaternion
 
 
 # SDL's default gamepad mapping treats the TX16S throttle (a2) as a trigger.
@@ -140,6 +142,9 @@ def _start_session(context):
         raise RuntimeError("qgc_display_backend must be 'auto', 'wayland', or 'xcb'")
     if not foxglove_port.isdecimal() or not 1 <= int(foxglove_port) <= 65535:
         raise RuntimeError('foxglove_port must be a TCP port from 1 to 65535')
+    camera_config = load_camera_config(package_share / 'config/camera_up.yaml')
+    camera_tilt = math.radians(camera_config['tilt_deg'])
+    qw, qx, qy, qz = camera_optical_quaternion(camera_tilt)
     run_dir = Path(launch_config.log_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     runtime = run_preflight(get_package_prefix('bearing_only_guidance_sim'), run_dir)
@@ -164,7 +169,7 @@ def _start_session(context):
         for executable in (bridge_exe, tf_exe):
             if not executable.is_file():
                 raise RuntimeError(f'Camera dependency missing: {executable}')
-        overlay, bridge_config, camera_config = prepare_camera(px4_dir, run_dir, package_share / 'config/camera_up.yaml')
+        overlay, bridge_config, camera_config = prepare_camera(px4_dir, run_dir, camera_config)
         camera_env = {'GZ_SIM_RESOURCE_PATH': os.pathsep.join([
             str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])}
         # Fast DDS defaults to a ~512 KiB SHM segment, smaller than one RGB frame.
@@ -178,7 +183,7 @@ def _start_session(context):
             ExecuteProcess(cmd=[str(bridge_exe), '--ros-args', '-p', f'config_file:={bridge_config}',
                                 '-p', 'use_sim_time:=true'], additional_env=camera_dds_env, output='both'),
             ExecuteProcess(cmd=[str(tf_exe), '--x', '0', '--y', '0', '--z', str(camera_config['height_m']),
-                                '--yaw', str(-3.141592653589793/2), '--pitch', '0', '--roll', '0',
+                                '--qx', str(qx), '--qy', str(qy), '--qz', str(qz), '--qw', str(qw),
                                 '--frame-id', 'base_link', '--child-frame-id', camera_config['frame_id'],
                                 '--ros-args', '-p', 'use_sim_time:=true'], output='both')]
 
@@ -366,10 +371,10 @@ def _start_session(context):
              '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
         additional_env=camera_dds_env, output='both')
     seeker = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/sim_seeker.py'),
-                                 target_config_path], output='both')
+                                 target_config_path, '--tilt-rad', str(camera_tilt)], output='both')
 
     guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/velocity_guidance.py'),
-                                   '--speed', guidance_speed], output='both')
+                                   '--speed', guidance_speed, '--tilt-rad', str(camera_tilt)], output='both')
 
     process_handlers = [
         RegisterEventHandler(OnProcessExit(target_action=action, on_exit=process_exit(name, one_shot=one_shot)))

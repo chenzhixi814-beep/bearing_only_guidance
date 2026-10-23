@@ -6,19 +6,30 @@ import xml.etree.ElementTree as ET
 import yaml
 
 
-def prepare_camera(px4_dir, run_dir, config_path):
+def load_camera_config(config_path):
     config = yaml.safe_load(Path(config_path).read_text())
+    try:
+        tilt = config['tilt_deg']
+        if isinstance(tilt, bool) or not isinstance(tilt, (int, float)) or not math.isfinite(tilt):
+            raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        raise ValueError('camera tilt_deg must be a finite number in degrees') from None
+    return config
+
+
+def prepare_camera(px4_dir, run_dir, config_path):
+    config = load_camera_config(config_path) if not isinstance(config_path, dict) else config_path
     source = Path(px4_dir) / 'Tools/simulation/gz/models/x500_base'
     tree = ET.parse(source / 'model.sdf')
     link = tree.getroot().find("model/link[@name='base_link']")
     if link is None or link.find("sensor[@name='camera_up']") is not None:
         raise RuntimeError('Expected upstream base_link without camera_up')
     # Gazebo cameras look along local +X, with image right=-Y and down=-Z.
-    # Pitch -90 degrees gives +X -> body +Z and image down -> body +X.
+    # Pitch tilt-90 degrees implements the shared C axes in FLU.
     sensor = ET.SubElement(link, 'sensor', name='camera_up', type='camera')
     def put(parent, tag, value):
         ET.SubElement(parent, tag).text = str(value)
-    put(sensor, 'pose', f"0 0 {config['height_m']} 0 {-math.pi/2} 0")
+    put(sensor, 'pose', f"0 0 {config['height_m']} 0 {math.radians(config['tilt_deg'])-math.pi/2} 0")
     put(sensor, 'always_on', 'true')
     put(sensor, 'update_rate', config['rate'])
     put(sensor, 'topic', config['gz_image_topic'])

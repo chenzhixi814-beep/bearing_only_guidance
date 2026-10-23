@@ -66,3 +66,8 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 `/fmu/in/offboard_control_mode` 只有 velocity=true；`/fmu/in/trajectory_setpoint` 的 position、acceleration、jerk 全 NaN，velocity=NED，yaw=每次接管锁存估计航向（rad），yawspeed=0。时间戳为当前仿真时间微秒；不发 VehicleCommand。发布与模式约束参考 [PX4 Offboard](https://docs.px4.io/main/en/flight_modes/offboard)。
 
 world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system/add 请求；服务已公布不代表 world 实体已构造。错误挂载只输出诊断并停用该插件，不再抛出异常终止 Gazebo。
+
+
+### 相机安装角配置
+
+`bearing_only_guidance_sim/config/camera_up.yaml` 的 `tilt_deg` 默认 0.0，修改后重启仿真。0° 正上视，正角向机头，90° 正前视，负角向机尾；允许超过 90°，拒绝非有限值。launch 读取一次并将 rad 传给测角、制导，两端不依赖图像相机是否开启。C 随安装角 θ 旋转：FRD 中 X_C=(sinθ,0,−cosθ)、Y_C=(−cosθ,0,−sinθ)、Z_C=(0,1,0)；光学轴为 X_O=+Z_C、Y_O=−Y_C、Z_O=X_C。Gazebo 与四元数静态 TF 使用相同安装关系。现有话题、消息字段和 frame 名称保持不变；理想测角仍为零杆臂、全空间模型。完整变换见 [坐标系约定](coordinate_frames.md#5-机体制导系-c-与固定制导系-f)。

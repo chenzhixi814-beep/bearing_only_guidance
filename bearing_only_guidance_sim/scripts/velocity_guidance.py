@@ -16,7 +16,7 @@ from geometry_msgs.msg import Vector3Stamped
 from bearing_only_guidance_msgs.msg import BearingObservation, GuidanceStatus
 from px4_msgs.msg import VehicleAttitude, VehicleLocalPosition, VehicleControlMode
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint
-from guidance_math import AttitudeBuffer, los_ned, yaw
+from guidance_math import AttitudeBuffer, los_ned, yaw, camera_axes
 
 
 def stamp_ns(stamp):
@@ -35,9 +35,11 @@ def vector(stamp, values):
 
 class Guidance:
     """制导计算与接管条件检查；tick() 计算消息，实际发布由 ROS 节点完成。"""
-    def __init__(self, speed=1.):
+    def __init__(self, speed=1., tilt=0.):
         if not math.isfinite(speed) or speed <= 0:
             raise ValueError('guidance speed must be finite and positive')
+        camera_axes(tilt)
+        self.tilt = tilt
         self.speed = speed
         # 所有内部时间统一为仿真纳秒；PX4 消息的微秒时间在输入时转换。
         self.attitudes = AttitudeBuffer()
@@ -50,7 +52,7 @@ class Guidance:
         self.last_now = None
         self.since = None
         # locked：接管中故障后的锁定；active：本计算器是否已实际生成接管指令。
-        # heading：每次接管时锁存的航向；since：连续有效心跳准备期的起点。
+        # heading：最近有效的目标航向，接管时用当前航向初始化；since：连续有效心跳准备期的起点。
         self.locked = False
         self.active = False
         self.heading = None
@@ -166,7 +168,7 @@ class Guidance:
                 else:
                     obs = matched[0]
                     # 核心几何计算：C 系测角 -> B 系方向 -> NED 单位视线。
-                    sight = vector(stamp_ns(obs.header.stamp), los_ned(obs.q_alpha, obs.q_beta, q))
+                    sight = vector(stamp_ns(obs.header.stamp), los_ned(obs.q_alpha, obs.q_beta, q, self.tilt))
                     status.observation_age = (now-stamp_ns(obs.header.stamp))/1e9
                     if self.since is None:
                         self.since = now
@@ -189,7 +191,10 @@ class Guidance:
                         # 恒速视线制导：v_NED = speed * LOS_NED，单位 m/s。
                         # 当前没有到达减速/停止逻辑；速度闭环由 PX4 执行。
                         setpoint.velocity = [self.speed*v for v in (sight.vector.x, sight.vector.y, sight.vector.z)]
-                        # 保持接管时的航向，不要求机头随目标转动。
+                        # 机头朝向目标的水平投影；视线接近竖直时保持上一航向。
+                        north, east = sight.vector.x, sight.vector.y
+                        if math.hypot(north, east) > 1e-3:
+                            self.heading = math.atan2(east, north)
                         setpoint.yaw, setpoint.yawspeed = self.heading, 0.
                         self.active = status.setpoint_published = True
                         reason = 'velocity Offboard active'
@@ -209,13 +214,13 @@ class VelocityGuidance(Node):
     输出：/fmu/in 下的心跳与轨迹，以及 /sim/guidance 下的监视数据。
     使用 /clock 驱动的仿真时间，以 0.02 s 周期（仿真 50 Hz）计算。
     """
-    def __init__(self, speed):
+    def __init__(self, speed, tilt=0.):
         super().__init__('velocity_guidance',
                          parameter_overrides=[
                              rclpy.parameter.Parameter('use_sim_time', value=True)
                              ]
         )
-        self.guidance = Guidance(speed)
+        self.guidance = Guidance(speed, tilt)
         # 发布器顺序必须与 Guidance.tick() 返回元组一致。
         self.outputs = [self.create_publisher(kind, topic, 10) for kind, topic in (
             (GuidanceStatus, '/sim/guidance/status'),
@@ -260,9 +265,10 @@ def main():
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--speed', type=float, default=1.)
+    parser.add_argument('--tilt-rad', type=float, default=0.)
     args = parser.parse_args()
     rclpy.init()
-    node = VelocityGuidance(args.speed)
+    node = VelocityGuidance(args.speed, args.tilt_rad)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

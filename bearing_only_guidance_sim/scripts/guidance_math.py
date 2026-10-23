@@ -3,7 +3,7 @@
 约定：角度均为 rad；四元数采用 Hamilton 乘法和 (w, x, y, z) 顺序。
 N 为局部 NED 系（北、东、下），B 为机体 FRD 系（前、右、下）。
 姿态 q 表示 B -> N 的旋转；C 系与 B 系的分量关系为：
-    (x_C, y_C, z_C) = (-z_B, -x_B, y_B)。
+    C 随安装倾角旋转，+X_C 对齐光轴；默认倾角为零。
 本模块只计算几何方向，不计算目标距离或速度大小。调用方使用
     velocity_NED = guidance_speed * los_ned(...)
 生成恒定速率的速度指令。
@@ -37,7 +37,24 @@ def rotate(q, v):
     return (a+w*tx+y*tz-z*ty, b+w*ty+z*tx-x*tz, c+w*tz+x*ty-y*tx)
 
 
-def bearing(relative_ned, q):
+def camera_axes(tilt=0.):
+    """C 三轴在 FRD 中的分量；tilt 为有限 rad，正角向机头。"""
+    if not math.isfinite(tilt):
+        raise ValueError('camera tilt must be finite')
+    s, c = math.sin(tilt), math.cos(tilt)
+    return ((s, 0., -c), (-c, 0., -s), (0., 1., 0.))
+
+
+def camera_optical_quaternion(tilt=0.):
+    """光学 O -> FLU base_link 的 Hamilton 四元数 (w,x,y,z)。"""
+    camera_axes(tilt)  # validate
+    # Ry(tilt) Rz(-pi/2): O axes are +Z_C, -Y_C, X_C.
+    h = math.sqrt(.5)
+    c, s = math.cos(tilt/2), math.sin(tilt/2)
+    return (h*c, -h*s, h*s, -h*c)
+
+
+def bearing(relative_ned, q, tilt=0.):
     """由 NED 相对位置及机体姿态生成理想测角，返回 (beta, alpha)。
 
     relative_ned 为“目标位置 - 载机位置”，两位置须使用同一 NED 参考系。
@@ -47,14 +64,15 @@ def bearing(relative_ned, q):
     w, x, y, z = unit(q)
     # 单位四元数的逆等于共轭 (w, -x, -y, -z)：将 N 系视线转入 B 系。
     bx, by, bz = rotate((w, -x, -y, -z), unit(relative_ned))
-    # B -> C 固定轴变换，再按项目测角定义计算两个角。
-    cx, cy, cz = -bz, -bx, by
+    # B -> C 安装旋转，再按项目测角定义计算两个角。
+    cx, cy, cz = (sum(a*b for a, b in zip(axis, (bx, by, bz)))
+                  for axis in camera_axes(tilt))
     # beta 是 XZ 平面内的方向角；alpha 描述偏离 XZ 平面的角度。
     # atan2 保留象限信息；此处是理想全空间测角，没有视场裁剪。
     return math.atan2(-cz, cx), math.atan2(cy, math.hypot(cx, cz))
 
 
-def los_ned(alpha, beta, q):
+def los_ned(alpha, beta, q, tilt=0.):
     """由 C 系测角还原 NED 视线单位向量，输出顺序为 (北, 东, 下)。
 
     alpha、beta 对应观测消息的 q_alpha、q_beta，单位 rad。
@@ -65,9 +83,11 @@ def los_ned(alpha, beta, q):
         raise ValueError('non-finite angles')
     # 测角公式的逆变换：在 C 系构造单位视线，不需要目标距离。
     cx, cy, cz = math.cos(alpha)*math.cos(beta), math.sin(alpha), -math.cos(alpha)*math.sin(beta)
-    # C -> B 为 (-y_C, z_C, -x_C)，然后由姿态 q 旋转到 NED。
+    # C -> B 使用安装旋转的逆，然后由姿态 q 旋转到 NED。
     # 最后再次归一化，消除浮点误差，使调用方乘速度后得到指定速率。
-    return unit(rotate(q, (-cy, cz, -cx)))
+    axes = camera_axes(tilt)
+    body = tuple(sum(axis[i]*v for axis, v in zip(axes, (cx, cy, cz))) for i in range(3))
+    return unit(rotate(q, body))
 
 
 def yaw(q):

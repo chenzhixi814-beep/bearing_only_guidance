@@ -1,4 +1,5 @@
-# base_link is Gazebo FLU. Optical axes: right=-Y, down=+X, forward=+Z.
+# tilt: 0=up, +90=forward; positive toward nose, negative toward tail.
+tilt_deg: 45.0
 frame_id: camera_up_optical
 width: 640
 height: 480

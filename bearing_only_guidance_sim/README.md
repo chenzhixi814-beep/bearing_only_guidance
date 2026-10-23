@@ -196,7 +196,7 @@ world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system
 正常启动默认启用。关闭：`ros2 launch bearing_only_guidance_sim sitl.launch.py enable_camera:=false`。
 `enable_gui:=false` 只关闭 Gazebo 窗口，仍由现有 Sensors/ogre2 系统渲染相机；本次已在有显示环境、无 GUI 模式验证，未验证无 DISPLAY 的 EGL 部署。
 
-配置为 `config/camera_up.yaml`：光心位于 FLU base_link 上方 0.15 m，固定随动，640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围。图像右方对应机体右方，下方对应机体前方；具体轴变换见 `docs/design/coordinate_frames.md`。不增加质量、碰撞体或关节。Gazebo `x500_0` 和原 PX4 入口保持不变，理想测角与制导继续使用原输入。
+配置为 `config/camera_up.yaml`：光心位于 FLU base_link 上方 0.15 m，固定随动，640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围。安装角由同一文件的 `tilt_deg: 0.0` 配置，修改后重启仿真；0° 正上视，正角向机头，90° 正前视，负角向机尾，允许超过 90°，拒绝非有限值。配置单位为度，内部为 rad。C 系随安装角旋转，+X_C 对齐光轴；0° 时图像右方对应机体右方，下方对应机体前方；具体轴变换见 `docs/design/coordinate_frames.md`。不增加质量、碰撞体或关节。Gazebo `x500_0` 和原 PX4 入口保持不变，测角与制导共享该安装角，关闭图像相机时仍生效；理想测角保持零杆臂、全空间模型，不增加视场裁剪、像素检测或失视处理。
 
 链路为 Gazebo → `ros_gz_bridge` 单向桥接 → ROS → Foxglove。接口：
 
