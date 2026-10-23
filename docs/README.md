@@ -39,6 +39,7 @@
 
 ## 参考资料 · `references/`
 
+- [速度制导节点配置与算法逐步讲解](references/2026-10-22-velocity-guidance-code-walkthrough.md)：从 `VelocityGuidance(Node)` 进入，解释节点配置、Python 语法、输入检查、姿态插值和完整制导流程。
 - [纯方位目标跟踪及捷联导引头视线角速率提取方法研究](<references/(匿评)纯方位目标跟踪及捷联导引头视线角速率提取方法研究.pdf>)：论文参考材料，不作为当前实现或验收结论。
 
 ## 维护约定

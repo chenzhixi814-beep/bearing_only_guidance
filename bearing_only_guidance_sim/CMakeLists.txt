@@ -42,6 +42,7 @@ install(CODE
 )
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_camera_up test/test_camera_up.py)
   ament_add_pytest_test(test_target_drone_trajectory test/test_target_drone_trajectory.py)
   ament_add_pytest_test(test_target_config test/test_target_config.py)
   ament_add_pytest_test(test_sim_truth test/test_sim_truth.py)

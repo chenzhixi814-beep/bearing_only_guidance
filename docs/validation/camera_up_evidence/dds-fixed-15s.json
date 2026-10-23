@@ -1,0 +1,18 @@
+{
+  "images": 750,
+  "errors": [],
+  "matched_info": 750,
+  "sim_hz": 50.0,
+  "wall_hz": 49.958796692523016,
+  "real_time_factor": 0.9991759338504603,
+  "intervals_ns": {
+    "20000000": 749
+  },
+  "missing_20ms_slots": 0,
+  "non_increasing": 0,
+  "configured_hz": 50,
+  "gazebo_sim_hz": 50.0,
+  "gazebo_intervals_ns": {
+    "20000000": 750
+  }
+}

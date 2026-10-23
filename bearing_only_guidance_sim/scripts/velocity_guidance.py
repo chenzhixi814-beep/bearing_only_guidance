@@ -210,7 +210,11 @@ class VelocityGuidance(Node):
     使用 /clock 驱动的仿真时间，以 0.02 s 周期（仿真 50 Hz）计算。
     """
     def __init__(self, speed):
-        super().__init__('velocity_guidance', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
+        super().__init__('velocity_guidance',
+                         parameter_overrides=[
+                             rclpy.parameter.Parameter('use_sim_time', value=True)
+                             ]
+        )
         self.guidance = Guidance(speed)
         # 发布器顺序必须与 Guidance.tick() 返回元组一致。
         self.outputs = [self.create_publisher(kind, topic, 10) for kind, topic in (

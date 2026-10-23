@@ -12,6 +12,8 @@ from rclpy.qos import qos_profile_sensor_data
 from gz.transport import Node as GzNode
 from gz.msgs import world_stats_pb2
 from px4_msgs.msg import SensorCombined
+from sensor_msgs.msg import Image, CameraInfo
+from camera_up import image_valid, info_valid, camera_stream_stale
 from plot_samples import OUTPUT_TYPES
 from rosgraph_msgs.msg import Clock
 from bearing_only_guidance_msgs.msg import TruthSnapshot
@@ -81,6 +83,7 @@ def main():
     parser.add_argument('--world-timeout', type=float, default=600)
     parser.add_argument('--init-timeout', type=float, default=30)
     parser.add_argument('--imu-timeout', type=float, default=2.0)
+    parser.add_argument('--enable-camera', action='store_true')
     parser.add_argument('--bridge-port', type=int, default=0)
     parser.add_argument('--log-dir', default='ROS launch log')
     args = parser.parse_args()
@@ -96,6 +99,11 @@ def main():
     world_sim_ns = None
     world_paused = False
     imu_resume_grace_until = 0
+    camera_resume_grace_until = 0
+    camera_received = None
+    camera_stamp = None
+    camera_info_stamp = None
+    camera_matched = False
     sample = None
     clock_ns = None
     plotting_received = set()
@@ -121,7 +129,7 @@ def main():
             imu_progress_received = now
 
     def on_world_stats(msg):
-        nonlocal world_stats_received, world_sim_ns, world_paused, imu_resume_grace_until
+        nonlocal world_stats_received, world_sim_ns, world_paused, imu_resume_grace_until, camera_resume_grace_until
         now = time.monotonic()
         sim_ns = msg.sim_time.sec * 10**9 + msg.sim_time.nsec
         if simulation_time_went_backward(world_sim_ns, sim_ns):
@@ -129,6 +137,7 @@ def main():
         world_sim_ns = sim_ns
         if world_paused and not msg.paused:
             imu_resume_grace_until = now + args.imu_timeout
+            camera_resume_grace_until = now + 2
         world_stats_received = now
         world_paused = msg.paused
 
@@ -164,6 +173,27 @@ def main():
         if reset_reason is None:
             reset_reason = reason
 
+    def on_image(msg):
+        nonlocal camera_received, camera_stamp, camera_matched
+        if not image_valid(msg):
+            raise RuntimeError('invalid camera image format or optical frame')
+        stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
+        if camera_stamp is not None and stamp <= camera_stamp:
+            raise RuntimeError('camera timestamp did not advance')
+        camera_stamp = stamp
+        camera_received = time.monotonic()
+        camera_matched |= camera_info_stamp == stamp
+
+    def on_camera_info(msg):
+        nonlocal camera_info_stamp, camera_matched
+        if not info_valid(msg):
+            raise RuntimeError('invalid camera calibration or optical frame')
+        camera_info_stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
+        camera_matched |= camera_stamp == camera_info_stamp
+
+    if args.enable_camera:
+        node.create_subscription(Image, '/sim/camera/up/image_raw', on_image, qos_profile_sensor_data)
+        node.create_subscription(CameraInfo, '/sim/camera/up/camera_info', on_camera_info, qos_profile_sensor_data)
     node.create_subscription(SensorCombined, '/fmu/out/sensor_combined', on_imu, qos_profile_sensor_data)
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', on_sample, 10)
     node.create_subscription(Clock, '/clock', on_clock, qos_profile_sensor_data)
@@ -203,10 +233,15 @@ def main():
             if sample is None: missing.append('valid X500 truth / world system')
             if clock_ns is None or clocks != 1: missing.append('Gazebo ROS clock')
             if not bridge_ok: missing.append('Foxglove WebSocket handshake')
+            if args.enable_camera and not camera_matched:
+                missing.append('valid camera image and matching calibration')
             reason = monitor_failure_reason(ready, stats_fresh, missing, now, init_deadline)
             if reason:
                 raise RuntimeError(reason)
             if ready and stats_fresh and not world_paused:
+                if args.enable_camera and camera_stream_stale(
+                        now, camera_received, world_paused, camera_resume_grace_until):
+                    raise RuntimeError('camera image stream interrupted for more than 2s')
                 reason = imu_failure_reason(imu_progress_received, imu_last_received,
                                             now, args.imu_timeout, imu_resume_grace_until)
                 if reason:

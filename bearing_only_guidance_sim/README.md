@@ -37,6 +37,7 @@ source /opt/ros/lyrical/setup.bash
 | `world` | `baylands` | PX4 worlds 中的世界，首次可能下载资源 |
 | `target_config` | 安装目录 `config/targets.yaml` | 两个目标及 `tracked_target` |
 | `enable_qgc` / `enable_bridge` / `enable_gui` | `true` | 各自独立关闭 |
+| `enable_camera` | `true` | 启用机体正上方 50 Hz RGB 相机、桥接、静态 TF 和图像健康检查 |
 | `enable_velocity_guidance` | `false` | 启用人工速度 Offboard，自动启用 seeker，要求 target_point |
 | `guidance_speed` | `1.0` | 恒定追踪速率，有限正数，m/s |
 | `enable_seeker` | `false` | 启用理想全空间测角（rad） |
@@ -188,3 +189,68 @@ PJ 先连接 Bridge，启用消息时间戳并选择 `/seeker/observation`、`/s
 接口变更后需重建并重新 source 工作区，再重启整组仿真及重连 PJ，避免旧消息定义混用。
 
 world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system/add 请求；服务已公布不代表 world 实体已构造。错误挂载只输出诊断并停用该插件，不再抛出异常终止 Gazebo。
+
+
+## 机体上视 RGB 相机
+
+正常启动默认启用。关闭：`ros2 launch bearing_only_guidance_sim sitl.launch.py enable_camera:=false`。
+`enable_gui:=false` 只关闭 Gazebo 窗口，仍由现有 Sensors/ogre2 系统渲染相机；本次已在有显示环境、无 GUI 模式验证，未验证无 DISPLAY 的 EGL 部署。
+
+配置为 `config/camera_up.yaml`：光心位于 FLU base_link 上方 0.15 m，固定随动，640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围。图像右方对应机体右方，下方对应机体前方；具体轴变换见 `docs/design/coordinate_frames.md`。不增加质量、碰撞体或关节。Gazebo `x500_0` 和原 PX4 入口保持不变，理想测角与制导继续使用原输入。
+
+链路为 Gazebo → `ros_gz_bridge` 单向桥接 → ROS → Foxglove。接口：
+
+| 话题 | 类型 | 坐标系 |
+| --- | --- | --- |
+| `/sim/camera/up/image_raw` | `sensor_msgs/msg/Image` | `camera_up_optical` |
+| `/sim/camera/up/camera_info` | `sensor_msgs/msg/CameraInfo` | `camera_up_optical` |
+
+两路保留同一 Gazebo 仿真采样时间戳；无畸变针孔内参 fx=fy=320、cx=320、cy=240（允许浮点误差）。桥接使用 SENSOR_DATA QoS，监视器为 best effort。静态 TF 为 FLU `base_link` → `camera_up_optical`，不把 FRD 数据直接标成 FLU。
+
+每次启动在 ROS 会话日志目录保存 `camera.resolved.json`、`camera.environment.json`、`camera_bridge.yaml` 和 `camera_models/x500_base/model.sdf`。模型读取本机 PX4 的 x500_base，保留原动力学和传感器；原网格/材质通过符号链接复用，PX4 源码不会被修改。覆盖层优先于 PX4 资源目录。关闭相机时不生成覆盖层，也不启动新增进程或检查图像流。
+
+相机开启时，预检要求 `ros_gz_bridge`、`tf2_ros` 和原模型可用。`init_timeout` 内必须收到有效 RGB 图像及同时间戳的有效内参；运行中超过 2 秒墙钟没有递增图像则结束会话。暂停期间豁免，恢复后有 2 秒宽限；桥接或静态 TF 进程退出也结束会话。详细原因在 `launch.log`，退出状态在 `session-status.json`。Ctrl+C 由 launch 统一清理。
+
+### PJ4 同屏监视
+
+保留原 `plotjuggler/IMU_Data.pj4.xml`，新布局为 `plotjuggler/IMU_Data_camera_up.pj4.xml`。按既有手动流程先连接 Foxglove Bridge，再载入新布局；`camera_up` 页上方为原生 2D 图像，下方为滚转/俯仰/航向和 NED 三轴估计速度。原有页面和变换保留。
+
+Foxglove 连接选择图像、内参、`/sim/estimate/x500_0/attitude`、`/sim/estimate/x500_0/velocity` 及原布局所需话题。若使用原有 seeker/制导页面，应按原说明启动对应节点。开启 **Use the timestamp in the message (if present)**；大数组策略选 Skip，阈值 500，避免将像素展开为曲线（原生 Image 对象仍保留完整像素）。启用实时跟随，缓存 5 秒。新布局保存的是绑定，不能从空会话自动启动 Foxglove 数据源。
+
+50 Hz 原始像素约 46.1 MB/s，5 秒约 230 MB，另有消息、显示和曲线开销；显示刷新率不等于采样率。修复前本机源流测得 50 Hz，但 ROS/Foxglove 接收约 25–29 Hz；该问题已通过下述 Fast DDS 共享内存配置修复，修复后 ROS 与 Foxglove 链路均实测 50 Hz。排查时分别比较 Gazebo 源和 ROS 接收，检查渲染负载、DDS 大消息传输和订阅端负载。没有收到图像时，先查看会话日志、`gz topic -l` 和 `ros2 topic info /sim/camera/up/image_raw --verbose`，再检查 `camera_bridge.yaml` 和覆盖模型。
+
+从本仓库根目录、已 source ROS 与 workspace 后运行：
+
+```bash
+/usr/bin/python3 bearing_only_guidance_sim/test/probe_camera.py --seconds 60 --gazebo --output /tmp/camera-probe.json
+```
+
+探针校验格式、内参、坐标帧、匹配时间戳和单调性，报告仿真/墙钟接收率、间隔分布和缺失的 20 ms 槽位；输出的成功退出表示消息结构通过，不代表达到 50 Hz 接收率。验证范围与未完成桌面验收见 `docs/validation/camera_up_2026-10-22.md`。
+
+
+### 相机大消息的 Fast DDS 共享内存
+
+相机开启时，启动文件为相机 ROS 桥接、Foxglove Bridge 和 session_monitor 设置
+`FASTDDS_DEFAULT_PROFILES_FILE`，使用 `config/camera_fastdds.xml`：每个参与者的共享内存段为
+64 MiB，同时保留 UDPv4 发现和通信。单帧 RGB 图像约 0.92 MB，默认约 0.5 MiB 的段可能产生严重丢帧。
+该设置按进程生效，不修改系统共享内存大小；关闭相机时不注入。会话目录保存所用 XML 和环境配置。
+
+修改后需要重新构建，并停止后重新启动 launch；已经运行的进程不会自动采用新环境。
+PJ 无需此 DDS 配置，它通过 Foxglove WebSocket 接收。外部 `ros2 topic hz` 或图像探针若也使用
+Fast DDS，建议在其终端设置同一个 profile，再运行工具：
+
+```bash
+export FASTDDS_DEFAULT_PROFILES_FILE=/home/lazzzy/Projects/ros2_ws/install/bearing_only_guidance_sim/share/bearing_only_guidance_sim/config/camera_fastdds.xml
+```
+
+此前约 25–29 Hz 的性能记录来自默认 DDS 配置；不能作为启用此修复后的性能结论。
+
+
+检查全部已发布的项目话题、PX4 输入/输出及 `/clock`（原始 CDR 订阅，避免逐像素转换）：
+
+```bash
+/usr/bin/python3 bearing_only_guidance_sim/test/probe_topic_rates.py --seconds 30 --output /tmp/topic-rates.json
+```
+
+该工具报告墙钟频率、带时间戳数据的仿真频率与时间戳间隔分布；不自动把零消息或低频判为故障。
+PX4 `dds_topics.yaml` 的 `rate_limit` 是发布上限，事件话题、未启用的传感器和受接管条件限制的指令可以没有消息。

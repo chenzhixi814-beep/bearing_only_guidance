@@ -33,6 +33,7 @@ from target_config import load_target_config  # noqa: E402
 from environment_manifest import capture
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle
+from camera_up import prepare_camera
 
 
 # SDL's default gamepad mapping treats the TX16S throttle (a2) as a trigger.
@@ -105,6 +106,7 @@ def _start_session(context):
     enable_qgc = enabled('enable_qgc')
     enable_bridge = enabled('enable_bridge')
     enable_gui = enabled('enable_gui')
+    enable_camera = enabled('enable_camera')
     enable_guidance = enabled('enable_velocity_guidance')
     enable_seeker = enabled('enable_seeker') or enable_guidance
     guidance_speed = LaunchConfiguration('guidance_speed').perform(context)
@@ -153,6 +155,33 @@ def _start_session(context):
                 raise RuntimeError(f'Port {port} is already occupied: {exc}') from exc
     _executable('gz')
 
+    camera_processes = []
+    camera_env = {}
+    camera_dds_env = {}
+    if enable_camera:
+        bridge_exe = Path(get_package_prefix('ros_gz_bridge')) / 'lib/ros_gz_bridge/parameter_bridge'
+        tf_exe = Path(get_package_prefix('tf2_ros')) / 'lib/tf2_ros/static_transform_publisher'
+        for executable in (bridge_exe, tf_exe):
+            if not executable.is_file():
+                raise RuntimeError(f'Camera dependency missing: {executable}')
+        overlay, bridge_config, camera_config = prepare_camera(px4_dir, run_dir, package_share / 'config/camera_up.yaml')
+        camera_env = {'GZ_SIM_RESOURCE_PATH': os.pathsep.join([
+            str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])}
+        # Fast DDS defaults to a ~512 KiB SHM segment, smaller than one RGB frame.
+        # Apply the same participant profile to the publisher and image consumers.
+        dds_profile = run_dir / 'camera_fastdds.xml'
+        shutil.copy2(package_share / 'config/camera_fastdds.xml', dds_profile)
+        camera_dds_env = {'FASTDDS_DEFAULT_PROFILES_FILE': str(dds_profile)}
+        (run_dir / 'camera.environment.json').write_text(json.dumps(
+            {**camera_env, **camera_dds_env}, indent=2))
+        camera_processes = [
+            ExecuteProcess(cmd=[str(bridge_exe), '--ros-args', '-p', f'config_file:={bridge_config}',
+                                '-p', 'use_sim_time:=true'], additional_env=camera_dds_env, output='both'),
+            ExecuteProcess(cmd=[str(tf_exe), '--x', '0', '--y', '0', '--z', str(camera_config['height_m']),
+                                '--yaw', str(-3.141592653589793/2), '--pitch', '0', '--roll', '0',
+                                '--frame-id', 'base_link', '--child-frame-id', camera_config['frame_id'],
+                                '--ros-args', '-p', 'use_sim_time:=true'], output='both')]
+
     target_config_path = str(run_dir / 'targets.resolved.yaml')
     Path(target_config_path).write_text(yaml.safe_dump(config, sort_keys=False))
     (run_dir / 'environment.json').write_text(json.dumps(capture(
@@ -173,7 +202,7 @@ def _start_session(context):
             'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
-            'enable_velocity_guidance', 'guidance_speed')
+            'enable_velocity_guidance', 'guidance_speed', 'enable_camera')
         } | px4_parameter_overrides, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
     parameter_dir.mkdir(exist_ok=True)
@@ -204,6 +233,7 @@ def _start_session(context):
              '-p', 'topic_whitelist:=["^/(fmu|sim|seeker)/.*$"]',
              '-p', 'sysinfo:=false'],
         additional_env={
+            **camera_dds_env,
             'AMENT_PREFIX_PATH': f"{foxglove_prefix}:{os.environ.get('AMENT_PREFIX_PATH', '')}",
             'LD_LIBRARY_PATH': os.pathsep.join([
                 str(foxglove_prefix / 'lib'),
@@ -221,6 +251,7 @@ def _start_session(context):
             'PX4_GZ_NO_FOLLOW': '1' if camera_follow == 'false' else '',
             'PX4_GZ_WORLD': world,
             **px4_parameter_overrides,
+            **camera_env,
             'HEADLESS': '' if enable_gui else '1',
             'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join([
                 str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib'),
@@ -331,8 +362,9 @@ def _start_session(context):
         cmd=[sys.executable, str(package_share / 'scripts/session_monitor.py'), world,
              '--world-timeout', world_timeout, '--init-timeout', init_timeout,
              '--imu-timeout', imu_timeout,
+             *(['--enable-camera'] if enable_camera else []),
              '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
-        output='both')
+        additional_env=camera_dds_env, output='both')
     seeker = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/sim_seeker.py'),
                                  target_config_path], output='both')
 
@@ -344,6 +376,8 @@ def _start_session(context):
         for action, name, one_shot in (
             (target, 'target_point creation', True), (drone, 'target_drone creation', True),
             (world_system, 'world system attachment', True),
+            *((action, name, False) for name, action in zip(
+                ('camera ros_gz_bridge', 'camera optical static TF'), camera_processes)),
             (agent, 'MicroXRCEAgent', False), (px4, 'PX4', False),
             (truth, 'sim_truth', False), (plotting, 'plot_samples', False), (monitor, 'session_monitor', False),
             *(([(foxglove, 'Foxglove Bridge', False)]) if enable_bridge else []),
@@ -365,7 +399,7 @@ def _start_session(context):
         RegisterEventHandler(OnShutdown(on_shutdown=stop_console)),
         agent,
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
-        TimerAction(period=2.0, actions=[px4, world_system, target, drone, truth, plotting, monitor, *([qgc] if enable_qgc else []),
+        TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, target, drone, truth, plotting, monitor, *([qgc] if enable_qgc else []),
                                           *([seeker] if enable_seeker else []),
                                           *([guidance] if enable_guidance else []), *camera_action]),
     ]
@@ -378,6 +412,7 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_qgc', default_value='true'),
         DeclareLaunchArgument('enable_bridge', default_value='true'),
         DeclareLaunchArgument('enable_gui', default_value='true'),
+        DeclareLaunchArgument('enable_camera', default_value='true'),
         DeclareLaunchArgument('enable_seeker', default_value='false'),
         DeclareLaunchArgument('enable_velocity_guidance', default_value='false'),
         DeclareLaunchArgument('guidance_speed', default_value='1.0'),

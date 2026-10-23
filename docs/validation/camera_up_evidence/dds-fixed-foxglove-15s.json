@@ -1,0 +1,7 @@
+{
+  "counts": {
+    "/sim/camera/up/image_raw": 748,
+    "/sim/camera/up/camera_info": 749
+  },
+  "sim_hz": 50.0
+}

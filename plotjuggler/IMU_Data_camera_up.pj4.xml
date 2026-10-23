@@ -1,0 +1,485 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root binding="source" format="PlotJuggler" pj4_version="4">
+  <tabbed_widget id="" name="main" parent="main_window">
+    <Tab containers="1" id="a88218e8-5dfd-41e5-8222-a370fa8022a9" tab_name="IMU_X">
+      <Container>
+        <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
+          <DockArea id="32a681b2-9ff8-4ee0-9612-9d6ed504423b" name="...">
+            <plot id="3395204e-9f72-4828-8c8b-87fee234c948" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.032414" left="263.256000" left_ns="263255999999" right="268.256000" right_ns="268255999999" top="0.033387" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/imu/gyro" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="c694363a-026e-422a-9120-24d8934fda92" name="...">
+            <plot id="43ea2e36-2c08-4a63-bc05-356ef1d57aac" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.354521" left="263.256000" left_ns="263255999999" right="268.256000" right_ns="268255999999" top="-0.323246" x_basis="absolute"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/imu/acceleration" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="235c2e50-67d3-463d-a3c4-6f759a654e5e" tab_name="IMU_Y">
+      <Container>
+        <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
+          <DockArea id="f5428b65-8fd8-4542-81a2-8704a22d6bcf" name="...">
+            <plot id="5cccc1c7-6c69-4f39-970e-897a549f1ccb" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.002233" left="263.256000" left_ns="263255999999" right="268.256000" right_ns="268255999999" top="0.002089" x_basis="absolute"/>
+              <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/imu/gyro" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="70fe5b7e-d5d7-4ddf-8967-2273328f0d34" name="...">
+            <plot id="a005a7a1-95fd-44c5-b9ba-7ee2fc44958b" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-1.883982" left="263.256000" left_ns="263255999999" right="268.256000" right_ns="268255999999" top="1.823258" x_basis="absolute"/>
+              <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/imu/acceleration" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="42305c80-a872-4b78-8c43-f8286bbb712e" tab_name="IMU_Z">
+      <Container>
+        <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
+          <DockArea id="de362c4a-944a-4147-8c91-c6fddf6c378a" name="...">
+            <plot id="7b590f0c-9ca9-4d12-9c83-99235ad9e711" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.002089" left="263.256000" left_ns="263255999999" right="268.256000" right_ns="268255999999" top="0.002121" x_basis="absolute"/>
+              <curve color="#f14cc1" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/imu/gyro" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="8dbee4c7-4d0a-45e4-8257-2957d2544742" name="...">
+            <plot id="442abdbd-abc4-417a-9f3f-de14cda2f92e" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-10.816496" left="263.256000" left_ns="263255999999" right="268.256000" right_ns="268255999999" top="-8.770726" x_basis="absolute"/>
+              <curve color="#9467bd" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/imu/acceleration" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="bbc38fcd-1aba-48b7-a8be-72e7258ba2a3" tab_name="quaternion">
+      <Container>
+        <DockSplitter count="4" orientation="-" sizes="0.25077160;0.24922840;0.25077160;0.24922840">
+          <DockArea id="df650c51-5f12-43eb-9971-53944cce849e" name="...">
+            <plot id="a23f6930-f7c9-4313-a6ad-962b73eba9eb" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.742510" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="0.748555" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="quaternion/w" markers_visible="true" topic="/sim/estimate/x500_0/attitude" visible="true"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/w" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="8878def5-c2b1-4200-8ae9-72e88257796b" name="...">
+            <plot id="0b0e8fcc-c851-4c45-b83b-2e291af4b0f7" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.013581" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="0.013718" x_basis="absolute"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="quaternion/x" markers_visible="true" topic="/sim/estimate/x500_0/attitude" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/x" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="7e58270f-c54e-4fd1-a5a1-af6c6dfb7271" name="...">
+            <plot id="54964097-99ae-407e-aa02-08f9a4c9bf0e" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.012164" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="0.011356" x_basis="absolute"/>
+              <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="quaternion/y" markers_visible="true" topic="/sim/estimate/x500_0/attitude" visible="true"/>
+              <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/y" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="8f9f0a59-c599-4a34-bc28-32ad19904005" name="...">
+            <plot id="dae402dc-364e-4d71-879e-7f718d3f5322" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.742208" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="0.736188" x_basis="absolute"/>
+              <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="quaternion/z" markers_visible="true" topic="/sim/estimate/x500_0/attitude" visible="true"/>
+              <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/z" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="5993001f-4986-46ce-a3af-476b09d2795f" tab_name="yaw_pitch_roll">
+      <Container>
+        <DockSplitter count="3" orientation="-" sizes="0.33253874;0.33492253;0.33253874">
+          <DockArea id="0bba6616-e091-4931-b05e-627cdf1e36e6" name="...">
+            <plot id="c4366b81-7484-4b71-918b-6838466335b8" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="88.988368" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="90.021633" x_basis="absolute"/>
+              <curve color="#17becf" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/estimate/yaw_deg" visible="true"/>
+              <curve color="#bcbd22" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/truth/yaw_deg" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="be199f8c-77c0-4208-9f95-c37dfb57a1ea" name="...">
+            <plot id="0847c50f-3f44-40d3-9a13-2deb3d27c220" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-1.981371" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="-1.912340" x_basis="absolute"/>
+              <curve color="#f14cc1" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/estimate/pitch_deg" visible="true"/>
+              <curve color="#9467bd" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/truth/pitch_deg" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="0f9fb50a-7fb5-45c5-a82d-88c94a5304c1" name="...">
+            <plot id="a9d71310-8fa2-471c-a58c-c315caceef8e" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="0.108981" left="263.240000" left_ns="263240000000" right="268.244000" right_ns="268244000000" top="0.183585" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/estimate/roll_deg" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/truth/roll_deg" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="c7f12363-f69c-4dee-8113-f7c2b56ac1ed" tab_name="position">
+      <Container>
+        <DockSplitter count="3" orientation="-" sizes="0.33253874;0.33492253;0.33253874">
+          <DockArea id="b95c4561-65c7-4a79-9788-5b9694c84b66" name="...">
+            <plot id="d074eeaa-158b-4caf-8bae-10d32ad20075" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.043323" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.005900" x_basis="absolute"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="pose/position/x" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="point/x" markers_visible="true" topic="/sim/estimate/x500_0/position" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="9c5f5cb9-cb3c-493d-b0d2-53683d586e9c" name="...">
+            <plot id="1ee9b3d8-08df-43b9-a539-d65389d1e775" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.015513" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.009891" x_basis="absolute"/>
+              <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="pose/position/y" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="point/y" markers_visible="true" topic="/sim/estimate/x500_0/position" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="ca1176c2-e525-48d9-92e3-a6d04d045d74" name="...">
+            <plot id="d09d092b-38ac-4361-8302-871e517fe285" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.056670" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.001435" x_basis="absolute"/>
+              <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="pose/position/z" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+              <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="point/z" markers_visible="true" topic="/sim/estimate/x500_0/position" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="0e706c89-e62e-4cfd-9b03-4705a750b809" tab_name="velocity">
+      <Container>
+        <DockSplitter count="3" orientation="-" sizes="0.33253874;0.33492253;0.33253874">
+          <DockArea id="554aa153-0e2c-4258-8f03-69eefffa5836" name="...">
+            <plot id="0db6dfdf-4cf3-4d9b-b151-9b3ecd167be4" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.016622" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.013663" x_basis="absolute"/>
+              <curve color="#9467bd" dataset_source="[stream] Foxglove Bridge" field="twist/linear/x" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+              <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="e02dffdf-70c9-4f9a-a4fd-07524564a245" name="...">
+            <plot id="c1447b64-f5e7-4d46-8503-319f8e3b4857" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.001260" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.009069" x_basis="absolute"/>
+              <curve color="#17becf" dataset_source="[stream] Foxglove Bridge" field="twist/linear/y" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+              <curve color="#f14cc1" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="18d00803-d229-47f5-95ef-a08971439dec" name="...">
+            <plot id="977d5406-3ca8-4a70-83f2-e3afa80a4ab8" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+              <range bottom="-0.006703" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.000161" x_basis="absolute"/>
+              <curve color="#bcbd22" dataset_source="[stream] Foxglove Bridge" field="twist/linear/z" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+              <curve color="#9467bd" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="ef105395-3288-47d6-8836-23e58d0c7e58" tab_name="target_drone_pos&amp;vel">
+      <Container>
+        <DockSplitter count="1" orientation="-" sizes="1.00000000">
+          <DockSplitter count="2" orientation="|" sizes="0.50000000;0.50000000">
+            <DockSplitter count="3" orientation="-" sizes="0.33373063;0.33253874;0.33373063">
+              <DockArea id="45d825cf-4a81-4e5a-8a26-a96145797508" name="...">
+                <plot id="d861094d-7d43-4425-b44d-a4d50503460e" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+                  <range bottom="-2.099996" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="2.099988" x_basis="absolute"/>
+                  <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="twist/linear/x" markers_visible="true" topic="/sim/truth/target_drone/state" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="5dd955ab-10f8-41cb-acd4-7470fccf44ed" name="...">
+                <plot id="644e8ef5-234f-4813-a308-e5e2ee4a80d5" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+                  <range bottom="-1.942794" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="2.096109" x_basis="absolute"/>
+                  <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="twist/linear/y" markers_visible="true" topic="/sim/truth/target_drone/state" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="2b1dd9de-a05c-48f7-8ea3-ec620f148198" name="...">
+                <plot id="714fddb0-7484-488e-884f-a2f3b923ec52" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+                  <range bottom="-0.100000" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.100000" x_basis="absolute"/>
+                  <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="twist/linear/z" markers_visible="true" topic="/sim/truth/target_drone/state" visible="true"/>
+                </plot>
+              </DockArea>
+            </DockSplitter>
+            <DockSplitter count="3" orientation="-" sizes="0.33373063;0.33253874;0.33373063">
+              <DockArea id="2fcaff3b-d1f0-4344-ba82-36de77c98e04" name="...">
+                <plot id="4a6ccba7-a83f-4e77-891c-f225b1fc0b48" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+                  <range bottom="-2.096109" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="1.942794" x_basis="absolute"/>
+                  <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="pose/position/x" markers_visible="true" topic="/sim/truth/target_drone/state" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="281ac9de-5bb1-478c-af01-3f5363f7dcb9" name="...">
+                <plot id="3f5846f5-dc0d-46fd-8797-ce612e781084" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+                  <range bottom="-2.099996" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="2.099988" x_basis="absolute"/>
+                  <curve color="#f14cc1" dataset_source="[stream] Foxglove Bridge" field="pose/position/y" markers_visible="true" topic="/sim/truth/target_drone/state" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="eac3e12b-6f7c-4cce-a6e4-949770e5132c" name="...">
+                <plot id="74f12b21-29f2-40e4-9b9b-2da084577fff" line_width="1.0" mode="TimeSeries" style="Lines" title="" tracker_enabled="true">
+                  <range bottom="-20.100000" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="-19.900000" x_basis="absolute"/>
+                  <curve color="#9467bd" dataset_source="[stream] Foxglove Bridge" field="pose/position/z" markers_visible="true" topic="/sim/truth/target_drone/state" visible="true"/>
+                </plot>
+              </DockArea>
+            </DockSplitter>
+          </DockSplitter>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="4990dd5a-379a-498d-afb3-15a4ef51c20e" tab_name="guidance_seeker">
+      <Container>
+        <DockSplitter count="3" orientation="-" sizes="0.33373063;0.33253874;0.33373063">
+          <DockArea id="9039828a-7126-47cc-bf14-27db69b38f4f" name="...">
+            <plot id="cd89298c-db33-4492-8255-6a3afaec83c1" line_width="1.0" mode="TimeSeries" style="Lines" title="LOS angles [deg]" tracker_enabled="true">
+              <range bottom="0.122089" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="1.980101" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="q_beta_deg" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="q_alpha_deg" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="ab34f6ad-843c-4f25-9507-d066aff5a992" name="...">
+            <plot id="74d119b9-11cd-4dbd-b29c-b41d8fe9b933" line_width="1.0" mode="TimeSeries" style="Lines" title="Observation valid" tracker_enabled="true">
+              <range bottom="0.900000" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="1.100000" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="valid" markers_visible="true" topic="/seeker/observation" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="624cb8f1-f582-4548-8959-50b28e556c0e" name="...">
+            <plot id="97dfea7b-a7e5-4153-889a-9d56b4ebebae" line_width="1.0" mode="TimeSeries" style="Lines" title="LOS NED [dimensionless]" tracker_enabled="true">
+              <range bottom="-1.025027" left="263.220000" left_ns="263220000000" right="268.220000" right_ns="268220000000" top="0.026111" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/guidance/los_ned" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/guidance/los_ned" visible="true"/>
+              <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/guidance/los_ned" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="4fedd444-3afd-41ea-9398-74722bf88845" tab_name="guidance_velocity">
+      <Container>
+        <DockSplitter count="3" orientation="-" sizes="0.33373063;0.33253874;0.33373063">
+          <DockArea id="5dc89238-fa6e-444b-9166-e903daa3495d" name="...">
+            <plot id="2f1eb274-ba24-48cf-bb95-08c17882d9f6" line_width="1.0" mode="TimeSeries" style="Lines" title="X velocity [m/s]" tracker_enabled="true">
+              <range bottom="-0.017112" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.033732" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+              <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/x" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="b0536790-f930-433d-9670-f313a4aed991" name="...">
+            <plot id="7574670a-a349-4f31-a467-d8831696d4f2" line_width="1.0" mode="TimeSeries" style="Lines" title="Y velocity [m/s]" tracker_enabled="true">
+              <range bottom="-0.001603" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.023091" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+              <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/y" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="0600b322-5e22-406f-a667-44e1cf616124" name="...">
+            <plot id="dbe5bdd8-fef8-4dd1-bc8d-8035c0292761" line_width="1.0" mode="TimeSeries" style="Lines" title="Z velocity [m/s]" tracker_enabled="true">
+              <range bottom="-30.749993" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.749997" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+              <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/z" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="bbf8ef45-e1d3-4d6e-8670-c8c1f9e384b2" tab_name="guidance_status">
+      <Container>
+        <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
+          <DockArea id="9b0bfcaa-aef7-4ee9-9546-61f67f7b7a4b" name="...">
+            <plot id="2821ef2c-276a-40c6-a3c1-bee54cc55b48" line_width="1.0" mode="TimeSeries" style="Lines" title="Guidance state" tracker_enabled="true">
+              <range bottom="-0.025000" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="1.025000" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="ready" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="offboard_active" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+              <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="heartbeat_published" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+              <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="setpoint_published" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="6a4c82a9-e821-420b-bec8-ca765a2b1cc1" name="...">
+            <plot id="571a2359-2c45-49c0-a6ca-6a2059eadf74" line_width="1.0" mode="TimeSeries" style="Lines" title="Observation age [s]" tracker_enabled="true">
+              <range bottom="-0.080000" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.120000" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="observation_age" markers_visible="true" topic="/sim/guidance/status" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="93f8314c-6a8c-411e-8da1-dbc3ed23fd91" tab_name="guidance_target">
+      <Container>
+        <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
+          <DockArea id="080f03e9-6b3a-4e47-bf67-9c258e3ab1a6" name="...">
+            <plot id="b385ab23-1250-4e95-922a-1cd7c64d18a7" line_width="1.0" mode="TimeSeries" style="Lines" title="Relative position NED [m]" tracker_enabled="true">
+              <range bottom="-20.355507" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.497214" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/evaluation/target_point/relative_position" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/evaluation/target_point/relative_position" visible="true"/>
+              <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/evaluation/target_point/relative_position" visible="true"/>
+            </plot>
+          </DockArea>
+          <DockArea id="e2ed1be4-a52a-4e2d-b79e-f421a73cde31" name="...">
+            <plot id="b310a161-39d9-4ee2-8ce6-091952b0a3dc" line_width="1.0" mode="TimeSeries" style="Lines" title="Distance [m]" tracker_enabled="true">
+              <range bottom="19.858962" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="19.859016" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="target_distance" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="c1febd69-4047-42b5-98be-6f994777717b" tab_name="camera_up">
+      <Container>
+        <DockSplitter count="2" orientation="-" sizes="0.65023112;0.34976888">
+          <DockArea id="c8eddcfc-a973-44c4-87d3-4d26c2c9029c" name="Upward RGB">
+            <scene2d version="1">
+              <layer dataset_id="1" dataset_source="[stream] Foxglove Bridge" display_name="/sim/camera/up/image_raw" layer_kind="image" object_type="kImage" order="0" topic_name="/sim/camera/up/image_raw" visible="true">
+                <scene2d_layer rectify_enabled="true"/>
+              </layer>
+              <view pan_x="0" pan_y="0" rotation="0" zoom="1"/>
+            </scene2d>
+          </DockArea>
+          <DockSplitter count="4" orientation="|" sizes="0.24988844;0.25033467;0.24988844;0.24988844">
+            <DockArea id="7a28a5af-93f4-40e7-9db3-2c4611b79f23" name="attitude">
+              <plot id="9a6b82f0-ed73-4224-878c-9bbd752a37e6" line_width="1.0" mode="TimeSeries" style="Lines" title="Roll / pitch / yaw (deg)" tracker_enabled="true">
+                <range bottom="-4.254904" left="263.244000" left_ns="263244000000" right="268.244000" right_ns="268244000000" top="91.302548" x_basis="absolute"/>
+                <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/estimate/roll_deg" visible="true"/>
+                <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/estimate/pitch_deg" visible="true"/>
+                <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="attitude/estimate/yaw_deg" visible="true"/>
+              </plot>
+            </DockArea>
+            <DockArea id="004a7c70-2766-4ae9-996a-79369cfdcdab" name="x">
+              <plot id="a28b1079-e8dc-426b-9425-93ee0b5499b0" line_width="1.0" mode="TimeSeries" style="Lines" title="Velocity x (m/s)" tracker_enabled="true">
+                <range bottom="-0.016622" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.013663" x_basis="absolute"/>
+                <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+              </plot>
+            </DockArea>
+            <DockArea id="7825cbf1-e674-4b5d-8056-7ae9e2384096" name="y">
+              <plot id="90f42df3-1135-41db-a710-30292a870d29" line_width="1.0" mode="TimeSeries" style="Lines" title="Velocity y (m/s)" tracker_enabled="true">
+                <range bottom="-0.001260" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="0.009069" x_basis="absolute"/>
+                <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+              </plot>
+            </DockArea>
+            <DockArea id="54c59644-f698-4491-bea6-fff89926fd58" name="z">
+              <plot id="23763556-aa6b-4b90-a6d2-0af8479f1fee" line_width="1.0" mode="TimeSeries" style="Lines" title="Velocity z (m/s)" tracker_enabled="true">
+                <range bottom="-0.006695" left="263.240000" left_ns="263240000000" right="268.240000" right_ns="268240000000" top="-0.000150" x_basis="absolute"/>
+                <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
+              </plot>
+            </DockArea>
+          </DockSplitter>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <currentTabIndex index="12"/>
+  </tabbed_widget>
+  <data_processors>
+    <transform api_version="1" backend="luau" id="q_alpha_deg" owner_plugin="toolbox-transform-editor">
+      <input column="7" dataset_source="[stream] Foxglove Bridge" field="q_alpha" name="/seeker/observation/q_alpha" topic="/seeker/observation"/>
+      <output name="q_alpha_deg"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "q_alpha_deg", "primary_index": 0, "source_series": "/seeker/observation/q_alpha", "sources": ["/seeker/observation/q_alpha"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "q_alpha_deg", name = "q_alpha_deg", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value)
+return math.deg(value)
+end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="target_distance" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/evaluation/target_point/relative_position/vector/x" topic="/sim/evaluation/target_point/relative_position"/>
+      <input column="5" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/evaluation/target_point/relative_position/vector/y" topic="/sim/evaluation/target_point/relative_position"/>
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/evaluation/target_point/relative_position/vector/z" topic="/sim/evaluation/target_point/relative_position"/>
+      <output name="target_distance"/>
+      <params><![CDATA[{"extra_sources": ["/sim/evaluation/target_point/relative_position/vector/y", "/sim/evaluation/target_point/relative_position/vector/z"], "function_body": "return math.sqrt(value*value + v1*v1 + v2*v2)", "global_code": "", "language": "luau", "mode": "single", "output_name": "target_distance", "primary_index": 0, "source_series": "/sim/evaluation/target_point/relative_position/vector/x", "sources": ["/sim/evaluation/target_point/relative_position/vector/x", "/sim/evaluation/target_point/relative_position/vector/y", "/sim/evaluation/target_point/relative_position/vector/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "target_distance", name = "target_distance", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value, v1, v2)
+return math.sqrt(value*value + v1*v1 + v2*v2)
+end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="q_beta_deg" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="q_beta" name="/seeker/observation/q_beta" topic="/seeker/observation"/>
+      <output name="q_beta_deg"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "q_beta_deg", "primary_index": 0, "source_series": "/seeker/observation/q_beta", "sources": ["/seeker/observation/q_beta"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "q_beta_deg", name = "q_beta_deg", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value)
+return math.deg(value)
+end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="attitude/truth/roll_deg" owner_plugin="toolbox-transform-editor">
+      <input column="10" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/w" name="/sim/truth/x500_0/state/pose/orientation/w" topic="/sim/truth/x500_0/state"/>
+      <input column="7" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/x" name="/sim/truth/x500_0/state/pose/orientation/x" topic="/sim/truth/x500_0/state"/>
+      <input column="8" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/y" name="/sim/truth/x500_0/state/pose/orientation/y" topic="/sim/truth/x500_0/state"/>
+      <input column="9" dataset_source="[stream] Foxglove Bridge" field="pose/orientation/z" name="/sim/truth/x500_0/state/pose/orientation/z" topic="/sim/truth/x500_0/state"/>
+      <output name="attitude/truth/roll_deg"/>
+      <output name="attitude/truth/pitch_deg"/>
+      <output name="attitude/truth/yaw_deg"/>
+      <params><![CDATA[{"extra_sources":["/sim/truth/x500_0/state/pose/orientation/x","/sim/truth/x500_0/state/pose/orientation/y","/sim/truth/x500_0/state/pose/orientation/z"],"function_body":"local w, x, y, z = value, v1, v2, v3\nlocal roll = math.deg(math.atan2(\n    2*(w*x + y*z),\n    1 - 2*(x*x + y*y)\n))\nlocal pitch = math.deg(math.asin(\n    math.max(-1, math.min(1, 2*(w*y - z*x)))\n))\nlocal yaw = math.deg(math.atan2(\n    2*(w*z + x*y),\n    1 - 2*(y*y + z*z)\n))\nreturn roll, pitch, yaw","global_code":"","language":"luau","mode":"single","output_name":"attitude/truth/roll_deg,attitude/truth/pitch_deg,attitude/truth/yaw_deg","primary_index":0,"source_series":"/sim/truth/x500_0/state/pose/orientation/w","sources":["/sim/truth/x500_0/state/pose/orientation/w","/sim/truth/x500_0/state/pose/orientation/x","/sim/truth/x500_0/state/pose/orientation/y","/sim/truth/x500_0/state/pose/orientation/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local function _pj_make()
+
+  return function(time, value, v1, v2, v3)
+local w, x, y, z = value, v1, v2, v3
+local roll = math.deg(math.atan2(
+    2*(w*x + y*z),
+    1 - 2*(x*x + y*y)
+))
+local pitch = math.deg(math.asin(
+    math.max(-1, math.min(1, 2*(w*y - z*x)))
+))
+local yaw = math.deg(math.atan2(
+    2*(w*z + x*y),
+    1 - 2*(y*y + z*z)
+))
+return roll, pitch, yaw
+  end
+end
+local T = { id = "attitude/truth/roll_deg", name = "attitude/truth/roll_deg", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({ fn = _pj_make() }, T) end
+function T:calculate(t, v, ...) return self.fn(t, v, ...) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="attitude/estimate/roll_deg" owner_plugin="toolbox-transform-editor">
+      <input column="7" dataset_source="[stream] Foxglove Bridge" field="quaternion/w" name="/sim/estimate/x500_0/attitude/quaternion/w" topic="/sim/estimate/x500_0/attitude"/>
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="quaternion/x" name="/sim/estimate/x500_0/attitude/quaternion/x" topic="/sim/estimate/x500_0/attitude"/>
+      <input column="5" dataset_source="[stream] Foxglove Bridge" field="quaternion/y" name="/sim/estimate/x500_0/attitude/quaternion/y" topic="/sim/estimate/x500_0/attitude"/>
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="quaternion/z" name="/sim/estimate/x500_0/attitude/quaternion/z" topic="/sim/estimate/x500_0/attitude"/>
+      <output name="attitude/estimate/roll_deg"/>
+      <output name="attitude/estimate/pitch_deg"/>
+      <output name="attitude/estimate/yaw_deg"/>
+      <params><![CDATA[{"extra_sources":["/sim/estimate/x500_0/attitude/quaternion/x","/sim/estimate/x500_0/attitude/quaternion/y","/sim/estimate/x500_0/attitude/quaternion/z"],"function_body":"local w, x, y, z = value, v1, v2, v3\nlocal roll = math.deg(math.atan2(\n    2*(w*x + y*z),\n    1 - 2*(x*x + y*y)\n))\nlocal pitch = math.deg(math.asin(\n    math.max(-1, math.min(1, 2*(w*y - z*x)))\n))\nlocal yaw = math.deg(math.atan2(\n    2*(w*z + x*y),\n    1 - 2*(y*y + z*z)\n))\nreturn roll, pitch, yaw","global_code":"","language":"luau","mode":"single","output_name":"attitude/estimate/roll_deg,attitude/estimate/pitch_deg,attitude/estimate/yaw_deg","primary_index":0,"source_series":"/sim/estimate/x500_0/attitude/quaternion/w","sources":["/sim/estimate/x500_0/attitude/quaternion/w","/sim/estimate/x500_0/attitude/quaternion/x","/sim/estimate/x500_0/attitude/quaternion/y","/sim/estimate/x500_0/attitude/quaternion/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local function _pj_make()
+
+  return function(time, value, v1, v2, v3)
+local w, x, y, z = value, v1, v2, v3
+local roll = math.deg(math.atan2(
+    2*(w*x + y*z),
+    1 - 2*(x*x + y*y)
+))
+local pitch = math.deg(math.asin(
+    math.max(-1, math.min(1, 2*(w*y - z*x)))
+))
+local yaw = math.deg(math.atan2(
+    2*(w*z + x*y),
+    1 - 2*(y*y + z*z)
+))
+return roll, pitch, yaw
+  end
+end
+local T = { id = "attitude/estimate/roll_deg", name = "attitude/estimate/roll_deg", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({ fn = _pj_make() }, T) end
+function T:calculate(t, v, ...) return self.fn(t, v, ...) end
+return T
+]]></script>
+    </transform>
+  </data_processors>
+  <right_panel_state splitter_sizes="2558,0" style="0" width="1"/>
+  <left_panel_state sources_tab="stream" streaming_buffer="5" streaming_source="Foxglove Bridge"/>
+  <curve_list_state custom_filter="" datasets_filter="" show_topics="false" show_values="false"/>
+  <chrome_state main_splitter_sizes="280,2244"/>
+  <source_timeline name_column_width="49" scroll_left_ns="83100000000" scroll_top_px="0" snap="true" zoom="9.9999999999999995e-08"/>
+  <pinned_toolboxes/>
+</root>
