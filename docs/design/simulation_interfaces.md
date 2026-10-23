@@ -63,7 +63,7 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 | `/sim/guidance/status` | GuidanceStatus；当前周期 Header；ready、offboard_active、heartbeat_published、setpoint_published、observation_age（s，缺失为 NaN）、reason |
 | `/sim/evaluation/target_point/relative_position` | Vector3Stamped；原同步真值 Header；gazebo_world_ned，m；由 sim_truth 独立计算，控制器不读取 |
 
-`/fmu/in/offboard_control_mode` 只有 velocity=true；`/fmu/in/trajectory_setpoint` 的 position、acceleration、jerk 全 NaN，velocity=NED，yaw=每次接管锁存估计航向（rad），yawspeed=0。时间戳为当前仿真时间微秒；不发 VehicleCommand。发布与模式约束参考 [PX4 Offboard](https://docs.px4.io/main/en/flight_modes/offboard)。
+`/fmu/in/offboard_control_mode` 只有 velocity=true；`/fmu/in/trajectory_setpoint` 的 position、acceleration、jerk 全 NaN，velocity=NED，yaw=目标水平投影航向，近竖直保持上一航向（rad），yawspeed=0。时间戳为当前仿真时间微秒；不发 VehicleCommand。发布与模式约束参考 [PX4 Offboard](https://docs.px4.io/main/en/flight_modes/offboard)。
 
 world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system/add 请求；服务已公布不代表 world 实体已构造。错误挂载只输出诊断并停用该插件，不再抛出异常终止 Gazebo。
 
@@ -71,3 +71,19 @@ world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system
 ### 相机安装角配置
 
 `bearing_only_guidance_sim/config/camera_up.yaml` 的 `tilt_deg` 默认 0.0，修改后重启仿真。0° 正上视，正角向机头，90° 正前视，负角向机尾；允许超过 90°，拒绝非有限值。launch 读取一次并将 rad 传给测角、制导，两端不依赖图像相机是否开启。C 随安装角 θ 旋转：FRD 中 X_C=(sinθ,0,−cosθ)、Y_C=(−cosθ,0,−sinθ)、Z_C=(0,1,0)；光学轴为 X_O=+Z_C、Y_O=−Y_C、Z_O=X_C。Gazebo 与四元数静态 TF 使用相同安装关系。现有话题、消息字段和 frame 名称保持不变；理想测角仍为零杆臂、全空间模型。完整变换见 [坐标系约定](coordinate_frames.md#5-机体制导系-c-与固定制导系-f)。
+
+
+### 可配置真值 PN
+
+`guidance_method=velocity_los|pn_truth`（默认前者），沿用 `enable_velocity_guidance` 开关。PN 使用 `TruthSnapshot` 世界 NED 同步位置/速度和静止 target_point；不使用 seeker 或估计姿态作为控制输入。心跳仅 acceleration=true，TrajectorySetpoint 的 position/velocity/jerk=NaN，acceleration 为 NED m/s²，无重力补偿项。人工接管门控与故障锁定保持一致。
+
+新增 `/sim/guidance/los_rate_ned`：`bearing_only_guidance_msgs/msg/LosRateNed`，Header 为真值采样时间、`gazebo_world_ned`。两模式均可发布，仅作真值评估参考。设 ρ=hypot(r_N,r_E)：
+
+- azimuth=atan2(r_E,r_N)，elevation=atan2(−r_D,ρ)，单位 rad。
+- azimuth_rate=(r_N v_E−r_E v_N)/ρ²。
+- ρ_dot=(r_N v_N+r_E v_E)/ρ，elevation_rate=(−ρ v_D+r_D ρ_dot)/R²，单位 rad/s。
+- ρ/R≤10⁻⁶ 时两个 rate 为 NaN、angle_rates_valid=false；角度仍保留，向量控制不受角度奇异性影响。
+
+PN 使用 `a=pn_gain*max(−u·v,0)*(v−u(u·v))/R + pn_forward_accel*u`，整体按模长限幅。PN 的 los_ned 为世界真值单位 LOS（采样时间、gazebo_world_ned）；acceleration_setpoint 为限幅后预览（当前计算时间、local_ned，NED 轴，m/s²）。不发 velocity_setpoint。两种坐标标签的 NED 轴约定一致，加速度不依赖原点平移。
+
+真值缓存只选时间≤当前仿真时刻且年龄≤0.5 s 的最近有效几何。R≤10⁻⁶ m 不产生新几何，旧样本仍按原采样时间过期；穿过后正常继续，不设置到达半径。run_id/epoch 改变、时间回退及失效沿用人工重新接管机制。配置、限制和启动命令见包 README 的“真值比例导引”。

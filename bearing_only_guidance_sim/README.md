@@ -38,8 +38,12 @@ source /opt/ros/lyrical/setup.bash
 | `target_config` | 安装目录 `config/targets.yaml` | 两个目标及 `tracked_target` |
 | `enable_qgc` / `enable_bridge` / `enable_gui` | `true` | 各自独立关闭 |
 | `enable_camera` | `true` | 启用机体正上方 50 Hz RGB 相机、桥接、静态 TF 和图像健康检查 |
-| `enable_velocity_guidance` | `false` | 启用人工速度 Offboard，自动启用 seeker，要求 target_point |
-| `guidance_speed` | `1.0` | 恒定追踪速率，有限正数，m/s |
+| `enable_velocity_guidance` | `false` | 启用人工制导 Offboard，自动启用 seeker，要求 target_point |
+| `guidance_method` | `velocity_los` | 启动时选择 `velocity_los` 或 `pn_truth` |
+| `guidance_speed` | `1.0` | 仅速度模式：恒定追踪速率，有限正数，m/s |
+| `pn_gain` | `3.0` | PN 导航系数，有限正数 |
+| `pn_forward_accel` | `2.0` | 沿 LOS 加速度，有限正数，m/s² |
+| `pn_accel_max` | `5.0` | 合成加速度模长上限，有限正数，m/s² |
 | `enable_seeker` | `false` | 启用理想全空间测角（rad） |
 | `world_timeout` | `600` | 世界服务等待上限，墙钟秒 |
 | `init_timeout` | `30` | 世界出现后功能就绪等待上限，墙钟秒 |
@@ -254,3 +258,31 @@ export FASTDDS_DEFAULT_PROFILES_FILE=/home/lazzzy/Projects/ros2_ws/install/beari
 
 该工具报告墙钟频率、带时间戳数据的仿真频率与时间戳间隔分布；不自动把零消息或低频判为故障。
 PX4 `dds_topics.yaml` 的 `rate_limit` 是发布上限，事件话题、未启用的传感器和受接管条件限制的指令可以没有消息。
+
+## 真值比例导引（PN）
+
+```bash
+ros2 launch bearing_only_guidance_sim sitl.launch.py enable_velocity_guidance:=true guidance_method:=pn_truth pn_gain:=3.0 pn_forward_accel:=2.0 pn_accel_max:=5.0
+```
+
+默认 `velocity_los` 保留 C 系测角 → 同采样时刻估计姿态 → 恒速 LOS 链路。PN 只支持静止 `target_point`，直接使用 `/sim/truth/snapshot` 同一采样时刻的位置和速度。模式在启动时固定；`guidance_speed` 不参与 PN。
+
+令 `r=p_target−p_uav`、`v=v_target−v_uav`、`R=|r|`、`u=r/R`、`Vc=−u·v`、`u_dot=(v−u(u·v))/R`。命令为 `pn_gain*max(Vc,0)*u_dot + pn_forward_accel*u`，按向量模长限制到 `pn_accel_max`。`Vc≤0` 时只有沿 LOS 加速；静止起步、穿越目标后继续制导，不设置到达停止、碰撞或视场逻辑。此模式持续请求加速度，不保证恒速或速度始终沿 LOS；实际响应受 PX4 推力、倾角及动力学限制。不叠加重力，不修改 PX4 参数。
+
+仍需操作者解锁、起飞并切入 Offboard；连续有效心跳超过 1 秒后 ready。PN 心跳仅 `acceleration=true`，轨迹位置、速度和 jerk 均为 NaN。有效样本不能晚于当前仿真时间且年龄不超过 0.5 秒；`R≤10⁻⁶ m` 时沿用仍新鲜的最近有效几何。输入失效、时钟回退、会话变化会清除准备状态，接管中故障后必须人工切出 Offboard 才允许重入；节点不自动切换模式。航向朝目标水平投影，近竖直时保持上一航向。
+
+两种模式均发布 `/sim/guidance/los_rate_ned` 真值参考，带真值采样时间，frame 为 `gazebo_world_ned`，字段为 `azimuth`、`elevation`（rad）、`azimuth_rate`、`elevation_rate`（rad/s）和 `angle_rates_valid`。水平距离/R≤10⁻⁶ 时角速率为 NaN、valid=false，向量 PN 仍正常计算。诊断不改变速度模式的控制输入。
+
+PN 的 `/sim/guidance/los_ned` 为真值单位 LOS；`/sim/guidance/acceleration_setpoint` 为限幅后的 NED 加速度预览（计算周期时间，m/s²），手动阶段也可观察。PN 不发布 `velocity_setpoint`。先连接 Foxglove 数据源，再加载 `plotjuggler/IMU_Data_camera_up.pj4.xml`：新增 `guidance_pn` 页面包含两个角速率、LOS、加速度及角速率有效标志，制导状态沿用 `guidance_status` 页面；保留原有页面和用户曲线绑定。
+
+## 电机输出监视与推力参数
+
+`motor_monitor.py` 随 SITL 启动，将 Gazebo `/x500_0/command/motor_speed` 转发为 `/sim/motors/speed_command`（`sensor_msgs/msg/JointState`）。`name` 为 motor_0～motor_3，`velocity[0]`～`velocity[3]` 单位 rad/s，表示发给电机模型的转速指令，不是实测转速、电功率或推力。原指令没有采样时间戳，因此 Header 明确采用收到指令时的 ROS 仿真时间；以最高 50 Hz 仿真频率发布最新新样本，输入停止时不重复刷新旧值。
+
+在 Foxglove 数据源中选中该话题，重新加载 `plotjuggler/IMU_Data_camera_up.pj4.xml`，打开 `motor_speed` 页面查看四个电机。当前原版 X500 上限是 1000 rad/s，持续接近该值表示输出余量不足；修改模型或 PX4 上限后也要同步更新绘图标题/量程。该监视不依赖相机是否启用。
+
+X500 动力学在外部 PX4 的 `Tools/simulation/gz/models/x500/model.sdf` 中。四个电机的 `motorConstant=8.54858e-06`，正常旋转时单电机推力大小约为 `F=motorConstant*omega²`，在 1000 rad/s 时约 8.55 N，四电机理想静态合计约 34.19 N。此值不是任意飞行姿态下的可用净加速度，倾斜、重力、气动与姿态控制余量都会影响响应。
+
+想在相同转速下增大模拟推力，可以给四个电机的 `motorConstant` 同乘一个系数，例如 1.2；这表示换成更强的动力系统，不是单纯放宽制导限幅。`momentConstant` 关联的反扭矩也随推力变化，悬停所需输出和控制响应会改变，需复核悬停推力估计/`MPC_THR_HOVER` 与姿态控制表现。
+
+若改最高转速，必须同时考虑四个 `maxRotVelocity` 和 PX4 空机配置中的 `SIM_GZ_EC_MAX1`～`SIM_GZ_EC_MAX4`（当前均 1000）；只提高一侧不能保证实际指令和模型上限同时提高。转速提高 10%，理想最大推力约提高 21%。`rotorVelocitySlowdownSim` 是仿真关节减速因子，不应用来增大推力。推力/模型更改需要重新启动仿真；当前任务只增加监视，没有修改这些动力学参数。

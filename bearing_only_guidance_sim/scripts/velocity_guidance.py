@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""人工切入 Offboard 的恒速视线制导节点。
+"""Manual-entry velocity LOS or synchronous truth PN guidance.
 
-数据链：导引头测角 + 同采样时刻的估计姿态 -> NED 视线单位向量
-        -> 乘以指定速率 -> PX4 TrajectorySetpoint 速度指令。
-控制不读取真值位置，不发送解锁、起飞或模式切换命令；这些由操作者完成。
-Guidance 保存输入并计算输出，VelocityGuidance 负责 ROS 订阅、定时和发布。
+No arming, takeoff or mode-switch commands are sent. Guidance computes outputs;
+VelocityGuidance owns ROS transport. The default velocity mode uses seeker angles
+and estimated attitude; pn_truth uses snapshot geometry and PX4 control mode.
 """
 from collections import deque
 import argparse
@@ -13,9 +12,10 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Vector3Stamped
-from bearing_only_guidance_msgs.msg import BearingObservation, GuidanceStatus
+from bearing_only_guidance_msgs.msg import BearingObservation, GuidanceStatus, TruthSnapshot, LosRateNed
 from px4_msgs.msg import VehicleAttitude, VehicleLocalPosition, VehicleControlMode
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint
+from pn_math import geometry, acceleration
 from guidance_math import AttitudeBuffer, los_ned, yaw, camera_axes
 
 
@@ -35,8 +35,19 @@ def vector(stamp, values):
 
 class Guidance:
     """制导计算与接管条件检查；tick() 计算消息，实际发布由 ROS 节点完成。"""
-    def __init__(self, speed=1., tilt=0.):
-        if not math.isfinite(speed) or speed <= 0:
+    def __init__(self, speed=1., tilt=0., method="velocity_los", pn_gain=3.,
+                 pn_forward_accel=2., pn_accel_max=5.):
+        if method not in ('velocity_los', 'pn_truth'):
+            raise ValueError('unknown guidance method')
+        if not all(math.isfinite(v) and v > 0 for v in (pn_gain, pn_forward_accel, pn_accel_max)):
+            raise ValueError('PN parameters must be finite and positive')
+        self.method = method
+        self.pn_parameters = (pn_gain, pn_forward_accel, pn_accel_max)
+        self.truth_history = deque(maxlen=100)
+        self.truth_segment = self.truth_time = None
+        self.truth_heading = 0.
+        self.diagnostic = self.acceleration_preview = None
+        if method == 'velocity_los' and (not math.isfinite(speed) or speed <= 0):
             raise ValueError('guidance speed must be finite and positive')
         camera_axes(tilt)
         self.tilt = tilt
@@ -63,6 +74,8 @@ class Guidance:
         self.locked |= self.active or bool(self.mode and self.mode.flag_control_offboard_enabled)
         self.attitudes.samples.clear()
         self.pending.clear()
+        self.truth_history.clear()
+        self.truth_time = None
         self.local_history.clear()
         self.mode_history.clear()
         self.observation = self.local = self.mode = None
@@ -94,6 +107,44 @@ class Guidance:
             return
         self.observation = msg
         self.pending.append(msg)
+
+    def truth(self, msg):
+        """缓存同一步 Gazebo 真值；PN 用于控制，速度模式仅用于真值诊断。"""
+        # 会话或 epoch 改变后不可混用旧缓存；PN 接管中失效会锁定人工重入。
+        segment = (msg.run_id, msg.epoch)
+        stamp = stamp_ns(msg.header.stamp)
+        if self.truth_segment is not None and segment != self.truth_segment:
+            if self.method == 'pn_truth':
+                self.invalidate('truth segment changed')
+            self.truth_history.clear()
+        elif self.truth_time is not None and stamp < self.truth_time:
+            if self.method == 'pn_truth':
+                self.invalidate('truth time moved backward')
+            self.truth_history.clear()
+        self.truth_segment, self.truth_time = segment, stamp
+        if not (msg.x500_valid and msg.target_point_valid):
+            if self.method == 'pn_truth':
+                self.invalidate('invalid truth snapshot')
+            return
+        # r、v 均采用“目标减无人机”，直接读取同一快照的世界 NED 数据。
+        # 不经过 C 系测角，也不通过角度差分估计 LOS 角速率。
+        r = tuple(getattr(msg.target_point.pose.position, a)-getattr(msg.x500.pose.position, a) for a in 'xyz')
+        v = tuple(getattr(msg.target_point.twist.linear, a)-getattr(msg.x500.twist.linear, a) for a in 'xyz')
+        try:
+            geo = geometry(r, v)
+        except ValueError as exc:
+            # R≤1 μm 不更新几何；旧样本的时间戳不变，tick 仍按 0.5 s 判过期。
+            if str(exc) != 'zero distance' and self.method == 'pn_truth':
+                self.invalidate(str(exc))
+            return
+        # 保存采样时刻的机体航向：首次接管时若 LOS 竖直，用它初始化航向。
+        q = msg.x500.pose.orientation
+        try:
+            heading = yaw((q.w, q.x, q.y, q.z))
+        except ValueError:
+            heading = self.truth_heading
+        self.truth_heading = heading
+        self.truth_history.append((stamp, geo, heading))
 
     def position(self, msg):
         """检查速度估计有效性和新鲜度；不使用位置或速度数值计算视线方向。"""
@@ -140,9 +191,64 @@ class Guidance:
         status.header.frame_id = 'local_ned'
         status.observation_age = math.nan if observation is None else (now-stamp_ns(observation.header.stamp))/1e9
         status.offboard_active = bool(mode and mode.flag_control_offboard_enabled and mode.flag_armed)
+        # DDS 可能比 /clock 先到：只选采样时间≤now 且年龄≤0.5 s 的最新几何。
+        truth = next(((t, g) for t, g, _ in reversed(self.truth_history)
+                      if 0 <= now-t <= 500_000_000), None)
+        self.diagnostic = self.acceleration_preview = None
+        # 两种模式都可发布此参考；时间戳为真值采样时刻，不是当前计算时刻。
+        if truth:
+            self.diagnostic = LosRateNed()
+            self.diagnostic.header.stamp.sec, self.diagnostic.header.stamp.nanosec = divmod(truth[0], 10**9)
+            self.diagnostic.header.frame_id = 'gazebo_world_ned'
+            (self.diagnostic.azimuth, self.diagnostic.elevation,
+             self.diagnostic.azimuth_rate, self.diagnostic.elevation_rate,
+             self.diagnostic.angle_rates_valid) = truth[1][3]
         heartbeat = setpoint = sight = None
         reason = self.fault
-        if observation and local and mode and attitude_time is not None:
+        if self.method == 'pn_truth':
+            # PN 不依赖 seeker/估计姿态；仍需要新鲜 PX4 模式来判断人工接管状态。
+            status.observation_age = (now-truth[0])/1e9 if truth else math.nan
+            if not truth or not mode or now-mode.timestamp*1000 > 600_000_000:
+                reason = 'missing or stale truth/control mode'
+                if self.active or self.since is not None:
+                    self.invalidate(reason)
+            elif self.locked:
+                reason = 'fault latched: manually leave Offboard before re-entry'
+            else:
+                sight = vector(truth[0], truth[1][0])
+                sight.header.frame_id = 'gazebo_world_ned'
+                # 真值几何 → PN 横向项 + 沿 LOS 加速 → 合成模长限幅。
+                command = acceleration(truth[1], *self.pn_parameters)
+                # 手动阶段也发布预览；只有下面的门控通过后才把它发给 PX4。
+                self.acceleration_preview = vector(now, command)
+                if self.since is None:
+                    self.since = now
+                # 心跳只启用加速度控制；准备超过 1 s 不会自动解锁或切换模式。
+                heartbeat = OffboardControlMode()
+                heartbeat.timestamp = now//1000
+                heartbeat.acceleration = True
+                status.heartbeat_published = True
+                status.ready = now-self.since > 1_000_000_000
+                reason = 'ready: switch to Offboard using the mode switch' if status.ready else 'priming heartbeat (>1 s)'
+                # 轨迹发布必须同时满足 armed、Offboard 和连续心跳准备完成。
+                if status.offboard_active and status.ready:
+                    if self.heading is None:
+                        self.heading = next(h for t, _, h in reversed(self.truth_history) if t == truth[0])
+                    # 机头朝向目标的水平投影：yaw=atan2(东,北)，不是速度方向。
+                    # 单位 LOS 的水平模长≤1e-6 时保持上一航向，避免竖直奇异性。
+                    north, east = truth[1][0][:2]
+                    if math.hypot(north, east) > 1e-6:
+                        self.heading = math.atan2(east, north)
+                    setpoint = TrajectorySetpoint()
+                    setpoint.timestamp = now//1000
+                    # NaN 表示不控制这些量；acceleration 是 NED m/s²，无额外重力项。
+                    setpoint.position = setpoint.velocity = setpoint.jerk = [math.nan]*3
+                    setpoint.acceleration = list(command)
+                    # yaw 给出目标航向；yawspeed=0 表示不额外叠加偏航角速度前馈。
+                    setpoint.yaw, setpoint.yawspeed = self.heading, 0.
+                    self.active = status.setpoint_published = True
+                    reason = 'acceleration Offboard active (pn_truth)'
+        elif observation and local and mode and attitude_time is not None:
             stamps = [stamp_ns(observation.header.stamp), local.timestamp_sample*1000,
                       mode.timestamp*1000, attitude_time]
             # 观测、速度和姿态的年龄上限为 0.5 s；模式消息放宽到 0.6 s，
@@ -210,24 +316,28 @@ class Guidance:
 class VelocityGuidance(Node):
     """ROS 2 节点定义，节点名为 velocity_guidance。
 
-    输入：/seeker/observation 和 PX4 的姿态、局部位置/速度、控制模式。
+    输入：速度模式使用测角与估计；PN 使用真值快照；均检查 PX4 控制模式。
     输出：/fmu/in 下的心跳与轨迹，以及 /sim/guidance 下的监视数据。
     使用 /clock 驱动的仿真时间，以 0.02 s 周期（仿真 50 Hz）计算。
     """
-    def __init__(self, speed, tilt=0.):
+    def __init__(self, speed, tilt=0., method="velocity_los", **pn):
         super().__init__('velocity_guidance',
                          parameter_overrides=[
                              rclpy.parameter.Parameter('use_sim_time', value=True)
                              ]
         )
-        self.guidance = Guidance(speed, tilt)
+        self.guidance = Guidance(speed, tilt, method, **pn)
         # 发布器顺序必须与 Guidance.tick() 返回元组一致。
         self.outputs = [self.create_publisher(kind, topic, 10) for kind, topic in (
             (GuidanceStatus, '/sim/guidance/status'),
             (OffboardControlMode, '/fmu/in/offboard_control_mode'),
             (TrajectorySetpoint, '/fmu/in/trajectory_setpoint'),
             (Vector3Stamped, '/sim/guidance/los_ned'))]
-        self.velocity_output = self.create_publisher(Vector3Stamped, '/sim/guidance/velocity_setpoint', 10)
+        self.velocity_output = (self.create_publisher(Vector3Stamped, '/sim/guidance/velocity_setpoint', 10)
+                                if method == 'velocity_los' else None)
+        self.acceleration_output = self.create_publisher(Vector3Stamped, '/sim/guidance/acceleration_setpoint', 10)
+        self.rate_output = self.create_publisher(LosRateNed, '/sim/guidance/los_rate_ned', 10)
+        self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.guidance.truth, 10)
         # 将四路输入分别交给 Guidance 缓存和校验。
         # sensor_data QoS 使用 best effort，兼容 PX4 的传感器数据发布配置。
         for kind, topic, callback in (
@@ -235,7 +345,8 @@ class VelocityGuidance(Node):
             (VehicleAttitude, '/fmu/out/vehicle_attitude', self.guidance.attitude),
             (VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1', self.guidance.position),
             (VehicleControlMode, '/fmu/out/vehicle_control_mode', self.guidance.control_mode)):
-            self.create_subscription(kind, topic, callback, qos_profile_sensor_data)
+            if method == "velocity_los" or kind is VehicleControlMode:
+                self.create_subscription(kind, topic, callback, qos_profile_sensor_data)
         self.last_reason = None
         self.create_timer(.02, self.cycle)
 
@@ -249,7 +360,11 @@ class VelocityGuidance(Node):
                 output.publish(msg)
         # 输入有效时，手动阶段也发布期望速度预览供 PlotJuggler 绘图。
         # 预览不是发给 PX4 的控制消息；实际轨迹仍受 armed/Offboard/ready 条件限制。
-        if messages[3] is not None:
+        if self.guidance.diagnostic is not None:
+            self.rate_output.publish(self.guidance.diagnostic)
+        if self.guidance.acceleration_preview is not None:
+            self.acceleration_output.publish(self.guidance.acceleration_preview)
+        if messages[3] is not None and self.guidance.method == "velocity_los":
             sight = messages[3].vector
             self.velocity_output.publish(vector(now, [self.guidance.speed*v for v in (sight.x, sight.y, sight.z)]))
         if messages[0].reason != self.last_reason:
@@ -261,14 +376,19 @@ def main():
     """程序入口：读取 --speed（m/s），创建节点并运行，退出时释放 ROS 资源。
 
     sitl.launch.py 在 enable_velocity_guidance:=true 时启动本脚本，
-    将 launch 参数 guidance_speed 通过 --speed 传入。
+    launch 固定选择 method 与对应参数，不支持运行时切换。
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--speed', type=float, default=1.)
     parser.add_argument('--tilt-rad', type=float, default=0.)
+    parser.add_argument('--method', choices=['velocity_los', 'pn_truth'], default='velocity_los')
+    parser.add_argument('--pn-gain', type=float, default=3.)
+    parser.add_argument('--pn-forward-accel', type=float, default=2.)
+    parser.add_argument('--pn-accel-max', type=float, default=5.)
     args = parser.parse_args()
     rclpy.init()
-    node = VelocityGuidance(args.speed, args.tilt_rad)
+    node = VelocityGuidance(args.speed, args.tilt_rad, args.method, pn_gain=args.pn_gain,
+                            pn_forward_accel=args.pn_forward_accel, pn_accel_max=args.pn_accel_max)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

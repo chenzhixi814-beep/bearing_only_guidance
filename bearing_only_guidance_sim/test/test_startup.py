@@ -25,7 +25,7 @@ def test_preflight_serializes_real_messages(prefix, tmp_path):
     result = run_preflight(prefix, tmp_path)
     assert result['ok']
     assert set(result['serialized_bytes']) == {
-        'EntityState', 'SensorCombined', 'Clock', 'TruthSnapshot', 'BearingObservation'}
+        'EntityState', 'SensorCombined', 'Clock', 'TruthSnapshot', 'BearingObservation', 'LosRateNed'}
     assert all(size > 0 for size in result['serialized_bytes'].values())
     assert result['python_executable'] == sys.executable
     assert (tmp_path / 'preflight.log').is_file()
