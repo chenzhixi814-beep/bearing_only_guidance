@@ -1,5 +1,7 @@
 # 2026-10-19 理想测角与人工速度 Offboard 验证
 
+> 历史记录中的 `enable_velocity_guidance` 已更名为 `enable_guidance`；重跑命令时请使用新名称。
+
 实施前在 main 提交并成功推送 origin/main：
 `bcf51c052d260b5c3091e04ec1983af886d4aca3`，说明为
 `sim: save plotting and guidance design baseline`。实施后的修改保持未暂存、未提交、未推送；未修改仓库外 PX4 源码或控制器限制。
@@ -59,7 +61,7 @@ python3 bearing_only_guidance_sim/test/probe_plotting_streams.py --expect-guidan
 - 原生桌面控制在本次工具环境中不可用。PJ 已交付保留原八页并新增四页的布局，结构/来源/单位/公式检查和 Foxglove 抓流通过；桌面加载、曲线显示和轴标注视觉检查待人工完成。
 - 当前无 FOV、到达判定或自动减速，目标附近需人工切回。真实飞行接近与 Offboard 丢失处置尚未做人工验证。
 
-启动、心跳准备和 PJ 设置见[包 README](../../bearing_only_guidance_sim/README.md#虚拟测角与人工速度-offboard)。
+启动、心跳准备和 PJ 设置见[包 README](../../bearing_only_guidance_sim/README.md#测角与制导如何工作)。
 
 ## 后续调整：手动阶段的期望速度预览
 

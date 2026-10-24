@@ -30,7 +30,7 @@ from launch.logging import get_logger, launch_config
 from launch.substitutions import LaunchConfiguration
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from target_config import load_target_config  # noqa: E402
+from target_config import load_target_config, resolve_target_config  # noqa: E402
 from environment_manifest import capture
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle
@@ -99,6 +99,8 @@ def _start_session(context):
     foxglove_port = LaunchConfiguration('foxglove_port').perform(context)
     package_share = Path(get_package_share_directory('bearing_only_guidance_sim'))
     config = load_target_config(LaunchConfiguration('target_config').perform(context))
+    config = resolve_target_config(config, *(LaunchConfiguration(name).perform(context)
+        for name in ('target', 'target_speed', 'target_path', 'target_route_offset')))
     target_config_path = LaunchConfiguration('target_config').perform(context)
     def enabled(name):
         value = LaunchConfiguration(name).perform(context).lower()
@@ -109,7 +111,7 @@ def _start_session(context):
     enable_bridge = enabled('enable_bridge')
     enable_gui = enabled('enable_gui')
     enable_camera = enabled('enable_camera')
-    enable_guidance = enabled('enable_velocity_guidance')
+    enable_guidance = enabled('enable_guidance')
     enable_seeker = enabled('enable_seeker') or enable_guidance
     guidance_speed = LaunchConfiguration('guidance_speed').perform(context)
     guidance_method = LaunchConfiguration('guidance_method').perform(context)
@@ -122,8 +124,6 @@ def _start_session(context):
             raise RuntimeError(f'{name} must be finite and positive')
     if guidance_method == 'velocity_los' and not 0 < float(guidance_speed) < float('inf'):
         raise RuntimeError('guidance_speed must be finite and positive')
-    if enable_guidance and config['tracked_target'] != 'target_point':
-        raise RuntimeError('guidance requires tracked_target: target_point')
     world_timeout = LaunchConfiguration('world_timeout').perform(context)
     init_timeout = LaunchConfiguration('init_timeout').perform(context)
     imu_timeout = LaunchConfiguration('imu_timeout').perform(context)
@@ -132,9 +132,6 @@ def _start_session(context):
             raise RuntimeError('timeouts must be finite and positive')
     tracked_target = config['tracked_target']
     point_position = config['targets']['target_point']['position']
-    drone_position = config['targets']['target_drone']['position']
-    motion = config['targets']['target_drone']['motion']
-    line = motion['line']
 
     if not (px4_dir / 'Makefile').is_file():
         raise RuntimeError(f'PX4 source directory is missing or has no Makefile: {px4_dir}')
@@ -215,7 +212,7 @@ def _start_session(context):
             'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
-            'enable_velocity_guidance', 'guidance_speed', 'guidance_method',
+            'enable_guidance', 'guidance_speed', 'guidance_method',
             'pn_gain', 'pn_forward_accel', 'pn_accel_max', 'enable_camera')
         } | px4_parameter_overrides, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
@@ -264,6 +261,7 @@ def _start_session(context):
         additional_env={
             'PX4_GZ_NO_FOLLOW': '1' if camera_follow == 'false' else '',
             'PX4_GZ_WORLD': world,
+            'PX4_GZ_MODEL_POSE': '0,0,0.2,0,0,0',
             **px4_parameter_overrides,
             **camera_env,
             'HEADLESS': '' if enable_gui else '1',
@@ -294,25 +292,16 @@ def _start_session(context):
             world,
             str(package_share / 'models/target_drone/model.sdf'),
             '--world-timeout', world_timeout,
-            '--mode', motion['mode'],
-            '--x', str(drone_position['x']),
-            '--y', str(drone_position['y']),
-            '--z', str(drone_position['z']),
-            '--center-x', str(point_position['x']),
-            '--center-y', str(point_position['y']),
-            '--speed', str(motion['speed']),
-            '--line-dir-x', str(line['direction']['x']),
-            '--line-dir-y', str(line['direction']['y']),
-            '--line-length', str(line['length']),
-            '--circle-radius', str(motion['circle']['radius']),
+            target_config_path,
         ],
         output='both',
     )
+    selected_target = target if tracked_target == 'target_point' else drone
     world_system = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/load_world_system.py'),
              world, target_config_path, '--world-timeout', world_timeout], output='both')
     truth = ExecuteProcess(
-        cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py')],
+        cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py'), target_config_path],
         output='both',
         sigterm_timeout='10',
     )
@@ -348,24 +337,19 @@ def _start_session(context):
 
     def process_exit(name, *, one_shot=False, degraded=False):
         def callback(event, _context):
-            if degraded:
-                if event.returncode and not lifecycle.stopping:
-                    logger.warning(f'[DEGRADED] {name} exited with code {event.returncode}; logs: {run_dir}')
-                return []
-            reason = lifecycle.process_exit(name, event.returncode, one_shot=one_shot)
+            reason = lifecycle.process_exit(name, event.returncode, one_shot=one_shot, degraded=degraded)
+            (run_dir / 'session-status.json').write_text(json.dumps(lifecycle.status(), indent=2))
+            if degraded and event.returncode and not lifecycle.stopping:
+                logger.warning(f'[DEGRADED] {name} exited with code {event.returncode}; logs: {run_dir}')
             if reason is None:
                 return []
-            (run_dir / 'session-status.json').write_text(json.dumps({
-                'status': 'failed', 'component': name, 'returncode': event.returncode,
-                'reason': reason}, indent=2))
             logger.error(f'[SESSION FAILED] {reason}; logs: {run_dir}')
             return [EmitEvent(event=Shutdown(reason=reason))]
         return callback
 
     def stop_console(_event, _context):
         lifecycle.shutdown()
-        if lifecycle.failure is None:
-            (run_dir / 'session-status.json').write_text(json.dumps({'status': 'stopped'}, indent=2))
+        (run_dir / 'session-status.json').write_text(json.dumps(lifecycle.status(), indent=2))
         logger.info('[SHUTDOWN] Stopping remaining components')
 
     def show_px4_output(event):
@@ -375,7 +359,7 @@ def _start_session(context):
     monitor = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/session_monitor.py'), world,
              '--world-timeout', world_timeout, '--init-timeout', init_timeout,
-             '--imu-timeout', imu_timeout,
+             '--imu-timeout', imu_timeout, '--target', tracked_target,
              *(['--enable-camera'] if enable_camera else []),
              '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
         additional_env=camera_dds_env, output='both')
@@ -383,6 +367,7 @@ def _start_session(context):
                                  target_config_path, '--tilt-rad', str(camera_tilt)], output='both')
 
     guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/velocity_guidance.py'),
+                                   '--target-config', target_config_path,
                                    '--speed', guidance_speed, '--tilt-rad', str(camera_tilt),
                                    '--method', guidance_method, '--pn-gain', pn_values['pn_gain'],
                                    '--pn-forward-accel', pn_values['pn_forward_accel'],
@@ -394,7 +379,7 @@ def _start_session(context):
     process_handlers = [
         RegisterEventHandler(OnProcessExit(target_action=action, on_exit=process_exit(name, one_shot=one_shot)))
         for action, name, one_shot in (
-            (target, 'target_point creation', True), (drone, 'target_drone creation', True),
+            (selected_target, tracked_target + ' creation', True),
             (world_system, 'world system attachment', True),
             *((action, name, False) for name, action in zip(
                 ('camera ros_gz_bridge', 'camera optical static TF'), camera_processes)),
@@ -419,7 +404,7 @@ def _start_session(context):
         RegisterEventHandler(OnShutdown(on_shutdown=stop_console)),
         agent,
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
-        TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, target, drone, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
+        TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, selected_target, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
                                           *([seeker] if enable_seeker else []),
                                           *([guidance] if enable_guidance else []), *camera_action]),
     ]
@@ -429,12 +414,19 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('px4_dir', default_value='/home/lazzzy/Projects/PX4-Autopilot'),
         DeclareLaunchArgument('qgc_appimage', default_value='/home/lazzzy/Projects/QGC/QGroundControl-x86_64.AppImage'),
+        DeclareLaunchArgument('target', default_value='',
+                              description='target_point or target_drone; empty uses YAML tracked_target'),
+        DeclareLaunchArgument('target_speed', default_value='', description='Drone speed: 10 or 20 m/s'),
+        DeclareLaunchArgument('target_path', default_value='', description='Drone path: straight or sine'),
+        DeclareLaunchArgument('target_route_offset', default_value='',
+                              description='Route centerline north of fixed takeoff origin: 0 or 400 m'),
         DeclareLaunchArgument('enable_qgc', default_value='true'),
         DeclareLaunchArgument('enable_bridge', default_value='true'),
         DeclareLaunchArgument('enable_gui', default_value='true'),
         DeclareLaunchArgument('enable_camera', default_value='true'),
         DeclareLaunchArgument('enable_seeker', default_value='false'),
-        DeclareLaunchArgument('enable_velocity_guidance', default_value='false'),
+        DeclareLaunchArgument('enable_guidance', default_value='false',
+                              description='Start guidance and seeker; guidance_method selects velocity_los or pn_truth'),
         DeclareLaunchArgument('guidance_speed', default_value='1.0'),
         DeclareLaunchArgument('guidance_method', default_value='velocity_los'),
         DeclareLaunchArgument('pn_gain', default_value='3.0'),

@@ -49,7 +49,7 @@ def main():
         ('/sim/guidance/status',GuidanceStatus,'status'),
         ('/sim/guidance/los_ned',Vector3Stamped,'los'),
         ('/sim/guidance/velocity_setpoint',Vector3Stamped,'velocity_setpoint'),
-        ('/sim/evaluation/target_point/relative_position',Vector3Stamped,'relative'),
+        ('/sim/evaluation/target/relative_position',Vector3Stamped,'relative'),
         ('/fmu/in/offboard_control_mode',OffboardControlMode,'heartbeat'),
         ('/fmu/in/trajectory_setpoint',TrajectorySetpoint,'trajectory')):
         node.create_subscription(kind,topic,lambda msg,name=name:received(name,msg),qos_profile_sensor_data)

@@ -1,0 +1,510 @@
+[
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pn_truth",
+    "ready": true,
+    "previews": 61,
+    "heartbeats": 61,
+    "trajectories": 0,
+    "session": {
+      "status": "stopped",
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 130,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        },
+        {
+          "component": "world system attachment",
+          "returncode": -15,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "log_dir": "/tmp/guidance-target-acceptance/test_guidance_session_pn_truth0"
+  },
+  {
+    "target": "target_drone",
+    "path": "straight",
+    "method": "pn_truth",
+    "ready": true,
+    "previews": 70,
+    "heartbeats": 70,
+    "trajectories": 0,
+    "session": {
+      "status": "stopped",
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_drone creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 130,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "log_dir": "/tmp/guidance-target-acceptance/test_guidance_session_pn_truth1"
+  },
+  {
+    "target": "target_drone",
+    "path": "sine",
+    "method": "pn_truth",
+    "ready": true,
+    "previews": 62,
+    "heartbeats": 62,
+    "trajectories": 0,
+    "session": {
+      "status": "stopped",
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_drone creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 130,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "log_dir": "/tmp/guidance-target-acceptance/test_guidance_session_pn_truth2"
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "velocity_los",
+    "ready": true,
+    "previews": 51,
+    "heartbeats": 51,
+    "trajectories": 0,
+    "session": {
+      "status": "stopped",
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 130,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        },
+        {
+          "component": "world system attachment",
+          "returncode": -15,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "log_dir": "/tmp/guidance-target-acceptance/test_guidance_session_velocity0"
+  },
+  {
+    "target": "target_drone",
+    "path": "straight",
+    "method": "velocity_los",
+    "ready": true,
+    "previews": 51,
+    "heartbeats": 51,
+    "trajectories": 0,
+    "session": {
+      "status": "stopped",
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_drone creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 130,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "log_dir": "/tmp/guidance-target-acceptance/test_guidance_session_velocity1"
+  },
+  {
+    "target": "target_drone",
+    "path": "sine",
+    "method": "velocity_los",
+    "ready": true,
+    "previews": 51,
+    "heartbeats": 51,
+    "trajectories": 0,
+    "session": {
+      "status": "stopped",
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_drone creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 1,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "sim_seeker",
+          "returncode": 1,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "log_dir": "/tmp/guidance-target-acceptance/test_guidance_session_velocity2"
+  }
+]

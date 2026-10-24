@@ -111,7 +111,7 @@ self.guidance = Guidance(speed)
 
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
-  enable_velocity_guidance:=true \
+  enable_guidance:=true \
   guidance_speed:=5.0
 ```
 
@@ -821,7 +821,7 @@ if __name__ == '__main__':
 
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
-  enable_velocity_guidance:=true \
+  enable_guidance:=true \
   guidance_speed:=5.0
 ```
 

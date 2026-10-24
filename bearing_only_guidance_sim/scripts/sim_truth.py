@@ -97,12 +97,12 @@ class EkfRelativeTruth:
 
 
 class SimTruth(Node):
-    def __init__(self):
+    def __init__(self, tracked_target="target_point"):
         super().__init__('sim_truth', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
-        self.publishers_by_entity = {
-            name: self.create_publisher(EntityState, f'/sim/truth/{name}/state', 10)
-            for name in ('target_point', 'target_drone')}
-        self.relative_publisher = self.create_publisher(Vector3Stamped, '/sim/evaluation/target_point/relative_position', 10)
+        self.tracked_target = tracked_target
+        self.target_publisher = self.create_publisher(EntityState, '/sim/truth/target/state', 10)
+        self.target_relative_publisher = self.create_publisher(
+            Vector3Stamped, '/sim/evaluation/target/relative_position', 10)
         self.local_frame = EkfRelativeTruth()
         self.last_alignment_status = None
         self.local_publisher = self.create_publisher(
@@ -112,15 +112,17 @@ class SimTruth(Node):
                                  self.local_frame.set_reference, qos_profile_sensor_data)
 
     def on_snapshot(self, msg):
-        if msg.x500_valid and msg.target_point_valid:
+        target_valid = getattr(msg, self.tracked_target + '_valid')
+        target = getattr(msg, self.tracked_target)
+        if target_valid:
+            self.target_publisher.publish(target)
+        if msg.x500_valid and target_valid:
             evaluation = Vector3Stamped()
             evaluation.header = msg.header
             for axis in 'xyz':
-                setattr(evaluation.vector, axis, getattr(msg.target_point.pose.position, axis) - getattr(msg.x500.pose.position, axis))
-            self.relative_publisher.publish(evaluation)
-        for name in self.publishers_by_entity:
-            if getattr(msg, name + '_valid'):
-                self.publishers_by_entity[name].publish(getattr(msg, name))
+                setattr(evaluation.vector, axis,
+                        getattr(target.pose.position, axis) - getattr(msg.x500.pose.position, axis))
+            self.target_relative_publisher.publish(evaluation)
         if not msg.x500_valid:
             return
         relative = self.local_frame.convert(msg)
@@ -133,8 +135,13 @@ class SimTruth(Node):
 
 
 def main():
+    import argparse
+    from target_config import load_target_config
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('target_config')
+    args = parser.parse_args()
     rclpy.init()
-    node = SimTruth()
+    node = SimTruth(load_target_config(args.target_config)['tracked_target'])
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

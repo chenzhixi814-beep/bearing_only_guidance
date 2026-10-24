@@ -173,7 +173,7 @@ def test_circle_tangent():
     assert target_velocity('circle', south, 2, (0, 0)) == pytest.approx((2, 0, 0), abs=1e-12)
 
 
-def test_missing_targets_only_stop_their_own_monitoring_streams():
+def test_only_selected_target_loss_stops_target_monitoring():
     from types import SimpleNamespace
     from sim_truth import SimTruth
 
@@ -184,8 +184,9 @@ def test_missing_targets_only_stop_their_own_monitoring_streams():
     frame = EkfRelativeTruth()
     frame.set_reference(reference_at(1_000_000_000))
     node = SimpleNamespace(
-        relative_publisher=Publisher(), local_publisher=Publisher(), local_frame=frame,
-        publishers_by_entity={name: Publisher() for name in ('target_point', 'target_drone')},
+        tracked_target='target_point', target_publisher=Publisher(),
+        target_relative_publisher=Publisher(),
+        local_publisher=Publisher(), local_frame=frame,
         last_alignment_status=None,
         get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
     msg = snapshot_at((0., 0., 0.), stamp_ns=1_000_000_000)
@@ -193,13 +194,129 @@ def test_missing_targets_only_stop_their_own_monitoring_streams():
     msg.target_drone_valid = False
     msg.header.stamp.nanosec = 20_000_000
     SimTruth.on_snapshot(node, msg)
-    assert len(node.publishers_by_entity['target_drone'].messages) == 1
-    assert len(node.publishers_by_entity['target_point'].messages) == 2
-    assert len(node.relative_publisher.messages) == 2
+    assert len(node.target_publisher.messages) == 2
+    assert len(node.target_relative_publisher.messages) == 2
     assert len(node.local_publisher.messages) == 2
     msg.target_point_valid = False
     msg.header.stamp.nanosec = 40_000_000
     SimTruth.on_snapshot(node, msg)
-    assert len(node.publishers_by_entity['target_point'].messages) == 2
-    assert len(node.relative_publisher.messages) == 2
+    assert len(node.target_publisher.messages) == 2
+    assert len(node.target_relative_publisher.messages) == 2
     assert len(node.local_publisher.messages) == 3
+
+
+@pytest.mark.parametrize('selected', ['target_point', 'target_drone'])
+def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
+    from types import SimpleNamespace
+    from sim_truth import SimTruth
+
+    class Publisher:
+        def __init__(self): self.messages = []
+        def publish(self, msg): self.messages.append(msg)
+
+    frame = EkfRelativeTruth()
+    frame.set_reference(reference_at(1_000_000_000))
+    node = SimpleNamespace(
+        tracked_target=selected, target_publisher=Publisher(), target_relative_publisher=Publisher(),
+        local_publisher=Publisher(), local_frame=frame,
+        last_alignment_status=None,
+        get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
+    msg = snapshot_at((100., 200., -50.), stamp_ns=1_000_000_000)
+    other = 'target_drone' if selected == 'target_point' else 'target_point'
+    setattr(msg, other + '_valid', False)
+    target = getattr(msg, selected)
+    target.header = msg.header
+    target.pose.position.x, target.pose.position.y, target.pose.position.z = (130., 240., -70.)
+    target.twist.linear.x = 10.
+    SimTruth.on_snapshot(node, msg)
+    assert node.target_publisher.messages[0] == target
+    evaluation = node.target_relative_publisher.messages[0]
+    assert evaluation.header == msg.header
+    assert (evaluation.vector.x, evaluation.vector.y, evaluation.vector.z) == (30., 40., -20.)
+    # The EKF-relative host has zero position: evaluation must use the world snapshot.
+    assert node.local_publisher.messages[0].pose.position.x == 0.
+    msg.x500_valid = False
+    SimTruth.on_snapshot(node, msg)
+    assert len(node.target_publisher.messages) == 2
+    assert len(node.target_relative_publisher.messages) == 1
+    setattr(msg, selected + '_valid', False)
+    SimTruth.on_snapshot(node, msg)
+    assert len(node.target_publisher.messages) == 2
+    assert len(node.target_relative_publisher.messages) == 1
+
+
+def test_layout_target_bindings_do_not_depend_on_target_model_name():
+    from xml.etree import ElementTree
+    for path in (Path(__file__).resolve().parents[2] / 'plotjuggler').glob('*.pj4.xml'):
+        root = ElementTree.parse(path).getroot()
+        transform = root.find("data_processors/transform[@id='target_distance']")
+        assert transform is not None
+        assert {(i.get('topic'), i.get('field')) for i in transform.findall('input')} == {
+            ('/sim/evaluation/target/relative_position', 'vector/' + axis) for axis in 'xyz'}
+        assert '/sim/evaluation/target_point/' not in path.read_text()
+        # Optional seeker inputs must never become mandatory restore dependencies.
+        assert {i.get('topic') for i in root.findall('data_processors/transform/input')} <= {
+            '/sim/estimate/x500_0/attitude', '/sim/truth/x500_0/state',
+            '/sim/evaluation/target/relative_position'}
+        angles = root.find(".//plot[@title='LOS angles [rad]']")
+        assert angles is not None
+        assert {(c.get('topic'), c.get('field')) for c in angles.findall('curve')} == {
+            ('/seeker/observation', 'q_beta'), ('/seeker/observation', 'q_alpha')}
+
+        tab = root.find("tabbed_widget/Tab[@tab_name='target_pos&vel']")
+        assert tab is not None
+        assert {(c.get('topic'), c.get('field')) for c in tab.findall('.//curve')} == {
+            ('/sim/truth/target/state', field + '/' + axis)
+            for field in ('pose/position', 'twist/linear') for axis in 'xyz'}
+
+
+@pytest.mark.parametrize('selected', ['target_point', 'target_drone'])
+def test_selected_target_topics_over_ros(selected):
+    import time
+    import rclpy
+    from rclpy.executors import SingleThreadedExecutor
+    from geometry_msgs.msg import Vector3Stamped
+    from simulation_interfaces.msg import EntityState
+    from sim_truth import SimTruth
+
+    # Independent of any running user SITL and its ROS graph.
+    rclpy.init(domain_id=186)
+    truth = SimTruth(selected)
+    peer = rclpy.create_node('selected_target_test')
+    executor = SingleThreadedExecutor()
+    executor.add_node(truth)
+    executor.add_node(peer)
+    states, relatives = [], []
+    peer.create_subscription(EntityState, '/sim/truth/target/state', states.append, 10)
+    peer.create_subscription(Vector3Stamped, '/sim/evaluation/target/relative_position', relatives.append, 10)
+    source = peer.create_publisher(TruthSnapshot, '/sim/truth/snapshot', 10)
+    msg = snapshot_at((100., 200., -50.))
+    other = 'target_drone' if selected == 'target_point' else 'target_point'
+    setattr(msg, other + '_valid', False)
+    target = getattr(msg, selected)
+    target.header = msg.header
+    target.pose.position.x, target.pose.position.y, target.pose.position.z = (130., 240., -70.)
+    try:
+        deadline = time.monotonic() + 5
+        step = 0
+        while (not states or not relatives) and time.monotonic() < deadline:
+            msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(12_000_000_000 + step*20_000_000, 1_000_000_000)
+            target.header = msg.header
+            step += 1
+            source.publish(msg)
+            executor.spin_once(timeout_sec=.02)
+        assert states and relatives
+        assert states[-1].pose == target.pose
+        value = relatives[-1]
+        assert value.header.frame_id == msg.header.frame_id
+        assert (value.vector.x, value.vector.y, value.vector.z) == (30., 40., -20.)
+        assert peer.count_publishers('/sim/truth/target/state') == 1
+        assert peer.count_publishers('/sim/evaluation/target/relative_position') == 1
+        for model in ('target_point', 'target_drone'):
+            assert peer.count_publishers(f'/sim/truth/{model}/state') == 0
+        assert peer.count_publishers('/sim/evaluation/target_point/relative_position') == 0
+    finally:
+        executor.shutdown()
+        peer.destroy_node()
+        truth.destroy_node()
+        rclpy.shutdown()

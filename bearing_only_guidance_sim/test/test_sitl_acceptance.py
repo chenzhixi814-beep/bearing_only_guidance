@@ -1,0 +1,194 @@
+"""Opt-in dedicated unarmed PX4 sessions: GUIDANCE_SITL_TEST=1 pytest -s <file>."""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+import uuid
+
+import pytest
+
+pytestmark = pytest.mark.skipif(os.environ.get('GUIDANCE_SITL_TEST') != '1', reason='opt-in full PX4 SITL')
+
+
+@pytest.mark.parametrize('target', ['target_point', 'target_drone'])
+@pytest.mark.parametrize('finish', ['interrupt', 'delete'])
+def test_single_target_session(tmp_path, monkeypatch, target, finish):
+    import rclpy
+    from rclpy.context import Context
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
+    from gz.transport import Node
+    from gz.msgs.empty_pb2 import Empty
+    from gz.msgs.scene_pb2 import Scene
+    from gz.msgs.world_control_pb2 import WorldControl
+    from gz.msgs.entity_pb2 import Entity
+    from gz.msgs.boolean_pb2 import Boolean
+    partition = 'acceptance_' + uuid.uuid4().hex
+    monkeypatch.setenv('GZ_PARTITION', partition)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '184')
+    monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path / 'ros'))
+    context = Context(); rclpy.init(context=context)
+    node = rclpy.create_node('acceptance_probe', context=context)
+    executor = rclpy.executors.SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    transport = Node()
+    samples = []
+    node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', samples.append, 10)
+    log_path = tmp_path / 'launch.log'
+    log = log_path.open('w')
+    process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+        'world:=default', f'target:={target}', 'enable_qgc:=false', 'enable_bridge:=false',
+        'enable_gui:=false', 'enable_camera:=true', 'enable_seeker:=true'],
+        stdout=log, stderr=log, start_new_session=True)
+
+    def spin(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            executor.spin_once(timeout_sec=.05)
+
+    def request(service, msg, response=Boolean):
+        sent, reply = transport.request('/world/default/' + service, msg, type(msg), response, 5000)
+        assert sent
+        if response is Boolean: assert reply.data
+        return reply
+
+    try:
+        deadline = time.monotonic() + 180
+        while '[READY]' not in log_path.read_text() and time.monotonic() < deadline:
+            assert process.poll() is None, log_path.read_text()
+            spin(.2)
+        assert '[READY]' in log_path.read_text(), log_path.read_text()
+        scene = request('scene/info', Empty(), Scene)
+        names = {model.name for model in scene.model}
+        other = 'target_drone' if target == 'target_point' else 'target_point'
+        assert target in names and other not in names and 'x500_0' in names
+        assert samples and samples[-1].x500_valid and getattr(samples[-1], target + '_valid')
+        assert not getattr(samples[-1], other + '_valid')
+        for name, count in [('target', 1), (target, 0), (other, 0), ('x500_0', 1)]:
+            assert node.count_publishers(f'/sim/truth/{name}/state') == count
+        assert node.count_publishers('/sim/truth/target/state') == 1
+        assert node.count_publishers('/sim/evaluation/target/relative_position') == 1
+        assert node.count_publishers('/sim/evaluation/target_point/relative_position') == 0
+        request('control', WorldControl(pause=True)); spin(1)
+        count = len(samples); spin(3)
+        assert len(samples) == count and process.poll() is None
+        request('control', WorldControl(pause=False)); spin(1)
+        assert len(samples) > count and process.poll() is None
+        if finish == 'delete':
+            request('remove', Entity(name=target, type=Entity.MODEL))
+        else:
+            process.send_signal(signal.SIGINT)
+        process.wait(timeout=35)
+        statuses = list((tmp_path / 'ros').rglob('session-status.json'))
+        assert len(statuses) == 1
+        status = json.loads(statuses[0].read_text())
+        assert status['status'] == ('failed' if finish == 'delete' else 'stopped')
+        if finish == 'delete':
+            assert status['component'] == 'session_monitor'
+            assert f'valid X500 + {target}' in log_path.read_text()
+        assert status['component_exits']
+        # Crashes are retained as independent shutdown findings, not hidden by stopped.
+        (tmp_path / 'acceptance.json').write_text(json.dumps(dict(target=target, finish=finish,
+            models=sorted(names), session=status), indent=2))
+        spin(.5)
+        assert '/world/default/control' not in transport.service_list()
+        remaining = []
+        for entry in Path('/proc').iterdir():
+            if not entry.name.isdigit() or int(entry.name) == os.getpid(): continue
+            try:
+                environment = (entry / 'environ').read_bytes().split(b'\0')
+                if f'GZ_PARTITION={partition}'.encode() in environment:
+                    remaining.append((entry.name, (entry / 'cmdline').read_bytes().decode(errors='replace')))
+            except (OSError, PermissionError):
+                continue
+        assert not remaining, remaining
+    finally:
+        if process.poll() is None:
+            process.send_signal(signal.SIGINT)
+            try: process.wait(timeout=35)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL); process.wait(timeout=5)
+        log.close(); executor.shutdown(); node.destroy_node(); rclpy.shutdown(context=context)
+
+
+@pytest.mark.parametrize('target,path', [('target_point', ''), ('target_drone', 'straight'), ('target_drone', 'sine')])
+@pytest.mark.parametrize('method', ['velocity_los', 'pn_truth'])
+def test_guidance_session(tmp_path, monkeypatch, target, path, method):
+    """Six independent sessions; observe only, never arm or change flight mode."""
+    import math
+    import rclpy
+    from rclpy.context import Context
+    from geometry_msgs.msg import Vector3Stamped
+    from bearing_only_guidance_msgs.msg import GuidanceStatus
+    from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint
+    partition = 'guidance_' + uuid.uuid4().hex
+    monkeypatch.setenv('GZ_PARTITION', partition)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '184')
+    monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path / 'ros'))
+    context = Context()
+    rclpy.init(context=context)
+    node = rclpy.create_node('guidance_acceptance', context=context)
+    executor = rclpy.executors.SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    statuses, previews, heartbeats, trajectories = [], [], [], []
+    for kind, topic, samples in (
+        (GuidanceStatus, '/sim/guidance/status', statuses),
+        (Vector3Stamped, '/sim/guidance/' + ('velocity_setpoint' if method == 'velocity_los' else 'acceleration_setpoint'), previews),
+        (OffboardControlMode, '/fmu/in/offboard_control_mode', heartbeats),
+        (TrajectorySetpoint, '/fmu/in/trajectory_setpoint', trajectories)):
+        node.create_subscription(kind, topic, samples.append, 10)
+    log_path = tmp_path / 'launch.log'
+    with log_path.open('w') as log:
+        args = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+                'world:=default', f'target:={target}', 'enable_guidance:=true',
+                f'guidance_method:={method}', 'enable_qgc:=false', 'enable_bridge:=false',
+                'enable_gui:=false', 'enable_camera:=true']
+        if path:
+            args.append(f'target_path:={path}')
+        process = subprocess.Popen(args, stdout=log, stderr=log, start_new_session=True)
+        try:
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                executor.spin_once(timeout_sec=.1)
+                assert process.poll() is None, log_path.read_text()
+                if '[READY]' in log_path.read_text() and any(s.ready for s in statuses) and len(previews) >= 20:
+                    break
+            assert '[READY]' in log_path.read_text(), log_path.read_text()
+            assert f'guidance target={target} method={method}' in log_path.read_text()
+            assert any(s.ready for s in statuses), log_path.read_text()
+            assert heartbeats and previews
+            assert all(math.isfinite(v) for p in previews for v in (p.vector.x, p.vector.y, p.vector.z))
+            assert not trajectories and not any(s.setpoint_published or s.offboard_active for s in statuses)
+            process.send_signal(signal.SIGINT)
+            process.wait(timeout=35)
+            files = list((tmp_path / 'ros').rglob('session-status.json'))
+            assert len(files) == 1
+            session = json.loads(files[0].read_text())
+            assert session['status'] == 'stopped', session
+            assert session['component_exits']
+            remaining = []
+            for entry in Path('/proc').iterdir():
+                if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                    continue
+                try:
+                    if f'GZ_PARTITION={partition}'.encode() in (entry / 'environ').read_bytes().split(b'\0'):
+                        remaining.append(entry.name)
+                except (OSError, PermissionError):
+                    continue
+            assert not remaining, remaining
+            (tmp_path / 'guidance-acceptance.json').write_text(json.dumps(dict(
+                target=target, path=path, method=method, ready=True,
+                previews=len(previews), heartbeats=len(heartbeats), trajectories=len(trajectories),
+                session=session), indent=2))
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGINT)
+                try:
+                    process.wait(timeout=35)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait(timeout=5)
+            executor.shutdown()
+            node.destroy_node()
+            rclpy.shutdown(context=context)

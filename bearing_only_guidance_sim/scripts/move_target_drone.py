@@ -36,32 +36,19 @@ def main():
     parser.add_argument('world')
     parser.add_argument('--world-timeout', type=float, default=600)
     parser.add_argument('model_sdf', type=Path)
-    parser.add_argument('--mode', choices=('hover', 'line', 'circle'), default='hover')
-    parser.add_argument('--x', type=float, default=80.0)
-    parser.add_argument('--y', type=float, default=100.0)
-    parser.add_argument('--z', type=float, default=300.0)
-    parser.add_argument('--center-x', type=float, default=100.0)
-    parser.add_argument('--center-y', type=float, default=100.0)
-    parser.add_argument('--speed', type=float, default=2.0)
-    parser.add_argument('--line-dir-x', type=float, default=1.0)
-    parser.add_argument('--line-dir-y', type=float, default=0.0)
-    parser.add_argument('--line-length', type=float, default=40.0)
-    parser.add_argument('--circle-radius', type=float, default=2.0)
+    parser.add_argument('target_config', type=Path)
     args = parser.parse_args()
-    args.model_sdf = args.model_sdf.resolve()
-    if not args.model_sdf.is_file():
-        parser.error(f'model SDF does not exist: {args.model_sdf}')
-    settings = dict(start=(args.x, args.y, args.z),
-                    center=(args.center_x, args.center_y), speed=args.speed,
-                    line_direction=(args.line_dir_x, args.line_dir_y),
-                    line_length=args.line_length, circle_radius=args.circle_radius)
-    try:
-        if not all(math.isfinite(value) for value in
-                   (args.x, args.y, args.z, args.center_x, args.center_y)):
-            raise ValueError('coordinates must be finite')
-        initial = trajectory(args.mode, 0.0, **settings)
-    except ValueError as exc:
-        parser.error(str(exc))
+    from target_config import load_target_config
+    config = load_target_config(args.target_config)
+    drone = config['targets']['target_drone']
+    motion = drone['motion']
+    point = config['targets']['target_point']['position']
+    settings = dict(start=tuple(drone['position'][a] for a in 'xyz'),
+                    center=tuple(point[a] for a in 'xy'), speed=motion['speed'],
+                    line_direction=tuple(motion['line']['direction'][a] for a in 'xy'),
+                    line_length=motion['line']['length'], circle_radius=motion['circle']['radius'],
+                    amplitude=motion['scenario']['amplitude'], wavelength=motion['scenario']['wavelength'])
+    initial = trajectory(motion['mode'], 0.0, **settings)
 
     node = Node()
     create = f'/world/{args.world}/create'
@@ -97,15 +84,8 @@ def main():
         print(f'[target_drone] Gazebo request failed: {exc}', file=sys.stderr, flush=True)
         return 1
     print(f'[target_drone] {"Spawned" if created else "Reusing"} target_drone '
-          f'in {args.mode} mode at ENU ({initial.x:g}, {initial.y:g}, {initial.z:g}) m',
+          f"in {motion['mode']} mode at ENU ({initial.x:g}, {initial.y:g}, {initial.z:g}) m",
           flush=True)
-    if args.mode == 'line':
-        print(f'[target_drone] Continuous line round trip: '
-              f'{2 * args.line_length / args.speed:g} simulation seconds', flush=True)
-    elif args.mode == 'circle':
-        print(f'[target_drone] Continuous circle: '
-              f'{2 * math.pi * args.circle_radius / args.speed:g} '
-              'simulation seconds per lap', flush=True)
     return 0
 
 

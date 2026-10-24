@@ -1,5 +1,7 @@
 // One per-step motion producer and PostUpdate sampler. No PX4 DDS dependency.
 #include <chrono>
+#include <vector>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -35,7 +37,9 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
   rclcpp::Publisher<Snapshot>::SharedPtr publisher;
   rclcpp::Publisher<rosgraph_msgs::msg::Clock>::SharedPtr clock;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr diagnostic;
-  std::string mode, run_id, last_reason;
+  std::string mode, run_id, last_reason, tracked_target;
+  double amplitude{}, wavelength{};
+  std::vector<double> arc;
   Vec start, center, direction, velocity;
   Pose applied;
   double speed{}, length{}, radius{};
@@ -99,6 +103,20 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     }
     world = entity;
     mode = sdf->Get<std::string>("mode");
+    tracked_target = sdf->Get<std::string>("tracked_target");
+    amplitude = sdf->Get<double>("amplitude"); wavelength = sdf->Get<double>("wavelength");
+    if (!std::isfinite(amplitude) || amplitude < 0 || !std::isfinite(wavelength) || wavelength <= 0 ||
+        (tracked_target != "target_point" && tracked_target != "target_drone"))
+      throw std::runtime_error("invalid scenario configuration");
+    // Periodic arc-length lookup, matching target_drone_trajectory.py.
+    arc.push_back(0.);
+    const double step = wavelength / 4096, k = 2 * GZ_PI / wavelength;
+    double previous = std::hypot(1., amplitude*k);
+    for (int i = 1; i <= 4096; ++i) {
+      const double current = std::hypot(1., amplitude*k*std::cos(k*i*step));
+      arc.push_back(arc.back() + (previous+current)*step/2);
+      previous = current;
+    }
     start = Vec(sdf->Get<double>("start_x"), sdf->Get<double>("start_y"), sdf->Get<double>("start_z"));
     center = Vec(sdf->Get<double>("center_x"), sdf->Get<double>("center_y"), start.Z());
     direction = Vec(sdf->Get<double>("line_dir_x"), sdf->Get<double>("line_dir_y"), 0);
@@ -107,7 +125,8 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     if (!start.IsFinite() || !center.IsFinite() || !direction.IsFinite() ||
         direction.Length() == 0 || !std::isfinite(speed) || speed <= 0 ||
         !std::isfinite(length) || length <= 0 || !std::isfinite(radius) || radius <= 0 ||
-        (mode != "hover" && mode != "line" && mode != "circle"))
+        ((mode == "straight" || mode == "sine") && start.X() <= 0) ||
+        (mode != "hover" && mode != "line" && mode != "circle" && mode != "straight" && mode != "sine"))
       throw std::runtime_error("invalid trajectory configuration");
     direction.Normalize();
     context = std::make_shared<rclcpp::Context>(); context->init(0, nullptr);
@@ -139,12 +158,39 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       if (link) gz::sim::Link(link).EnableVelocityChecks(ecm);
     }
     if (info.paused) return;
-    target = Find(ecm, "target_drone");
+    target = tracked_target == "target_drone" ? Find(ecm, "target_drone") : gz::sim::kNullEntity;
     if (!target) { applied_ns = -1; return; }
     if (start_ns < 0) start_ns = ns;
     const double elapsed = (ns - start_ns) * 1e-9;
     Vec position = start; double yaw = 0; velocity = Vec::Zero;
-    if (mode == "line") {
+    if (mode == "straight") {
+      const double span = 2 * start.X();
+      const double phase = std::fmod(speed * elapsed, 2 * span);
+      const bool westbound = phase < span;
+      position.X(start.X() - (westbound ? phase : 2 * span - phase));
+      velocity = Vec(westbound ? -speed : speed, 0., 0.);
+      yaw = westbound ? GZ_PI : 0.;
+    } else if (mode == "sine") {
+      const double span_periods = std::floor(2*start.X()/wavelength);
+      const double index = (2*start.X()-span_periods*wavelength)*4096/wavelength;
+      const int span_i = std::clamp(int(index), 0, 4095);
+      const double span = span_periods*arc.back() + arc[span_i] +
+          (index-span_i)*(arc[span_i+1]-arc[span_i]);
+      const double phase = std::fmod(speed*elapsed, 2*span);
+      const bool westbound = phase < span;
+      double progress = westbound ? phase : 2*span-phase;
+      {
+        const double periods = std::floor(progress / arc.back());
+        const double remainder = progress - periods * arc.back();
+        const int i = std::clamp(int(std::upper_bound(arc.begin(), arc.end(), remainder)-arc.begin())-1, 0, 4095);
+        progress = (periods*4096 + i + (remainder-arc[i])/(arc[i+1]-arc[i]))*wavelength/4096;
+      }
+      const double k = 2*GZ_PI/wavelength;
+      const double slope = amplitude*k*std::cos(k*progress);
+      position += Vec(-progress, amplitude*std::sin(k*progress), 0.);
+      velocity = Vec(-1., slope, 0.) * ((westbound ? speed : -speed)/std::hypot(1., slope));
+      yaw = std::atan2(velocity.Y(), velocity.X());
+    } else if (mode == "line") {
       const double phase = std::fmod(speed * elapsed, 2 * length);
       const bool forward = phase < length;
       position += direction * (forward ? phase : 2 * length - phase);
@@ -173,10 +219,12 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     msg.run_id = run_id; msg.epoch = epoch;
     msg.x500 = Missing(ns); msg.target_point = Missing(ns); msg.target_drone = Missing(ns);
     auto x500 = Find(ecm, "x500_0"), point = Find(ecm, "target_point");
+    std::string reasons;
     try {
       if (!x500) throw std::runtime_error("missing x500");
       auto link_id = gz::sim::Model(x500).LinkByName(ecm, "base_link");
       if (!link_id) link_id = gz::sim::Model(x500).CanonicalLink(ecm);
+      if (!link_id) throw std::runtime_error("missing physical link");
       gz::sim::Link link(link_id);
       auto pose = link.WorldPose(ecm);
       auto inertial = ecm.Component<gz::sim::components::Inertial>(link_id);
@@ -187,30 +235,34 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       pose->Pos() += pose->Rot().RotateVector(offset);
       msg.x500 = Convert(ns, *pose, *v);
       msg.x500_valid = true;
-    } catch (const std::exception &) {}  // Per-entity validity; clock never depends on a model.
+    } catch (const std::exception &e) { reasons += " x500: " + std::string(e.what()); }
     try {
-      if (point) {
+      if (tracked_target == "target_point") {
+        if (!point) throw std::runtime_error("missing model");
         msg.target_point = Convert(ns, gz::sim::worldPose(point, ecm), Vec::Zero);
         msg.target_point_valid = true;
       }
-    } catch (const std::exception &) {}
+    } catch (const std::exception &e) { reasons += " target_point: " + std::string(e.what()); }
     try {
-      const auto current_target = Find(ecm, "target_drone");
-      if (current_target && current_target == target && applied_ns == ns) {
+      const auto current_target = tracked_target == "target_drone" ? Find(ecm, "target_drone") : gz::sim::kNullEntity;
+      if (tracked_target == "target_drone") {
+        if (!current_target) throw std::runtime_error("missing model");
+        if (current_target != target || applied_ns != ns) throw std::runtime_error("pose command unavailable for current step");
         const auto actual = gz::sim::worldPose(current_target, ecm);
-        if (!actual.IsFinite() || (actual.Pos() - applied.Pos()).Length() > 1e-6 ||
+        if (!actual.IsFinite()) throw std::runtime_error("non-finite state");
+        if ((actual.Pos() - applied.Pos()).Length() > 1e-6 ||
             std::abs(std::abs(actual.Rot().Dot(applied.Rot())) - 1.0) > 1e-6)
           throw std::runtime_error("trajectory command not applied in current step");
         msg.target_drone = Convert(ns, actual, velocity);
         msg.target_drone_valid = true;
       }
-    } catch (const std::exception &) {}
+    } catch (const std::exception &e) { reasons += " target_drone: " + std::string(e.what()); }
     publisher->publish(msg);
-    Report(msg.x500_valid && msg.target_point_valid && msg.target_drone_valid
+    Report(msg.x500_valid && (tracked_target == "target_point" ? msg.target_point_valid : msg.target_drone_valid)
       ? "VALID: complete synchronous snapshot"
       : "PARTIAL: x500=" + std::to_string(msg.x500_valid) +
         " target_point=" + std::to_string(msg.target_point_valid) +
-        " target_drone=" + std::to_string(msg.target_drone_valid));
+        " target_drone=" + std::to_string(msg.target_drone_valid) + reasons);
   }
 };
 }

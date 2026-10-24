@@ -13,13 +13,13 @@ import struct
 import time
 
 TRUTH_TOPICS = tuple(f'/sim/truth/{name}/state'
-                     for name in ('x500_0', 'target_point', 'target_drone'))
+                     for name in ('x500_0', 'target'))
 IMU_TOPIC = '/fmu/out/sensor_combined'
 SEEKER_TOPIC = '/seeker/observation'
 
 
 GUIDANCE_TOPICS = ('/sim/guidance/status', '/sim/guidance/los_ned',
-                   '/sim/evaluation/target_point/relative_position')
+                   '/sim/evaluation/target/relative_position')
 
 
 def required_topics(expect_seeker=False, expect_guidance=False):

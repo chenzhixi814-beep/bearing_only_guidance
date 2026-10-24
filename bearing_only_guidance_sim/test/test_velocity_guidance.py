@@ -124,21 +124,16 @@ def test_fault_clears_and_requires_manual_exit(fault):
     assert not g.tick(3_040_000_000)[0].ready
 
 
-@pytest.mark.parametrize('radians,degrees',[(0,0),(math.pi/2,90),(-math.pi/2,-90),(math.pi,180),(-math.pi,-180)])
-def test_display_degrees(radians,degrees):
-    assert math.degrees(radians)==pytest.approx(degrees)
-    assert math.isnan(math.degrees(math.nan))
-
-
 def test_layout_contract():
     root=ET.parse(Path(__file__).resolve().parents[2]/'plotjuggler/IMU_Data.pj4.xml').getroot()
     names={t.get('tab_name') for t in root.iter('Tab')}
     assert {'guidance_seeker','guidance_velocity','guidance_status','guidance_target'} <= names
     transforms={t.get('id'):t for t in root.iter('transform')}
-    for angle in ('q_beta','q_alpha'):
-        tr=transforms[angle+'_deg']
-        assert tr.find('input').get('field')==angle
-        assert 'math.deg(value)' in tr.find('script').text
+    angles=root.find(".//plot[@title='LOS angles [rad]']")
+    assert angles is not None
+    assert {(c.get('topic'), c.get('field')) for c in angles.findall('curve')} == {
+        ('/seeker/observation', angle) for angle in ('q_beta', 'q_alpha')}
+    assert not any(i.get('topic') == '/seeker/observation' for i in root.findall('data_processors/transform/input'))
     assert 'math.sqrt(value*value + v1*v1 + v2*v2)' in transforms['target_distance'].find('script').text
 
 

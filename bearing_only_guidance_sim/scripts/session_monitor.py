@@ -47,6 +47,22 @@ def simulation_time_went_backward(previous, current):
     return previous is not None and current < previous
 
 
+class TimeProgress:
+    """Health is based on advancing timestamps, never message arrival alone."""
+    def __init__(self):
+        self.stamp = None
+        self.progress_at = None
+
+    def update(self, stamp, now):
+        if self.stamp is None or stamp > self.stamp:
+            self.progress_at = now
+        self.stamp = stamp
+
+    def stale(self, now, paused=False, grace_until=0):
+        return (not paused and now >= grace_until and
+                (self.progress_at is None or now - self.progress_at > 2))
+
+
 def bridge_ready(port):
     try:
         with socket.create_connection(('127.0.0.1', port), timeout=0.5) as connection:
@@ -80,6 +96,7 @@ def bridge_ready(port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('world')
+    parser.add_argument('--target', choices=('target_point', 'target_drone'), default='target_point')
     parser.add_argument('--world-timeout', type=float, default=600)
     parser.add_argument('--init-timeout', type=float, default=30)
     parser.add_argument('--imu-timeout', type=float, default=2.0)
@@ -110,7 +127,9 @@ def main():
     ready = False
     epoch = None
     reset_reason = None
-    sample_received = time.monotonic()
+    truth_progress = TimeProgress()
+    clock_progress = TimeProgress()
+    time_resume_grace_until = 0
     sample_stamp_ns = None
     world_deadline = time.monotonic() + args.world_timeout
     init_deadline = None
@@ -129,7 +148,7 @@ def main():
             imu_progress_received = now
 
     def on_world_stats(msg):
-        nonlocal world_stats_received, world_sim_ns, world_paused, imu_resume_grace_until, camera_resume_grace_until
+        nonlocal world_stats_received, world_sim_ns, world_paused, imu_resume_grace_until, camera_resume_grace_until, time_resume_grace_until
         now = time.monotonic()
         sim_ns = msg.sim_time.sec * 10**9 + msg.sim_time.nsec
         if simulation_time_went_backward(world_sim_ns, sim_ns):
@@ -138,11 +157,12 @@ def main():
         if world_paused and not msg.paused:
             imu_resume_grace_until = now + args.imu_timeout
             camera_resume_grace_until = now + 2
+            time_resume_grace_until = now + 2
         world_stats_received = now
         world_paused = msg.paused
 
     def on_sample(msg):
-        nonlocal sample, epoch, sample_received, sample_stamp_ns
+        nonlocal sample, epoch, sample_stamp_ns
         if not all(state.header == msg.header for state in (msg.x500, msg.target_point, msg.target_drone)):
             raise RuntimeError('snapshot contains mismatched timestamps or frames')
         stamp_ns = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
@@ -154,18 +174,20 @@ def main():
         elif sample_stamp_ns is not None and stamp_ns < sample_stamp_ns:
             record_reset('truth timestamp moved backward')
             return
-        if not msg.x500_valid:
+        if not msg.x500_valid or not getattr(msg, args.target + '_valid'):
+            sample = None
             return
         sample = stamp_ns
         sample_stamp_ns = stamp_ns
         epoch = new_epoch
-        sample_received = now
+        truth_progress.update(stamp_ns, now)
 
     def on_clock(msg):
         nonlocal clock_ns
         ns = msg.clock.sec * 10**9 + msg.clock.nanosec
         if simulation_time_went_backward(clock_ns, ns):
             record_reset('Gazebo clock moved backward')
+        clock_progress.update(ns, time.monotonic())
         clock_ns = ns
 
     def record_reset(reason):
@@ -230,14 +252,11 @@ def main():
             if not stats_fresh: missing.append('fresh Gazebo world statistics')
             imu_ready = imu_progress_received is not None
             if not imu_ready: missing.append('PX4 IMU')
-            if sample is None: missing.append('valid X500 truth / world system')
+            if sample is None: missing.append('valid X500 + ' + args.target + ' truth / world system')
             if clock_ns is None or clocks != 1: missing.append('Gazebo ROS clock')
             if not bridge_ok: missing.append('Foxglove WebSocket handshake')
             if args.enable_camera and not camera_matched:
                 missing.append('valid camera image and matching calibration')
-            reason = monitor_failure_reason(ready, stats_fresh, missing, now, init_deadline)
-            if reason:
-                raise RuntimeError(reason)
             if ready and stats_fresh and not world_paused:
                 if args.enable_camera and camera_stream_stale(
                         now, camera_received, world_paused, camera_resume_grace_until):
@@ -246,8 +265,15 @@ def main():
                                             now, args.imu_timeout, imu_resume_grace_until)
                 if reason:
                     raise RuntimeError(f'{reason} for more than {args.imu_timeout:g}s')
-            if sample is not None and clock_ns is not None and clock_ns - sample > 500_000_000 and now - sample_received > 1:
-                raise RuntimeError('truth source interrupted while simulation clock advances')
+            if stats_fresh:
+                for label, progress in (('clock', clock_progress), ('truth', truth_progress)):
+                    if progress.stale(now, world_paused, time_resume_grace_until):
+                        if ready:
+                            raise RuntimeError(f'{label} timestamp stopped advancing for more than 2s')
+                        missing.append(label + ' time progress')
+            reason = monitor_failure_reason(ready, stats_fresh, missing, now, init_deadline)
+            if reason:
+                raise RuntimeError(reason)
             if not missing and not ready:
                 ready = True
                 print('[READY] Complete session: IMU, targets/motion, synchronous truth, clock, five plotting sample streams and enabled Bridge', flush=True)

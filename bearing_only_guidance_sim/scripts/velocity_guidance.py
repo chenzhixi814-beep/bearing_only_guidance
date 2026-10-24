@@ -15,6 +15,7 @@ from geometry_msgs.msg import Vector3Stamped
 from bearing_only_guidance_msgs.msg import BearingObservation, GuidanceStatus, TruthSnapshot, LosRateNed
 from px4_msgs.msg import VehicleAttitude, VehicleLocalPosition, VehicleControlMode
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint
+from target_config import load_target_config
 from pn_math import geometry, acceleration
 from guidance_math import AttitudeBuffer, los_ned, yaw, camera_axes
 
@@ -36,11 +37,14 @@ def vector(stamp, values):
 class Guidance:
     """制导计算与接管条件检查；tick() 计算消息，实际发布由 ROS 节点完成。"""
     def __init__(self, speed=1., tilt=0., method="velocity_los", pn_gain=3.,
-                 pn_forward_accel=2., pn_accel_max=5.):
+                 pn_forward_accel=2., pn_accel_max=5., tracked_target="target_point"):
         if method not in ('velocity_los', 'pn_truth'):
             raise ValueError('unknown guidance method')
         if not all(math.isfinite(v) and v > 0 for v in (pn_gain, pn_forward_accel, pn_accel_max)):
             raise ValueError('PN parameters must be finite and positive')
+        if tracked_target not in ('target_point', 'target_drone'):
+            raise ValueError('tracked_target must be target_point or target_drone')
+        self.tracked_target = tracked_target
         self.method = method
         self.pn_parameters = (pn_gain, pn_forward_accel, pn_accel_max)
         self.truth_history = deque(maxlen=100)
@@ -122,14 +126,15 @@ class Guidance:
                 self.invalidate('truth time moved backward')
             self.truth_history.clear()
         self.truth_segment, self.truth_time = segment, stamp
-        if not (msg.x500_valid and msg.target_point_valid):
+        target = getattr(msg, self.tracked_target)
+        if not (msg.x500_valid and getattr(msg, self.tracked_target + '_valid')):
             if self.method == 'pn_truth':
                 self.invalidate('invalid truth snapshot')
             return
         # r、v 均采用“目标减无人机”，直接读取同一快照的世界 NED 数据。
         # 不经过 C 系测角，也不通过角度差分估计 LOS 角速率。
-        r = tuple(getattr(msg.target_point.pose.position, a)-getattr(msg.x500.pose.position, a) for a in 'xyz')
-        v = tuple(getattr(msg.target_point.twist.linear, a)-getattr(msg.x500.twist.linear, a) for a in 'xyz')
+        r = tuple(getattr(target.pose.position, a)-getattr(msg.x500.pose.position, a) for a in 'xyz')
+        v = tuple(getattr(target.twist.linear, a)-getattr(msg.x500.twist.linear, a) for a in 'xyz')
         try:
             geo = geometry(r, v)
         except ValueError as exc:
@@ -320,13 +325,14 @@ class VelocityGuidance(Node):
     输出：/fmu/in 下的心跳与轨迹，以及 /sim/guidance 下的监视数据。
     使用 /clock 驱动的仿真时间，以 0.02 s 周期（仿真 50 Hz）计算。
     """
-    def __init__(self, speed, tilt=0., method="velocity_los", **pn):
+    def __init__(self, speed, tilt=0., method="velocity_los", tracked_target="target_point", **pn):
         super().__init__('velocity_guidance',
                          parameter_overrides=[
                              rclpy.parameter.Parameter('use_sim_time', value=True)
                              ]
         )
-        self.guidance = Guidance(speed, tilt, method, **pn)
+        self.guidance = Guidance(speed, tilt, method, tracked_target=tracked_target, **pn)
+        self.get_logger().info(f'guidance target={tracked_target} method={method}')
         # 发布器顺序必须与 Guidance.tick() 返回元组一致。
         self.outputs = [self.create_publisher(kind, topic, 10) for kind, topic in (
             (GuidanceStatus, '/sim/guidance/status'),
@@ -375,10 +381,11 @@ class VelocityGuidance(Node):
 def main():
     """程序入口：读取 --speed（m/s），创建节点并运行，退出时释放 ROS 资源。
 
-    sitl.launch.py 在 enable_velocity_guidance:=true 时启动本脚本，
+    sitl.launch.py 在 enable_guidance:=true 时启动本脚本，
     launch 固定选择 method 与对应参数，不支持运行时切换。
     """
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--target-config', required=True)
     parser.add_argument('--speed', type=float, default=1.)
     parser.add_argument('--tilt-rad', type=float, default=0.)
     parser.add_argument('--method', choices=['velocity_los', 'pn_truth'], default='velocity_los')
@@ -386,8 +393,10 @@ def main():
     parser.add_argument('--pn-forward-accel', type=float, default=2.)
     parser.add_argument('--pn-accel-max', type=float, default=5.)
     args = parser.parse_args()
+    config = load_target_config(args.target_config)
     rclpy.init()
-    node = VelocityGuidance(args.speed, args.tilt_rad, args.method, pn_gain=args.pn_gain,
+    node = VelocityGuidance(args.speed, args.tilt_rad, args.method,
+                            tracked_target=config['tracked_target'], pn_gain=args.pn_gain,
                             pn_forward_accel=args.pn_forward_accel, pn_accel_max=args.pn_accel_max)
     try:
         rclpy.spin(node)

@@ -1,14 +1,19 @@
-tracked_target: target_point
+tracked_target: target_drone
 targets:
   target_point:
     position: {x: 0, y: 0, z: 20}
   target_drone:
-    position: {x: 20, y: 0, z: 20}
+    position: {x: 200, y: 0, z: 50}
     motion:
-      mode: circle
-      speed: 2
+      mode: straight
+      speed: 10
       line:
         direction: {x: 1, y: 0}
         length: 40
       circle:
         radius: 2
+      scenario:
+        start_distance: 200
+        route_offset: 0
+        amplitude: 50
+        wavelength: 200

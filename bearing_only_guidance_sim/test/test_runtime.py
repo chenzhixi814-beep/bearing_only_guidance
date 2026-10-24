@@ -107,3 +107,32 @@ def test_cleanup_kills_sigterm_ignoring_group(tmp_path):
         if child.poll() is None:
             os.killpg(child.pid, signal.SIGKILL)
             child.wait()
+
+
+@pytest.mark.parametrize('stalled', [('clock',), ('truth',), ('clock', 'truth')])
+def test_independent_time_progress(stalled):
+    from session_monitor import TimeProgress
+    streams = {name: TimeProgress() for name in ('clock', 'truth')}
+    for stream in streams.values(): stream.update(100, 10)
+    for name, stream in streams.items():
+        stream.update(100 if name in stalled else 200, 12.1)
+        assert stream.stale(12.1) == (name in stalled)
+        assert not stream.stale(20, paused=True)
+        assert not stream.stale(20, grace_until=22)
+        assert stream.stale(22.1, grace_until=22)
+
+
+def test_duplicate_timestamps_never_refresh_progress():
+    from session_monitor import TimeProgress
+    progress = TimeProgress()
+    assert progress.stale(0)
+    progress.update(100, 0)
+    for tick in range(1, 31):
+        progress.update(100, tick / 10)
+    assert progress.progress_at == 0
+    assert progress.stale(3)
+    assert not progress.stale(3, paused=True)
+    assert not progress.stale(4.9, grace_until=5)
+    assert progress.stale(5, grace_until=5)
+    progress.update(101, 5.1)
+    assert not progress.stale(5.2)

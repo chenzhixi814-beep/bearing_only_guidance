@@ -7,11 +7,63 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from target_drone_trajectory import trajectory  # noqa: E402
+from target_drone_trajectory import trajectory, target_velocity, sine_distance  # noqa: E402
 
 
 START = (80.0, 100.0, 300.0)
 CENTER = (100.0, 100.0)
+
+
+@pytest.mark.parametrize('extent', [200, 173])
+@pytest.mark.parametrize('amplitude', [0, 50])
+def test_sine_retraces_curve_at_constant_speed(extent, amplitude):
+    start = (extent, 23, 50)
+    speed = 10
+    half_period = sine_distance(2*extent, amplitude, 200)/speed
+    def pose(t):
+        return trajectory('sine', t, start, CENTER, speed=speed,
+                          amplitude=amplitude, wavelength=200)
+    endpoint = pose(half_period)
+    assert endpoint.x == pytest.approx(-extent)
+    for fraction in (.05, .25, .65, .95):
+        t = fraction*half_period
+        outbound, inbound = pose(t), pose(2*half_period-t)
+        assert (outbound.x, outbound.y, outbound.z) == pytest.approx(
+            (inbound.x, inbound.y, inbound.z))
+        v = target_velocity('sine', outbound, speed, CENTER)
+        back_v = target_velocity('sine', inbound, speed, CENTER)
+        assert back_v == pytest.approx(tuple(-a for a in v))
+        for sample in (t, 2*half_period-t):
+            a, b = pose(sample), pose(sample+.0001)
+            assert math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))/.0001 == pytest.approx(speed, rel=.001)
+        repeat = pose(t+6*half_period)
+        assert (repeat.x, repeat.y, repeat.z, repeat.yaw) == pytest.approx(
+            (outbound.x, outbound.y, outbound.z, outbound.yaw))
+    # One wavelength is 200 m of X displacement, rather than 200 m of arc length.
+    cycle = pose(sine_distance(200, amplitude, 200)/speed)
+    assert (cycle.x, cycle.y) == pytest.approx((extent-200, 23))
+    assert pose(half_period-.001).x > -extent
+    assert pose(half_period+.001).x > -extent
+    assert target_velocity('sine', pose(half_period-.001), speed, CENTER)[0] < 0
+    assert target_velocity('sine', pose(half_period+.001), speed, CENTER)[0] > 0
+
+
+@pytest.mark.parametrize('elapsed,x,vx', [
+    (0, 500, -10), (50, 0, -10), (99.9, -499, -10),
+    (100, -500, 10), (100.1, -499, 10), (150, 0, 10),
+    (199.9, 499, 10), (200, 500, -10), (200.1, 499, -10),
+    (5100, -500, 10),
+])
+def test_straight_reflects_at_symmetric_endpoints(elapsed, x, vx):
+    pose = trajectory('straight', elapsed, (500, 23, 50), CENTER, speed=10)
+    assert (pose.x, pose.y, pose.z) == pytest.approx((x, 23, 50))
+    assert target_velocity('straight', pose, 10, CENTER) == pytest.approx((vx, 0, 0))
+
+
+@pytest.mark.parametrize('x', [0, -500, math.inf, math.nan])
+def test_straight_rejects_invalid_extent(x):
+    with pytest.raises(ValueError, match='start x'):
+        trajectory('straight', 0, (x, 0, 50), CENTER)
 
 
 def test_hover():

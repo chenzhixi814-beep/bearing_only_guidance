@@ -16,6 +16,7 @@
 
 | 文档 | 用途 |
 |---|---|
+| [SITL 运行细节与诊断](operations/sitl_runtime_details.md) | 采样时间、相机/DDS、制导计算、速度上限、探针和电机模型参数 |
 | [当前仿真数据流](operations/lyrical_plotting_and_simulation_dataflow.md) | PX4、Gazebo、ROS、Bridge 与 PJ 的数据流和阅读入口 |
 | [环境复现与只读检查](operations/environment_reproduction.md) | 环境清单、外部 PX4 补丁、Bridge 安装和验证命令 |
 
@@ -25,6 +26,8 @@
 
 | 记录 | 用途 |
 |---|---|
+| [公共目标接口与 PJ 布局修复](verification/2026-10-24-unified-target-plotting.md) | 红球/靶机共用绘图接口，布局恢复正负向检查 |
+| [单目标与精灵3场景验证](verification/2026-10-23-single-target.md) | 八种组合、同步轨迹误差、单目标数据流和外观渲染 |
 | [启动修复验收记录](verification/2026-10-16-startup-repair.md) | 启动环境修复、自动化检查、实际抓流与当时的验收边界 |
 | [初始化参考点平移验收](verification/2026-10-18-ekf-reference-origin-fix.md) | 修正首帧原点选择，保留单个 X500 state；实际 SITL 采样验证 |
 | [初次实施交接记录](verification/2026-10-16-handoff.md) | 首轮实施的历史状态与后续接手线索 |

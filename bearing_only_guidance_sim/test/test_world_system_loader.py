@@ -16,6 +16,7 @@ def test_wait_for_initialized_world_even_when_service_is_already_visible(monkeyp
     delivered = []
 
     class Node:
+        def unsubscribe(self, topic): return True
         def subscribe(self, kind, topic, callback):
             assert kind is WorldStatistics and topic == '/world/baylands/stats'
             callbacks.append(callback)
@@ -41,6 +42,7 @@ def test_wait_for_initialized_world_even_when_service_is_already_visible(monkeyp
 
 def test_uninitialized_world_times_out_without_submitting_plugin(monkeypatch):
     class Node:
+        def unsubscribe(self, topic): return True
         def subscribe(self, *args): return True
         def service_list(self): return ['/world/baylands/entity/system/add']
         def request(self, *args): pytest.fail('World has not initialized')
@@ -51,3 +53,22 @@ def test_uninitialized_world_times_out_without_submitting_plugin(monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['load_world_system.py', 'baylands', str(config), '--world-timeout', '1'])
     with pytest.raises(RuntimeError, match='World initialization/statistics'):
         loader.main()
+
+
+@pytest.mark.parametrize('sent,data,error', [(False, False, 'timed out'), (True, False, 'rejected')])
+def test_attachment_failure_is_single_request(monkeypatch, sent, data, error):
+    calls = []
+    class Node:
+        def subscribe(self, kind, topic, callback):
+            callback(WorldStatistics(iterations=1))
+            return True
+        def service_list(self): return ['/world/test/entity/system/add']
+        def request(self, *args):
+            calls.append(args)
+            assert args[-1] == 30000
+            return sent, Boolean(data=data)
+    monkeypatch.setattr(loader, 'Node', Node)
+    config = Path(__file__).resolve().parents[1] / 'config/targets.yaml'
+    monkeypatch.setattr(sys, 'argv', ['load_world_system.py', 'test', str(config)])
+    with pytest.raises(RuntimeError, match=error): loader.main()
+    assert len(calls) == 1

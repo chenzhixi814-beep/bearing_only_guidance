@@ -142,3 +142,28 @@ service.run()
     for output in (screen, logs):
         assert 'Traceback (most recent call last)' in output
         assert 'RuntimeError: SYNTHETIC_TRACEBACK_TEST' in output
+
+
+def test_shutdown_records_crashes_and_all_exits():
+    session = SessionLifecycle()
+    session.shutdown()
+    for name, code in [('monitor', 0), ('gazebo', -2), ('bridge', -11), ('agent', -15)]:
+        assert session.process_exit(name, code) is None
+    result = session.status()
+    assert result['status'] == 'stopped'
+    assert result['first_failure'] is None
+    assert len(result['component_exits']) == 4
+    assert [e['component'] for e in result['shutdown_errors']] == ['bridge']
+
+
+def test_runtime_failure_survives_shutdown_crash():
+    session = SessionLifecycle()
+    session.process_exit('monitor', 1)
+    session.shutdown()
+    session.process_exit('bridge', -11)
+    session.process_exit('gazebo', 0)
+    result = session.status()
+    assert result['status'] == 'failed'
+    assert result['component'] == 'monitor'
+    assert result['first_failure']['returncode'] == 1
+    assert result['shutdown_errors'][0]['returncode'] == -11

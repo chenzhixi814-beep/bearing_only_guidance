@@ -16,7 +16,8 @@ def plugin_xml(config):
     drone = config['targets']['target_drone']
     point = config['targets']['target_point']['position']
     motion = drone['motion']
-    values = {'mode': motion['mode'],
+    values = {'mode': motion['mode'], 'tracked_target': config['tracked_target'],
+              **motion['scenario'],
               **{'start_'+a: drone['position'][a] for a in 'xyz'},
               'center_x': point['x'], 'center_y': point['y'],
               'speed': motion['speed'],
@@ -57,9 +58,13 @@ def main():
     plugin = msg.plugins.add()
     plugin.filename, plugin.name = 'guidance_truth_system', 'bearing_only_guidance::TruthSystem'
     plugin.innerxml = plugin_xml(config)
-    sent, reply = node.request(service, msg, EntityPlugin_V, Boolean, 5000)
-    if not sent or not reply.data:
-        raise RuntimeError(f'Could not attach public system to world {args.world}')
+    # GUI rendering/model initialization can delay the world-thread response.
+    # Do not retry: a timeout may already have installed this unique producer.
+    sent, reply = node.request(service, msg, EntityPlugin_V, Boolean, 30000)
+    if not sent:
+        raise RuntimeError(f'World system request timed out after 30s: {args.world}; not retrying')
+    if not reply.data:
+        raise RuntimeError(f'World system service rejected attachment: {args.world}')
     print(f'[world system] Requested shared clock/truth system on world {args.world}', flush=True)
 
 
