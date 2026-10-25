@@ -36,7 +36,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 
 看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。制导另有自己的 ready 状态，见[接管步骤](#测角与制导如何工作)。
 
-结束时在 launch 终端按 **Ctrl+C**，等清理完成后再启动下一次。切换目标、路径、制导方式或安装配置都需要重启会话。
+结束时在 launch 终端按 **Ctrl+C**，终端设置会立即恢复，等清理完成后再启动下一次；重复 Ctrl+C 会加快 PX4 进程组回收。切换目标、路径、制导方式或安装配置都需要重启会话。
 
 ## 按场景选择启动命令
 
@@ -288,7 +288,7 @@ source install/setup.bash
 | `targets.resolved.yaml` / `launch.resolved.json` | 实际目标配置、启动参数与 PX4 环境覆盖 |
 | `environment.json` / `px4_parameters/` | 环境清单和启动前已有 PX4 参数文件副本 |
 | `camera.resolved.json` / `camera_bridge.yaml` / `camera_models/` | 相机解析配置和模型覆盖层，启用相机时生成 |
-| `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors |
+| `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown |
 
 | 现象 | 处理方法或原因 |
 |---|---|
@@ -298,7 +298,7 @@ source install/setup.bash
 | 没有图像，或图像接收率偏低 | 查看 launch.log、图像话题与相机 DDS 配置，见[相机诊断](../docs/operations/sitl_runtime_details.md#机体上视-rgb-相机) |
 | 暂停后真值不更新 | 正常；恢复后有 2 秒宽限。运行时 clock 或真值时间戳超过 2 秒不推进会结束会话，重复时间戳不刷新健康 |
 | 删除目标、时钟回退或 epoch 改变后会话退出 | 选中目标/主机失效和模拟重置属于关键故障，需重新启动整组会话 |
-| Ctrl+C 后 status=stopped，但有 bridge -11 | stopped 不保证组件正常退出；查看 shutdown_errors。已有 ros_gz_bridge 关闭崩溃仍是独立遗留问题 |
+| Ctrl+C 后 status=stopped，但有 bridge -11 | stopped 只表示已请求关闭；clean_shutdown=false 和 shutdown_errors 保留异常，日志同时显示 SHUTDOWN ERROR。ros_gz_bridge 关闭崩溃仍是独立遗留问题 |
 
 已有同名目标不会被复用，创建冲突会结束会话。运行中不要使用 model-only 重置；当前 PX4 lockstep 会话不支持自动恢复模拟时间重置。会话 READY 还要求五路绘图采样流、IMU、世界统计、主机/选中目标真值、唯一 clock，以及已启用的图像和 Bridge 链路正常。
 
@@ -328,3 +328,5 @@ GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/tes
 - [接口约定](../docs/design/simulation_interfaces.md)与[坐标定义](../docs/design/coordinate_frames.md)：消息、有效性和坐标变换。
 - [单目标验证记录](../docs/verification/2026-10-23-single-target.md)：实测结果、退出异常和验收边界。
 - [文档索引](../docs/README.md)：其他操作、设计、算法参考和历史记录。
+
+关闭流程、PTY 回归和依赖崩溃证据见 [2026-10-24 退出验证](../docs/verification/2026-10-24-shutdown.md)。

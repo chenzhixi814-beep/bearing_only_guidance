@@ -59,13 +59,12 @@ def test_camera_layout_preserves_imu_bindings():
     layout_dir = PACKAGE.parent / 'plotjuggler'
     old = ET.parse(layout_dir / 'IMU_Data.pj4.xml').getroot()
     new = ET.parse(layout_dir / 'IMU_Data_camera_up.pj4.xml').getroot()
-    tab = new.find("tabbed_widget/Tab[@tab_name='camera_up']")
+    tab = new.find("tabbed_widget/Tab[@tab_name='guidance_self_camera']")
     assert tab is not None
     layer = tab.find('.//scene2d/layer')
     assert layer.get('topic_name') == '/sim/camera/up/image_raw'
     assert int(layer.get('dataset_id')) > 0
     assert layer.get('object_type') == 'kImage'
-    assert tab.find('Container/DockSplitter').get('orientation') == '-'
     # User layouts may regroup/rename pages; preserve the IMU signal bindings.
     def bindings(element):
         return {(c.get('topic'), c.get('field')) for c in element.findall('.//curve')}

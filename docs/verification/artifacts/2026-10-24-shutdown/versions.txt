@@ -1,0 +1,6 @@
+libc6:amd64	2.43-2ubuntu2.4
+liblttng-ust1t64:amd64	2.14.0-1.1
+ros-lyrical-rclcpp	32.0.3-1resolute.20260915.061505
+ros-lyrical-rclpy	10.0.11-1resolute.20260915.061807
+ros-lyrical-ros-gz-bridge	3.0.10-1resolute.20260915.142616
+ros-lyrical-tracetools	8.10.2-1resolute.20260728.204752

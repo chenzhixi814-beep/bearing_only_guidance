@@ -18,7 +18,7 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
     import rclpy
     from rclpy.context import Context
     from bearing_only_guidance_msgs.msg import TruthSnapshot
-    from gz.transport import Node
+    from gz.transport import Node, NodeOptions
     from gz.msgs.empty_pb2 import Empty
     from gz.msgs.scene_pb2 import Scene
     from gz.msgs.world_control_pb2 import WorldControl
@@ -32,7 +32,9 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
     node = rclpy.create_node('acceptance_probe', context=context)
     executor = rclpy.executors.SingleThreadedExecutor(context=context)
     executor.add_node(node)
-    transport = Node()
+    transport_options = NodeOptions()
+    transport_options.partition = partition
+    transport = Node(transport_options)
     samples = []
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', samples.append, 10)
     log_path = tmp_path / 'launch.log'
@@ -160,8 +162,10 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method):
             assert heartbeats and previews
             assert all(math.isfinite(v) for p in previews for v in (p.vector.x, p.vector.y, p.vector.z))
             assert not trajectories and not any(s.setpoint_published or s.offboard_active for s in statuses)
+            shutdown_start = time.monotonic()
             process.send_signal(signal.SIGINT)
-            process.wait(timeout=35)
+            process.wait(timeout=20)
+            shutdown_seconds = time.monotonic() - shutdown_start
             files = list((tmp_path / 'ros').rglob('session-status.json'))
             assert len(files) == 1
             session = json.loads(files[0].read_text())
@@ -180,7 +184,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method):
             (tmp_path / 'guidance-acceptance.json').write_text(json.dumps(dict(
                 target=target, path=path, method=method, ready=True,
                 previews=len(previews), heartbeats=len(heartbeats), trajectories=len(trajectories),
-                session=session), indent=2))
+                shutdown_seconds=shutdown_seconds, session=session), indent=2))
         finally:
             if process.poll() is None:
                 process.send_signal(signal.SIGINT)
@@ -192,3 +196,94 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method):
             executor.shutdown()
             node.destroy_node()
             rclpy.shutdown(context=context)
+
+
+@pytest.mark.parametrize('camera', [False, True])
+@pytest.mark.parametrize('stage', ['startup', 'ready', 'paused'])
+def test_terminal_shutdown(tmp_path, monkeypatch, camera, stage):
+    """Real terminal-generated SIGINT in each launch phase; never arm."""
+    import fcntl
+    import select
+    import socket
+    import termios
+    from gz.transport import Node, NodeOptions
+    from gz.msgs.world_control_pb2 import WorldControl
+    from gz.msgs.boolean_pb2 import Boolean
+    partition = 'terminal_' + uuid.uuid4().hex
+    monkeypatch.setenv('GZ_PARTITION', partition)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '184')
+    monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path / 'ros'))
+    master, slave = os.openpty()
+    original = termios.tcgetattr(slave)
+    def control():
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+        'world:=default', 'enable_qgc:=false', 'enable_bridge:=false', 'enable_gui:=false',
+        f'enable_camera:={str(camera).lower()}'], stdin=slave, stdout=slave, stderr=slave,
+        preexec_fn=control)
+    output = bytearray()
+    def drain():
+        ready, _, _ = select.select([master], [], [], .05)
+        if ready:
+            output.extend(os.read(master, 65536))
+    try:
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            drain()
+            assert process.poll() is None, output.decode(errors='replace')
+            if stage == 'startup':
+                if not termios.tcgetattr(slave)[3] & termios.ECHO:
+                    break
+            elif b'[READY]' in output:
+                break
+        else:
+            pytest.fail(output.decode(errors='replace'))
+        if stage == 'paused':
+            transport_options = NodeOptions()
+            transport_options.partition = partition
+            transport = Node(transport_options)
+            deadline = time.monotonic() + 5
+            while '/world/default/control' not in transport.service_list() and time.monotonic() < deadline:
+                drain()
+            sent, reply = transport.request('/world/default/control', WorldControl(pause=True),
+                                             WorldControl, Boolean, 5000)
+            assert sent and reply.data
+            time.sleep(.3)
+        start = time.monotonic()
+        os.write(master, b'\x03')
+        while process.poll() is None and time.monotonic() - start < 20:
+            drain()
+        elapsed = time.monotonic() - start
+        assert process.poll() is not None, output.decode(errors='replace')
+        assert termios.tcgetattr(slave) == original
+        files = list((tmp_path / 'ros').rglob('session-status.json'))
+        assert len(files) == 1
+        status = json.loads(files[0].read_text())
+        remaining = []
+        for entry in Path('/proc').iterdir():
+            if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                continue
+            try:
+                if f'GZ_PARTITION={partition}'.encode() in (entry / 'environ').read_bytes().split(b'\0'):
+                    remaining.append(entry.name)
+            except OSError:
+                pass
+        assert not remaining, remaining
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(('127.0.0.1', 8888))
+        (tmp_path / 'shutdown.json').write_text(json.dumps(dict(camera=camera, stage=stage,
+            shutdown_seconds=elapsed, launch_returncode=process.returncode,
+            terminal_restored=True, remaining=remaining, agent_port_released=True, session=status), indent=2))
+        assert elapsed < 10
+    finally:
+        (tmp_path / 'launch-terminal.log').write_bytes(output)
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGINT)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        os.close(master)
+        os.close(slave)

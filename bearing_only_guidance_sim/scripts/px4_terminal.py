@@ -7,7 +7,6 @@ import os
 import select
 import signal
 import subprocess
-import sys
 import termios
 import tty
 import time
@@ -20,11 +19,11 @@ def signal_group(child, signum):
         pass
 
 
-def cleanup_group(child, grace=2.0):
-    # A dead group leader can leave living descendants; always address the group.
+def cleanup_group(child, grace=2.0, interrupted=lambda: False):
+    # The leader can exit before its descendants. Always signal the group.
     signal_group(child, signal.SIGTERM)
     deadline = time.monotonic() + grace
-    while time.monotonic() < deadline:
+    while time.monotonic() < deadline and not interrupted():
         child.poll()
         try:
             os.killpg(child.pid, 0)
@@ -35,93 +34,136 @@ def cleanup_group(child, grace=2.0):
     child.wait(timeout=2)
 
 
-def main():
-    master, slave = os.openpty()
-    terminal = None
+def main(command=None):
+    master = slave = terminal = output = None
     original_mode = None
     child = None
+    stop_at = None
+    signals = 0
+    saved_handlers = {}
+
+    def restore_terminal():
+        if original_mode is not None and terminal is not None:
+            termios.tcsetattr(terminal, termios.TCSANOW, original_mode)
+
+    def request_stop(signum, _frame):
+        nonlocal stop_at, signals
+        signals += 1
+        stop_at = time.monotonic() + (2.0 if signals == 1 else 0.0)
+        # Do not read another keystroke after an interrupt, even during setup.
+        try:
+            restore_terminal()
+        except OSError:
+            pass  # The final cleanup retries restoration independently.
+        if child is not None:
+            signal_group(child, signum)
 
     try:
+        # Install before touching the controlling terminal or starting children.
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            saved_handlers[signum] = signal.signal(signum, request_stop)
+        master, slave = os.openpty()
         slave_mode = termios.tcgetattr(slave)
         slave_mode[1] &= ~termios.ONLCR
         termios.tcsetattr(slave, termios.TCSANOW, slave_mode)
         try:
             terminal = os.open('/dev/tty', os.O_RDONLY | os.O_NONBLOCK)
             original_mode = termios.tcgetattr(terminal)
-            tty.setcbreak(terminal)
-            # PX4 echoes and edits keystrokes on its own pseudo-terminal.
-            mode = termios.tcgetattr(terminal)
-            mode[3] &= ~termios.ECHO
-            termios.tcsetattr(terminal, termios.TCSANOW, mode)
+            if stop_at is None:
+                tty.setcbreak(terminal)
+                mode = termios.tcgetattr(terminal)
+                mode[3] &= ~termios.ECHO
+                termios.tcsetattr(terminal, termios.TCSANOW, mode)
+                # A signal may have run between either terminal operation.
+                if stop_at is not None:
+                    termios.tcsetattr(terminal, termios.TCSANOW, original_mode)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, fcntl.ioctl(terminal, termios.TIOCGWINSZ, b'\0' * 8))
         except OSError:
+            restore_terminal()
             if terminal is not None:
-                if original_mode is not None:
-                    termios.tcsetattr(terminal, termios.TCSANOW, original_mode)
                 os.close(terminal)
             terminal = None
-
-        child = subprocess.Popen(
-            ['make', 'px4_sitl', 'gz_x500'],
-            stdin=slave,
-            stdout=slave,
-            stderr=slave,
-            start_new_session=True,
-        )
+        if stop_at is not None:
+            return 0
+        # Reopen to avoid changing the parent's shared stdout file flags.
+        output = os.open('/proc/self/fd/1', os.O_WRONLY | os.O_NONBLOCK)
+        child = subprocess.Popen(command or ['make', 'px4_sitl', 'gz_x500'],
+                                 stdin=slave, stdout=slave, stderr=slave,
+                                 start_new_session=True)
         os.close(slave)
-        slave = -1
-
-        stop_at = None
-
-        def forward_signal(signum, _frame):
-            nonlocal stop_at
-            signal_group(child, signum)
-            if stop_at is None:
-                stop_at = time.monotonic() + 2.0
-
-        signal.signal(signal.SIGINT, forward_signal)
-        signal.signal(signal.SIGTERM, forward_signal)
-
+        slave = None
+        if stop_at is not None:
+            signal_group(child, signal.SIGINT)
+        os.set_blocking(master, False)
+        pending = b''
+        eof = False
+        drain_until = None
         while True:
             if stop_at is not None and time.monotonic() >= stop_at:
                 break
-            sources = [master]
-            if terminal is not None and child.poll() is None:
+            sources = [master] if not eof and len(pending) < 65536 else []
+            if terminal is not None and stop_at is None and child.poll() is None:
                 sources.append(terminal)
-            ready, _, _ = select.select(sources, [], [], 0.2)
+            ready, writable, _ = select.select(sources, [output] if pending else [], [], .05)
+            if output in writable:
+                try:
+                    pending = pending[os.write(output, pending[:4096]):]
+                except BlockingIOError:
+                    pass
+                except BrokenPipeError:
+                    break
             if master in ready:
                 try:
                     data = os.read(master, 65536)
+                except BlockingIOError:
+                    data = None
                 except OSError as exc:
                     if exc.errno != errno.EIO:
                         raise
-                    break
-                if not data:
-                    break
-                os.write(sys.stdout.fileno(), data)
-            if terminal is not None and terminal in ready:
+                    data = b''
+                if data == b'':
+                    eof = True
+                if data:
+                    pending += data
+            if terminal in ready and stop_at is None:
                 try:
                     data = os.read(terminal, 4096)
+                    if data:
+                        os.write(master, data)
                 except BlockingIOError:
-                    continue
-                if data:
-                    os.write(master, data)
-            if child.poll() is not None and master not in ready:
+                    pass
+            if eof and not pending:
                 break
-
-        cleanup_group(child)
-        returncode = child.returncode
-        return 128 - returncode if returncode < 0 else returncode
+            if child.poll() is not None:
+                if drain_until is None:
+                    drain_until = time.monotonic() + .2
+                if (not pending and (eof or master not in ready)) or time.monotonic() >= drain_until:
+                    break
+        # Preserve the leader's code before terminating any remaining descendants.
+        returncode = child.poll()
     finally:
-        if original_mode is not None and terminal is not None:
-            termios.tcsetattr(terminal, termios.TCSANOW, original_mode)
-        if terminal is not None:
-            os.close(terminal)
-        os.close(master)
-        if slave >= 0:
-            os.close(slave)
-        if child is not None:
-            cleanup_group(child)
+        try:
+            restore_terminal()
+        finally:
+            try:
+                for fd in (terminal, master, slave, output):
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+            finally:
+                try:
+                    if child is not None:
+                        cleanup_group(child, interrupted=lambda: signals > 1)
+                finally:
+                    for signum, handler in saved_handlers.items():
+                        signal.signal(signum, handler)
+    if returncode is None:
+        returncode = child.returncode
+    if signals and returncode in (0, -signal.SIGINT, -signal.SIGTERM, 130, 143):
+        return 0
+    return 128 - returncode if returncode < 0 else returncode
 
 
 if __name__ == '__main__':

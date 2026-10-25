@@ -146,7 +146,7 @@ def test_vertical_holds_heading_and_default_uses_no_truth_for_control():
 def test_integrated_pn_layout():
     import xml.etree.ElementTree as ET
     root=ET.parse(Path(__file__).resolve().parents[2]/'plotjuggler/IMU_Data_camera_up.pj4.xml')
-    assert root.find("tabbed_widget/Tab[@tab_name='guidance_pn']") is not None
+    assert root.find("tabbed_widget/Tab[@tab_name='guidance_relative_camera']") is not None
     curves={(c.get('topic'),c.get('field')) for c in root.iter('curve')}
     assert ('/sim/guidance/los_rate_ned','azimuth_rate') in curves
     assert ('/sim/guidance/los_rate_ned','elevation_rate') in curves

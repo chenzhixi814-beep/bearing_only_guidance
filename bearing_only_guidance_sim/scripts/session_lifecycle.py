@@ -31,6 +31,7 @@ class SessionLifecycle:
 
     def status(self):
         result = {'status': 'failed' if self.failure else ('stopped' if self.stopping else 'running'),
+                  'clean_shutdown': self.stopping and not self.failure and not self.shutdown_errors,
                   'first_failure': self.first_failure,
                   'component_exits': self.component_exits,
                   'shutdown_errors': self.shutdown_errors}

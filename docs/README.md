@@ -8,6 +8,7 @@
 |---|---|
 | [仿真接口约定](design/simulation_interfaces.md) | 当前真值接口、采样时间、坐标与 QoS；包含理想测角、人工速度 Offboard 与独立评估接口 |
 | [单目纯方位制导分析](design/monocular_bearing_only_guidance.md) | 重新评估指令层级、30° 安装和带裕量视场内接近方案；穿越仅作扩展讨论，未验证控制实现 |
+| [速度追踪、比例导引与平行接近的区别](design/guidance_methods_comparison.md) | 数学公式、几何关系、数值例子及当前 velocity_los / pn_truth 实现边界 |
 | [坐标系与视线角定义](design/coordinate_frames.md) | 坐标变换和已确定约定，含仍需确认的设计项 |
 | [Gazebo/PX4 坐标关系源码复核](design/2026-10-18-navigation-frame-source-review.md) | 逐条解释机体轴、两种姿态真值、EKF 初始化、位置原点及地球模型边界 |
 | [仿真需求草案](design/simulation_requirements_draft.md) | 目标场景、数据边界和未来闭环需求；讨论稿，不代表全部已实现 |
@@ -57,3 +58,5 @@
 - [2026-10-19 虚拟测角与人工速度 Offboard 验证](verification/2026-10-19-velocity-guidance.md)
 
 - [2026-10-19 world 公共基础设施与目标删除回归](verification/2026-10-19-world-owned-infrastructure.md)
+
+- [2026-10-24 Ctrl+C 退出验证](verification/2026-10-24-shutdown.md)：GitHub 基线、PTY/阶段矩阵、六组未解锁制导、依赖关闭崩溃栈。

@@ -1,0 +1,373 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/x86_64-linux-gnu/libthread_db.so.1".
+[New Thread 0x7ffff52b06c0 (LWP 1726257)]
+[New Thread 0x7fffeffff6c0 (LWP 1726258)]
+[New Thread 0x7fffedbff6c0 (LWP 1726259)]
+[New Thread 0x7fffe7fff6c0 (LWP 1726260)]
+[New Thread 0x7fffe6ffe6c0 (LWP 1726261)]
+[New Thread 0x7fffe5ffd6c0 (LWP 1726262)]
+[New Thread 0x7fffe4ffc6c0 (LWP 1726263)]
+[New Thread 0x7fffe3ffb6c0 (LWP 1726264)]
+[New Thread 0x7fffe2ffa6c0 (LWP 1726265)]
+[New Thread 0x7fffe1ff96c0 (LWP 1726266)]
+[New Thread 0x7fffe0ff86c0 (LWP 1726267)]
+[New Thread 0x7fffdfff76c0 (LWP 1726268)]
+[New Thread 0x7fffdeff66c0 (LWP 1726269)]
+[New Thread 0x7fffddff56c0 (LWP 1726270)]
+[New Thread 0x7fffd7fff6c0 (LWP 1726271)]
+[New Thread 0x7fffd6ffe6c0 (LWP 1726272)]
+[New Thread 0x7fffd5ffd6c0 (LWP 1726273)]
+[New Thread 0x7fffcbfff6c0 (LWP 1726274)]
+[New Thread 0x7fffcaffe6c0 (LWP 1726275)]
+[New Thread 0x7fffc9ffd6c0 (LWP 1726276)]
+[New Thread 0x7fffc3fff6c0 (LWP 1726277)]
+[New Thread 0x7fffc2ffe6c0 (LWP 1726278)]
+[New Thread 0x7fffc1ffd6c0 (LWP 1726279)]
+[New Thread 0x7fffb7fff6c0 (LWP 1726280)]
+[New Thread 0x7fffb6ffe6c0 (LWP 1726281)]
+[INFO] [1792834523.135016984] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/sim/camera/up/image_raw (gz.msgs.Image) -> /sim/camera/up/image_raw (sensor_msgs/msg/Image)] (Lazy 0)
+[INFO] [1792834523.150519004] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/sim/camera/up/camera_info (gz.msgs.CameraInfo) -> /sim/camera/up/camera_info (sensor_msgs/msg/CameraInfo)] (Lazy 0)
+[INFO] [1792834524.789801756] [rclcpp]: signal_handler(signum=15)
+[Thread 0x7fffcbfff6c0 (LWP 1726274) exited]
+[Thread 0x7fffedbff6c0 (LWP 1726259) exited]
+[Thread 0x7ffff52b06c0 (LWP 1726257) exited]
+
+Thread 10 "dds.shm.7413" received signal SIGSEGV, Segmentation fault.
+[Switching to Thread 0x7fffe2ffa6c0 (LWP 1726265)]
+0x00007fffeebb774f in ?? ()
+
+Thread 26 (Thread 0x7fffb6ffe6c0 (LWP 1726281) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824997919328, a2=<optimized out>, a3=a3@entry=0, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x555555ac0a60, expected=0, op=393, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x555555ac0a60, expected=0, clockid=0, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x555555ac0a60, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x7fffb6ffd130, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea3382 in __pthread_cond_wait_common (cond=0x555555ac0a40, mutex=0x555555ac0a00, clockid=<optimized out>, abstime=0x7fffb6ffd130) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_timedwait64 (cond=0x555555ac0a40, mutex=0x555555ac0a00, abstime=0x7fffb6ffd130) at ./nptl/pthread_cond_wait.c:478
+#7  0x00007ffff7e6a809 in gz::transport::v15::NodeShared::SrvPublishThread() () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#8  0x00007ffff62f5ef9 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6
+#9  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#10 0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 25 (Thread 0x7fffb7fff6c0 (LWP 1726280) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824997919208, a2=<optimized out>, a3=a3@entry=3070226432, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x555555ac09e8, expected=3070226432, op=-163156343, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x555555ac09e8, expected=3070226432, clockid=838223471, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x555555ac09e8, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x7fffb7ffe280, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea3382 in __pthread_cond_wait_common (cond=0x555555ac09c8, mutex=0x555555ac0988, clockid=<optimized out>, abstime=0x7fffb7ffe280) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_timedwait64 (cond=0x555555ac09c8, mutex=0x555555ac0988, abstime=0x7fffb7ffe280) at ./nptl/pthread_cond_wait.c:478
+#7  0x00007ffff7e6a147 in ?? () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#8  0x00007ffff62f5ef9 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6
+#9  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#10 0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 24 (Thread 0x7fffc1ffd6c0 (LWP 1726279) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=0, a5=0, a6=0, nr=7) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=0, nr=7) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f27c0e in __GI___poll (fds=<optimized out>, nfds=<optimized out>, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:29
+#4  0x00007ffff6148c73 in zmq_poll () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#5  0x00007ffff7e3b31f in gz::transport::v15::pollSockets(std::vector<int, std::allocator<int> > const&, int) () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#6  0x00007ffff7e75b89 in ?? () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#7  0x00007ffff62f5ef9 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6
+#8  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#9  0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 23 (Thread 0x7fffc2ffe6c0 (LWP 1726278) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=0, a5=0, a6=0, nr=7) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=0, nr=7) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f27c0e in __GI___poll (fds=<optimized out>, nfds=<optimized out>, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:29
+#4  0x00007ffff6148c73 in zmq_poll () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#5  0x00007ffff7e3b31f in gz::transport::v15::pollSockets(std::vector<int, std::allocator<int> > const&, int) () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#6  0x00007ffff7e750e9 in ?? () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#7  0x00007ffff62f5ef9 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6
+#8  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#9  0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 22 (Thread 0x7fffc3fff6c0 (LWP 1726277) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=0, a5=0, a6=0, nr=7) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=0, nr=7) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f27c0e in __GI___poll (fds=<optimized out>, nfds=<optimized out>, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/poll.c:29
+#4  0x00007ffff6148c73 in zmq_poll () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#5  0x00007ffff7e5f949 in gz::transport::v15::NodeShared::RunReceptionTask() () from /opt/ros/lyrical/opt/gz_transport_vendor/lib/libgz-transport.so.15
+#6  0x00007ffff62f5ef9 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6
+#7  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#8  0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 21 (Thread 0x7fffc9ffd6c0 (LWP 1726276) "ZMQbg/IO/0"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=0, a6=0, nr=232) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=a5@entry=0, a6=a6@entry=0, nr=232) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f378b5 in epoll_wait (epfd=<optimized out>, events=<optimized out>, maxevents=<optimized out>, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/epoll_wait.c:30
+#4  0x00007ffff610a8fb in ?? () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#5  0x00007ffff613a5dc in ?? () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#6  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#7  0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 20 (Thread 0x7fffcaffe6c0 (LWP 1726275) "ZMQbg/Reaper"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=0, a6=0, nr=232) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=a5@entry=0, a6=a6@entry=0, nr=232) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f378b5 in epoll_wait (epfd=<optimized out>, events=<optimized out>, maxevents=<optimized out>, timeout=<optimized out>) at ../sysdeps/unix/sysv/linux/epoll_wait.c:30
+#4  0x00007ffff610a8fb in ?? () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#5  0x00007ffff613a5dc in ?? () from /usr/lib/x86_64-linux-gnu/libzmq.so.5
+#6  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#7  0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 18 (Thread 0x7fffd5ffd6c0 (LWP 1726273) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=140736615942408, a2=<optimized out>, a3=a3@entry=0, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x7fffcc000908, expected=0, op=393, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x7fffcc000908, expected=0, clockid=0, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x7fffcc000908, expected=expected@entry=12, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea30c7 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x7fffcc0008c0, clockid=0, abstime=0x0) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_wait (cond=<optimized out>, mutex=0x7fffcc0008c0) at ./nptl/pthread_cond_wait.c:453
+#7  0x00007fffee6da93f in ?? ()
+#8  0x0000000700000000 in ?? ()
+#9  0x0000000000000003 in ?? ()
+#10 0x00007fffcc0008e8 in ?? ()
+#11 0x0000000000000000 in ?? ()
+
+Thread 17 (Thread 0x7fffd6ffe6c0 (LWP 1726272) "dds.udp.7001"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f391a9 in __libc_recvfrom (fd=<optimized out>, buf=<optimized out>, len=<optimized out>, flags=<optimized out>, addr=..., addrlen=<optimized out>) at ../sysdeps/unix/sysv/linux/recvfrom.c:27
+#4  0x00007fffeead4f6c in ?? ()
+#5  0x0000000000000000 in ?? ()
+
+Thread 16 (Thread 0x7fffd7fff6c0 (LWP 1726271) "dds.shm.7001"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=140737287479568, a2=<optimized out>, a3=a3@entry=0, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=<optimized out>, futex_word=0x7ffff406e110, expected=0, op=<optimized out>, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x7ffff406e110, expected=0, clockid=0, abstime=0x0, private=<optimized out>, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x7ffff406e110, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x7fffd7ffdc60, private=<optimized out>) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5eac450 in do_futex_wait (sem=sem@entry=0x7ffff406e110, abstime=abstime@entry=0x7fffd7ffdc60, clockid=0) at ./nptl/sem_waitcommon.c:111
+#6  0x00007ffff5eac4eb in __new_sem_wait_slow64 (sem=0x7ffff406e110, abstime=0x7fffd7ffdc60, clockid=0) at ./nptl/sem_waitcommon.c:183
+#7  0x00007fffeebb774f in ?? ()
+#8  0x00007fffeed89c47 in ?? ()
+#9  0x00007fffd7ffe0a0 in ?? ()
+#10 0x0000555555904f70 in ?? ()
+#11 0x0000555555904ca0 in ?? ()
+#12 0x0000000000000000 in ?? ()
+
+Thread 15 (Thread 0x7fffddff56c0 (LWP 1726270) "dds.tls.replies"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824995726536, a2=<optimized out>, a3=a3@entry=4000179968, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x5555558a94c8, expected=4000179968, op=393, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x5555558a94c8, expected=4000179968, clockid=0, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x5555558a94c8, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea30c7 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x5555558a9480, clockid=0, abstime=0x0) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_wait (cond=<optimized out>, mutex=0x5555558a9480) at ./nptl/pthread_cond_wait.c:453
+#7  0x00007fffee6de96b in ?? ()
+#8  0x0000000000001388 in ?? ()
+#9  0x0000000000000000 in ?? ()
+
+Thread 14 (Thread 0x7fffdeff66c0 (LWP 1726269) "dds.asyn.0.1"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824993651040, a2=<optimized out>, a3=a3@entry=0, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x5555556ae960, expected=0, op=393, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x5555556ae960, expected=0, clockid=0, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x5555556ae960, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea30c7 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x55555568da90, clockid=0, abstime=0x0) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_wait (cond=<optimized out>, mutex=0x55555568da90) at ./nptl/pthread_cond_wait.c:453
+#7  0x00007fffeea37058 in ?? ()
+#8  0x000055555568da90 in ?? ()
+#9  0x00007fffffff1601 in ?? ()
+#10 0x000055555568da90 in ?? ()
+#11 0x31f6466f2570bc01 in ?? ()
+#12 0x00007fffdeff5230 in ?? ()
+#13 0x31f6466f2570bc00 in ?? ()
+#14 0x00005555556adec0 in ?? ()
+#15 0x00007fffdeff66c0 in ?? ()
+#16 0x00005555556ae428 in ?? ()
+#17 0x00005555556ae1a8 in ?? ()
+#18 0x00007fffdeff5310 in ?? ()
+#19 0x00007fffeea481be in ?? ()
+#20 0x000055555586f3e0 in ?? ()
+#21 0x0000000000000000 in ?? ()
+
+Thread 13 (Thread 0x7fffdfff76c0 (LWP 1726268) "dds.tls.request"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824995488464, a2=<optimized out>, a3=a3@entry=8096, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x55555586f2d0, expected=8096, op=393, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x55555586f2d0, expected=8096, clockid=0, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x55555586f2d0, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea30c7 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x55555586f288, clockid=0, abstime=0x0) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_wait (cond=<optimized out>, mutex=0x55555586f288) at ./nptl/pthread_cond_wait.c:453
+#7  0x00007fffee6dbfb7 in ?? ()
+#8  0x000055555586f288 in ?? ()
+#9  0x0000000000000001 in ?? ()
+#10 0x0000000000000000 in ?? ()
+
+Thread 12 (Thread 0x7fffe0ff86c0 (LWP 1726267) "dds.asyn.0.0"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824993514900, a2=<optimized out>, a3=a3@entry=1435623856, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=0, futex_word=0x55555568d594, expected=1435623856, op=393, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x55555568d594, expected=1435623856, clockid=0, abstime=0x0, private=0, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x55555568d594, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea30c7 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x555555608200, clockid=0, abstime=0x0) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_wait (cond=<optimized out>, mutex=0x555555608200) at ./nptl/pthread_cond_wait.c:453
+#7  0x00007fffeea37058 in ?? ()
+#8  0x0000555555608200 in ?? ()
+#9  0x00007fffeea62201 in ?? ()
+#10 0x0000555555608200 in ?? ()
+#11 0x000055555568d501 in ?? ()
+#12 0x00007fffe0ff7230 in ?? ()
+#13 0x31f6466f2570bc00 in ?? ()
+#14 0x000055555568caf0 in ?? ()
+#15 0x000055555568d058 in ?? ()
+#16 0x000055555568d058 in ?? ()
+#17 0x000055555568cdd8 in ?? ()
+#18 0x00007fffe0ff7310 in ?? ()
+#19 0x00007fffeea48a4e in ?? ()
+#20 0x000055555585da00 in ?? ()
+#21 0x000055555568cb30 in ?? ()
+#22 0x000055555568d670 in ?? ()
+#23 0x000055555568d568 in ?? ()
+#24 0x000055555568cdd8 in ?? ()
+#25 0x000055555568cb58 in ?? ()
+#26 0x000055555568d2d8 in ?? ()
+#27 0x00005555558e9b08 in ?? ()
+#28 0x00007fffeeafeb70 in ?? ()
+#29 0x000055555568d648 in ?? ()
+#30 0x00005555558ee2a8 in ?? ()
+#31 0x000055555568d5b0 in ?? ()
+#32 0x000055555568caf8 in ?? ()
+#33 0x31f6466f2570bc00 in ?? ()
+#34 0x000055555568d648 in ?? ()
+#35 0x00007ffff5ea3a00 in create_thread (pd=0x7fffe0ff72b0, attr=0x189, stopped_start=0x0, stackaddr=0x7ffff5eac802 <__syscall_cancel_arch+50>, stacksize=0, thread_ran=0xffffffff) at ./nptl/pthread_create.c:312
+Backtrace stopped: previous frame inner to this frame (corrupt stack?)
+
+Thread 11 (Thread 0x7fffe1ff96c0 (LWP 1726266) "dds.udp.7413"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f391a9 in __libc_recvfrom (fd=<optimized out>, buf=<optimized out>, len=<optimized out>, flags=<optimized out>, addr=..., addrlen=<optimized out>) at ../sysdeps/unix/sysv/linux/recvfrom.c:27
+#4  0x00007fffeead4f6c in ?? ()
+#5  0x0000000000000000 in ?? ()
+
+Thread 10 (Thread 0x7fffe2ffa6c0 (LWP 1726265) "dds.shm.7413"):
+#0  0x00007fffeebb774f in ?? ()
+#1  0x00007fffeed89c47 in ?? ()
+#2  0x00007fffe2ff90a0 in ?? ()
+#3  0x000055555564b8b0 in ?? ()
+#4  0x000055555564b460 in ?? ()
+#5  0x0000000000000000 in ?? ()
+
+Thread 9 (Thread 0x7fffe3ffb6c0 (LWP 1726264) "dds.udp.7400"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f391a9 in __libc_recvfrom (fd=<optimized out>, buf=<optimized out>, len=<optimized out>, flags=<optimized out>, addr=..., addrlen=<optimized out>) at ../sysdeps/unix/sysv/linux/recvfrom.c:27
+#4  0x00007fffeead4f6c in ?? ()
+#5  0x0000000000000000 in ?? ()
+
+Thread 8 (Thread 0x7fffe4ffc6c0 (LWP 1726263) "dds.udp.7412"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea039c in __internal_syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:49
+#2  __syscall_cancel (a1=<optimized out>, a2=<optimized out>, a3=<optimized out>, a4=<optimized out>, a5=<optimized out>, a6=<optimized out>, nr=45) at ./nptl/cancellation.c:75
+#3  0x00007ffff5f391a9 in __libc_recvfrom (fd=<optimized out>, buf=<optimized out>, len=<optimized out>, flags=<optimized out>, addr=..., addrlen=<optimized out>) at ../sysdeps/unix/sysv/linux/recvfrom.c:27
+#4  0x00007fffeead4f6c in ?? ()
+#5  0x0000000000000002 in ?? ()
+#6  0x00007fffe4ffb0c0 in ?? ()
+#7  0x2000000000000000 in ?? ()
+#8  0x000000000000ffdc in ?? ()
+#9  0x00007fffe4ffae70 in ?? ()
+#10 0x000055555563a920 in ?? ()
+#11 0x000000000000001c in ?? ()
+#12 0x0000000000000000 in ?? ()
+
+Thread 7 (Thread 0x7fffe5ffd6c0 (LWP 1726262) "dds.ev.0"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824993248500, a2=<optimized out>, a3=a3@entry=0, a4=a4@entry=140737052131872, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=21845, futex_word=0x55555564c4f4, expected=0, op=21980, abstime=0x7fffe5ffc220, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x55555564c4f4, expected=0, clockid=1, abstime=0x7fffe5ffc220, private=21845, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x55555564c4f4, expected=expected@entry=74, clockid=clockid@entry=1, abstime=abstime@entry=0x7fffe5ffc220, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea3689 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x555555629d60, clockid=1, abstime=<optimized out>) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_clockwait64 (cond=<optimized out>, mutex=0x555555629d60, clockid=1, abstime=<optimized out>) at ./nptl/pthread_cond_wait.c:517
+#7  ___pthread_cond_clockwait64 (cond=<optimized out>, mutex=0x555555629d60, clockid=1, abstime=<optimized out>) at ./nptl/pthread_cond_wait.c:505
+#8  0x00007fffeea3742a in ?? ()
+#9  0x0000555555629d60 in ?? ()
+#10 0x0000aa782b7b6c01 in ?? ()
+#11 0x0000555555629d60 in ?? ()
+#12 0x00007fffd8008d01 in ?? ()
+#13 0x000000000002dc28 in ?? ()
+#14 0x000000002fd0a225 in ?? ()
+#15 0x00007fffe5ffc240 in ?? ()
+#16 0x31f6466f2570bc00 in ?? ()
+#17 0x00007fffe5ffc270 in ?? ()
+#18 0x000055555564c458 in ?? ()
+#19 0x000055555564c460 in ?? ()
+#20 0x000055555564c488 in ?? ()
+#21 0x0000aa7819983225 in ?? ()
+#22 0x00007fffffff2717 in ?? ()
+#23 0x00007fffe5ffc2d0 in ?? ()
+#24 0x00007fffeea908e7 in ?? ()
+#25 0x00007fffe5ffd6c0 in ?? ()
+#26 0x0000aa7819983225 in ?? ()
+#27 0x000055555564c460 in ?? ()
+#28 0x31f6466f2570bc00 in ?? ()
+#29 0x00007fffe5ffc2d0 in ?? ()
+#30 0x31f6466f2570bc00 in ?? ()
+#31 0x0000555555631600 in ?? ()
+#32 0x00007fffe5ffd6c0 in ?? ()
+#33 0x00007fffffff2610 in ?? ()
+#34 0x00007fffe5ffdce4 in ?? ()
+#35 0x00007fffe5ffc310 in ?? ()
+#36 0x00007fffeea962d4 in ?? ()
+#37 0x302e76652e736464 in ?? ()
+#38 0x0000323632363200 in ?? ()
+#39 0x0000000000000000 in ?? ()
+
+Thread 6 (Thread 0x7fffe6ffe6c0 (LWP 1726261) "dds.shm.wdog"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824993066888, a2=<optimized out>, a3=a3@entry=187432, a4=a4@entry=140737068913328, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=32767, futex_word=0x55555561ff88, expected=187432, op=32630, abstime=0x7fffe6ffd2b0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x55555561ff88, expected=187432, clockid=1, abstime=0x7fffe6ffd2b0, private=32767, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x55555561ff88, expected=expected@entry=0, clockid=clockid@entry=1, abstime=abstime@entry=0x7fffe6ffd2b0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5ea3689 in __pthread_cond_wait_common (cond=<optimized out>, mutex=0x55555561ff98, clockid=1, abstime=<optimized out>) at ./nptl/pthread_cond_wait.c:421
+#6  ___pthread_cond_clockwait64 (cond=<optimized out>, mutex=0x55555561ff98, clockid=1, abstime=<optimized out>) at ./nptl/pthread_cond_wait.c:517
+#7  ___pthread_cond_clockwait64 (cond=<optimized out>, mutex=0x55555561ff98, clockid=1, abstime=<optimized out>) at ./nptl/pthread_cond_wait.c:505
+#8  0x00007fffeebc02cd in ?? ()
+#9  0x0000000000000000 in ?? ()
+
+Thread 5 (Thread 0x7fffe7fff6c0 (LWP 1726260) "parameter_bridg"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/x86_64/syscall_cancel.S:56
+#1  0x00007ffff5ea030c in __internal_syscall_cancel (a1=a1@entry=93824992934712, a2=<optimized out>, a3=a3@entry=0, a4=a4@entry=0, a5=a5@entry=0, a6=a6@entry=4294967295, nr=202) at ./nptl/cancellation.c:49
+#2  0x00007ffff5ea06e7 in __futex_abstimed_wait_common64 (private=<optimized out>, futex_word=0x5555555ffb38, expected=0, op=<optimized out>, abstime=0x0, cancel=true) at ./nptl/futex-internal.c:57
+#3  __futex_abstimed_wait_common (futex_word=0x5555555ffb38, expected=0, clockid=0, abstime=0x0, private=<optimized out>, cancel=true) at ./nptl/futex-internal.c:87
+#4  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x5555555ffb38, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=<optimized out>) at ./nptl/futex-internal.c:139
+#5  0x00007ffff5eac66f in do_futex_wait (sem=sem@entry=0x5555555ffb38, abstime=0x0, clockid=0) at ./nptl/sem_waitcommon.c:111
+#6  0x00007ffff5eac708 in __new_sem_wait_slow64 (sem=0x5555555ffb38, abstime=0x0, clockid=0) at ./nptl/sem_waitcommon.c:183
+#7  0x00007ffff67cac5a in rclcpp::SignalHandler::wait_for_signal() () from /opt/ros/lyrical/lib/librclcpp.so
+#8  0x00007ffff67cbdc0 in rclcpp::SignalHandler::deferred_signal_handler() () from /opt/ros/lyrical/lib/librclcpp.so
+#9  0x00007ffff62f5ef9 in ?? () from /usr/lib/x86_64-linux-gnu/libstdc++.so.6
+#10 0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#11 0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 3 (Thread 0x7fffeffff6c0 (LWP 1726258) "parameter_b-ust"):
+#0  syscall () at ../sysdeps/unix/sysv/linux/x86_64/syscall.S:38
+#1  0x00007ffff52cf56f in ?? () from /usr/lib/x86_64-linux-gnu/liblttng-ust.so.1
+#2  0x00007ffff5ea3dfa in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:454
+#3  0x00007ffff5f375cc in __GI___clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 1 (Thread 0x7ffff53b02c0 (LWP 1726254) "parameter_bridg"):
+#0  _dl_close_worker (map=<optimized out>, map@entry=0x5555555839d0, force=force@entry=false) at ./elf/dl-close.c:734
+#1  0x00007ffff7fc371c in _dl_close_worker (map=0x5555555839d0, force=false) at ./elf/dl-close.c:120
+#2  _dl_close (_map=0x5555555839d0) at ./elf/dl-close.c:793
+#3  0x00007ffff7fc2513 in __GI__dl_catch_exception (exception=exception@entry=0x7fffffffbce0, operate=<optimized out>, args=<optimized out>) at ./elf/dl-catch.c:241
+#4  0x00007ffff7fc2659 in _dl_catch_error (objname=0x7fffffffbd48, errstring=0x7fffffffbd50, mallocedp=0x7fffffffbd47, operate=<optimized out>, args=<optimized out>) at ./elf/dl-catch.c:260
+#5  0x00007ffff5e9f993 in _dlerror_run (operate=<optimized out>, args=<optimized out>) at ./dlfcn/dlerror.c:138
+#6  0x00007ffff5e9f6d3 in __dlclose (handle=<optimized out>) at ./dlfcn/dlclose.c:31
+#7  0x00007ffff7df7209 in tracetools_fini () from /opt/ros/lyrical/lib/libtracetools.so
+#8  0x00007ffff7fc20d2 in _dl_call_fini (closure_map=closure_map@entry=0x7ffff7e17600) at ./elf/dl-call_fini.c:43
+#9  0x00007ffff7fc66f0 in _dl_fini () at ./elf/dl-fini.c:120
+#10 0x00007ffff5e485e1 in __run_exit_handlers (status=0, listp=0x7ffff6012680 <__exit_funcs>, run_list_atexit=run_list_atexit@entry=true, run_dtors=run_dtors@entry=true) at ./stdlib/exit.c:118
+#11 0x00007ffff5e486be in __GI_exit (status=<optimized out>) at ./stdlib/exit.c:148
+#12 0x00007ffff5e2a608 in __libc_start_call_main (main=main@entry=0x555555557940 <main>, argc=argc@entry=6, argv=argv@entry=0x7fffffffc438) at ../sysdeps/nptl/libc_start_call_main.h:83
+#13 0x00007ffff5e2a718 in __libc_start_main_impl (main=0x555555557940 <main>, argc=6, argv=0x7fffffffc438, init=<optimized out>, fini=<optimized out>, rtld_fini=<optimized out>, stack_end=0x7fffffffc428) at ../csu/libc-start.c:360
+#14 0x0000555555559715 in _start ()

@@ -6,7 +6,10 @@ import hashlib
 import os
 import socket
 import time
+import signal
 import rclpy
+from rclpy.signals import SignalHandlerOptions
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from gz.transport import Node as GzNode
@@ -106,7 +109,13 @@ def main():
     args = parser.parse_args()
     if not 0 < args.imu_timeout < float('inf'):
         parser.error('--imu-timeout must be finite and positive')
-    rclpy.init()
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    stop_requested = False
+    def request_stop(_signum, _frame):
+        nonlocal stop_requested
+        stop_requested = True
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
     node = Node('session_monitor', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
     gz = GzNode()
     imu_timestamp = None
@@ -223,9 +232,13 @@ def main():
         node.create_subscription(kind, topic, lambda msg, topic=topic: plotting_received.add(topic), 10)
     gz.subscribe(world_stats_pb2.WorldStatistics,
                  f'/world/{args.world}/stats', on_world_stats)
+    executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
+    executor.add_node(node)
     try:
-        while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.1)
+        while rclpy.ok() and not stop_requested:
+            executor.spin_once(timeout_sec=0.1)
+            if stop_requested:
+                break
             if reset_reason is not None:
                 raise RuntimeError(f'simulation reset detected: {reset_reason}; restart the SITL session')
             now = time.monotonic()
@@ -277,12 +290,15 @@ def main():
             if not missing and not ready:
                 ready = True
                 print('[READY] Complete session: IMU, targets/motion, synchronous truth, clock, five plotting sample streams and enabled Bridge', flush=True)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         return 0
     except Exception as exc:
         print(f'[SESSION FAILED] {exc}; logs: {args.log_dir}', flush=True)
         return 1
     finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        executor.shutdown()
         node.destroy_node()
         if rclpy.ok(): rclpy.shutdown()
 

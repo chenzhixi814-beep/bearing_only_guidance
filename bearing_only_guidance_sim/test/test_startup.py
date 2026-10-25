@@ -167,3 +167,13 @@ def test_runtime_failure_survives_shutdown_crash():
     assert result['component'] == 'monitor'
     assert result['first_failure']['returncode'] == 1
     assert result['shutdown_errors'][0]['returncode'] == -11
+
+
+def test_shutdown_summary_keeps_crashes_abnormal():
+    session = SessionLifecycle()
+    session.shutdown()
+    session.process_exit('camera ros_gz_bridge', -11)
+    status = session.status()
+    assert status['status'] == 'stopped'
+    assert not status['clean_shutdown']
+    assert status['shutdown_errors'][0]['returncode'] == -11

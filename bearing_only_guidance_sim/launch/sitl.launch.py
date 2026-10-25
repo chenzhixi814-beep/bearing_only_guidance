@@ -339,6 +339,8 @@ def _start_session(context):
         def callback(event, _context):
             reason = lifecycle.process_exit(name, event.returncode, one_shot=one_shot, degraded=degraded)
             (run_dir / 'session-status.json').write_text(json.dumps(lifecycle.status(), indent=2))
+            if lifecycle.shutdown_errors and lifecycle.shutdown_errors[-1]['component'] == name:
+                logger.error(f'[SHUTDOWN ERROR] {name} exited with code {event.returncode}; logs: {run_dir}')
             if degraded and event.returncode and not lifecycle.stopping:
                 logger.warning(f'[DEGRADED] {name} exited with code {event.returncode}; logs: {run_dir}')
             if reason is None:
