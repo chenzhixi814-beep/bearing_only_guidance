@@ -63,7 +63,7 @@ RosGzBridge -> handles_ -> BridgeHandle -> ros_node_ -> RosGzBridge
 
 本轮独立桥接关闭实验没有重现新的 SIGSEGV。因此不能声称“临时释放句柄已证明彻底修复偶发崩溃”。可靠结论是：历史 core 证明了退出卸载竞争，本机引用环也已实证；两者与已知上游缺陷高度吻合。仍需采用上游修复后，进行完整会话同时退出、重复启动停止及 50 Hz 图像回归，完成因果闭环验证。
 
-原始计数见 [空闲矩阵](bridge_shutdown_evidence/idle-matrix.json)、[合成时钟](bridge_shutdown_evidence/clock-lifecycle.json)、[实际图像源](bridge_shutdown_evidence/active-lifecycle.json)。诊断程序在 `/tmp/camera-lifecycle-probe`；没有作为生产替代桥接安装。
+原始计数见 [空闲矩阵](artifacts/2026-10-22-bridge-shutdown/idle-matrix.json)、[合成时钟](artifacts/2026-10-22-bridge-shutdown/clock-lifecycle.json)、[实际图像源](artifacts/2026-10-22-bridge-shutdown/active-lifecycle.json)。诊断程序在 `/tmp/camera-lifecycle-probe`；没有作为生产替代桥接安装。
 
 ## 推荐修复
 

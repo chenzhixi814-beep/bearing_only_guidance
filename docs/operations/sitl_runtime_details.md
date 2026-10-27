@@ -112,7 +112,7 @@ Foxglove 连接选择图像、内参、`/sim/estimate/x500_0/attitude`、`/sim/e
 /usr/bin/python3 bearing_only_guidance_sim/test/probe_camera.py --seconds 60 --gazebo --output /tmp/camera-probe.json
 ```
 
-探针校验格式、内参、坐标帧、匹配时间戳和单调性，报告仿真/墙钟接收率、间隔分布和缺失的 20 ms 槽位；输出的成功退出表示消息结构通过，不代表达到 50 Hz 接收率。验证范围与未完成桌面验收见[相机验证记录](../validation/camera_up_2026-10-22.md)。
+探针校验格式、内参、坐标帧、匹配时间戳和单调性，报告仿真/墙钟接收率、间隔分布和缺失的 20 ms 槽位；输出的成功退出表示消息结构通过，不代表达到 50 Hz 接收率。验证范围与未完成桌面验收见[相机验证记录](../verification/2026-10-22-camera-up.md)。
 
 
 ### 相机大消息的 Fast DDS 共享内存

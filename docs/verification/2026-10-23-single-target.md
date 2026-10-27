@@ -40,7 +40,7 @@ GUIDANCE_GZ_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/test/
 GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/test/test_sitl_acceptance.py --junitxml=/tmp/review-sitl.xml
 ```
 
-边界：本轮完整 SITL 使用 default 世界、相机和测角，未启用 GUI/QGC/Foxglove；不宣称验证了这些桌面组件。合成世界中动态挂载曾出现“系统已安装但回复超时”，生产路径仍坚持单次 30 秒请求、不重试；四个完整 SITL 会话的动态挂载均成功。已有 ros_gz_bridge 退出崩溃的依赖分析见 [既有分析](../validation/bridge_shutdown_analysis_2026-10-22.md)，本轮没有修改该依赖。
+边界：本轮完整 SITL 使用 default 世界、相机和测角，未启用 GUI/QGC/Foxglove；不宣称验证了这些桌面组件。合成世界中动态挂载曾出现“系统已安装但回复超时”，生产路径仍坚持单次 30 秒请求、不重试；四个完整 SITL 会话的动态挂载均成功。已有 ros_gz_bridge 退出崩溃的依赖分析见 [既有分析](2026-10-22-bridge-shutdown-analysis.md)，本轮没有修改该依赖。
 
 ## 外观
 
