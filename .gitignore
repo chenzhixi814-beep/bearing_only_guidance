@@ -8,3 +8,11 @@
 .venv/
 .idea/
 .DS_Store
+
+# Local FreeCAD source files, backups, and exported meshes.
+/structure/*.FCStd
+/structure/*.FCBak
+/structure/meshes/
+
+# Temporary simulation recordings; keep summaries and verification reports.
+/docs/verification/artifacts/**/rosbag/

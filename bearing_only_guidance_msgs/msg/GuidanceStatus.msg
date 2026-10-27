@@ -6,3 +6,5 @@ bool heartbeat_published
 bool setpoint_published
 float64 observation_age
 string reason
+# Execution state: preview, tracking, holding, fault.
+string state

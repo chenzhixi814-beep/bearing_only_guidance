@@ -1,0 +1,201 @@
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+_ test_armed_cycle_publishes_json_diagnostic_after_float32_transport[tracking-pn_truth] _
+
+method = 'pn_truth', state = 'tracking'
+
+    @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+    @pytest.mark.parametrize('state', ['tracking', 'holding'])
+    def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+        import json
+        limits = load_limits()
+        limits['enable_fov_constraints'] = state == 'holding'
+        g = Guidance(method=method, limits=limits)
+        feed(g, 10**9, True, r=(0., 0., 10.) if state == 'holding' else (10., 0., -10.))
+    
+        class Output:
+            def __init__(self): self.messages = []
+            def publish(self, msg): self.messages.append(msg)
+    
+        warnings = []
+        outputs = [Output() for _ in range(4)]
+        node = SimpleNamespace(
+            guidance=g, outputs=outputs, last_reason=None,
+            get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+            get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+            constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
+        VelocityGuidance.cycle(node)
+        assert g.state == state
+        assert outputs[1].messages and outputs[2].messages
+>       assert not warnings
+E       AssertionError: assert not ['skipping constraint diagnostic: Object of type float32 is not JSON serializable']
+
+bearing_only_guidance_sim/test/test_execution_mapping.py:200: AssertionError
+_ test_armed_cycle_publishes_json_diagnostic_after_float32_transport[tracking-pursuit_truth] _
+
+method = 'pursuit_truth', state = 'tracking'
+
+    @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+    @pytest.mark.parametrize('state', ['tracking', 'holding'])
+    def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+        import json
+        limits = load_limits()
+        limits['enable_fov_constraints'] = state == 'holding'
+        g = Guidance(method=method, limits=limits)
+        feed(g, 10**9, True, r=(0., 0., 10.) if state == 'holding' else (10., 0., -10.))
+    
+        class Output:
+            def __init__(self): self.messages = []
+            def publish(self, msg): self.messages.append(msg)
+    
+        warnings = []
+        outputs = [Output() for _ in range(4)]
+        node = SimpleNamespace(
+            guidance=g, outputs=outputs, last_reason=None,
+            get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+            get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+            constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
+        VelocityGuidance.cycle(node)
+        assert g.state == state
+        assert outputs[1].messages and outputs[2].messages
+>       assert not warnings
+E       AssertionError: assert not ['skipping constraint diagnostic: Object of type float32 is not JSON serializable']
+
+bearing_only_guidance_sim/test/test_execution_mapping.py:200: AssertionError
+_ test_armed_cycle_publishes_json_diagnostic_after_float32_transport[tracking-parallel_truth] _
+
+method = 'parallel_truth', state = 'tracking'
+
+    @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+    @pytest.mark.parametrize('state', ['tracking', 'holding'])
+    def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+        import json
+        limits = load_limits()
+        limits['enable_fov_constraints'] = state == 'holding'
+        g = Guidance(method=method, limits=limits)
+        feed(g, 10**9, True, r=(0., 0., 10.) if state == 'holding' else (10., 0., -10.))
+    
+        class Output:
+            def __init__(self): self.messages = []
+            def publish(self, msg): self.messages.append(msg)
+    
+        warnings = []
+        outputs = [Output() for _ in range(4)]
+        node = SimpleNamespace(
+            guidance=g, outputs=outputs, last_reason=None,
+            get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+            get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+            constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
+        VelocityGuidance.cycle(node)
+        assert g.state == state
+        assert outputs[1].messages and outputs[2].messages
+>       assert not warnings
+E       AssertionError: assert not ['skipping constraint diagnostic: Object of type float32 is not JSON serializable']
+
+bearing_only_guidance_sim/test/test_execution_mapping.py:200: AssertionError
+_ test_armed_cycle_publishes_json_diagnostic_after_float32_transport[holding-pn_truth] _
+
+method = 'pn_truth', state = 'holding'
+
+    @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+    @pytest.mark.parametrize('state', ['tracking', 'holding'])
+    def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+        import json
+        limits = load_limits()
+        limits['enable_fov_constraints'] = state == 'holding'
+        g = Guidance(method=method, limits=limits)
+        feed(g, 10**9, True, r=(0., 0., 10.) if state == 'holding' else (10., 0., -10.))
+    
+        class Output:
+            def __init__(self): self.messages = []
+            def publish(self, msg): self.messages.append(msg)
+    
+        warnings = []
+        outputs = [Output() for _ in range(4)]
+        node = SimpleNamespace(
+            guidance=g, outputs=outputs, last_reason=None,
+            get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+            get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+            constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
+        VelocityGuidance.cycle(node)
+        assert g.state == state
+        assert outputs[1].messages and outputs[2].messages
+>       assert not warnings
+E       AssertionError: assert not ['skipping constraint diagnostic: Object of type float32 is not JSON serializable']
+
+bearing_only_guidance_sim/test/test_execution_mapping.py:200: AssertionError
+_ test_armed_cycle_publishes_json_diagnostic_after_float32_transport[holding-pursuit_truth] _
+
+method = 'pursuit_truth', state = 'holding'
+
+    @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+    @pytest.mark.parametrize('state', ['tracking', 'holding'])
+    def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+        import json
+        limits = load_limits()
+        limits['enable_fov_constraints'] = state == 'holding'
+        g = Guidance(method=method, limits=limits)
+        feed(g, 10**9, True, r=(0., 0., 10.) if state == 'holding' else (10., 0., -10.))
+    
+        class Output:
+            def __init__(self): self.messages = []
+            def publish(self, msg): self.messages.append(msg)
+    
+        warnings = []
+        outputs = [Output() for _ in range(4)]
+        node = SimpleNamespace(
+            guidance=g, outputs=outputs, last_reason=None,
+            get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+            get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+            constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
+        VelocityGuidance.cycle(node)
+        assert g.state == state
+        assert outputs[1].messages and outputs[2].messages
+>       assert not warnings
+E       AssertionError: assert not ['skipping constraint diagnostic: Object of type float32 is not JSON serializable']
+
+bearing_only_guidance_sim/test/test_execution_mapping.py:200: AssertionError
+_ test_armed_cycle_publishes_json_diagnostic_after_float32_transport[holding-parallel_truth] _
+
+method = 'parallel_truth', state = 'holding'
+
+    @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+    @pytest.mark.parametrize('state', ['tracking', 'holding'])
+    def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+        import json
+        limits = load_limits()
+        limits['enable_fov_constraints'] = state == 'holding'
+        g = Guidance(method=method, limits=limits)
+        feed(g, 10**9, True, r=(0., 0., 10.) if state == 'holding' else (10., 0., -10.))
+    
+        class Output:
+            def __init__(self): self.messages = []
+            def publish(self, msg): self.messages.append(msg)
+    
+        warnings = []
+        outputs = [Output() for _ in range(4)]
+        node = SimpleNamespace(
+            guidance=g, outputs=outputs, last_reason=None,
+            get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+            get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+            constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
+        VelocityGuidance.cycle(node)
+        assert g.state == state
+        assert outputs[1].messages and outputs[2].messages
+>       assert not warnings
+E       AssertionError: assert not ['skipping constraint diagnostic: Object of type float32 is not JSON serializable']
+
+bearing_only_guidance_sim/test/test_execution_mapping.py:200: AssertionError
+=============================== warnings summary ===============================
+../../../../../../usr/lib/python3/dist-packages/google/protobuf/internal/well_known_types.py:91
+  Warning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED bearing_only_guidance_sim/test/test_execution_mapping.py::test_armed_cycle_publishes_json_diagnostic_after_float32_transport[tracking-pn_truth]
+FAILED bearing_only_guidance_sim/test/test_execution_mapping.py::test_armed_cycle_publishes_json_diagnostic_after_float32_transport[tracking-pursuit_truth]
+FAILED bearing_only_guidance_sim/test/test_execution_mapping.py::test_armed_cycle_publishes_json_diagnostic_after_float32_transport[tracking-parallel_truth]
+FAILED bearing_only_guidance_sim/test/test_execution_mapping.py::test_armed_cycle_publishes_json_diagnostic_after_float32_transport[holding-pn_truth]
+FAILED bearing_only_guidance_sim/test/test_execution_mapping.py::test_armed_cycle_publishes_json_diagnostic_after_float32_transport[holding-pursuit_truth]
+FAILED bearing_only_guidance_sim/test/test_execution_mapping.py::test_armed_cycle_publishes_json_diagnostic_after_float32_transport[holding-parallel_truth]
+6 failed, 33 deselected, 1 warning in 0.53s

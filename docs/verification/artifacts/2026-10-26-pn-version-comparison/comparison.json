@@ -1,0 +1,341 @@
+{
+  "commit": "27c23a4ad5b8a10ed8636c454335cc36b5f7e73b",
+  "github_blob_sha": "26f6722cf0dfa28e4971053cd25f8c8ddeb79f44",
+  "github_url": "https://github.com/chenzhixi814-beep/bearing_only_guidance/blob/27c23a4ad5b8a10ed8636c454335cc36b5f7e73b/bearing_only_guidance_sim/scripts/pn_math.py",
+  "input": "docs/verification/artifacts/2026-10-26-pn-flight/ulog-samples.json",
+  "new_config": {
+    "closing_speed": 10.0,
+    "closing_speed_gain": 1.0,
+    "forward_accel_max": 20.0,
+    "forward_accel_min": 2.0,
+    "gain": 3.0,
+    "startup_speed": 2.0
+  },
+  "note": "Paired ULog states, approximate geometry. Not a counterfactual flight replay; old defaults may differ from old successful flight overrides.",
+  "samples": [
+    {
+      "time_s": 29.124,
+      "closing_speed": -27.727561697270392,
+      "position_ned_m": [
+        209.8529052734375,
+        531.2723388671875,
+        -247.98509216308594
+      ],
+      "own_velocity_ned_m_s": [
+        33.044952392578125,
+        16.809919357299805,
+        -4.53372049331665
+      ],
+      "old_defaults_accel": [
+        -0.6942393570726405,
+        -1.7575652168601144,
+        0.6549780328948637
+      ],
+      "old_same_budget_accel": [
+        -0.6942393570726405,
+        -1.7575652168601144,
+        0.6549780328948637
+      ],
+      "new_accel": [
+        -6.942393570726405,
+        -17.575652168601145,
+        6.5497803289486365
+      ],
+      "new_diagnostic": {
+        "closing_speed": -27.727561697270392,
+        "desired_closing_speed": 10.0,
+        "closing_speed_error": 37.72756169727039,
+        "own_speed": 37.35099582257743,
+        "startup_reserve_enabled": false,
+        "lateral_raw": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "lateral_allocated": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "lateral_limit": 20.0,
+        "forward_desired": 20.0,
+        "forward_reserve": 0.0,
+        "forward_available": 20.0,
+        "forward_allocated": 20.0,
+        "allocation_limited": false
+      },
+      "old_unsaturated_tilt_deg": 11.666917134994115,
+      "new_unsaturated_tilt_deg": 80.22127643796446
+    },
+    {
+      "time_s": 29.904,
+      "closing_speed": -24.38892189145195,
+      "position_ned_m": [
+        234.63394165039062,
+        543.3700561523438,
+        -249.25755310058594
+      ],
+      "own_velocity_ned_m_s": [
+        30.997045516967773,
+        14.914838790893555,
+        0.7337689995765686
+      ],
+      "old_defaults_accel": [
+        -0.7514226022673742,
+        -1.7401597514674136,
+        0.6381286015957892
+      ],
+      "old_same_budget_accel": [
+        -0.7514226022673742,
+        -1.7401597514674136,
+        0.6381286015957892
+      ],
+      "new_accel": [
+        -7.514226022673743,
+        -17.401597514674137,
+        6.381286015957892
+      ],
+      "new_diagnostic": {
+        "closing_speed": -24.38892189145195,
+        "desired_closing_speed": 10.0,
+        "closing_speed_error": 34.38892189145195,
+        "own_speed": 34.406506127243645,
+        "startup_reserve_enabled": false,
+        "lateral_raw": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "lateral_allocated": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "lateral_limit": 20.0,
+        "forward_desired": 20.0,
+        "forward_reserve": 0.0,
+        "forward_available": 20.0,
+        "forward_allocated": 20.0,
+        "allocation_limited": false
+      },
+      "old_unsaturated_tilt_deg": 11.680563747927227,
+      "new_unsaturated_tilt_deg": 79.75643134608522
+    },
+    {
+      "time_s": 31.904,
+      "closing_speed": -16.599103536626714,
+      "position_ned_m": [
+        292.1125183105469,
+        568.9752197265625,
+        -234.7742156982422
+      ],
+      "own_velocity_ned_m_s": [
+        26.272571563720703,
+        10.266942024230957,
+        13.343672752380371
+      ],
+      "old_defaults_accel": [
+        -0.8775630153980329,
+        -1.7093126046011449,
+        0.5550978055776852
+      ],
+      "old_same_budget_accel": [
+        -0.8775630153980329,
+        -1.7093126046011449,
+        0.5550978055776852
+      ],
+      "new_accel": [
+        -8.77563015398033,
+        -17.09312604601145,
+        5.550978055776852
+      ],
+      "new_diagnostic": {
+        "closing_speed": -16.599103536626714,
+        "desired_closing_speed": 10.0,
+        "closing_speed_error": 26.599103536626714,
+        "own_speed": 31.204354145252932,
+        "startup_reserve_enabled": false,
+        "lateral_raw": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "lateral_allocated": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "lateral_limit": 20.0,
+        "forward_desired": 20.0,
+        "forward_reserve": 0.0,
+        "forward_available": 20.0,
+        "forward_allocated": 20.0,
+        "allocation_limited": false
+      },
+      "old_unsaturated_tilt_deg": 11.732768284873467,
+      "new_unsaturated_tilt_deg": 77.51142732818464
+    },
+    {
+      "time_s": 34.904,
+      "closing_speed": 4.801942904266116,
+      "position_ned_m": [
+        351.7593078613281,
+        574.7890625,
+        -176.63743591308594
+      ],
+      "own_velocity_ned_m_s": [
+        12.192732810974121,
+        -8.251944541931152,
+        22.41332244873047
+      ],
+      "old_defaults_accel": [
+        -1.3339397894179972,
+        -1.5877583818915737,
+        -0.08288373869011428
+      ],
+      "old_same_budget_accel": [
+        -1.3339397894179972,
+        -1.5877583818915737,
+        -0.08288373869011428
+      ],
+      "new_accel": [
+        -2.9745737206894383,
+        -4.2686211712650435,
+        0.5077635297259571
+      ],
+      "new_diagnostic": {
+        "closing_speed": 4.801942904266116,
+        "desired_closing_speed": 10.0,
+        "closing_speed_error": 5.198057095733884,
+        "own_speed": 26.81630745113274,
+        "startup_reserve_enabled": false,
+        "lateral_raw": [
+          -0.30792062705845136,
+          0.08879879587092646,
+          -0.4522625525980822
+        ],
+        "lateral_allocated": [
+          -0.30792062705845136,
+          0.08879879587092646,
+          -0.4522625525980822
+        ],
+        "lateral_limit": 20.0,
+        "forward_desired": 5.198057095733884,
+        "forward_reserve": 0.0,
+        "forward_available": 19.99231748059242,
+        "forward_allocated": 5.198057095733884,
+        "allocation_limited": false
+      },
+      "old_unsaturated_tilt_deg": 11.842752761535715,
+      "new_unsaturated_tilt_deg": 29.227395196408946
+    },
+    {
+      "time_s": 39.904,
+      "closing_speed": 8.381956606374137,
+      "position_ned_m": [
+        382.5214538574219,
+        520.8551025390625,
+        -69.93645477294922
+      ],
+      "own_velocity_ned_m_s": [
+        2.0924324989318848,
+        -11.191844940185547,
+        19.578020095825195
+      ],
+      "old_defaults_accel": [
+        -1.4575517863212377,
+        -1.4385574609286091,
+        -0.6897271116565648
+      ],
+      "old_same_budget_accel": [
+        -1.4575517863212377,
+        -1.4385574609286091,
+        -0.6897271116565648
+      ],
+      "new_accel": [
+        -1.231568456544453,
+        -1.130850352697032,
+        -0.7015050299618074
+      ],
+      "new_diagnostic": {
+        "closing_speed": 8.381956606374137,
+        "desired_closing_speed": 10.0,
+        "closing_speed_error": 1.6180433936258627,
+        "own_speed": 22.648058146346198,
+        "startup_reserve_enabled": false,
+        "lateral_raw": [
+          -0.27425857444560525,
+          0.17265754672683897,
+          -0.7513986110294846
+        ],
+        "lateral_allocated": [
+          -0.27425857444560525,
+          0.17265754672683897,
+          -0.7513986110294846
+        ],
+        "lateral_limit": 20.0,
+        "forward_desired": 1.6180433936258627,
+        "forward_reserve": 0.0,
+        "forward_available": 19.983252281178967,
+        "forward_allocated": 1.6180433936258627,
+        "allocation_limited": false
+      },
+      "old_unsaturated_tilt_deg": 11.040040717324775,
+      "new_unsaturated_tilt_deg": 9.0408009968579
+    },
+    {
+      "time_s": 44.904,
+      "closing_speed": 8.36240767202637,
+      "position_ned_m": [
+        380.9407958984375,
+        464.9111328125,
+        16.59210968017578
+      ],
+      "own_velocity_ned_m_s": [
+        -2.251357078552246,
+        -11.168928146362305,
+        14.915172576904297
+      ],
+      "old_defaults_accel": [
+        -1.3850191150711315,
+        -1.3409566797901764,
+        -0.8772022130925119
+      ],
+      "old_same_budget_accel": [
+        -1.3850191150711315,
+        -1.3409566797901764,
+        -0.8772022130925119
+      ],
+      "new_accel": [
+        -1.1567239644797176,
+        -1.062338694476386,
+        -0.8372940282214727
+      ],
+      "new_diagnostic": {
+        "closing_speed": 8.36240767202637,
+        "desired_closing_speed": 10.0,
+        "closing_speed_error": 1.6375923279736302,
+        "own_speed": 18.769015361296642,
+        "startup_reserve_enabled": false,
+        "lateral_raw": [
+          -0.1251387747079042,
+          0.196637619778169,
+          -0.6569630297005256
+        ],
+        "lateral_allocated": [
+          -0.1251387747079042,
+          0.196637619778169,
+          -0.6569630297005256
+        ],
+        "lateral_limit": 20.0,
+        "forward_desired": 1.6375923279736302,
+        "forward_reserve": 0.0,
+        "forward_available": 19.987848146090144,
+        "forward_allocated": 1.6375923279736302,
+        "allocation_limited": false
+      },
+      "old_unsaturated_tilt_deg": 10.228460766844714,
+      "new_unsaturated_tilt_deg": 8.39353106643723
+    }
+  ]
+}

@@ -8,7 +8,8 @@
 |---|---|
 | [仿真接口约定](design/simulation_interfaces.md) | 当前真值接口、采样时间、坐标与 QoS；包含理想测角、人工速度 Offboard 与独立评估接口 |
 | [单目纯方位制导分析](design/monocular_bearing_only_guidance.md) | 重新评估指令层级、30° 安装和带裕量视场内接近方案；穿越仅作扩展讨论，未验证控制实现 |
-| [速度追踪、比例导引与平行接近的区别](design/guidance_methods_comparison.md) | 数学公式、几何关系、数值例子及当前 velocity_los / pn_truth 实现边界 |
+| [同步真值三制导与即时视场约束](design/static_fov_guidance.md) | 统一相机、有限视场、PX4 映射、SLSQP 筛选与验证边界 |
+| [速度追踪、比例导引与平行接近的区别](design/guidance_methods_comparison.md) | 数学公式、几何关系、数值例子及三类名义制导及速度接口基线 |
 | [坐标系与视线角定义](design/coordinate_frames.md) | 坐标变换和已确定约定，含仍需确认的设计项 |
 | [Gazebo/PX4 坐标关系源码复核](design/2026-10-18-navigation-frame-source-review.md) | 逐条解释机体轴、两种姿态真值、EKF 初始化、位置原点及地球模型边界 |
 | [仿真需求草案](design/simulation_requirements_draft.md) | 目标场景、数据边界和未来闭环需求；讨论稿，不代表全部已实现 |
@@ -27,6 +28,7 @@
 
 | 记录 | 用途 |
 |---|---|
+| [三类制导与即时视场约束验证](verification/2026-10-25-static-guidance.md) | 离线可行域/对照、未解锁 SITL、回归与待人工闭环项目 |
 | [公共目标接口与 PJ 布局修复](verification/2026-10-24-unified-target-plotting.md) | 红球/靶机共用绘图接口，布局恢复正负向检查 |
 | [单目标与精灵3场景验证](verification/2026-10-23-single-target.md) | 八种组合、同步轨迹误差、单目标数据流和外观渲染 |
 | [启动修复验收记录](verification/2026-10-16-startup-repair.md) | 启动环境修复、自动化检查、实际抓流与当时的验收边界 |
@@ -60,3 +62,9 @@
 - [2026-10-19 world 公共基础设施与目标删除回归](verification/2026-10-19-world-owned-infrastructure.md)
 
 - [2026-10-24 Ctrl+C 退出验证](verification/2026-10-24-shutdown.md)：GitHub 基线、PTY/阶段矩阵、六组未解锁制导、依赖关闭崩溃栈。
+
+- [真值可见执行与固定位置保持验证](verification/2026-10-25-visibility-hold.md)
+
+- [2026-10-25 执行链路修正与分层验收](verification/2026-10-25-execution-chain.md)：统一 YAML、模型推力标定、发布历史与人工阶跃工具；区分参数读回和空中闭环结果。
+
+- [PN 侧向优先与前向余量分配](design/pn_allocation.md)：暂时停用的新版候选、参数与诊断。

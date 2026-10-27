@@ -23,7 +23,7 @@ def test_overlay_preserves_original_model(tmp_path):
     root = ET.parse(overlay / 'x500_base/model.sdf').getroot()
     link = root.find('model/link')
     sensor = link.find("sensor[@name='camera_up']")
-    assert sensor.findtext('pose').split()[:3] == ['0', '0', '0.15']
+    assert sensor.findtext('pose').split()[:3] == ['0', '0', '0']
     assert float(sensor.findtext('update_rate')) == 50
     assert sensor.findtext('camera/image/format') == 'R8G8B8'
     assert sensor.findtext('camera/image/width') == '640'

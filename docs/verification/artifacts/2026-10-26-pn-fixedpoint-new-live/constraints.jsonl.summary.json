@@ -1,0 +1,22 @@
+{
+  "source": "synchronous_gazebo_truth",
+  "active_samples": 1,
+  "stop": "10m",
+  "corrections": 0,
+  "actual_loss": 0,
+  "solver_failure": 0,
+  "holding_samples": 0,
+  "desired_loss": 0,
+  "nominal_saturation": 0,
+  "minimum_range_m": 4.077313513187331,
+  "minimum_actual_margin_px": 190.01422492451783,
+  "minimum_desired_margin_px": 187.0377087901398,
+  "maximum_selector_ms": 0.0,
+  "maximum_compute_ms": 0.5759859923273325,
+  "over_20ms": 0,
+  "run_id": "224499595-3989409834",
+  "epoch": 0,
+  "method": "pn_truth",
+  "mode": "off",
+  "elapsed_sim_s": 0.0
+}

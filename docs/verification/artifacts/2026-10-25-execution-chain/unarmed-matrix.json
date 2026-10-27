@@ -1,0 +1,1164 @@
+[
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "parallel_truth",
+    "constraint_mode": "off",
+    "ready": true,
+    "previews": 129,
+    "heartbeats": 51,
+    "trajectories": 0,
+    "shutdown_seconds": 1.165437588992063,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 129,
+    "max_compute_ms": 1.0491390130482614,
+    "max_selector_ms": 0.27244898956269026,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_parallel0/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_parallel0/ros/2026-10-25-23-15-52-084504-lazzy-3277887/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "parallel_truth",
+    "constraint_mode": "static_preview",
+    "ready": true,
+    "previews": 117,
+    "heartbeats": 51,
+    "trajectories": 0,
+    "shutdown_seconds": 1.1670837739948183,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 117,
+    "max_compute_ms": 5.418009008280933,
+    "max_selector_ms": 4.880863009020686,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_parallel1/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_parallel1/ros/2026-10-25-23-16-09-112431-lazzy-3279572/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "parallel_truth",
+    "constraint_mode": "static_filter",
+    "ready": true,
+    "previews": 170,
+    "heartbeats": 54,
+    "trajectories": 0,
+    "shutdown_seconds": 5.077435262966901,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        },
+        {
+          "component": "world system attachment",
+          "returncode": -15,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 170,
+    "max_compute_ms": 5.918406997807324,
+    "max_selector_ms": 5.4094959632493556,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_parallel2/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_parallel2/ros/2026-10-25-23-16-26-113755-lazzy-3281272/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pn_truth",
+    "constraint_mode": "off",
+    "ready": true,
+    "previews": 146,
+    "heartbeats": 52,
+    "trajectories": 0,
+    "shutdown_seconds": 1.1669574169791304,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 146,
+    "max_compute_ms": 0.7527899579145014,
+    "max_selector_ms": 0.33027800964191556,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_pn_truth0/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_pn_truth0/ros/2026-10-25-23-15-01-103892-lazzy-3272620/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pn_truth",
+    "constraint_mode": "static_preview",
+    "ready": true,
+    "previews": 181,
+    "heartbeats": 54,
+    "trajectories": 0,
+    "shutdown_seconds": 1.1655414159758948,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 181,
+    "max_compute_ms": 4.946529981680214,
+    "max_selector_ms": 4.563982016406953,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_pn_truth1/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_pn_truth1/ros/2026-10-25-23-15-18-090176-lazzy-3274459/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pn_truth",
+    "constraint_mode": "static_filter",
+    "ready": true,
+    "previews": 130,
+    "heartbeats": 51,
+    "trajectories": 0,
+    "shutdown_seconds": 1.16591210704064,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 130,
+    "max_compute_ms": 5.502092943061143,
+    "max_selector_ms": 5.0438970210962,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_pn_truth2/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_pn_truth2/ros/2026-10-25-23-15-35-100711-lazzy-3276156/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pursuit_truth",
+    "constraint_mode": "off",
+    "ready": true,
+    "previews": 181,
+    "heartbeats": 54,
+    "trajectories": 0,
+    "shutdown_seconds": 1.1663052680087276,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 181,
+    "max_compute_ms": 0.7406660006381571,
+    "max_selector_ms": 0.1979099470190704,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_pursuit_0/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_pursuit_0/ros/2026-10-25-23-14-09-934288-lazzy-3267184/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pursuit_truth",
+    "constraint_mode": "static_preview",
+    "ready": true,
+    "previews": 180,
+    "heartbeats": 54,
+    "trajectories": 0,
+    "shutdown_seconds": 1.166684999014251,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 180,
+    "max_compute_ms": 5.5290599702857435,
+    "max_selector_ms": 4.992153961211443,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_pursuit_1/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_pursuit_1/ros/2026-10-25-23-14-26-961112-lazzy-3269215/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "pursuit_truth",
+    "constraint_mode": "static_filter",
+    "ready": true,
+    "previews": 140,
+    "heartbeats": 53,
+    "trajectories": 0,
+    "shutdown_seconds": 1.1666344060213305,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4 mapping monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 140,
+    "max_compute_ms": 5.407941003795713,
+    "max_selector_ms": 4.882747016381472,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_pursuit_2/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_pursuit_2/ros/2026-10-25-23-14-43-990960-lazzy-3270931/guidance.resolved.yaml",
+    "actual_parameters": {
+      "UXRCE_DDS_SYNCT": "0",
+      "MC_AIRMODE": "2",
+      "MAN_ARM_GESTURE": "0",
+      "MPC_XY_VEL_ALL": "-1.0000",
+      "MPC_Z_VEL_ALL": "-1.0000",
+      "MPC_XY_VEL_MAX": "30.0000",
+      "MPC_Z_VEL_MAX_UP": "30.0000",
+      "MPC_Z_VEL_MAX_DN": "30.0000",
+      "THR_MDL_FAC": "1.0000",
+      "SIM_GZ_EC_MIN1": "0",
+      "SIM_GZ_EC_MAX1": "1000",
+      "SIM_GZ_EC_MIN2": "0",
+      "SIM_GZ_EC_MAX2": "1000",
+      "SIM_GZ_EC_MIN3": "0",
+      "SIM_GZ_EC_MAX3": "1000",
+      "SIM_GZ_EC_MIN4": "0",
+      "SIM_GZ_EC_MAX4": "1000",
+      "MPC_ACC_DECOUPLE": "0",
+      "MPC_THR_HOVER": "0.2960",
+      "MPC_THR_MIN": "0.1200",
+      "MPC_THR_MAX": "1.0000",
+      "MPC_TILTMAX_AIR": "45.0000"
+    }
+  },
+  {
+    "target": "target_point",
+    "path": "",
+    "method": "velocity_los",
+    "constraint_mode": "off",
+    "ready": false,
+    "previews": 0,
+    "heartbeats": 0,
+    "trajectories": 0,
+    "shutdown_seconds": 1.166538377001416,
+    "session": {
+      "status": "stopped",
+      "clean_shutdown": false,
+      "first_failure": null,
+      "component_exits": [
+        {
+          "component": "world system attachment",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "target_point creation",
+          "returncode": 0,
+          "during_shutdown": false
+        },
+        {
+          "component": "MicroXRCEAgent",
+          "returncode": -2,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera optical static TF",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_seeker",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "motor_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "session_monitor",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "velocity_guidance",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "sim_truth",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "PX4",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "plot_samples",
+          "returncode": 0,
+          "during_shutdown": true
+        },
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ],
+      "shutdown_errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    "diagnostic_samples": 0,
+    "max_compute_ms": null,
+    "max_selector_ms": null,
+    "artifact_source": "/tmp/guidance-final-matrix/test_guidance_session_velocity0/guidance-acceptance.json",
+    "resolved_config": "/tmp/guidance-final-matrix/test_guidance_session_velocity0/ros/2026-10-25-23-13-53-693154-lazzy-3264984/guidance.resolved.yaml",
+    "actual_parameters": null
+  }
+]

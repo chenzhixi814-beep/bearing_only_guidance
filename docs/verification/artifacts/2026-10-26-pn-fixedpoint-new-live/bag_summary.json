@@ -1,0 +1,73 @@
+{
+  "session": "/home/lazzzy/.ros/log/2026-10-26-07-26-43-807389-lazzy-3733715",
+  "capture_kind": "read-only ROS bag; executed PN tracking samples only for flight metrics",
+  "topic_message_counts": {
+    "/fmu/out/vehicle_attitude": 3215,
+    "/fmu/out/vehicle_local_position_v1": 3215,
+    "/sim/truth/snapshot": 3215,
+    "/fmu/out/vehicle_local_position_groundtruth_v1": 3215,
+    "/fmu/out/vehicle_control_mode": 150,
+    "/sim/guidance/status": 3182,
+    "/fmu/in/trajectory_setpoint": 3182,
+    "/sim/guidance/constraints": 3182,
+    "/sim/guidance/acceleration_setpoint": 3182
+  },
+  "diagnostic_samples": 3182,
+  "executed_tracking_samples": 3182,
+  "tracking_duration_sim_s": 63.64,
+  "first_range_m": 1.5553173244380711,
+  "last_range_m": 11.983946729218482,
+  "minimum_range_m": 0.027244558208085592,
+  "minimum_range_at_elapsed_sim_s": 62.0,
+  "maximum_range_m": 26.681612065703455,
+  "maximum_speed_m_s": 16.366835931308767,
+  "minimum_closing_m_s": -9.368062574134314,
+  "maximum_closing_m_s": 9.081973808258248,
+  "negative_closing_samples": 2118,
+  "allocation_limited_samples": 36,
+  "nominal_saturation_samples": 36,
+  "executed_states": {
+    "tracking": 3182
+  },
+  "range_sample_counts_below_m": {
+    "1": 67,
+    "2": 171,
+    "5": 711,
+    "10": 1331,
+    "20": 2080,
+    "40": 3182
+  },
+  "near_orbit_samples_R_ge_15m_abs_Vc_le_2_abs_radial_balance_le_1": 1103,
+  "passes_within_1m": [
+    {
+      "elapsed_sim_s": 0.28,
+      "minimum_range_m": 0.5870522240313533,
+      "speed_m_s": 5.498196441880997,
+      "closing_m_s": 0.02779872684405449
+    },
+    {
+      "elapsed_sim_s": 41.06,
+      "minimum_range_m": 0.11643216644118062,
+      "speed_m_s": 8.832833545211505,
+      "closing_m_s": 3.695791009966311
+    },
+    {
+      "elapsed_sim_s": 45.08,
+      "minimum_range_m": 0.04021603405141819,
+      "speed_m_s": 7.883402753589573,
+      "closing_m_s": 7.1296123437089065
+    },
+    {
+      "elapsed_sim_s": 50.08,
+      "minimum_range_m": 0.18769191235724098,
+      "speed_m_s": 6.265536610555985,
+      "closing_m_s": 1.480216959905049
+    },
+    {
+      "elapsed_sim_s": 62.0,
+      "minimum_range_m": 0.027244558208085592,
+      "speed_m_s": 9.169786948230339,
+      "closing_m_s": 8.156067917228606
+    }
+  ]
+}

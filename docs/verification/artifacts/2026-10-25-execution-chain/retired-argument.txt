@@ -1,0 +1,4 @@
+[INFO] [launch]: All log files can be found below /home/lazzzy/.ros/log/2026-10-25-23-13-39-412311-lazzy-3264705
+[INFO] [launch]: Default logging verbosity is set to INFO
+[ERROR] [sitl]: [STARTUP FAILED] Diagnostics: /home/lazzzy/.ros/log/2026-10-25-23-13-39-412311-lazzy-3264705/startup-error.log
+[ERROR] [launch]: Caught exception in launch (see debug for traceback): pn_accel_max is retired; set accel_max in guidance_config YAML

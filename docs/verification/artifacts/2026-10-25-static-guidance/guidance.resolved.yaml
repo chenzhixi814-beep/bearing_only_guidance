@@ -1,0 +1,12 @@
+accel_max: 5.0
+acceleration_decoupled: false
+hover_thrust: 0.6
+jerk_max: 50.0
+solver_budget_ms: 18.0
+solver_maxiter: 40
+speed_max: 30.0
+thrust_max: 1.0
+thrust_min: 0.12
+tilt_max_deg: 45.0
+velocity_gain: 1.0
+yaw_rate_max: 1.5

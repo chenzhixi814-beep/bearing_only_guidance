@@ -1,0 +1,51 @@
+{
+  "sample_count": 301,
+  "first": {
+    "stamp_ns": 184020000000,
+    "range_m": 25.263761080959657,
+    "speed_m_s": 14.768632406955316,
+    "closing_m_s": 1.0693140391604006,
+    "tangential_m_s": 14.729870014953466,
+    "centripetal_m_s2": 8.588153995049716,
+    "forward_allocated_m_s2": 8.9306859608396,
+    "forward_desired_m_s2": 8.9306859608396,
+    "lateral_raw_m_s2": 1.8703695880660127,
+    "allocation_limited": false,
+    "state": "tracking",
+    "executed": {
+      "interface": "tracking",
+      "position": null,
+      "acceleration": [
+        -8.891408920288086,
+        1.695532202720642,
+        -1.150413990020752
+      ],
+      "yaw": -3.123304218468289
+    }
+  },
+  "last": {
+    "stamp_ns": 190020000000,
+    "range_m": 3.6687899871455105,
+    "speed_m_s": 7.957038463629812,
+    "closing_m_s": -7.795950311172218,
+    "tangential_m_s": 1.5929908528984313,
+    "centripetal_m_s2": 0.6916776011462183,
+    "forward_allocated_m_s2": 17.79595031117222,
+    "forward_desired_m_s2": 17.79595031117222,
+    "lateral_raw_m_s2": 0.0,
+    "allocation_limited": false,
+    "state": "tracking",
+    "executed": {
+      "interface": "tracking",
+      "position": null,
+      "acceleration": [
+        -10.780806541442871,
+        -12.722001075744629,
+        -6.214559555053711
+      ],
+      "yaw": -2.2737873855013753
+    }
+  },
+  "minimum_range_m": 0.11643216644118062,
+  "maximum_range_m": 25.263761080959657
+}

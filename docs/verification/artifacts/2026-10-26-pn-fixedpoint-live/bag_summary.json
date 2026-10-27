@@ -1,0 +1,116 @@
+{
+  "session": "/home/lazzzy/.ros/log/2026-10-26-07-06-54-287245-lazzy-3700588",
+  "capture_kind": "read-only ROS bag; executed PN tracking samples only for flight metrics",
+  "topic_message_counts": {
+    "/sim/truth/snapshot": 2231,
+    "/sim/guidance/status": 2182,
+    "/fmu/in/trajectory_setpoint": 2182,
+    "/sim/guidance/constraints": 2182,
+    "/sim/guidance/acceleration_setpoint": 2182,
+    "/fmu/out/vehicle_local_position_v1": 2151,
+    "/fmu/out/vehicle_attitude": 2150,
+    "/fmu/out/vehicle_local_position_groundtruth_v1": 2150,
+    "/fmu/out/vehicle_control_mode": 86
+  },
+  "diagnostic_samples": 2182,
+  "executed_tracking_samples": 2182,
+  "tracking_duration_sim_s": 43.62,
+  "first_range_m": 13.20763040407628,
+  "last_range_m": 25.299559695458,
+  "minimum_range_m": 0.018683288751393037,
+  "minimum_range_at_elapsed_sim_s": 10.08,
+  "maximum_range_m": 28.18043748918036,
+  "minimum_speed_m_s": 1.0029380305903575,
+  "maximum_speed_m_s": 14.474255975266528,
+  "minimum_closing_m_s": -14.464550031929246,
+  "maximum_closing_m_s": 14.12683707485221,
+  "negative_closing_samples": 1096,
+  "nominal_saturation_samples": 31,
+  "range_sample_counts_below_m": {
+    "1": 54,
+    "2": 112,
+    "5": 282,
+    "10": 607,
+    "20": 1854,
+    "40": 2182
+  },
+  "executed_states": {
+    "tracking": 2182
+  },
+  "closest_samples": [
+    {
+      "elapsed_sim_s": 10.08,
+      "range_m": 0.018683288751393037,
+      "closing_m_s": -6.756516709514801,
+      "speed_m_s": 12.663408604032652
+    },
+    {
+      "elapsed_sim_s": 38.96,
+      "range_m": 0.056055498487442464,
+      "closing_m_s": -12.902075597406856,
+      "speed_m_s": 13.291313583007833
+    },
+    {
+      "elapsed_sim_s": 38.96,
+      "range_m": 0.056055498487442464,
+      "closing_m_s": -12.902075597406856,
+      "speed_m_s": 13.291313583007833
+    },
+    {
+      "elapsed_sim_s": 32.92,
+      "range_m": 0.06031353695748341,
+      "closing_m_s": -13.813759766341397,
+      "speed_m_s": 14.232875903343357
+    },
+    {
+      "elapsed_sim_s": 4.42,
+      "range_m": 0.0673958270421153,
+      "closing_m_s": 11.564154523801633,
+      "speed_m_s": 12.13787732667793
+    }
+  ],
+  "passes_within_1m": [
+    {
+      "elapsed_sim_s": 4.42,
+      "minimum_range_m": 0.0673958270421153,
+      "speed_m_s": 12.13787732667793,
+      "closing_m_s": 11.564154523801633
+    },
+    {
+      "elapsed_sim_s": 10.08,
+      "minimum_range_m": 0.018683288751393037,
+      "speed_m_s": 12.663408604032652,
+      "closing_m_s": -6.756516709514801
+    },
+    {
+      "elapsed_sim_s": 15.46,
+      "minimum_range_m": 0.11396118443400483,
+      "speed_m_s": 11.788202144720053,
+      "closing_m_s": 11.587431673248386
+    },
+    {
+      "elapsed_sim_s": 21.22,
+      "minimum_range_m": 0.06863071732228099,
+      "speed_m_s": 13.029781969020004,
+      "closing_m_s": -12.568177404885432
+    },
+    {
+      "elapsed_sim_s": 26.76,
+      "minimum_range_m": 0.08861719030722143,
+      "speed_m_s": 12.170948853184488,
+      "closing_m_s": -11.842355666582822
+    },
+    {
+      "elapsed_sim_s": 32.92,
+      "minimum_range_m": 0.06031353695748341,
+      "speed_m_s": 14.232875903343357,
+      "closing_m_s": -13.813759766341397
+    },
+    {
+      "elapsed_sim_s": 38.96,
+      "minimum_range_m": 0.056055498487442464,
+      "speed_m_s": 13.291313583007833,
+      "closing_m_s": -12.902075597406856
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ideal full-sphere, zero-lever-arm bearing sensor from synchronous truth."""
+"""Finite rectangular field-of-view, zero-lever-arm bearing sensor from synchronous truth."""
 import argparse
 import math
 import signal
@@ -10,9 +10,11 @@ from rclpy.node import Node
 from bearing_only_guidance_msgs.msg import BearingObservation, TruthSnapshot
 from target_config import load_target_config
 from guidance_math import bearing, camera_axes
+from camera_up import CameraModel, load_camera_config, default_camera
 
 
-def observation(snapshot, tracked_target="target_point", tilt=0.):
+def observation(snapshot, tracked_target="target_point", camera=None):
+    camera = camera or default_camera()
     msg = BearingObservation()
     msg.header.stamp = snapshot.header.stamp
     msg.header.frame_id = 'body_guidance_c'
@@ -27,32 +29,35 @@ def observation(snapshot, tracked_target="target_point", tilt=0.):
         target = getattr(snapshot, tracked_target).pose.position
         relative = tuple(getattr(target, a)-getattr(source.position, a) for a in 'xyz')
         q = source.orientation
-        msg.q_beta, msg.q_alpha = bearing(relative, (q.w, q.x, q.y, q.z), tilt)
-        msg.valid, msg.status, msg.reason = True, BearingObservation.VALID, 'VALID'
+        projection = camera.project(relative, (q.w, q.x, q.y, q.z))
+        if not projection['visible']:
+            raise ValueError('BEHIND_CAMERA' if projection['depth'] <= 0 else 'OUTSIDE_IMAGE')
+        msg.q_beta, msg.q_alpha = bearing(relative, (q.w, q.x, q.y, q.z), camera.tilt)
+        msg.valid, msg.status, msg.reason = True, BearingObservation.VALID, ('VALID' if projection['margin_ok'] else 'MARGIN_VIOLATION')
     except ValueError as exc:
         msg.status, msg.reason = BearingObservation.INVALID_GEOMETRY, str(exc)
     return msg
 
 
 class SimSeeker(Node):
-    def __init__(self, tracked_target, tilt=0.):
+    def __init__(self, tracked_target, camera):
         super().__init__('sim_seeker', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
         self.tracked_target = tracked_target
-        self.tilt = tilt
+        self.camera = camera
         self.output = self.create_publisher(BearingObservation, '/seeker/observation', 10)
         self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.on_snapshot, 10)
-        self.get_logger().info(f'Ideal full-sphere seeker enabled; selected {tracked_target}; angles rad')
+        self.get_logger().info(f'Finite-FOV zero-lever-arm seeker enabled; selected {tracked_target}; angles rad')
 
     def on_snapshot(self, msg):
-        self.output.publish(observation(msg, self.tracked_target, self.tilt))
+        self.output.publish(observation(msg, self.tracked_target, camera=self.camera))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target_config')
-    parser.add_argument('--tilt-rad', type=float, default=0.)
+    parser.add_argument('--camera-config', required=True)
     args = parser.parse_args()
-    camera_axes(args.tilt_rad)
+    camera = CameraModel(load_camera_config(args.camera_config))
     config = load_target_config(args.target_config)
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stop_requested = False
@@ -61,7 +66,7 @@ def main():
         stop_requested = True
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    node = SimSeeker(config['tracked_target'], args.tilt_rad)
+    node = SimSeeker(config['tracked_target'], camera)
     executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
     executor.add_node(node)
     try:

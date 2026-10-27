@@ -1,0 +1,372 @@
+{
+  "sessions": 30,
+  "ready": 27,
+  "trajectories": 0,
+  "clean_shutdown": 2,
+  "shutdown_errors": [
+    {
+      "method": "parallel_truth",
+      "mode": "off",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "static_preview",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "static_preview",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "static_preview",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "static_filter",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "static_filter",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "parallel_truth",
+      "mode": "static_filter",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "off",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "static_preview",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "static_preview",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "static_preview",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "static_filter",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pn_truth",
+      "mode": "static_filter",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "off",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "static_preview",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "static_preview",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "static_preview",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "static_filter",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "static_filter",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "pursuit_truth",
+      "mode": "static_filter",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "velocity_los",
+      "mode": "off",
+      "target": "target_point",
+      "path": "",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "velocity_los",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "straight",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    },
+    {
+      "method": "velocity_los",
+      "mode": "off",
+      "target": "target_drone",
+      "path": "sine",
+      "errors": [
+        {
+          "component": "camera ros_gz_bridge",
+          "returncode": -11,
+          "during_shutdown": true
+        }
+      ]
+    }
+  ]
+}

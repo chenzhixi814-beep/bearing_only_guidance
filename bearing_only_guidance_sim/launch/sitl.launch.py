@@ -2,6 +2,7 @@
 
 import os
 import math
+import shlex
 import shutil
 import socket
 import sys
@@ -35,6 +36,8 @@ from environment_manifest import capture
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle
 from camera_up import prepare_camera, load_camera_config
+from static_constraints import load_limits
+from thrust_calibration import calibrate_x500
 from guidance_math import camera_optical_quaternion
 
 
@@ -112,18 +115,22 @@ def _start_session(context):
     enable_gui = enabled('enable_gui')
     enable_camera = enabled('enable_camera')
     enable_guidance = enabled('enable_guidance')
+    interface_test = enabled('guidance_interface_test')
     enable_seeker = enabled('enable_seeker') or enable_guidance
-    guidance_speed = LaunchConfiguration('guidance_speed').perform(context)
-    guidance_method = LaunchConfiguration('guidance_method').perform(context)
-    if guidance_method not in ('velocity_los', 'pn_truth'):
-        raise RuntimeError('guidance_method must be velocity_los or pn_truth')
-    pn_values = {name: LaunchConfiguration(name).perform(context)
-                 for name in ('pn_gain', 'pn_forward_accel', 'pn_accel_max')}
-    for name, value in pn_values.items():
-        if not 0 < float(value) < float('inf'):
-            raise RuntimeError(f'{name} must be finite and positive')
-    if guidance_method == 'velocity_los' and not 0 < float(guidance_speed) < float('inf'):
-        raise RuntimeError('guidance_speed must be finite and positive')
+    legacy = {'guidance_speed': 'methods.<method>.speed / closing_speed',
+              'constraint_mode': 'enable_fov_constraints', 'pn_gain': 'methods.pn_truth.gain',
+              'pn_forward_accel': 'methods.pn_truth.legacy_forward_accel', 'pn_accel_max': 'methods.pn_truth.legacy_accel_max'}
+    for name, field in legacy.items():
+        if LaunchConfiguration(name).perform(context):
+            raise RuntimeError(f'{name} is retired; set {field} in guidance_config YAML')
+    limits = load_limits(LaunchConfiguration('guidance_config').perform(context))
+    guidance_method = LaunchConfiguration('guidance_method').perform(context) or limits['default_method']
+    if guidance_method not in limits['methods']:
+        raise RuntimeError('unknown guidance_method')
+    limits['default_method'] = guidance_method
+    acceleration_experiment = enable_guidance and guidance_method != 'velocity_los'
+    if interface_test and not acceleration_experiment:
+        raise RuntimeError('guidance_interface_test requires enable_guidance and an acceleration method')
     world_timeout = LaunchConfiguration('world_timeout').perform(context)
     init_timeout = LaunchConfiguration('init_timeout').perform(context)
     imu_timeout = LaunchConfiguration('imu_timeout').perform(context)
@@ -152,6 +159,9 @@ def _start_session(context):
     qw, qx, qy, qz = camera_optical_quaternion(camera_tilt)
     run_dir = Path(launch_config.log_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
+    camera_path = str(run_dir / 'camera.resolved.yaml')
+    Path(camera_path).write_text(yaml.safe_dump(camera_config))
+    guidance_path = str(run_dir / 'guidance.resolved.yaml')
     runtime = run_preflight(get_package_prefix('bearing_only_guidance_sim'), run_dir)
     agent_executable = _executable('MicroXRCEAgent')
     foxglove_prefix, foxglove_executable = _foxglove_prefix() if enable_bridge else (Path('/'), Path('/bin/true'))
@@ -198,21 +208,54 @@ def _start_session(context):
         px4_dir, qgc_appimage, runtime=runtime,
         package_share=package_share, prefix=get_package_prefix('bearing_only_guidance_sim')),
         indent=2))
+    if acceleration_experiment:
+        if enable_camera:
+            (overlay / 'x500').symlink_to(px4_dir / 'Tools/simulation/gz/models/x500', target_is_directory=True)
+        else:
+            overlay = run_dir / 'calibrated_models'
+            overlay.mkdir()
+            for name in ('x500', 'x500_base'):
+                (overlay / name).symlink_to(px4_dir / 'Tools/simulation/gz/models' / name, target_is_directory=True)
+            camera_env['GZ_SIM_RESOURCE_PATH'] = os.pathsep.join([
+                str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])
+        base = overlay / 'x500_base/model.sdf'
+        calibration = calibrate_x500(px4_dir, base)
+        limits['hover_thrust'] = calibration['hover_thrust']
+        limits['thrust_calibration'] = calibration
+        if not limits['thrust_min'] < limits['hover_thrust'] < limits['thrust_max']:
+            raise RuntimeError('calibrated hover thrust is outside configured thrust bounds')
+    Path(guidance_path).write_text(yaml.safe_dump(limits))
+    print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_UXRCE_DDS_SYNCT': '0',
+        # FPV-style low-throttle authority on roll, pitch and yaw.
+        'PX4_PARAM_MC_AIRMODE': '2',
+        'PX4_PARAM_MAN_ARM_GESTURE': '0',
         # Disable aggregate speed knobs so they cannot overwrite these limits.
         'PX4_PARAM_MPC_XY_VEL_ALL': '-1',
         'PX4_PARAM_MPC_Z_VEL_ALL': '-1',
-        'PX4_PARAM_MPC_XY_VEL_MAX': '30',
-        'PX4_PARAM_MPC_Z_VEL_MAX_UP': '30',
-        'PX4_PARAM_MPC_Z_VEL_MAX_DN': '30',
+        'PX4_PARAM_MPC_XY_VEL_MAX': str(limits['speed_max']),
+        'PX4_PARAM_MPC_Z_VEL_MAX_UP': str(limits['speed_max']),
+        'PX4_PARAM_MPC_Z_VEL_MAX_DN': str(limits['speed_max']),
     }
+    if acceleration_experiment:
+        px4_parameter_overrides.update({'PX4_PARAM_THR_MDL_FAC': '1'})
+        for i in range(1, 5):
+            px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MIN{i}'] = '0'
+            px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MAX{i}'] = str(calibration['max_rot_velocity'])
+        px4_parameter_overrides.update({
+            'PX4_PARAM_MPC_ACC_DECOUPLE': str(int(limits['acceleration_decoupled'])),
+            'PX4_PARAM_MPC_THR_HOVER': str(limits['hover_thrust']),
+            'PX4_PARAM_MPC_THR_MIN': str(limits['thrust_min']),
+            'PX4_PARAM_MPC_THR_MAX': str(limits['thrust_max']),
+            'PX4_PARAM_MPC_TILTMAX_AIR': str(limits['tilt_max_deg']),
+        })
     (run_dir / 'launch.resolved.json').write_text(json.dumps({
         name: LaunchConfiguration(name).perform(context) for name in (
             'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
-            'enable_guidance', 'guidance_speed', 'guidance_method',
+            'enable_guidance', 'guidance_interface_test', 'guidance_config', 'guidance_speed', 'guidance_method', 'constraint_mode',
             'pn_gain', 'pn_forward_accel', 'pn_accel_max', 'enable_camera')
         } | px4_parameter_overrides, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
@@ -255,10 +298,38 @@ def _start_session(context):
         output={'both': 'log'},
         sigterm_timeout='10',
     )
+    px4_command = [sys.executable, str(package_share / 'scripts/px4_terminal.py')]
+    px4_cwd = px4_dir
+    if acceleration_experiment:
+        # No MPC_USE_HTE switch in this revision. Stop HTE after rcS, before
+        # the interactive shell is available; preserve upstream source scripts.
+        startup = run_dir / 'px4_guidance_startup.sh'
+        requested = {key.removeprefix('PX4_PARAM_'): value for key, value in px4_parameter_overrides.items()}
+        (run_dir / 'px4_parameters.requested.json').write_text(json.dumps(requested, indent=2))
+        # Read live values; metadata bounds cannot establish runtime clipping.
+        actual_path = shlex.quote(str(run_dir / 'px4_parameters.actual.tsv'))
+        hte_path = shlex.quote(str(run_dir / 'px4_hte.actual.txt'))
+        checks = [f'printf "{name}\\t" >> {actual_path}\nparam show -q {name} >> {actual_path}'
+                  for name in requested]
+        startup.write_text('. etc/init.d-posix/rcS\nmc_hover_thrust_estimator stop\n'
+                           + f': > {actual_path}\n' + '\n'.join(checks)
+                           + f'\nmc_hover_thrust_estimator status > {hte_path} 2>&1\n'
+                           + f'cat {actual_path} {hte_path}\n')
+        px4_build = px4_dir / 'build/px4_sitl_default'
+        px4_cwd = run_dir / 'px4_rootfs'
+        px4_cwd.mkdir()
+        # Keep calibrations, but contain experiment parameter writes in this session.
+        for path in parameter_dir.glob('parameters*'):
+            shutil.copy2(path, px4_cwd / path.name)
+        (px4_cwd / 'gz_env.sh').symlink_to(px4_build / 'rootfs/gz_env.sh')
+        px4_command += [str(px4_build / 'bin/px4'), '-w', str(px4_cwd),
+                        '-s', str(startup), str(px4_build / 'etc')]
     px4 = ExecuteProcess(
-        cmd=[sys.executable, str(package_share / 'scripts/px4_terminal.py')],
-        cwd=str(px4_dir),
+        cmd=px4_command,
+        cwd=str(px4_cwd),
         additional_env={
+            'PX4_SIM_MODEL': 'gz_x500',
+            'GZ_IP': '127.0.0.1',
             'PX4_GZ_NO_FOLLOW': '1' if camera_follow == 'false' else '',
             'PX4_GZ_WORLD': world,
             'PX4_GZ_MODEL_POSE': '0,0,0.2,0,0,0',
@@ -362,18 +433,26 @@ def _start_session(context):
         cmd=[sys.executable, str(package_share / 'scripts/session_monitor.py'), world,
              '--world-timeout', world_timeout, '--init-timeout', init_timeout,
              '--imu-timeout', imu_timeout, '--target', tracked_target,
-             *(['--enable-camera'] if enable_camera else []),
+             *(['--enable-camera'] if enable_camera else []), '--camera-config', camera_path,
              '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
         additional_env=camera_dds_env, output='both')
     seeker = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/sim_seeker.py'),
-                                 target_config_path, '--tilt-rad', str(camera_tilt)], output='both')
+                                 target_config_path, '--camera-config', camera_path], output='both')
 
     guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/velocity_guidance.py'),
                                    '--target-config', target_config_path,
-                                   '--speed', guidance_speed, '--tilt-rad', str(camera_tilt),
-                                   '--method', guidance_method, '--pn-gain', pn_values['pn_gain'],
-                                   '--pn-forward-accel', pn_values['pn_forward_accel'],
-                                   '--pn-accel-max', pn_values['pn_accel_max']], output='both')
+                                   '--method', guidance_method,
+                                   '--camera-config', camera_path, '--guidance-config', guidance_path,
+                                   ], output='both')
+
+    if interface_test:
+        guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/acceleration_interface_test.py'),
+                                      '--output', str(run_dir / 'interface-test.jsonl')], output='both')
+
+    mapping_monitor = ExecuteProcess(
+        cmd=[sys.executable, str(package_share / 'scripts/px4_mapping_monitor.py'),
+             '--px4-param', str(px4_dir / 'build/px4_sitl_default/bin/px4-param'),
+             '--log-dir', str(run_dir)], output='both')
 
     motors = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/motor_monitor.py')], output='both')
@@ -391,6 +470,7 @@ def _start_session(context):
             *(([(qgc, 'QGC', False)]) if enable_qgc else []),
             *(([(seeker, 'sim_seeker', False)]) if enable_seeker else []),
             *(([(guidance, 'velocity_guidance', False)]) if enable_guidance else []),
+            *(([(mapping_monitor, 'PX4 mapping monitor', False)]) if acceleration_experiment else []),
         )
     ]
     process_handlers.extend(
@@ -408,7 +488,8 @@ def _start_session(context):
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
         TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, selected_target, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
                                           *([seeker] if enable_seeker else []),
-                                          *([guidance] if enable_guidance else []), *camera_action]),
+                                          *([guidance] if enable_guidance else []),
+                                          *([mapping_monitor] if acceleration_experiment else []), *camera_action]),
     ]
 
 
@@ -427,13 +508,17 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_gui', default_value='true'),
         DeclareLaunchArgument('enable_camera', default_value='true'),
         DeclareLaunchArgument('enable_seeker', default_value='false'),
+        DeclareLaunchArgument('guidance_interface_test', default_value='false',
+                              description='Replace guidance with operator-triggered acceleration steps'),
         DeclareLaunchArgument('enable_guidance', default_value='false',
-                              description='Start guidance and seeker; guidance_method selects velocity_los or pn_truth'),
-        DeclareLaunchArgument('guidance_speed', default_value='1.0'),
-        DeclareLaunchArgument('guidance_method', default_value='velocity_los'),
-        DeclareLaunchArgument('pn_gain', default_value='3.0'),
-        DeclareLaunchArgument('pn_forward_accel', default_value='2.0'),
-        DeclareLaunchArgument('pn_accel_max', default_value='5.0'),
+                              description='Start guidance and finite-FOV seeker; select interface with guidance_method'),
+        DeclareLaunchArgument('guidance_config', default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim')) / 'config/guidance.yaml')),
+        DeclareLaunchArgument('guidance_speed', default_value=''),
+        DeclareLaunchArgument('guidance_method', default_value=''),
+        DeclareLaunchArgument('constraint_mode', default_value=''),
+        DeclareLaunchArgument('pn_gain', default_value=''),
+        DeclareLaunchArgument('pn_forward_accel', default_value=''),
+        DeclareLaunchArgument('pn_accel_max', default_value=''),
         DeclareLaunchArgument('world_timeout', default_value='600'),
         DeclareLaunchArgument('init_timeout', default_value='30'),
         DeclareLaunchArgument('imu_timeout', default_value='2',

@@ -1,11 +1,11 @@
 tracked_target: target_drone
 targets:
   target_point:
-    position: {x: 0, y: 0, z: 20}
+    position: {x: 0, y: 0, z: 50}
   target_drone:
     position: {x: 200, y: 0, z: 50}
     motion:
-      mode: straight
+      mode: sine
       speed: 10
       line:
         direction: {x: 1, y: 0}

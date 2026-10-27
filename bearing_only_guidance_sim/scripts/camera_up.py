@@ -8,17 +8,79 @@ import yaml
 
 def load_camera_config(config_path):
     config = yaml.safe_load(Path(config_path).read_text())
-    try:
-        tilt = config['tilt_deg']
-        if isinstance(tilt, bool) or not isinstance(tilt, (int, float)) or not math.isfinite(tilt):
-            raise ValueError()
-    except (KeyError, TypeError, ValueError):
-        raise ValueError('camera tilt_deg must be a finite number in degrees') from None
+    validate_camera_config(config)
     return config
 
 
+def validate_camera_config(config):
+    if not isinstance(config, dict):
+        raise ValueError('camera configuration must be a mapping')
+    tilt = config.get('tilt_deg')
+    if isinstance(tilt, bool) or not isinstance(tilt, (int, float)) or not math.isfinite(tilt):
+        raise ValueError('camera tilt_deg must be a finite number in degrees')
+    for key in ('width', 'height'):
+        if type(config.get(key)) is not int or config[key] <= 0:
+            raise ValueError(f'camera {key} must be a positive integer')
+    fov = config.get('horizontal_fov')
+    if isinstance(fov, bool) or not isinstance(fov, (float, int)) or not 0 < fov < math.pi:
+        raise ValueError('camera horizontal_fov must be in (0, pi) radians')
+    for key in ('margin_x', 'margin_y'):
+        value = config.get(key)
+        if isinstance(value, bool) or not isinstance(value, (float, int)) or not 0 <= value < .5:
+            raise ValueError(f'camera {key} must be in [0, 0.5)')
+    for key in ('rate', 'near', 'far'):
+        value = config.get(key)
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f'camera {key} must be finite and positive')
+    if config['far'] <= config['near']:
+        raise ValueError('camera far must exceed near')
+    for key in ('frame_id', 'gz_image_topic', 'gz_info_topic'):
+        if not isinstance(config.get(key), str) or not config[key].strip():
+            raise ValueError(f'camera {key} must be a nonempty string')
+    if type(config.get('height_m')) not in (int, float) or config['height_m'] != 0:
+        raise ValueError('only zero camera lever arm is supported')
+
+
+class CameraModel:
+    """Square-pixel pinhole. C=(depth, -image_down, image_right)."""
+    def __init__(self, config):
+        validate_camera_config(config)
+        self.config = dict(config)
+        self.width, self.height = config['width'], config['height']
+        self.tilt = math.radians(config['tilt_deg'])
+        if not math.isfinite(self.tilt):
+            raise ValueError('camera tilt must be finite')
+        self.focal = self.width / (2 * math.tan(config['horizontal_fov']/2))
+        self.vertical_fov = 2 * math.atan(self.height/(2*self.focal))
+        self.mx, self.my = config['margin_x']*self.width, config['margin_y']*self.height
+
+    def coordinates(self, relative, q):
+        from guidance_math import rotate, unit, camera_axes
+        w, x, y, z = unit(q)
+        body = rotate((w, -x, -y, -z), unit(relative))
+        return tuple(sum(a*b for a, b in zip(axis, body)) for axis in camera_axes(self.tilt))
+
+    def project(self, relative, q):
+        depth, up, right = self.coordinates(relative, q)
+        if depth <= 0:
+            return dict(depth=depth, pixel=None, visible=False, margin_ok=False, margin_px=None)
+        x, y = self.width/2+self.focal*right/depth, self.height/2-self.focal*up/depth
+        # Snap only floating-point roundoff at exact pixel/margin boundaries.
+        def snap(value, edges):
+            return next((edge for edge in edges if abs(value-edge) < 1e-9), value)
+        x, y = snap(x, (0., self.width)), snap(y, (0., self.height))
+        margins = tuple(snap(v, (0.,)) for v in
+                        (x-self.mx, self.width-self.mx-x, y-self.my, self.height-self.my-y))
+        return dict(depth=depth, pixel=(x, y), visible=0 <= x < self.width and 0 <= y < self.height,
+                    margin_ok=min(margins) >= 0, margin_px=margins)
+
+
+def default_camera():
+    return CameraModel(load_camera_config(Path(__file__).resolve().parents[1]/'config/camera_up.yaml'))
+
 def prepare_camera(px4_dir, run_dir, config_path):
     config = load_camera_config(config_path) if not isinstance(config_path, dict) else config_path
+    validate_camera_config(config)
     source = Path(px4_dir) / 'Tools/simulation/gz/models/x500_base'
     tree = ET.parse(source / 'model.sdf')
     link = tree.getroot().find("model/link[@name='base_link']")
@@ -29,7 +91,7 @@ def prepare_camera(px4_dir, run_dir, config_path):
     sensor = ET.SubElement(link, 'sensor', name='camera_up', type='camera')
     def put(parent, tag, value):
         ET.SubElement(parent, tag).text = str(value)
-    put(sensor, 'pose', f"0 0 {config['height_m']} 0 {math.radians(config['tilt_deg'])-math.pi/2} 0")
+    put(sensor, 'pose', f"0 0 0 0 {math.radians(config['tilt_deg'])-math.pi/2} 0")
     put(sensor, 'always_on', 'true')
     put(sensor, 'update_rate', config['rate'])
     put(sensor, 'topic', config['gz_image_topic'])
@@ -72,22 +134,26 @@ def prepare_camera(px4_dir, run_dir, config_path):
     return overlay, bridge_path, config
 
 
-def image_valid(msg):
-    return (msg.width == 640 and msg.height == 480 and msg.encoding == 'rgb8'
-            and msg.step == 1920 and len(msg.data) == 921600
-            and msg.header.frame_id == 'camera_up_optical')
+def image_valid(msg, camera=None):
+    camera = camera or default_camera()
+    return (msg.width == camera.width and msg.height == camera.height and msg.encoding == 'rgb8'
+            and msg.step == camera.width*3 and len(msg.data) == camera.width*camera.height*3
+            and msg.header.frame_id == camera.config['frame_id'])
 
 
-def info_valid(msg):
-    return (msg.width == 640 and msg.height == 480
-            and msg.header.frame_id == 'camera_up_optical'
+def info_valid(msg, camera=None):
+    camera = camera or default_camera()
+    f, cx, cy = camera.focal, camera.width/2, camera.height/2
+    k = (f, 0, cx, 0, f, cy, 0, 0, 1)
+    p = (f, 0, cx, 0, 0, f, cy, 0, 0, 0, 1, 0)
+    return (msg.width == camera.width and msg.height == camera.height
+            and msg.header.frame_id == camera.config['frame_id']
             and msg.distortion_model == 'plumb_bob' and len(msg.d) == 5
-            and all(math.isfinite(x) for x in (*msg.k, *msg.r, *msg.p))
+            and all(math.isfinite(x) for x in (*msg.k, *msg.r, *msg.p, *msg.d))
             and all(abs(x) < 1e-9 for x in msg.d)
-            and abs(msg.k[0] - 320) < 1e-3 and abs(msg.k[4] - 320) < 1e-3
-            and abs(msg.k[2] - 320) < 1e-3 and abs(msg.k[5] - 240) < 1e-3
-            and all(abs(a-b) < 1e-3 for a, b in zip(msg.p,
-                (320, 0, 320, 0, 0, 320, 240, 0, 0, 0, 1, 0)))
+            and len(msg.k) == 9 and len(msg.r) == 9 and len(msg.p) == 12
+            and all(abs(a-b) < 1e-3 for a, b in zip(msg.k, k))
+            and all(abs(a-b) < 1e-3 for a, b in zip(msg.p, p))
             and all(abs(a-b) < 1e-9 for a, b in zip(msg.r, (1, 0, 0, 0, 1, 0, 0, 0, 1))))
 
 

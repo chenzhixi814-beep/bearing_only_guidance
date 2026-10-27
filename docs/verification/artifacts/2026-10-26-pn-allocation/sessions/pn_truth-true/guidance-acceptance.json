@@ -1,0 +1,251 @@
+{
+  "target": "target_point",
+  "path": "",
+  "method": "pn_truth",
+  "enable_fov_constraints": true,
+  "ready": true,
+  "previews": 167,
+  "heartbeats": 54,
+  "trajectories": 0,
+  "shutdown_seconds": 1.1677559720119461,
+  "session": {
+    "status": "stopped",
+    "clean_shutdown": false,
+    "first_failure": null,
+    "component_exits": [
+      {
+        "component": "world system attachment",
+        "returncode": 0,
+        "during_shutdown": false
+      },
+      {
+        "component": "target_point creation",
+        "returncode": 0,
+        "during_shutdown": false
+      },
+      {
+        "component": "MicroXRCEAgent",
+        "returncode": -2,
+        "during_shutdown": true
+      },
+      {
+        "component": "camera optical static TF",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "sim_seeker",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "PX4 mapping monitor",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "session_monitor",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "motor_monitor",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "velocity_guidance",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "sim_truth",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "plot_samples",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "PX4",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "camera ros_gz_bridge",
+        "returncode": -11,
+        "during_shutdown": true
+      }
+    ],
+    "shutdown_errors": [
+      {
+        "component": "camera ros_gz_bridge",
+        "returncode": -11,
+        "during_shutdown": true
+      }
+    ]
+  },
+  "diagnostic_samples": 167,
+  "last_diagnostic": {
+    "source": "synchronous_gazebo_truth",
+    "run_id": "682898202-3429625795",
+    "epoch": 0,
+    "method": "pn_truth",
+    "mode": "static_filter",
+    "stamp_ns": 5728000000,
+    "enable_fov_constraints": true,
+    "constraints_checked": true,
+    "source_stamp_ns": 5728000000,
+    "control_stamp_ns": 5740000000,
+    "command_dt_s": 0.02,
+    "range_m": 19.77305683745813,
+    "speed_m_s": 0.0001433382267445535,
+    "unsaturated": [
+      -5.351841454455144e-18,
+      5.322567382241712e-19,
+      -9.999856661773256
+    ],
+    "saturation_ratio": null,
+    "pn_allocation": {
+      "closing_speed": 0.0001433382267445535,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 9.999856661773256,
+      "own_speed": 0.0001433382267445535,
+      "startup_reserve_enabled": true,
+      "lateral_raw": [
+        1.2658406307765264e-22,
+        -3.1835074178815737e-22,
+        0.0
+      ],
+      "lateral_allocated": [
+        1.2658406307765264e-22,
+        -3.1835074178815737e-22,
+        0.0
+      ],
+      "lateral_limit": 19.8997487421324,
+      "forward_desired": 9.999856661773256,
+      "forward_reserve": 2.0,
+      "forward_available": 20.0,
+      "forward_allocated": 9.999856661773256,
+      "allocation_limited": false
+    },
+    "allocation_limited": false,
+    "nominal": [
+      -5.351841454455144e-18,
+      5.322567382241712e-19,
+      -9.999856661773256
+    ],
+    "nominal_yaw": 1.5707963267948968,
+    "selected": [
+      -7.417899994374742e-07,
+      -3.7036212596333797,
+      -9.281244184260396,
+      1.5707961393768977
+    ],
+    "preview_source": "selected",
+    "candidate": [
+      -7.417899994374742e-07,
+      -3.7036212596333797,
+      -9.281244184260396,
+      1.5707961393768977
+    ],
+    "executed": null,
+    "reason": "filtered",
+    "feasible": true,
+    "nominal_feasible": false,
+    "selected_feasible": true,
+    "corrected": true,
+    "elapsed_ms": 4.947860026732087,
+    "residuals": {
+      "depth": 0.8288476740756718,
+      "left": 0.7459638042615866,
+      "right": 0.7459638090746223,
+      "top": 5.1181281435219717e-14,
+      "bottom": 1.1189457100021056,
+      "acceleration": 10.007087309363884,
+      "tilt": 0.9428155171095943,
+      "thrust_min": 0.46691258461512286,
+      "thrust_max": 0.41308741538487714,
+      "speed": 39.99985666177326,
+      "speed_next": 39.80000860906966
+    },
+    "desired_tilt_rad": 0.1916484966867199,
+    "desired_thrust": 0.5869125846151229,
+    "nominal_at_accel_limit": false,
+    "attitude_model": "unsaturated PX4 mapping; requires matching parameters; no attitude transition model",
+    "actual": {
+      "depth": 0.7071067811865476,
+      "pixel": [
+        320.0,
+        -80.0
+      ],
+      "visible": false,
+      "margin_ok": false,
+      "margin_px": [
+        288.0,
+        288.0,
+        -104.0,
+        536.0
+      ]
+    },
+    "desired": {
+      "depth": 0.828848674075672,
+      "pixel": [
+        319.99999907089705,
+        24.00000000001978
+      ],
+      "visible": true,
+      "margin_ok": true,
+      "margin_px": [
+        287.99999907089705,
+        288.00000092910295,
+        0.0,
+        431.9999999999802
+      ]
+    },
+    "candidate_projection": {
+      "depth": 0.828848674075672,
+      "pixel": [
+        319.99999907089705,
+        24.00000000001978
+      ],
+      "visible": true,
+      "margin_ok": true,
+      "margin_px": [
+        287.99999907089705,
+        288.00000092910295,
+        0.0,
+        431.9999999999802
+      ]
+    },
+    "nominal_desired": {
+      "depth": 0.7071067811865476,
+      "pixel": [
+        320.0,
+        -80.0
+      ],
+      "visible": false,
+      "margin_ok": false,
+      "margin_px": [
+        288.0,
+        288.0,
+        -104.0,
+        536.0
+      ]
+    },
+    "actual_loss": true,
+    "solver_failure": false,
+    "state": "preview",
+    "execution_reason": "priming heartbeat (>1 s)",
+    "cycle_compute_ms": 5.456220009364188
+  },
+  "last_ros_preview": [
+    -7.417899994374742e-07,
+    -3.7036212596333797,
+    -9.281244184260396
+  ],
+  "max_compute_ms": 5.861970013938844,
+  "max_selector_ms": 5.385858006775379
+}

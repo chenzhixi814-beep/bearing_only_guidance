@@ -1,0 +1,37 @@
+accel_max: 20.0
+acceleration_decoupled: false
+default_method: pn_truth
+enable_fov_constraints: true
+hover_thrust: 0.2960132418303571
+jerk_max: 50.0
+methods:
+  parallel_truth:
+    closing_speed: 1.0
+    velocity_gain: 1.0
+  pn_truth:
+    closing_speed: 10.0
+    closing_speed_gain: 1.0
+    forward_accel_max: 20.0
+    forward_accel_min: 2.0
+    gain: 3.0
+    startup_speed: 2.0
+  pursuit_truth:
+    speed: 1.0
+    velocity_gain: 1.0
+  velocity_los:
+    speed: 1.0
+solver_budget_ms: 18.0
+solver_maxiter: 40
+speed_max: 40.0
+thrust_calibration:
+  base_sdf: /tmp/pn-allocation-sitl/test_guidance_session_pn_truth1/ros/2026-10-26-01-48-14-092828-lazzy-3405876/camera_models/x500_base/model.sdf
+  hover_thrust: 0.2960132418303571
+  mass_kg: 2.0643076923076924
+  max_rot_velocity: 1000.0
+  motor_constant: 1.709716e-05
+  motor_min: 0.0
+  thrust_model_factor: 1.0
+thrust_max: 1.0
+thrust_min: 0.12
+tilt_max_deg: 65.0
+yaw_rate_max: 1.5

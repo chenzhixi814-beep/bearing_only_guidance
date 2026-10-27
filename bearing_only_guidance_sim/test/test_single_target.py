@@ -42,7 +42,7 @@ def test_scenario(speed, mode, offset):
 def test_point_ignores_overrides(capsys):
     config = resolve_target_config(load_target_config(CONFIG), 'target_point', 'bad', 'bad', 'bad')
     assert config['tracked_target'] == 'target_point'
-    assert config['targets']['target_point']['position'] == {'x': 0, 'y': 0, 'z': 20}
+    assert config['targets']['target_point']['position'] == {'x': 0, 'y': 0, 'z': 50}
     assert 'Ignoring' in capsys.readouterr().out
 
 

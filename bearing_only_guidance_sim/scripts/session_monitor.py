@@ -16,7 +16,7 @@ from gz.transport import Node as GzNode
 from gz.msgs import world_stats_pb2
 from px4_msgs.msg import SensorCombined
 from sensor_msgs.msg import Image, CameraInfo
-from camera_up import image_valid, info_valid, camera_stream_stale
+from camera_up import image_valid, info_valid, camera_stream_stale, CameraModel, load_camera_config
 from plot_samples import OUTPUT_TYPES
 from rosgraph_msgs.msg import Clock
 from bearing_only_guidance_msgs.msg import TruthSnapshot
@@ -104,9 +104,11 @@ def main():
     parser.add_argument('--init-timeout', type=float, default=30)
     parser.add_argument('--imu-timeout', type=float, default=2.0)
     parser.add_argument('--enable-camera', action='store_true')
+    parser.add_argument('--camera-config')
     parser.add_argument('--bridge-port', type=int, default=0)
     parser.add_argument('--log-dir', default='ROS launch log')
     args = parser.parse_args()
+    camera = CameraModel(load_camera_config(args.camera_config)) if args.camera_config else None
     if not 0 < args.imu_timeout < float('inf'):
         parser.error('--imu-timeout must be finite and positive')
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
@@ -206,7 +208,7 @@ def main():
 
     def on_image(msg):
         nonlocal camera_received, camera_stamp, camera_matched
-        if not image_valid(msg):
+        if not image_valid(msg, camera):
             raise RuntimeError('invalid camera image format or optical frame')
         stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
         if camera_stamp is not None and stamp <= camera_stamp:
@@ -217,7 +219,7 @@ def main():
 
     def on_camera_info(msg):
         nonlocal camera_info_stamp, camera_matched
-        if not info_valid(msg):
+        if not info_valid(msg, camera):
             raise RuntimeError('invalid camera calibration or optical frame')
         camera_info_stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
         camera_matched |= camera_stamp == camera_info_stamp

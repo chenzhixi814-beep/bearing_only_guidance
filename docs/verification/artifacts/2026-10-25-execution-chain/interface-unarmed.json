@@ -1,0 +1,34 @@
+{
+  "synthetic_joystick_monitor_trigger": true,
+  "hardware_joystick_test": false,
+  "heartbeats": 48,
+  "trajectories": 0,
+  "audit": {
+    "wall_time": 1792988320.757666,
+    "actual": {
+      "UXRCE_DDS_SYNCT": 0.0,
+      "MC_AIRMODE": 2.0,
+      "MAN_ARM_GESTURE": 0.0,
+      "MPC_XY_VEL_ALL": -1.0,
+      "MPC_Z_VEL_ALL": -1.0,
+      "MPC_XY_VEL_MAX": 30.0,
+      "MPC_Z_VEL_MAX_UP": 30.0,
+      "MPC_Z_VEL_MAX_DN": 30.0,
+      "THR_MDL_FAC": 1.0,
+      "SIM_GZ_EC_MIN1": 0.0,
+      "SIM_GZ_EC_MAX1": 1000.0,
+      "SIM_GZ_EC_MIN2": 0.0,
+      "SIM_GZ_EC_MAX2": 1000.0,
+      "SIM_GZ_EC_MIN3": 0.0,
+      "SIM_GZ_EC_MAX3": 1000.0,
+      "SIM_GZ_EC_MIN4": 0.0,
+      "SIM_GZ_EC_MAX4": 1000.0,
+      "MPC_ACC_DECOUPLE": 0.0,
+      "MPC_THR_HOVER": 0.296,
+      "MPC_THR_MIN": 0.12,
+      "MPC_THR_MAX": 1.0,
+      "MPC_TILTMAX_AIR": 45.0
+    },
+    "joystick_seen": true
+  }
+}

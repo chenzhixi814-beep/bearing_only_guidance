@@ -39,10 +39,11 @@ def test_seeker_invalid_geometry_and_provenance():
     s.x500.pose.orientation.w=1.
     assert not observation(s).valid
     s.target_point.pose.position.x=3.
+    s.target_point.pose.position.z=-3.
     o=observation(s)
     assert o.valid and o.status==BearingObservation.VALID
     assert o.header.stamp==s.header.stamp and (o.run_id,o.epoch)==('test',7)
-    assert o.q_alpha==pytest.approx(-math.pi/2)
+    assert o.q_alpha==pytest.approx(0, abs=1e-12)
     s.x500.pose.orientation.w=math.nan
     assert not observation(s).valid
     assert math.isnan(observation(s).q_alpha)
@@ -81,7 +82,7 @@ def test_manual_entry_exit_yaw_nan_and_speed():
         assert serialize_message(msg)
     assert sp.timestamp==2_040_000
     feed(g,2_060_000_000,True)
-    assert g.tick(2_060_000_000)[2].yaw==pytest.approx(math.pi/2)
+    assert g.tick(2_060_000_000)[2].yaw==pytest.approx(0.)  # configured 45-degree camera points forward/up
     feed(g,2_080_000_000,False)
     status,hb,sp,_=g.tick(2_080_000_000)
     assert hb is not None and sp is None and not status.offboard_active
@@ -217,6 +218,7 @@ def test_missing_untracked_target_does_not_break_red_ball_observation():
     s.x500_valid=s.target_point_valid=True
     s.x500.pose.orientation.w=1.
     s.target_point.pose.position.z=-20.
+    s.target_point.pose.position.x=20.
     assert not s.target_drone_valid and observation(s).valid
     assert not observation(s, 'target_drone').valid
     s.target_point_valid=False

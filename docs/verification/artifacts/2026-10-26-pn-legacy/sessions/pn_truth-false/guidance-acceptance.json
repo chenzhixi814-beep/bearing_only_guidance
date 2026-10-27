@@ -1,0 +1,217 @@
+{
+  "target": "target_point",
+  "path": "",
+  "method": "pn_truth",
+  "enable_fov_constraints": false,
+  "ready": true,
+  "previews": 139,
+  "heartbeats": 52,
+  "trajectories": 0,
+  "shutdown_seconds": 1.1663849459728226,
+  "session": {
+    "status": "stopped",
+    "clean_shutdown": false,
+    "first_failure": null,
+    "component_exits": [
+      {
+        "component": "world system attachment",
+        "returncode": 0,
+        "during_shutdown": false
+      },
+      {
+        "component": "target_point creation",
+        "returncode": 0,
+        "during_shutdown": false
+      },
+      {
+        "component": "MicroXRCEAgent",
+        "returncode": -2,
+        "during_shutdown": true
+      },
+      {
+        "component": "camera optical static TF",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "PX4 mapping monitor",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "velocity_guidance",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "sim_seeker",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "motor_monitor",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "sim_truth",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "session_monitor",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "plot_samples",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "PX4",
+        "returncode": 0,
+        "during_shutdown": true
+      },
+      {
+        "component": "camera ros_gz_bridge",
+        "returncode": -11,
+        "during_shutdown": true
+      }
+    ],
+    "shutdown_errors": [
+      {
+        "component": "camera ros_gz_bridge",
+        "returncode": -11,
+        "during_shutdown": true
+      }
+    ]
+  },
+  "diagnostic_samples": 139,
+  "last_diagnostic": {
+    "source": "synchronous_gazebo_truth",
+    "run_id": "1379227913-4095155483",
+    "epoch": 0,
+    "method": "pn_truth",
+    "mode": "off",
+    "stamp_ns": 6408000000,
+    "enable_fov_constraints": false,
+    "constraints_checked": false,
+    "source_stamp_ns": 6408000000,
+    "control_stamp_ns": 6420000000,
+    "command_dt_s": 0.02,
+    "range_m": 49.77305798995539,
+    "speed_m_s": 0.00014624857355202692,
+    "unsaturated": [
+      -4.2565770123275688e-19,
+      4.384276877896912e-20,
+      -2.0
+    ],
+    "saturation_ratio": 1.0,
+    "pn_allocation": {
+      "formula": "legacy_fixed_forward",
+      "gain": 3.0,
+      "closing_speed": 0.00014624857355202692,
+      "forward_desired": 2.0,
+      "forward_allocated": 2.0,
+      "lateral_raw": [
+        -9.15855489754726e-23,
+        8.193044474121761e-23,
+        0.0
+      ],
+      "lateral_allocated": [
+        -9.15855489754726e-23,
+        8.193044474121761e-23,
+        0.0
+      ],
+      "accel_max": 5.0,
+      "saturation_ratio": 1.0,
+      "allocation_limited": false
+    },
+    "allocation_limited": false,
+    "nominal": [
+      -4.2565770123275688e-19,
+      4.384276877896912e-20,
+      -2.0
+    ],
+    "nominal_yaw": 1.5707963267948968,
+    "selected": [
+      -4.2565770123275688e-19,
+      4.384276877896912e-20,
+      -2.0,
+      1.5707963267948968
+    ],
+    "preview_source": "selected",
+    "candidate": null,
+    "executed": null,
+    "reason": "constraints bypassed",
+    "feasible": null,
+    "nominal_feasible": null,
+    "selected_feasible": null,
+    "corrected": false,
+    "elapsed_ms": 0.0,
+    "residuals": {},
+    "desired_tilt_rad": 0.0,
+    "desired_thrust": 0.35638314222047135,
+    "nominal_at_accel_limit": false,
+    "attitude_model": "unsaturated PX4 mapping; requires matching parameters; no attitude transition model",
+    "actual": {
+      "depth": 0.7071067811865476,
+      "pixel": [
+        320.0,
+        -80.0
+      ],
+      "visible": false,
+      "margin_ok": false,
+      "margin_px": [
+        288.0,
+        288.0,
+        -104.0,
+        536.0
+      ]
+    },
+    "desired": {
+      "depth": 0.7071067811865476,
+      "pixel": [
+        320.0,
+        -80.0
+      ],
+      "visible": false,
+      "margin_ok": false,
+      "margin_px": [
+        288.0,
+        288.0,
+        -104.0,
+        536.0
+      ]
+    },
+    "candidate_projection": null,
+    "nominal_desired": {
+      "depth": 0.7071067811865476,
+      "pixel": [
+        320.0,
+        -80.0
+      ],
+      "visible": false,
+      "margin_ok": false,
+      "margin_px": [
+        288.0,
+        288.0,
+        -104.0,
+        536.0
+      ]
+    },
+    "actual_loss": true,
+    "solver_failure": false,
+    "state": "preview",
+    "execution_reason": "priming heartbeat (>1 s)",
+    "cycle_compute_ms": 0.5050019826740026
+  },
+  "last_ros_preview": [
+    -4.2565770123275688e-19,
+    4.384276877896912e-20,
+    -2.0
+  ],
+  "max_compute_ms": 0.6910329684615135,
+  "max_selector_ms": 0.0
+}

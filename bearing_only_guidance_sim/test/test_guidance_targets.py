@@ -4,7 +4,7 @@ import math
 import pytest
 from test_velocity_guidance import feed as velocity_feed
 from velocity_guidance import Guidance
-from pn_math import geometry, acceleration
+from pn_math import geometry, acceleration_legacy
 
 
 def feed(g, t, offboard=False, armed=True):
@@ -17,6 +17,11 @@ def feed(g, t, offboard=False, armed=True):
     mode.flag_armed = armed
     mode.flag_control_offboard_enabled = offboard
     g.control_mode(mode)
+    if g.method != "velocity_los":
+        from px4_msgs.msg import VehicleLocalPosition
+        local=VehicleLocalPosition(); local.timestamp_sample=t//1000
+        local.xy_valid=local.z_valid=True; local.z=-10.
+        g.position(local)
     s = TruthSnapshot()
     s.run_id = 'test'
     s.header.stamp.sec, s.header.stamp.nanosec = divmod(t, 10**9)
@@ -106,7 +111,10 @@ def test_moving_target_relative_velocity_and_common_translation():
         expected = geometry((100., 20., -10.), tuple(v-u for v, u in zip(target_velocity, (10., 0., 0.))))
         g.tick(10**9)
         assert (g.acceleration_preview.vector.x, g.acceleration_preview.vector.y,
-                g.acceleration_preview.vector.z) == pytest.approx(acceleration(expected, 3., 2., 5.))
+                g.acceleration_preview.vector.z) == pytest.approx(acceleration_legacy(
+                    expected, g.limits['methods']['pn_truth']['gain'],
+                    g.limits['methods']['pn_truth']['legacy_forward_accel'],
+                    g.limits['methods']['pn_truth']['legacy_accel_max'])[0])
         rates = (g.diagnostic.azimuth_rate, g.diagnostic.elevation_rate)
         if target_velocity == (0., 0., 0.):
             stationary_rates = rates

@@ -49,9 +49,9 @@ DDS 转为主机时间。此参数可能保存到 SITL 的本机参数文件；�
 
 ### 真值比例导航 PN
 
-令 `r=p_target−p_uav`、`v=v_target−v_uav`、`R=|r|`、`u=r/R`、`Vc=−u·v`、`u_dot=(v−u(u·v))/R`。命令为 `pn_gain*max(Vc,0)*u_dot + pn_forward_accel*u`，按向量模长限制到 `pn_accel_max`。`Vc≤0` 时只有沿 LOS 加速；静止起步、穿越目标后继续制导，不设置到达停止、碰撞或视场逻辑。此模式持续请求加速度，不保证恒速或速度始终沿 LOS；实际响应受 PX4 推力、倾角及动力学限制。不叠加重力，不修改 PX4 参数。
+令 `r=p_target−p_uav`、`v=v_target−v_uav`、`R=|r|`、`u=r/R`、`Vc=−u·v`、`u_dot=(v−u(u·v))/R`。侧向需求为 N*max(Vc,0)*u_dot，前向由接近速度正误差产生，按[侧向优先分配](../design/pn_allocation.md)使用 YAML 共用 accel_max。`Vc≤0` 时只有沿 LOS 加速；名义公式在真值有效时持续计算，不设置到达停止或碰撞处理；开启视场筛选且实际失视时在 Offboard 内改为固定 PX4 局部位置保持，可见且指令可用时直接恢复。跟踪期间请求加速度，不保证恒速或速度始终沿 LOS；实际响应受 PX4 推力、倾角及动力学限制。不叠加重力；加速度实验按 guidance.yaml 固定映射参数并停止 HTE，启动后只读保存参数实值与 HTE 状态。
 
-仍需操作者解锁、起飞并切入 Offboard；连续有效心跳超过 1 秒后 ready。PN 心跳仅 `acceleration=true`，轨迹位置、速度和 jerk 均为 NaN。有效样本不能晚于当前仿真时间且年龄不超过 0.5 秒；`R≤10⁻⁶ m` 时沿用仍新鲜的最近有效几何。输入失效、时钟回退、会话变化会清除准备状态，接管中故障后必须人工切出 Offboard 才允许重入；节点不自动切换模式。航向朝目标水平投影，近竖直时保持上一航向。
+仍需操作者解锁、起飞并切入 Offboard；连续有效心跳超过 1 秒后 ready。PN 跟踪心跳为 `acceleration=true`，轨迹位置、速度和 jerk 均为 NaN；失视/筛选失败时改为 position 心跳和固定局部位置保持，速度、加速度、jerk 均为 NaN。有效加速度真值样本不能晚于当前仿真时间且年龄不超过 100 ms；`R≤10⁻⁶ m` 时沿用仍新鲜的最近有效几何。输入失效、时钟回退、会话变化会清除准备状态，接管中故障后必须人工切出 Offboard 才允许重入；节点不自动切换模式。航向朝目标水平投影，近竖直时保持上一航向。
 
 两种模式均发布 `/sim/guidance/los_rate_ned` 真值参考，带真值采样时间，frame 为 `gazebo_world_ned`，字段为 `azimuth`、`elevation`（rad）、`azimuth_rate`、`elevation_rate`（rad/s）和 `angle_rates_valid`。水平距离/R≤10⁻⁶ 时角速率为 NaN、valid=false，向量 PN 仍正常计算。诊断不改变速度模式的控制输入。
 
@@ -63,7 +63,7 @@ PN 的 `/sim/guidance/los_ned` 为真值单位 LOS；`/sim/guidance/acceleration
 `MPC_Z_VEL_MAX_DN`（下降）统一设为 30 m/s，并将 `MPC_XY_VEL_ALL`、
 `MPC_Z_VEL_ALL` 设为 -1，防止综合速度参数覆盖上述值。环境覆盖记录在
 `launch.resolved.json`。水平上限约束 XY 合速度，不是 X/Y 各自独立 30 m/s。
-`guidance_speed` 仍单独决定期望速率，原默认值 1 m/s 不变，可显式使用 10 m/s。
+期望速率由 YAML 中 `methods.velocity_los.speed`、`methods.pursuit_truth.speed` 或 `methods.parallel_truth.closing_speed` 分别决定，默认 1 m/s。旧数值 launch 参数一律报错，使用 `guidance_config` 选择配置文件。
 加速度、倾角和推力限制不变，因此上限提高不等于实际速度能瞬时达到指令。
 这些是用户指定的 SITL 实验值，超出 PX4 参数元数据的常规范围；可能保存到 SITL 参数文件。
 恢复本次调整前上限可在 PX4 控制台执行 `param set MPC_XY_VEL_MAX 12`、
@@ -83,7 +83,7 @@ PN 的 `/sim/guidance/los_ned` 为真值单位 LOS；`/sim/guidance/acceleration
 正常启动默认启用。关闭：`ros2 launch bearing_only_guidance_sim sitl.launch.py enable_camera:=false`。
 `enable_gui:=false` 只关闭 Gazebo 窗口，仍由现有 Sensors/ogre2 系统渲染相机；本次已在有显示环境、无 GUI 模式验证，未验证无 DISPLAY 的 EGL 部署。
 
-配置为 `config/camera_up.yaml`：光心位于 FLU base_link 上方 0.15 m，固定随动，640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围。安装角由同一文件的 `tilt_deg: 45.0` 配置，修改源码配置后需重新构建并重启仿真；0° 正上视，正角向机头，90° 正前视，负角向机尾，允许超过 90°，拒绝非有限值。配置单位为度，内部为 rad。C 系随安装角旋转，+X_C 对齐光轴；0° 时图像右方对应机体右方，下方对应机体前方；具体轴变换见[坐标约定](../design/coordinate_frames.md)。不增加质量、碰撞体或关节。Gazebo `x500_0` 和原 PX4 入口保持不变，测角与制导共享该安装角，关闭图像相机时仍生效；理想测角保持零杆臂、全空间模型，不增加视场裁剪、像素检测或失视处理。
+配置为 `config/camera_up.yaml`：光心位于 FLU base_link 原点，固定随动；默认 640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围，分辨率与视场从配置读取。安装角由同一文件的 `tilt_deg: 45.0` 配置，修改源码配置后需重新构建并重启仿真；0° 正上视，正角向机头，90° 正前视，负角向机尾，允许超过 90°，拒绝非有限值。配置单位为度，内部为 rad。C 系随安装角旋转，+X_C 对齐光轴；0° 时图像右方对应机体右方，下方对应机体前方；具体轴变换见[坐标约定](../design/coordinate_frames.md)。不增加质量、碰撞体或关节。Gazebo `x500_0` 保持不变；加速度实验直接运行已经构建的 PX4 二进制，并通过会话脚本固定悬停推力映射，人工飞行/velocity_los 保留原入口与 HTE，测角与制导共享该安装角，关闭图像相机时仍生效；测角采用同一零杆臂有限视场，后方/画面外无效，边缘裕量违约可诊断；不包含像素检测。
 
 链路为 Gazebo → `ros_gz_bridge` 单向桥接 → ROS → Foxglove。接口：
 
@@ -92,7 +92,7 @@ PN 的 `/sim/guidance/los_ned` 为真值单位 LOS；`/sim/guidance/acceleration
 | `/sim/camera/up/image_raw` | `sensor_msgs/msg/Image` | `camera_up_optical` |
 | `/sim/camera/up/camera_info` | `sensor_msgs/msg/CameraInfo` | `camera_up_optical` |
 
-两路保留同一 Gazebo 仿真采样时间戳；无畸变针孔内参 fx=fy=320、cx=320、cy=240（允许浮点误差）。桥接使用 SENSOR_DATA QoS，监视器为 best effort。静态 TF 为 FLU `base_link` → `camera_up_optical`，不把 FRD 数据直接标成 FLU。
+两路保留同一 Gazebo 仿真采样时间戳；无畸变正方形像素针孔内参随配置计算：fx=fy=width/(2tan(horizontal_fov/2))，cx=width/2，cy=height/2；默认值为 320、320、240（允许浮点误差）。桥接使用 SENSOR_DATA QoS，监视器为 best effort。静态 TF 为 FLU `base_link` → `camera_up_optical`，不把 FRD 数据直接标成 FLU。
 
 每次启动在 ROS 会话日志目录保存 `camera.resolved.json`、`camera.environment.json`、`camera_bridge.yaml` 和 `camera_models/x500_base/model.sdf`。模型读取本机 PX4 的 x500_base，保留原动力学和传感器；原网格/材质通过符号链接复用，PX4 源码不会被修改。覆盖层优先于 PX4 资源目录。关闭相机时不生成覆盖层，也不启动新增进程或检查图像流。
 
@@ -172,3 +172,5 @@ X500 动力学在外部 PX4 的 `Tools/simulation/gz/models/x500/model.sdf` 中�
 ```
 
 该探针对应 `velocity_los`，抓流期间保持手动模式。真实拨杆接管、飞行响应、目标距离变化、切回和 PlotJuggler 桌面视觉检查需要人工验收。历史结果见[速度制导验收](../verification/2026-10-19-velocity-guidance.md)；历史命令中的旧开关应改用 `enable_guidance`。
+
+加速度实验现在要求 X500 SDF 标定与推力线性化成组启用；模型标定约 0.296013 的悬停值替代旧 0.6。设置 THR_MDL_FAC=1、四路 SIM_GZ_EC_MIN=0，再停止 HTE。配置、实际读回和待做的空中接口测试见 [执行链路验证](../verification/2026-10-25-execution-chain.md)。

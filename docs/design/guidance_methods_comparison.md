@@ -285,32 +285,17 @@ $$
 
 当前没有到达目标后的减速或停车逻辑，不能把这个模式直接当作会自动稳定停在目标旁的跟随控制器。
 
-### 7.2 pn_truth：真值 PN 加沿视线加速
+### 7.2 pn_truth：真值 PN 与暂时停用的侧向优先分配
 
-[pn_math.py](../../bearing_only_guidance_sim/scripts/pn_math.py) 从同一快照的目标与无人机相对位置、相对速度计算几何，并生成：
+当前在线使用 `acceleration_legacy()` 的固定前向与整体缩放；下段说明的是保留在代码中的新版候选，固定点试飞后暂时停用。
 
-$$
-\begin{aligned}
-\mathbf a_{\mathrm{raw}}&=N\max(V_c,0)\dot{\mathbf u}+a_{\mathrm{forward}}\mathbf u,\\
-\mathbf a_{\mathrm{cmd}}&=
-\begin{cases}
-\displaystyle\frac{a_{\max}}{\lVert\mathbf a_{\mathrm{raw}}\rVert}\mathbf a_{\mathrm{raw}}, & \lVert\mathbf a_{\mathrm{raw}}\rVert>a_{\max},\\
-\mathbf a_{\mathrm{raw}}, & \lVert\mathbf a_{\mathrm{raw}}\rVert\leq a_{\max}.
-\end{cases}
-\end{aligned}
-$$
+[pn_math.py](../../bearing_only_guidance_sim/scripts/pn_math.py) 保持同一同步快照的 NED 几何与侧向需求 N*max(Vc,0)*u_dot，前向改由期望接近速度的正误差产生。先保留低速起步所需最低前向额度，再分配侧向项，最后给前向需求剩余额度；合成后不再整体缩放。公式、阈值及诊断定义见 [PN 分配说明](pn_allocation.md)。
 
-这里有三个重要边界：
-
-- PN 项采用真值计算，不是仅由相机角度估计得到；与纯方位方案比较时，必须说明信息条件不同。
-- `a_forward` 沿视线，不一定沿机头或自身速度方向。它提供额外接近加速度，所以当前实现并非单独一条纯 PN 转向规律，也不保证恒速。
-- 两项合成后整体限幅。第 5 节的例子若采用当前默认 N = 3、a_forward = 2 m/s²、a_max = 5 m/s²，则原始指令为 `(2, 6)`，限幅后约为 `(1.581, 4.743) m/s²`。
-
-当 $V_c\leq0$ 时，该实现关闭 PN 项而保留沿视线加速。这是项目明确选择的规则，不是所有 PN 变体都必须如此。
+前向沿视线，不一定沿机头或自身速度；达到期望接近速度后需求为零，不主动负向制动。目标正在远离时 PN 侧向项为零，但仍可有正前向需求。接近速度控制不等于主机绝对速度限幅，也没有末段停车保证。PN 使用真值几何，与纯方位方案比较必须说明信息条件。
 
 ### 7.3 平行接近尚不是独立模式
 
-当前制导方法选项为 `velocity_los` 与 `pn_truth`，没有第三个独立的“平行接近”模式。不能因为 PN 旨在减小视线转动，就认定仿真始终满足恒方位；应检查实际的视线变化率、横向相对速度和闭合速度。
+2026-10-25 实现新增 `pursuit_truth` 与 `parallel_truth`；详见 [即时约束设计](static_fov_guidance.md)。原 `velocity_los` 与 `pn_truth` 保留。不能因为 PN 旨在减小视线转动，就认定仿真始终满足恒方位；应检查实际的视线变化率、横向相对速度和闭合速度。
 
 ## 8. 容易混淆的问题
 

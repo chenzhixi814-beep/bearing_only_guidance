@@ -1,0 +1,4934 @@
+[
+  {
+    "stamp": 256.98,
+    "range": 34.66778585417175,
+    "own_speed": 19.396846663177826,
+    "closing_speed": -0.839745965467643,
+    "tangential_speed": 19.378660613889537,
+    "centripetal_requirement": 10.832318186340819,
+    "command": [
+      7.472860764506364,
+      -7.8498641089838515,
+      0.189942256121645
+    ],
+    "allocation": {
+      "closing_speed": -0.839745965467643,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.839745965467642,
+      "own_speed": 19.396846663177826,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.839745965467642,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.839745965467642,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.22,
+    "range": 34.8614432898306,
+    "own_speed": 19.432035843877244,
+    "closing_speed": -0.8178773243730859,
+    "tangential_speed": 19.41481634525566,
+    "centripetal_requirement": 10.812377748857049,
+    "command": [
+      8.433787840025602,
+      -6.768922257211573,
+      0.281751575767539
+    ],
+    "allocation": {
+      "closing_speed": -0.8178773243730859,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.817877324373086,
+      "own_speed": 19.432035843877244,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.817877324373086,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.817877324373086,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.24,
+    "range": 34.87734757664054,
+    "own_speed": 19.434943555952934,
+    "closing_speed": -0.8161313660359709,
+    "tangential_speed": 19.41780009724193,
+    "centripetal_requirement": 10.810769362202947,
+    "command": [
+      8.507000760932447,
+      -6.673527749380103,
+      0.28924584542506737
+    ],
+    "allocation": {
+      "closing_speed": -0.8161313660359709,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.816131366035972,
+      "own_speed": 19.434943555952934,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.816131366035972,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.816131366035972,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.26,
+    "range": 34.89321515201185,
+    "own_speed": 19.437731054543246,
+    "closing_speed": -0.8142454774923836,
+    "tangential_speed": 19.420669217386358,
+    "centripetal_requirement": 10.809046721777712,
+    "command": [
+      8.579000528422364,
+      -6.577280536006964,
+      0.29670849576169367
+    ],
+    "allocation": {
+      "closing_speed": -0.8142454774923836,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.814245477492383,
+      "own_speed": 19.437731054543246,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.814245477492383,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.814245477492383,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.28,
+    "range": 34.909046224632235,
+    "own_speed": 19.44042554739885,
+    "closing_speed": -0.8124715361570948,
+    "tangential_speed": 19.423440361246314,
+    "centripetal_requirement": 10.807228391152266,
+    "command": [
+      8.649977915158251,
+      -6.4803486271821304,
+      0.3041454547754182
+    ],
+    "allocation": {
+      "closing_speed": -0.8124715361570948,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.812471536157094,
+      "own_speed": 19.44042554739885,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.812471536157094,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.812471536157094,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.3,
+    "range": 34.9248422544572,
+    "own_speed": 19.443027427813195,
+    "closing_speed": -0.8107090515478593,
+    "tangential_speed": 19.426118150377714,
+    "centripetal_requirement": 10.805319137676937,
+    "command": [
+      8.719846443831011,
+      -6.382683062177838,
+      0.3115527579955153
+    ],
+    "allocation": {
+      "closing_speed": -0.8107090515478593,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.810709051547859,
+      "own_speed": 19.443027427813195,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.810709051547859,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.810709051547859,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.32,
+    "range": 34.94060329214184,
+    "own_speed": 19.44556862791231,
+    "closing_speed": -0.8089609585085957,
+    "tangential_speed": 19.428734426885768,
+    "centripetal_requirement": 10.80335443192965,
+    "command": [
+      8.78860125915892,
+      -6.284298593156466,
+      0.31892961939111764
+    ],
+    "allocation": {
+      "closing_speed": -0.8089609585085957,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.808960958508596,
+      "own_speed": 19.44556862791231,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.808960958508596,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.808960958508596,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.34,
+    "range": 34.956329431505104,
+    "own_speed": 19.44811628635517,
+    "closing_speed": -0.8072093225175208,
+    "tangential_speed": 19.43135713729831,
+    "centripetal_requirement": 10.80140982585358,
+    "command": [
+      8.85622083496278,
+      -6.185197708207688,
+      0.32627469019702887
+    ],
+    "allocation": {
+      "closing_speed": -0.8072093225175208,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.80720932251752,
+      "own_speed": 19.44811628635517,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.80720932251752,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.80720932251752,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.36,
+    "range": 34.972020549382655,
+    "own_speed": 19.450708336360634,
+    "closing_speed": -0.8054535143108442,
+    "tangential_speed": 19.434024272457144,
+    "centripetal_requirement": 10.799527550578443,
+    "command": [
+      8.922697822074937,
+      -6.085393069327023,
+      0.3335871964845162
+    ],
+    "allocation": {
+      "closing_speed": -0.8054535143108442,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.805453514310845,
+      "own_speed": 19.450708336360634,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.805453514310845,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.805453514310845,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.38,
+    "range": 34.987676476595034,
+    "own_speed": 19.45336177727431,
+    "closing_speed": -0.803700031119742,
+    "tangential_speed": 19.436752575919034,
+    "centripetal_requirement": 10.797726192255595,
+    "command": [
+      8.988031002215756,
+      -5.984901249163185,
+      0.34086669445704243
+    ],
+    "allocation": {
+      "closing_speed": -0.803700031119742,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.803700031119742,
+      "own_speed": 19.45336177727431,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.803700031119742,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.803700031119742,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.4,
+    "range": 35.00329739699868,
+    "own_speed": 19.456009131046386,
+    "closing_speed": -0.8019246179760545,
+    "tangential_speed": 19.439475512843558,
+    "centripetal_requirement": 10.795931706903886,
+    "command": [
+      9.052193571298904,
+      -5.883722062715718,
+      0.3481116040642685
+    ],
+    "allocation": {
+      "closing_speed": -0.8019246179760545,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.801924617976054,
+      "own_speed": 19.456009131046386,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.801924617976054,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.801924617976054,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.42,
+    "range": 35.0188830845735,
+    "own_speed": 19.45864910733985,
+    "closing_speed": -0.8001813463638799,
+    "tangential_speed": 19.442189560219525,
+    "centripetal_requirement": 10.794140235215693,
+    "command": [
+      9.115224268462528,
+      -5.781898406150032,
+      0.3553230515148063
+    ],
+    "allocation": {
+      "closing_speed": -0.8001813463638799,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.80018134636388,
+      "own_speed": 19.45864910733985,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.80018134636388,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.80018134636388,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.44,
+    "range": 35.03443447860651,
+    "own_speed": 19.46132208661154,
+    "closing_speed": -0.7984772874803235,
+    "tangential_speed": 19.44493485152913,
+    "centripetal_requirement": 10.79239602429145,
+    "command": [
+      9.177123450439957,
+      -5.6794463107909605,
+      0.36250035373279366
+    ],
+    "allocation": {
+      "closing_speed": -0.7984772874803235,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.798477287480324,
+      "own_speed": 19.46132208661154,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.798477287480324,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.798477287480324,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.46,
+    "range": 35.04995214305671,
+    "own_speed": 19.464043817926065,
+    "closing_speed": -0.7967971432505958,
+    "tangential_speed": 19.447727786521835,
+    "centripetal_requirement": 10.790717046202204,
+    "command": [
+      9.237872689600541,
+      -5.576369909946455,
+      0.36964219277621213
+    ],
+    "allocation": {
+      "closing_speed": -0.7967971432505958,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.796797143250595,
+      "own_speed": 19.464043817926065,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.796797143250595,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.796797143250595,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.48,
+    "range": 35.06543652612245,
+    "own_speed": 19.46681554656662,
+    "closing_speed": -0.7951339169751402,
+    "tangential_speed": 19.450569903684666,
+    "centripetal_requirement": 10.789104801141885,
+    "command": [
+      9.297460507608662,
+      -5.472678105355433,
+      0.3767475946142286
+    ],
+    "allocation": {
+      "closing_speed": -0.7951339169751402,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.795133916975141,
+      "own_speed": 19.46681554656662,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.795133916975141,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.795133916975141,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.5,
+    "range": 35.080887997096774,
+    "own_speed": 19.469632245181426,
+    "closing_speed": -0.793498540728188,
+    "tangential_speed": 19.453455729727576,
+    "centripetal_requirement": 10.787553036279736,
+    "command": [
+      9.35589090542942,
+      -5.3683890674464125,
+      0.38381627756832937
+    ],
+    "allocation": {
+      "closing_speed": -0.793498540728188,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.793498540728187,
+      "own_speed": 19.469632245181426,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.793498540728187,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.793498540728187,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.52,
+    "range": 35.09630702030051,
+    "own_speed": 19.472499730808916,
+    "closing_speed": -0.7918689843298906,
+    "tangential_speed": 19.456391990243453,
+    "centripetal_requirement": 10.786069003187341,
+    "command": [
+      9.413139518683654,
+      -5.263504477037105,
+      0.39084676914091115
+    ],
+    "allocation": {
+      "closing_speed": -0.7918689843298906,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.791868984329891,
+      "own_speed": 19.472499730808916,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.791868984329891,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.791868984329891,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.54,
+    "range": 35.111693257726266,
+    "own_speed": 19.475414185828576,
+    "closing_speed": -0.7902404629610137,
+    "tangential_speed": 19.459375059859248,
+    "centripetal_requirement": 10.784648719182663,
+    "command": [
+      9.469196772136907,
+      -5.158035125673192,
+      0.39783838602454785
+    ],
+    "allocation": {
+      "closing_speed": -0.7902404629610137,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.790240462961014,
+      "own_speed": 19.475414185828576,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.790240462961014,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.790240462961014,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.56,
+    "range": 35.127047056599636,
+    "own_speed": 19.478297219038655,
+    "closing_speed": -0.7886026488290665,
+    "tangential_speed": 19.462326901361738,
+    "centripetal_requirement": 10.783205539741022,
+    "command": [
+      9.524048085734393,
+      -5.05198972945909,
+      0.40479000528727443
+    ],
+    "allocation": {
+      "closing_speed": -0.7886026488290665,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.788602648829066,
+      "own_speed": 19.478297219038655,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.788602648829066,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.788602648829066,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.58,
+    "range": 35.14236847715859,
+    "own_speed": 19.481138733917675,
+    "closing_speed": -0.7869984209040576,
+    "tangential_speed": 19.465235674289744,
+    "centripetal_requirement": 10.781726339871256,
+    "command": [
+      9.577725941585145,
+      -4.945402080284752,
+      0.41170254406406065
+    ],
+    "allocation": {
+      "closing_speed": -0.7869984209040576,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.786998420904057,
+      "own_speed": 19.481138733917675,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.786998420904057,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.786998420904057,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.6,
+    "range": 35.157658371289095,
+    "own_speed": 19.483971947593275,
+    "closing_speed": -0.785424704893909,
+    "tangential_speed": 19.46813475625089,
+    "centripetal_requirement": 10.780247844863712,
+    "command": [
+      9.630222884416229,
+      -4.838283596999293,
+      0.41857507858142445
+    ],
+    "allocation": {
+      "closing_speed": -0.785424704893909,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.78542470489391,
+      "own_speed": 19.483971947593275,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.78542470489391,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.78542470489391,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.62,
+    "range": 35.172916592418474,
+    "own_speed": 19.486826122559528,
+    "closing_speed": -0.7838485184527556,
+    "tangential_speed": 19.471054769348985,
+    "centripetal_requirement": 10.77880399354507,
+    "command": [
+      9.681504769851411,
+      -4.730632533739469,
+      0.425405795688949
+    ],
+    "allocation": {
+      "closing_speed": -0.7838485184527556,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.783848518452755,
+      "own_speed": 19.486826122559528,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.783848518452755,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.783848518452755,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.64,
+    "range": 35.18814335391479,
+    "own_speed": 19.489651796411167,
+    "closing_speed": -0.7822455497740753,
+    "tangential_speed": 19.473947187080785,
+    "centripetal_requirement": 10.777340970535196,
+    "command": [
+      9.731544722180967,
+      -4.6224523393585795,
+      0.4321929964413821
+    ],
+    "allocation": {
+      "closing_speed": -0.7822455497740753,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.782245549774075,
+      "own_speed": 19.489651796411167,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.782245549774075,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.782245549774075,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.66,
+    "range": 35.2033380495622,
+    "own_speed": 19.49244341123301,
+    "closing_speed": -0.780665449766486,
+    "tangential_speed": 19.476804450311196,
+    "centripetal_requirement": 10.77585060432585,
+    "command": [
+      9.780382605328043,
+      -4.513778562640937,
+      0.43893817403889
+    ],
+    "allocation": {
+      "closing_speed": -0.780665449766486,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.780665449766486,
+      "own_speed": 19.49244341123301,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.780665449766486,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.780665449766486,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.68,
+    "range": 35.218501218437204,
+    "own_speed": 19.49517700507367,
+    "closing_speed": -0.7790637858601231,
+    "tangential_speed": 19.479604361401044,
+    "centripetal_requirement": 10.774308188846675,
+    "command": [
+      9.827973555177744,
+      -4.404606461165034,
+      0.4456386659967016
+    ],
+    "allocation": {
+      "closing_speed": -0.7790637858601231,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.779063785860123,
+      "own_speed": 19.49517700507367,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.779063785860123,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.779063785860123,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.7,
+    "range": 35.233632523583346,
+    "own_speed": 19.497878600922544,
+    "closing_speed": -0.77746984526923,
+    "tangential_speed": 19.48237179031368,
+    "centripetal_requirement": 10.772741366418948,
+    "command": [
+      9.874339599764374,
+      -4.294962497539589,
+      0.45229512372036734
+    ],
+    "allocation": {
+      "closing_speed": -0.77746984526923,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.77746984526923,
+      "own_speed": 19.497878600922544,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.77746984526923,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.77746984526923,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.72,
+    "range": 35.24873195079492,
+    "own_speed": 19.500583695542243,
+    "closing_speed": -0.7758966051867078,
+    "tangential_speed": 19.48514174762164,
+    "centripetal_requirement": 10.771188860209351,
+    "command": [
+      9.91948856854516,
+      -4.184865361912573,
+      0.4589074926830449
+    ],
+    "allocation": {
+      "closing_speed": -0.7758966051867078,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.775896605186707,
+      "own_speed": 19.500583695542243,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.775896605186707,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.775896605186707,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.74,
+    "range": 35.26379983027888,
+    "own_speed": 19.503221566238803,
+    "closing_speed": -0.7742952412500502,
+    "tangential_speed": 19.487845400176486,
+    "centripetal_requirement": 10.769574469257542,
+    "command": [
+      9.9633714102038,
+      -4.074310126572468,
+      0.46547296426972107
+    ],
+    "allocation": {
+      "closing_speed": -0.7742952412500502,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.77429524125005,
+      "own_speed": 19.503221566238803,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.77429524125005,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.77429524125005,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.76,
+    "range": 35.27883621736233,
+    "own_speed": 19.505789100116214,
+    "closing_speed": -0.7727333050878511,
+    "tangential_speed": 19.490476947920502,
+    "centripetal_requirement": 10.767891812442066,
+    "command": [
+      10.00604644420433,
+      -3.963336894719581,
+      0.47199372657846766
+    ],
+    "allocation": {
+      "closing_speed": -0.7727333050878511,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.77273330508785,
+      "own_speed": 19.505789100116214,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.77273330508785,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.77273330508785,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.78,
+    "range": 35.29384168726452,
+    "own_speed": 19.50835683602689,
+    "closing_speed": -0.7711939622120728,
+    "tangential_speed": 19.493107661796895,
+    "centripetal_requirement": 10.766219491813434,
+    "command": [
+      10.047494645810717,
+      -3.8519525954049625,
+      0.4784683027659807
+    ],
+    "allocation": {
+      "closing_speed": -0.7711939622120728,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.771193962212072,
+      "own_speed": 19.50835683602689,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.771193962212072,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.771193962212072,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.8,
+    "range": 35.30881664453974,
+    "own_speed": 19.510945278915433,
+    "closing_speed": -0.7696687872492174,
+    "tangential_speed": 19.495758401118096,
+    "centripetal_requirement": 10.764580401012793,
+    "command": [
+      10.087704843755128,
+      -3.7401675096480456,
+      0.48489563011282727
+    ],
+    "allocation": {
+      "closing_speed": -0.7696687872492174,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.769668787249218,
+      "own_speed": 19.510945278915433,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.769668787249218,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.769668787249218,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.82,
+    "range": 35.323761337569294,
+    "own_speed": 19.513556164381573,
+    "closing_speed": -0.7681634488174931,
+    "tangential_speed": 19.498430682913302,
+    "centripetal_requirement": 10.76297610164231,
+    "command": [
+      10.126679127501342,
+      -3.6279970415562213,
+      0.49127525435036895
+    ],
+    "allocation": {
+      "closing_speed": -0.7681634488174931,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.768163448817493,
+      "own_speed": 19.513556164381573,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.768163448817493,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.768163448817493,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.84,
+    "range": 35.33867629175535,
+    "own_speed": 19.516198054506404,
+    "closing_speed": -0.7666770460300166,
+    "tangential_speed": 19.501133116047647,
+    "centripetal_requirement": 10.76141589656923,
+    "command": [
+      10.164413626079675,
+      -3.515454165417424,
+      0.49760653364355767
+    ],
+    "allocation": {
+      "closing_speed": -0.7666770460300166,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.766677046030017,
+      "own_speed": 19.516198054506404,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.766677046030017,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.766677046030017,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.86,
+    "range": 35.35356150855569,
+    "own_speed": 19.518879531631235,
+    "closing_speed": -0.7651769178235275,
+    "tangential_speed": 19.503875575248188,
+    "centripetal_requirement": 10.759910634822585,
+    "command": [
+      10.200874491150241,
+      -3.4025418693606126,
+      0.503887403185225
+    ],
+    "allocation": {
+      "closing_speed": -0.7651769178235275,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.765176917823528,
+      "own_speed": 19.518879531631235,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.765176917823528,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.765176917823528,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.88,
+    "range": 35.36841662548028,
+    "own_speed": 19.52160390984709,
+    "closing_speed": -0.7636837396252995,
+    "tangential_speed": 19.506660563991705,
+    "centripetal_requirement": 10.758463133593054,
+    "command": [
+      10.23607832497358,
+      -3.2892806799533627,
+      0.5101183981838807
+    ],
+    "allocation": {
+      "closing_speed": -0.7636837396252995,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.7636837396253,
+      "own_speed": 19.52160390984709,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.7636837396253,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.7636837396253,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.9,
+    "range": 35.38324138239671,
+    "own_speed": 19.524264399021725,
+    "closing_speed": -0.7621314349524985,
+    "tangential_speed": 19.509383793415015,
+    "centripetal_requirement": 10.756958411055079,
+    "command": [
+      10.26995922990713,
+      -3.1756651357353123,
+      0.5162958308114718
+    ],
+    "allocation": {
+      "closing_speed": -0.7621314349524985,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.762131434952499,
+      "own_speed": 19.524264399021725,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.762131434952499,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.762131434952499,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.92,
+    "range": 35.39803558014675,
+    "own_speed": 19.5268540521182,
+    "closing_speed": -0.7606229055150081,
+    "tangential_speed": 19.512034285751213,
+    "centripetal_requirement": 10.755384464946417,
+    "command": [
+      10.30261232917321,
+      -3.0617409541994096,
+      0.5224240029329894
+    ],
+    "allocation": {
+      "closing_speed": -0.7606229055150081,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.760622905515008,
+      "own_speed": 19.5268540521182,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.760622905515008,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.760622905515008,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.94,
+    "range": 35.412800252494655,
+    "own_speed": 19.529424455796608,
+    "closing_speed": -0.759159148492799,
+    "tangential_speed": 19.514663639477018,
+    "centripetal_requirement": 10.753797899252527,
+    "command": [
+      10.33403640989707,
+      -2.947521409101032,
+      0.528502227440005
+    ],
+    "allocation": {
+      "closing_speed": -0.759159148492799,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.759159148492799,
+      "own_speed": 19.529424455796608,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.759159148492799,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.759159148492799,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.96,
+    "range": 35.42753479726445,
+    "own_speed": 19.532061764644038,
+    "closing_speed": -0.7576240231342146,
+    "tangential_speed": 19.517362593789137,
+    "centripetal_requirement": 10.752298877054605,
+    "command": [
+      10.36411765088534,
+      -2.832988465710537,
+      0.5345243632167931
+    ],
+    "allocation": {
+      "closing_speed": -0.7576240231342146,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.757624023134214,
+      "own_speed": 19.532061764644038,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.757624023134214,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.757624023134214,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 257.98,
+    "range": 35.442239400984406,
+    "own_speed": 19.5347078101452,
+    "closing_speed": -0.7561465106416584,
+    "tangential_speed": 19.52006792206913,
+    "centripetal_requirement": 10.750817615424411,
+    "command": [
+      10.39297790335339,
+      -2.718190907727181,
+      0.5404962978098707
+    ],
+    "allocation": {
+      "closing_speed": -0.7561465106416584,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.756146510641658,
+      "own_speed": 19.5347078101452,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.756146510641658,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.756146510641658,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.0,
+    "range": 35.45691464159444,
+    "own_speed": 19.537320806631833,
+    "closing_speed": -0.7546675922997671,
+    "tangential_speed": 19.522740102925656,
+    "centripetal_requirement": 10.749310394855117,
+    "command": [
+      10.420558356277578,
+      -2.6031269320506034,
+      0.5464144396968935
+    ],
+    "allocation": {
+      "closing_speed": -0.7546675922997671,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.754667592299768,
+      "own_speed": 19.537320806631833,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.754667592299768,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.754667592299768,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.02,
+    "range": 35.471560636872674,
+    "own_speed": 19.53993607227812,
+    "closing_speed": -0.753223595264329,
+    "tangential_speed": 19.525413079478056,
+    "centripetal_requirement": 10.747814561278481,
+    "command": [
+      10.44689234625791,
+      -2.48781926821643,
+      0.5522800776222987
+    ],
+    "allocation": {
+      "closing_speed": -0.753223595264329,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.753223595264329,
+      "own_speed": 19.53993607227812,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.753223595264329,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.753223595264329,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.04,
+    "range": 35.48617825897544,
+    "own_speed": 19.54255894401318,
+    "closing_speed": -0.7518082430364177,
+    "tangential_speed": 19.52809244257954,
+    "centripetal_requirement": 10.746335986447878,
+    "command": [
+      10.471972275154771,
+      -2.372279536180011,
+      0.558092255489392
+    ],
+    "allocation": {
+      "closing_speed": -0.7518082430364177,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.751808243036418,
+      "own_speed": 19.54255894401318,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.751808243036418,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.751808243036418,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.06,
+    "range": 35.5007678579547,
+    "own_speed": 19.545190583211973,
+    "closing_speed": -0.7504184402064412,
+    "tangential_speed": 19.53077948005855,
+    "centripetal_requirement": 10.744875959442208,
+    "command": [
+      10.49579370503843,
+      -2.256520342588719,
+      0.5638502321447195
+    ],
+    "allocation": {
+      "closing_speed": -0.7504184402064412,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.750418440206442,
+      "own_speed": 19.545190583211973,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.750418440206442,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.750418440206442,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.08,
+    "range": 35.51533003821482,
+    "own_speed": 19.54783813964684,
+    "closing_speed": -0.7490489101038298,
+    "tangential_speed": 19.5334815551172,
+    "centripetal_requirement": 10.743442374139423,
+    "command": [
+      10.518350182965532,
+      -2.14055391562494,
+      0.5695531885750893
+    ],
+    "allocation": {
+      "closing_speed": -0.7490489101038298,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.74904891010383,
+      "own_speed": 19.54783813964684,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.74904891010383,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.74904891010383,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.1,
+    "range": 35.52986498143492,
+    "own_speed": 19.55049389209358,
+    "closing_speed": -0.7476896446604991,
+    "tangential_speed": 19.536191328405234,
+    "centripetal_requirement": 10.742027075517525,
+    "command": [
+      10.539630695345448,
+      -2.0243918669775316,
+      0.5752000283290817
+    ],
+    "allocation": {
+      "closing_speed": -0.7476896446604991,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.747689644660499,
+      "own_speed": 19.55049389209358,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.747689644660499,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.747689644660499,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.12,
+    "range": 35.54437284613928,
+    "own_speed": 19.553184625288225,
+    "closing_speed": -0.7463389761205056,
+    "tangential_speed": 19.538935670177413,
+    "centripetal_requirement": 10.740659534939521,
+    "command": [
+      10.559632489021618,
+      -1.9080476363990462,
+      0.5807902407219138
+    ],
+    "allocation": {
+      "closing_speed": -0.7463389761205056,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.746338976120505,
+      "own_speed": 19.553184625288225,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.746338976120505,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.746338976120505,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.14,
+    "range": 35.55885373644825,
+    "own_speed": 19.55593696540335,
+    "closing_speed": -0.7449733383030719,
+    "tangential_speed": 19.54174212602466,
+    "centripetal_requirement": 10.739369951304575,
+    "command": [
+      10.578331408344898,
+      -1.791530922728395,
+      0.5863221034343425
+    ],
+    "allocation": {
+      "closing_speed": -0.7449733383030719,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.744973338303073,
+      "own_speed": 19.55593696540335,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.744973338303073,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.744973338303073,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.16,
+    "range": 35.57330735488983,
+    "own_speed": 19.558725646275843,
+    "closing_speed": -0.7436285220803805,
+    "tangential_speed": 19.544584045904813,
+    "centripetal_requirement": 10.738129061674929,
+    "command": [
+      10.59576181182727,
+      -1.674861630524899,
+      0.5917972339217148
+    ],
+    "allocation": {
+      "closing_speed": -0.7436285220803805,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.74362852208038,
+      "own_speed": 19.558725646275843,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.74362852208038,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.74362852208038,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.18,
+    "range": 35.58773369254074,
+    "own_speed": 19.561438320068653,
+    "closing_speed": -0.7422334852235992,
+    "tangential_speed": 19.547351703063594,
+    "centripetal_requirement": 10.73681628350928,
+    "command": [
+      10.61185281919874,
+      -1.558043191388462,
+      0.5972113599814999
+    ],
+    "allocation": {
+      "closing_speed": -0.7422334852235992,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.742233485223599,
+      "own_speed": 19.561438320068653,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.742233485223599,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.742233485223599,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.2,
+    "range": 35.6021325856186,
+    "own_speed": 19.56406209328617,
+    "closing_speed": -0.740877459698378,
+    "tangential_speed": 19.550028802527834,
+    "centripetal_requirement": 10.73541381995915,
+    "command": [
+      10.626691804485107,
+      -1.4411039476982719,
+      0.6025689244179473
+    ],
+    "allocation": {
+      "closing_speed": -0.740877459698378,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.740877459698378,
+      "own_speed": 19.56406209328617,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.740877459698378,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.740877459698378,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.22,
+    "range": 35.61650488119581,
+    "own_speed": 19.56665138134032,
+    "closing_speed": -0.7395590857798352,
+    "tangential_speed": 19.55266985957538,
+    "centripetal_requirement": 10.73398133569786,
+    "command": [
+      10.64027713191546,
+      -1.324056987353065,
+      0.6078692353085736
+    ],
+    "allocation": {
+      "closing_speed": -0.7395590857798352,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.739559085779835,
+      "own_speed": 19.56665138134032,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.739559085779835,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.739559085779835,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.24,
+    "range": 35.63085106593791,
+    "own_speed": 19.569235954544727,
+    "closing_speed": -0.7382612222769286,
+    "tangential_speed": 19.555305321378345,
+    "centripetal_requirement": 10.732552121885783,
+    "command": [
+      10.652591674311234,
+      -1.206913400199406,
+      0.6131107099623507
+    ],
+    "allocation": {
+      "closing_speed": -0.7382612222769286,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.738261222276929,
+      "own_speed": 19.569235954544727,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.738261222276929,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.738261222276929,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.26,
+    "range": 35.645171777689306,
+    "own_speed": 19.57181289795021,
+    "closing_speed": -0.7369955342231596,
+    "tangential_speed": 19.557931835828278,
+    "centripetal_requirement": 10.731122298429323,
+    "command": [
+      10.663646965358073,
+      -1.08968789891126,
+      0.6182934441703188
+    ],
+    "allocation": {
+      "closing_speed": -0.7369955342231596,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.73699553422316,
+      "own_speed": 19.57181289795021,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.73699553422316,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.73699553422316,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.28,
+    "range": 35.65946731956489,
+    "own_speed": 19.57437707378161,
+    "closing_speed": -0.7357228582704853,
+    "tangential_speed": 19.560545741425656,
+    "centripetal_requirement": 10.729687750901434,
+    "command": [
+      10.67340417908647,
+      -0.9723901177048664,
+      0.6234147723953772
+    ],
+    "allocation": {
+      "closing_speed": -0.7357228582704853,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.735722858270485,
+      "own_speed": 19.57437707378161,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.735722858270485,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.735722858270485,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.3,
+    "range": 35.673736696194496,
+    "own_speed": 19.576962112718373,
+    "closing_speed": -0.7344062405061726,
+    "tangential_speed": 19.56318207850441,
+    "centripetal_requirement": 10.728287207365712,
+    "command": [
+      10.68182667610493,
+      -0.8550314142217914,
+      0.628472337151661
+    ],
+    "allocation": {
+      "closing_speed": -0.7344062405061726,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.734406240506173,
+      "own_speed": 19.576962112718373,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.734406240506173,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.734406240506173,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.32,
+    "range": 35.68798040321014,
+    "own_speed": 19.57947019617512,
+    "closing_speed": -0.7331211585103321,
+    "tangential_speed": 19.5657401222099,
+    "centripetal_requirement": 10.726810040935229,
+    "command": [
+      10.68898982855087,
+      -0.737632717272148,
+      0.6334699857198649
+    ],
+    "allocation": {
+      "closing_speed": -0.7331211585103321,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.733121158510333,
+      "own_speed": 19.57947019617512,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.733121158510333,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.733121158510333,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.34,
+    "range": 35.70219704940644,
+    "own_speed": 19.581834105371197,
+    "closing_speed": -0.7317320130944862,
+    "tangential_speed": 19.568157685160124,
+    "centripetal_requirement": 10.72518855524207,
+    "command": [
+      10.694758991516196,
+      -0.6202000158990495,
+      0.6383996041190375
+    ],
+    "allocation": {
+      "closing_speed": -0.7317320130944862,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.731732013094486,
+      "own_speed": 19.581834105371197,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.731732013094486,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.731732013094486,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.36,
+    "range": 35.716386905269516,
+    "own_speed": 19.584079549418913,
+    "closing_speed": -0.7304195646553645,
+    "tangential_speed": 19.570453726409532,
+    "centripetal_requirement": 10.723443557529313,
+    "command": [
+      10.699314853320024,
+      -0.5027600829983367,
+      0.6432713284513695
+    ],
+    "allocation": {
+      "closing_speed": -0.7304195646553645,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.730419564655364,
+      "own_speed": 19.584079549418913,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.730419564655364,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.730419564655364,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.38,
+    "range": 35.7305505980571,
+    "own_speed": 19.586291920119805,
+    "closing_speed": -0.7291028541384827,
+    "tangential_speed": 19.572716730393804,
+    "centripetal_requirement": 10.721671896907983,
+    "command": [
+      10.702577623211486,
+      -0.3853219717143215,
+      0.6480796648017133
+    ],
+    "allocation": {
+      "closing_speed": -0.7291028541384827,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.729102854138482,
+      "own_speed": 19.586291920119805,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.729102854138482,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.729102854138482,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.4,
+    "range": 35.74468821945445,
+    "own_speed": 19.58850753512922,
+    "closing_speed": -0.7278114786986677,
+    "tangential_speed": 19.574981938824074,
+    "centripetal_requirement": 10.719912160172058,
+    "command": [
+      10.70457783894873,
+      -0.2679006145693565,
+      0.6528259133183874
+    ],
+    "allocation": {
+      "closing_speed": -0.7278114786986677,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.727811478698667,
+      "own_speed": 19.58850753512922,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.727811478698667,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.727811478698667,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.42,
+    "range": 35.7588005687589,
+    "own_speed": 19.590712433858112,
+    "closing_speed": -0.7265537740777893,
+    "tangential_speed": 19.577235077494883,
+    "centripetal_requirement": 10.718148460895046,
+    "command": [
+      10.705324996553214,
+      -0.15050936280194685,
+      0.6575100897053653
+    ],
+    "allocation": {
+      "closing_speed": -0.7265537740777893,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.72655377407779,
+      "own_speed": 19.590712433858112,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.72655377407779,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.72655377407779,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.44,
+    "range": 35.77288790029737,
+    "own_speed": 19.592923927508686,
+    "closing_speed": -0.7252885637999591,
+    "tangential_speed": 19.579495001872836,
+    "centripetal_requirement": 10.716401359510497,
+    "command": [
+      10.704779304788243,
+      -0.03316098590289613,
+      0.6621292634897673
+    ],
+    "allocation": {
+      "closing_speed": -0.7252885637999591,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.725288563799959,
+      "own_speed": 19.592923927508686,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.725288563799959,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.725288563799959,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.46,
+    "range": 35.78694924756715,
+    "own_speed": 19.595152352221064,
+    "closing_speed": -0.7239841853010408,
+    "tangential_speed": 19.581773224255986,
+    "centripetal_requirement": 10.714683723208283,
+    "command": [
+      10.702910581204195,
+      0.08413017105264761,
+      0.6666813419113842
+    ],
+    "allocation": {
+      "closing_speed": -0.7239841853010408,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.72398418530104,
+      "own_speed": 19.595152352221064,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.72398418530104,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.72398418530104,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.48,
+    "range": 35.80098448199243,
+    "own_speed": 19.59733279037362,
+    "closing_speed": -0.7226515629392277,
+    "tangential_speed": 19.5840043713035,
+    "centripetal_requirement": 10.712924037274682,
+    "command": [
+      10.699731332613775,
+      0.20134894904976805,
+      0.6711665596576891
+    ],
+    "allocation": {
+      "closing_speed": -0.7226515629392277,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.722651562939228,
+      "own_speed": 19.59733279037362,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.722651562939228,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.722651562939228,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.5,
+    "range": 35.81499330101613,
+    "own_speed": 19.59946924257985,
+    "closing_speed": -0.721344723590003,
+    "tangential_speed": 19.58619045094228,
+    "centripetal_requirement": 10.71112461634046,
+    "command": [
+      10.695297231404478,
+      0.3184818307948754,
+      0.6755879938367929
+    ],
+    "allocation": {
+      "closing_speed": -0.721344723590003,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.721344723590002,
+      "own_speed": 19.59946924257985,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.721344723590002,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.721344723590002,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.52,
+    "range": 35.82897636793021,
+    "own_speed": 19.60159590476982,
+    "closing_speed": -0.7200607995192871,
+    "tangential_speed": 19.58836579347253,
+    "centripetal_requirement": 10.709322826267803,
+    "command": [
+      10.689607322598388,
+      0.43551553878089305,
+      0.6799448871205563
+    ],
+    "allocation": {
+      "closing_speed": -0.7200607995192871,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.720060799519286,
+      "own_speed": 19.60159590476982,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.720060799519286,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.720060799519286,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.54,
+    "range": 35.842933898548665,
+    "own_speed": 19.603751644807836,
+    "closing_speed": -0.7187839110987251,
+    "tangential_speed": 19.59056988044124,
+    "centripetal_requirement": 10.707561756153888,
+    "command": [
+      10.682647802591115,
+      0.5524362538704118,
+      0.6842358102538543
+    ],
+    "allocation": {
+      "closing_speed": -0.7187839110987251,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.718783911098726,
+      "own_speed": 19.603751644807836,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.718783911098726,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.718783911098726,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.56,
+    "range": 35.85686609953135,
+    "own_speed": 19.605924749964267,
+    "closing_speed": -0.7175151729940461,
+    "tangential_speed": 19.592790951719582,
+    "centripetal_requirement": 10.705828451717425,
+    "command": [
+      10.674421949768487,
+      0.6692306366982479,
+      0.6884605119851259
+    ],
+    "allocation": {
+      "closing_speed": -0.7175151729940461,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.717515172994046,
+      "own_speed": 19.605924749964267,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.717515172994046,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.717515172994046,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.58,
+    "range": 35.87077297582717,
+    "own_speed": 19.60812470530917,
+    "closing_speed": -0.7162348483934302,
+    "tangential_speed": 19.59503922172402,
+    "centripetal_requirement": 10.704134041372674,
+    "command": [
+      10.664912424833147,
+      0.7858838316853767,
+      0.6926174266193819
+    ],
+    "allocation": {
+      "closing_speed": -0.7162348483934302,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.71623484839343,
+      "own_speed": 19.60812470530917,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.71623484839343,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.71623484839343,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.6,
+    "range": 35.88465394311472,
+    "own_speed": 19.610342902178648,
+    "closing_speed": -0.714942529925915,
+    "tangential_speed": 19.59730608833601,
+    "centripetal_requirement": 10.702469265239245,
+    "command": [
+      10.654121291937187,
+      0.9023819202555259,
+      0.6967063845708643
+    ],
+    "allocation": {
+      "closing_speed": -0.714942529925915,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.714942529925915,
+      "own_speed": 19.610342902178648,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.714942529925915,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.714942529925915,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.62,
+    "range": 35.898508477197545,
+    "own_speed": 19.612482781257317,
+    "closing_speed": -0.713590489944944,
+    "tangential_speed": 19.599496663378243,
+    "centripetal_requirement": 10.700730636254088,
+    "command": [
+      10.642003810502855,
+      1.0187060096055207,
+      0.7007240180520693
+    ],
+    "allocation": {
+      "closing_speed": -0.713590489944944,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.713590489944943,
+      "own_speed": 19.612482781257317,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.713590489944943,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.713590489944943,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.64,
+    "range": 35.912336670598584,
+    "own_speed": 19.614552448995504,
+    "closing_speed": -0.7122909986782402,
+    "tangential_speed": 19.60161496682346,
+    "centripetal_requirement": 10.69892256891657,
+    "command": [
+      10.628674394954885,
+      1.1348519441913685,
+      0.7046773099499696
+    ],
+    "allocation": {
+      "closing_speed": -0.7122909986782402,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.71229099867824,
+      "own_speed": 19.614552448995504,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.71229099867824,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.71229099867824,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.66,
+    "range": 35.92613911025831,
+    "own_speed": 19.616597438123357,
+    "closing_speed": -0.7110037567606462,
+    "tangential_speed": 19.603708034636206,
+    "centripetal_requirement": 10.697096270985767,
+    "command": [
+      10.61409590848536,
+      1.250802871514409,
+      0.7085631231064333
+    ],
+    "allocation": {
+      "closing_speed": -0.7110037567606462,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.711003756760647,
+      "own_speed": 19.616597438123357,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.711003756760647,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.711003756760647,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.68,
+    "range": 35.93991610770479,
+    "own_speed": 19.61865810835865,
+    "closing_speed": -0.7097375358116156,
+    "tangential_speed": 19.605815938208917,
+    "centripetal_requirement": 10.69529537717874,
+    "command": [
+      10.598280065546287,
+      1.366546781742853,
+      0.7123816614180104
+    ],
+    "allocation": {
+      "closing_speed": -0.7097375358116156,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.709737535811616,
+      "own_speed": 19.61865810835865,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.709737535811616,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.709737535811616,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.7,
+    "range": 35.95366804009168,
+    "own_speed": 19.62073300138714,
+    "closing_speed": -0.7084838837125018,
+    "tangential_speed": 19.607937527905428,
+    "centripetal_requirement": 10.693518493565689,
+    "command": [
+      10.581221630788331,
+      1.4820697717307407,
+      0.7161320266469948
+    ],
+    "allocation": {
+      "closing_speed": -0.7084838837125018,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.708483883712502,
+      "own_speed": 19.62073300138714,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.708483883712502,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.708483883712502,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.72,
+    "range": 35.96739495971435,
+    "own_speed": 19.622826196886905,
+    "closing_speed": -0.707226806679589,
+    "tangential_speed": 19.61007746535298,
+    "centripetal_requirement": 10.691770661396793,
+    "command": [
+      10.562908103281659,
+      1.5973565020015799,
+      0.719812820681836
+    ],
+    "allocation": {
+      "closing_speed": -0.707226806679589,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.70722680667959,
+      "own_speed": 19.622826196886905,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.70722680667959,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.70722680667959,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.74,
+    "range": 35.98109683375307,
+    "own_speed": 19.624944357919162,
+    "closing_speed": -0.7059763185122758,
+    "tangential_speed": 19.61224205666254,
+    "centripetal_requirement": 10.69005873462703,
+    "command": [
+      10.543352819171258,
+      1.7123951819222099,
+      0.7234244977527253
+    ],
+    "allocation": {
+      "closing_speed": -0.7059763185122758,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.705976318512276,
+      "own_speed": 19.624944357919162,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.705976318512276,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.705976318512276,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.76,
+    "range": 35.99477386507778,
+    "own_speed": 19.627075846381498,
+    "closing_speed": -0.7047318772217714,
+    "tangential_speed": 19.614419676881585,
+    "centripetal_requirement": 10.688369947896827,
+    "command": [
+      10.522558812404794,
+      1.8271726846776164,
+      0.7269667001026415
+    ],
+    "allocation": {
+      "closing_speed": -0.7047318772217714,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.704731877221771,
+      "own_speed": 19.627075846381498,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.704731877221771,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.704731877221771,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.78,
+    "range": 36.00842620256898,
+    "own_speed": 19.629227479132194,
+    "closing_speed": -0.7035009933399397,
+    "tangential_speed": 19.616616879061695,
+    "centripetal_requirement": 10.686711371807588,
+    "command": [
+      10.500537150514505,
+      1.9416773409196681,
+      0.7304397092525567
+    ],
+    "allocation": {
+      "closing_speed": -0.7035009933399397,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.70350099333994,
+      "own_speed": 19.629227479132194,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.70350099333994,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.70350099333994,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.8,
+    "range": 36.02205370590467,
+    "own_speed": 19.63140635488595,
+    "closing_speed": -0.7022288670549363,
+    "tangential_speed": 19.618842730623314,
+    "centripetal_requirement": 10.685092894241043,
+    "command": [
+      10.47723795780808,
+      2.0558859387247894,
+      0.7338395636944279
+    ],
+    "allocation": {
+      "closing_speed": -0.7022288670549363,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.702228867054936,
+      "own_speed": 19.63140635488595,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.702228867054936,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.702228867054936,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.82,
+    "range": 36.03565565200211,
+    "own_speed": 19.63356206771437,
+    "closing_speed": -0.7009668619414698,
+    "tangential_speed": 19.621044949881046,
+    "centripetal_requirement": 10.683457757590794,
+    "command": [
+      10.45271566357585,
+      2.1697944206331305,
+      0.7371697287564888
+    ],
+    "allocation": {
+      "closing_speed": -0.7009668619414698,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.70096686194147,
+      "own_speed": 19.63356206771437,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.70096686194147,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.70096686194147,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.84,
+    "range": 36.04923237760055,
+    "own_speed": 19.635584375734336,
+    "closing_speed": -0.6996717907023726,
+    "tangential_speed": 19.62311476707706,
+    "centripetal_requirement": 10.681687452550076,
+    "command": [
+      10.42693240023771,
+      2.283380211398565,
+      0.7404268767532689
+    ],
+    "allocation": {
+      "closing_speed": -0.6996717907023726,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.699671790702373,
+      "own_speed": 19.635584375734336,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.699671790702373,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.699671790702373,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.86,
+    "range": 36.062781671337085,
+    "own_speed": 19.637426504950003,
+    "closing_speed": -0.6982703222829807,
+    "tangential_speed": 19.625007982019568,
+    "centripetal_requirement": 10.67973463068835,
+    "command": [
+      10.399821626656534,
+      2.3966117611289044,
+      0.743606138211908
+    ],
+    "allocation": {
+      "closing_speed": -0.6982703222829807,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.69827032228298,
+      "own_speed": 19.637426504950003,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.69827032228298,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.69827032228298,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.88,
+    "range": 36.076303978333634,
+    "own_speed": 19.639163430454314,
+    "closing_speed": -0.6969452073975708,
+    "tangential_speed": 19.62679310600638,
+    "centripetal_requirement": 10.677673850883561,
+    "command": [
+      10.371566043429915,
+      2.5095147444305677,
+      0.7467197093441127
+    ],
+    "allocation": {
+      "closing_speed": -0.6969452073975708,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.69694520739757,
+      "own_speed": 19.639163430454314,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.69694520739757,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.69694520739757,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.9,
+    "range": 36.08979973922835,
+    "own_speed": 19.640880615776982,
+    "closing_speed": -0.6956062957105834,
+    "tangential_speed": 19.628558868255507,
+    "centripetal_requirement": 10.675601583507422,
+    "command": [
+      10.342082656728767,
+      2.6220562636577385,
+      0.749760831497028
+    ],
+    "allocation": {
+      "closing_speed": -0.6956062957105834,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.695606295710583,
+      "own_speed": 19.640880615776982,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.695606295710583,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.695606295710583,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.92,
+    "range": 36.103268996441116,
+    "own_speed": 19.64260352391281,
+    "closing_speed": -0.6942843099840473,
+    "tangential_speed": 19.63032965832571,
+    "centripetal_requirement": 10.673544341165558,
+    "command": [
+      10.311406011794007,
+      2.734230865876174,
+      0.7527313828979099
+    ],
+    "allocation": {
+      "closing_speed": -0.6942843099840473,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.694284309984047,
+      "own_speed": 19.64260352391281,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.694284309984047,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.694284309984047,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.94,
+    "range": 36.11671202535278,
+    "own_speed": 19.64433612784269,
+    "closing_speed": -0.6929727954419905,
+    "tangential_speed": 19.632109683078966,
+    "centripetal_requirement": 10.671506596112362,
+    "command": [
+      10.279534691481372,
+      2.8460246006046286,
+      0.7556306660311793
+    ],
+    "allocation": {
+      "closing_speed": -0.6929727954419905,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.69297279544199,
+      "own_speed": 19.64433612784269,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.69297279544199,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.69297279544199,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.96,
+    "range": 36.130129004319826,
+    "own_speed": 19.646087436955522,
+    "closing_speed": -0.6916665314028747,
+    "tangential_speed": 19.633908143562216,
+    "centripetal_requirement": 10.669498272307534,
+    "command": [
+      10.246468648062732,
+      2.957423693199638,
+      0.7584580159041618
+    ],
+    "allocation": {
+      "closing_speed": -0.6916665314028747,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.691666531402875,
+      "own_speed": 19.646087436955522,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.691666531402875,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.691666531402875,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 258.98,
+    "range": 36.143519702255766,
+    "own_speed": 19.647883050458645,
+    "closing_speed": -0.6903291027115419,
+    "tangential_speed": 19.635751936059123,
+    "centripetal_requirement": 10.667548630311897,
+    "command": [
+      10.212178179438334,
+      3.0684053518190373,
+      0.7612107149884433
+    ],
+    "allocation": {
+      "closing_speed": -0.6903291027115419,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.690329102711543,
+      "own_speed": 19.647883050458645,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.690329102711543,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.690329102711543,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.0,
+    "range": 36.15688326677874,
+    "own_speed": 19.64970498453402,
+    "closing_speed": -0.6889748189083419,
+    "tangential_speed": 19.637622556667374,
+    "centripetal_requirement": 10.665637766196987,
+    "command": [
+      10.176682416123604,
+      3.178960505406161,
+      0.7638899041648818
+    ],
+    "allocation": {
+      "closing_speed": -0.6889748189083419,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.688974818908342,
+      "own_speed": 19.64970498453402,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.688974818908342,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.688974818908342,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.02,
+    "range": 36.170219243477526,
+    "own_speed": 19.651458550479354,
+    "closing_speed": -0.6875646507931975,
+    "tangential_speed": 19.639426621268445,
+    "centripetal_requirement": 10.663664364758894,
+    "command": [
+      10.139949993824166,
+      3.2890638699959225,
+      0.7664927571197591
+    ],
+    "allocation": {
+      "closing_speed": -0.6875646507931975,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.687564650793197,
+      "own_speed": 19.651458550479354,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.687564650793197,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.687564650793197,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.04,
+    "range": 36.18352754463028,
+    "own_speed": 19.653143008199894,
+    "closing_speed": -0.6861918632114594,
+    "tangential_speed": 19.641160119188957,
+    "centripetal_requirement": 10.661624142416393,
+    "command": [
+      10.1020753803004,
+      3.398730498601395,
+      0.7690257121657335
+    ],
+    "allocation": {
+      "closing_speed": -0.6861918632114594,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.686191863211459,
+      "own_speed": 19.653143008199894,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.686191863211459,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.686191863211459,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.06,
+    "range": 36.19680854185234,
+    "own_speed": 19.654815075562812,
+    "closing_speed": -0.6848249188659152,
+    "tangential_speed": 19.642880911034194,
+    "centripetal_requirement": 10.659579836684859,
+    "command": [
+      10.06303430469553,
+      3.507938604731102,
+      0.7714861468465907
+    ],
+    "allocation": {
+      "closing_speed": -0.6848249188659152,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.684824918865916,
+      "own_speed": 19.654815075562812,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.684824918865916,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.684824918865916,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.08,
+    "range": 36.21006245865647,
+    "own_speed": 19.656499538824274,
+    "closing_speed": -0.6834726437132658,
+    "tangential_speed": 19.644613492382447,
+    "centripetal_requirement": 10.657557956596058,
+    "command": [
+      10.022840834068052,
+      3.61667909180798,
+      0.7738744670725118
+    ],
+    "allocation": {
+      "closing_speed": -0.6834726437132658,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.683472643713266,
+      "own_speed": 19.656499538824274,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.683472643713266,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.683472643713266,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.1,
+    "range": 36.22328957232946,
+    "own_speed": 19.65819805546298,
+    "closing_speed": -0.6821334418018332,
+    "tangential_speed": 19.646359580222086,
+    "centripetal_requirement": 10.6555602572945,
+    "command": [
+      9.981499276931718,
+      3.7249396736772624,
+      0.7761903635950343
+    ],
+    "allocation": {
+      "closing_speed": -0.6821334418018332,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.682133441801833,
+      "own_speed": 19.65819805546298,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.682133441801833,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.682133441801833,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.12,
+    "range": 36.23648994267632,
+    "own_speed": 19.659918139704303,
+    "closing_speed": -0.680780253984926,
+    "tangential_speed": 19.648127633585307,
+    "centripetal_requirement": 10.653595867490528,
+    "command": [
+      9.93899036206101,
+      3.832698981378921,
+      0.7784317149947498
+    ],
+    "allocation": {
+      "closing_speed": -0.680780253984926,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.680780253984926,
+      "own_speed": 19.659918139704303,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.680780253984926,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.680780253984926,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.14,
+    "range": 36.24966247589555,
+    "own_speed": 19.661670080435293,
+    "closing_speed": -0.6793781953208939,
+    "tangential_speed": 19.6499291504984,
+    "centripetal_requirement": 10.651677539793914,
+    "command": [
+      9.895288054590313,
+      3.9399318010026048,
+      0.7805961560409977
+    ],
+    "allocation": {
+      "closing_speed": -0.6793781953208939,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.679378195320893,
+      "own_speed": 19.661670080435293,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.679378195320893,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.679378195320893,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.16,
+    "range": 36.26280676444291,
+    "own_speed": 19.663373046791854,
+    "closing_speed": -0.6779250559531678,
+    "tangential_speed": 19.651683317105718,
+    "centripetal_requirement": 10.64971775914721,
+    "command": [
+      9.850397277306067,
+      4.0466237158897576,
+      0.7826835131726123
+    ],
+    "allocation": {
+      "closing_speed": -0.6779250559531678,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.677925055953168,
+      "own_speed": 19.663373046791854,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.677925055953168,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.677925055953168,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.18,
+    "range": 36.27592181396047,
+    "own_speed": 19.66503533949657,
+    "closing_speed": -0.676483686264429,
+    "tangential_speed": 19.653396264408524,
+    "centripetal_requirement": 10.647723487407553,
+    "command": [
+      9.804382952128789,
+      4.152785460172973,
+      0.7846985108006983
+    ],
+    "allocation": {
+      "closing_speed": -0.676483686264429,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.67648368626443,
+      "own_speed": 19.66503533949657,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.67648368626443,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.67648368626443,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.2,
+    "range": 36.28900851294541,
+    "own_speed": 19.666634390466005,
+    "closing_speed": -0.6750451847596606,
+    "tangential_speed": 19.65504571978384,
+    "centripetal_requirement": 10.645670357981272,
+    "command": [
+      9.757243558363458,
+      4.258401720927519,
+      0.7866400845601549
+    ],
+    "allocation": {
+      "closing_speed": -0.6750451847596606,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.67504518475966,
+      "own_speed": 19.666634390466005,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.67504518475966,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.67504518475966,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.22,
+    "range": 36.30206606081763,
+    "own_speed": 19.668195019902296,
+    "closing_speed": -0.6735966460311297,
+    "tangential_speed": 19.65665696143078,
+    "centripetal_requirement": 10.643586022130187,
+    "command": [
+      9.70897416544075,
+      4.3634553036426125,
+      0.7885073430756409
+    ],
+    "allocation": {
+      "closing_speed": -0.6735966460311297,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.673596646031129,
+      "own_speed": 19.668195019902296,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.673596646031129,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.673596646031129,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.24,
+    "range": 36.315095065107315,
+    "own_speed": 19.6696903003013,
+    "closing_speed": -0.6721550660530752,
+    "tangential_speed": 19.65820246301646,
+    "centripetal_requirement": 10.641440518993843,
+    "command": [
+      9.65959730846062,
+      4.467941088063211,
+      0.7903012247612852
+    ],
+    "allocation": {
+      "closing_speed": -0.6721550660530752,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.672155066053076,
+      "own_speed": 19.6696903003013,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.672155066053076,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.672155066053076,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.26,
+    "range": 36.328095380065335,
+    "own_speed": 19.671139590762795,
+    "closing_speed": -0.670724208598864,
+    "tangential_speed": 19.659701468620394,
+    "centripetal_requirement": 10.63925476388627,
+    "command": [
+      9.609123425837735,
+      4.571849013734797,
+      0.7920219180088921
+    ],
+    "allocation": {
+      "closing_speed": -0.670724208598864,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.670724208598864,
+      "own_speed": 19.671139590762795,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.670724208598864,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.670724208598864,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.28,
+    "range": 36.34106734316171,
+    "own_speed": 19.672590178629356,
+    "closing_speed": -0.6693106975829918,
+    "tangential_speed": 19.661201070290826,
+    "centripetal_requirement": 10.637079639851153,
+    "command": [
+      9.557565468989521,
+      4.6751707445841015,
+      0.7936696898099013
+    ],
+    "allocation": {
+      "closing_speed": -0.6693106975829918,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.669310697582992,
+      "own_speed": 19.672590178629356,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.669310697582992,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.669310697582992,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.3,
+    "range": 36.35401118187034,
+    "own_speed": 19.674064266645324,
+    "closing_speed": -0.6678988519976756,
+    "tangential_speed": 19.662724020124745,
+    "centripetal_requirement": 10.634939675773618,
+    "command": [
+      9.504916411842993,
+      4.7778884497700025,
+      0.7952432847157216
+    ],
+    "allocation": {
+      "closing_speed": -0.6678988519976756,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.667898851997675,
+      "own_speed": 19.674064266645324,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.667898851997675,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.667898851997675,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.32,
+    "range": 36.36692684636337,
+    "own_speed": 19.675560422733938,
+    "closing_speed": -0.6664835798060303,
+    "tangential_speed": 19.664269058027635,
+    "centripetal_requirement": 10.632833486868323,
+    "command": [
+      9.45117898688124,
+      4.879988673255586,
+      0.7967422827384943
+    ],
+    "allocation": {
+      "closing_speed": -0.6664835798060303,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.66648357980603,
+      "own_speed": 19.675560422733938,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.66648357980603,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.66648357980603,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.34,
+    "range": 36.379814341120735,
+    "own_speed": 19.677081287954152,
+    "closing_speed": -0.6650745716263081,
+    "tangential_speed": 19.665838497936758,
+    "centripetal_requirement": 10.630763538278607,
+    "command": [
+      9.396369168188743,
+      4.981464730930856,
+      0.7981674059707311
+    ],
+    "allocation": {
+      "closing_speed": -0.6650745716263081,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.665074571626308,
+      "own_speed": 19.677081287954152,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.665074571626308,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.665074571626308,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.36,
+    "range": 36.392673689546974,
+    "own_speed": 19.678625726015138,
+    "closing_speed": -0.6636596768961546,
+    "tangential_speed": 19.667431614164748,
+    "centripetal_requirement": 10.628729001819654,
+    "command": [
+      9.34048369846024,
+      5.082300020199265,
+      0.7995176596811756
+    ],
+    "allocation": {
+      "closing_speed": -0.6636596768961546,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.663659676896154,
+      "own_speed": 19.678625726015138,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.663659676896154,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.663659676896154,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.38,
+    "range": 36.405504824958705,
+    "own_speed": 19.680193530027456,
+    "closing_speed": -0.662248626261589,
+    "tangential_speed": 19.669047870610036,
+    "centripetal_requirement": 10.62672928164204,
+    "command": [
+      9.283538738057619,
+      5.182488165412913,
+      0.8007937827904188
+    ],
+    "allocation": {
+      "closing_speed": -0.662248626261589,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.662248626261588,
+      "own_speed": 19.680193530027456,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.662248626261588,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.662248626261588,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.4,
+    "range": 36.418307830401844,
+    "own_speed": 19.681785793950013,
+    "closing_speed": -0.6608273427437646,
+    "tangential_speed": 19.67068883547332,
+    "centripetal_requirement": 10.62476601230226,
+    "command": [
+      9.225529730031841,
+      5.282011475673797,
+      0.8019947649093547
+    ],
+    "allocation": {
+      "closing_speed": -0.6608273427437646,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.660827342743765,
+      "own_speed": 19.681785793950013,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.660827342743765,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.660827342743765,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.42,
+    "range": 36.43108168556586,
+    "own_speed": 19.683408109922965,
+    "closing_speed": -0.659361603313997,
+    "tangential_speed": 19.67236124866195,
+    "centripetal_requirement": 10.622846733952125,
+    "command": [
+      9.166435163109332,
+      5.380841674345467,
+      0.8031183389417739
+    ],
+    "allocation": {
+      "closing_speed": -0.659361603313997,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.659361603313997,
+      "own_speed": 19.683408109922965,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.659361603313997,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.659361603313997,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.44,
+    "range": 36.44382623683335,
+    "own_speed": 19.68498543236423,
+    "closing_speed": -0.6578692726300323,
+    "tangential_speed": 19.673989414770993,
+    "centripetal_requirement": 10.62088972154406,
+    "command": [
+      9.10627904131521,
+      5.478975865932568,
+      0.804165974599284
+    ],
+    "allocation": {
+      "closing_speed": -0.6578692726300323,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.657869272630032,
+      "own_speed": 19.68498543236423,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.657869272630032,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.657869272630032,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.46,
+    "range": 36.45654109750143,
+    "own_speed": 19.686514592153955,
+    "closing_speed": -0.6563956029256752,
+    "tangential_speed": 19.675568647425425,
+    "centripetal_requirement": 10.618890052245863,
+    "command": [
+      9.045108477951409,
+      5.576426061016476,
+      0.8051411392802368
+    ],
+    "allocation": {
+      "closing_speed": -0.6563956029256752,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.656395602925675,
+      "own_speed": 19.686514592153955,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.656395602925675,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.656395602925675,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.48,
+    "range": 36.46922700598217,
+    "own_speed": 19.688035702229033,
+    "closing_speed": -0.6549598614349558,
+    "tangential_speed": 19.6771384452149,
+    "centripetal_requirement": 10.616890161358294,
+    "command": [
+      8.982947693474053,
+      5.673192377380101,
+      0.8060450572613853
+    ],
+    "allocation": {
+      "closing_speed": -0.6549598614349558,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.654959861434955,
+      "own_speed": 19.688035702229033,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.654959861434955,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.654959861434955,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.5,
+    "range": 36.48188440542206,
+    "own_speed": 19.68956560388729,
+    "closing_speed": -0.6535265650787074,
+    "tangential_speed": 19.678716845834177,
+    "centripetal_requirement": 10.614909372416168,
+    "command": [
+      8.91977464018312,
+      5.76924617945597,
+      0.8068749357964528
+    ],
+    "allocation": {
+      "closing_speed": -0.6535265650787074,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.653526565078707,
+      "own_speed": 19.68956560388729,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.653526565078707,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.653526565078707,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.52,
+    "range": 36.49451311834869,
+    "own_speed": 19.691107899114368,
+    "closing_speed": -0.6520877353881771,
+    "tangential_speed": 19.680307718120684,
+    "centripetal_requirement": 10.61295188742186,
+    "command": [
+      8.85559100022764,
+      5.864572846893813,
+      0.80763016447518
+    ],
+    "allocation": {
+      "closing_speed": -0.6520877353881771,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.652087735388177,
+      "own_speed": 19.691107899114368,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.652087735388177,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.652087735388177,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.54,
+    "range": 36.50711301933993,
+    "own_speed": 19.692664467090346,
+    "closing_speed": -0.6506232150703507,
+    "tangential_speed": 19.68191360730491,
+    "centripetal_requirement": 10.611020461689144,
+    "command": [
+      8.790388705241586,
+      5.959150716289818,
+      0.8083093595271448
+    ],
+    "allocation": {
+      "closing_speed": -0.6506232150703507,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.65062321507035,
+      "own_speed": 19.692664467090346,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.65062321507035,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.65062321507035,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.56,
+    "range": 36.519683088397684,
+    "own_speed": 19.69422451710989,
+    "closing_speed": -0.6491326931615233,
+    "tangential_speed": 19.683523721046523,
+    "centripetal_requirement": 10.6091037301496,
+    "command": [
+      8.724176489927718,
+      6.052968843177768,
+      0.8089127719805379
+    ],
+    "allocation": {
+      "closing_speed": -0.6491326931615233,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.649132693161523,
+      "own_speed": 19.69422451710989,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.649132693161523,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.649132693161523,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.58,
+    "range": 36.53222320001,
+    "own_speed": 19.69570411781362,
+    "closing_speed": -0.6476155734824199,
+    "tangential_speed": 19.685054096076126,
+    "centripetal_requirement": 10.607111224628053,
+    "command": [
+      8.656963226468381,
+      6.1460158811452725,
+      0.8094404764710296
+    ],
+    "allocation": {
+      "closing_speed": -0.6476155734824199,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.64761557348242,
+      "own_speed": 19.69570411781362,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.64761557348242,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.64761557348242,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.6,
+    "range": 36.54473323664822,
+    "own_speed": 19.697103290564275,
+    "closing_speed": -0.6461104962418468,
+    "tangential_speed": 19.686503479942903,
+    "centripetal_requirement": 10.605041682918843,
+    "command": [
+      8.588789698572494,
+      6.238303411275191,
+      0.8098955245944672
+    ],
+    "allocation": {
+      "closing_speed": -0.6461104962418468,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.646110496241846,
+      "own_speed": 19.697103290564275,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.646110496241846,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.646110496241846,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.62,
+    "range": 36.55721326613264,
+    "own_speed": 19.698480155264193,
+    "closing_speed": -0.6446122285112987,
+    "tangential_speed": 19.687930198530037,
+    "centripetal_requirement": 10.60295796291686,
+    "command": [
+      8.519660594087423,
+      6.3298185868232055,
+      0.8102774307814065
+    ],
+    "allocation": {
+      "closing_speed": -0.6446122285112987,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.6446122285113,
+      "own_speed": 19.698480155264193,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.6446122285113,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.6446122285113,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.64,
+    "range": 36.56966370563511,
+    "own_speed": 19.699857076891906,
+    "closing_speed": -0.6431372501157665,
+    "tangential_speed": 19.689356092251508,
+    "centripetal_requirement": 10.600883465814984,
+    "command": [
+      8.449597911404615,
+      6.420561782001515,
+      0.8105874807138982
+    ],
+    "allocation": {
+      "closing_speed": -0.6431372501157665,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.643137250115766,
+      "own_speed": 19.699857076891906,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.643137250115766,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.643137250115766,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.66,
+    "range": 36.58208468272625,
+    "own_speed": 19.70124436936415,
+    "closing_speed": -0.641640886549101,
+    "tangential_speed": 19.690792941730688,
+    "centripetal_requirement": 10.59883082215904,
+    "command": [
+      8.378575139713385,
+      6.510496645741631,
+      0.8108223062036128
+    ],
+    "allocation": {
+      "closing_speed": -0.641640886549101,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.641640886549101,
+      "own_speed": 19.70124436936415,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.641640886549101,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.641640886549101,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.68,
+    "range": 36.59447516302619,
+    "own_speed": 19.70264035484707,
+    "closing_speed": -0.6401135150694546,
+    "tangential_speed": 19.69223937596417,
+    "centripetal_requirement": 10.596798831318608,
+    "command": [
+      8.30659429865718,
+      6.599607230051623,
+      0.8109816151615584
+    ],
+    "allocation": {
+      "closing_speed": -0.6401135150694546,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.640113515069455,
+      "own_speed": 19.70264035484707,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.640113515069455,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.640113515069455,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.7,
+    "range": 36.60683463536214,
+    "own_speed": 19.70395293277064,
+    "closing_speed": -0.6385337830040898,
+    "tangential_speed": 19.693603930840165,
+    "centripetal_requirement": 10.594689206210479,
+    "command": [
+      8.23364896863546,
+      6.687869689809557,
+      0.8110639466368482
+    ],
+    "allocation": {
+      "closing_speed": -0.6385337830040898,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.638533783004089,
+      "own_speed": 19.70395293277064,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.638533783004089,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.638533783004089,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.72,
+    "range": 36.61916302441966,
+    "own_speed": 19.705178132674277,
+    "closing_speed": -0.6369932220969128,
+    "tangential_speed": 19.694879661359373,
+    "centripetal_requirement": 10.59249455310494,
+    "command": [
+      8.159820185656908,
+      6.77533132416394,
+      0.8110763172998139
+    ],
+    "allocation": {
+      "closing_speed": -0.6369932220969128,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.636993222096912,
+      "own_speed": 19.705178132674277,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.636993222096912,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.636993222096912,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.74,
+    "range": 36.631460933420584,
+    "own_speed": 19.706376973864938,
+    "closing_speed": -0.6354632411322572,
+    "tangential_speed": 19.696128551196146,
+    "centripetal_requirement": 10.590281414392365,
+    "command": [
+      8.08509514293367,
+      6.861965252061157,
+      0.8110164996417176
+    ],
+    "allocation": {
+      "closing_speed": -0.6354632411322572,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.635463241132257,
+      "own_speed": 19.706376973864938,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.635463241132257,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.635463241132257,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.76,
+    "range": 36.64372823748332,
+    "own_speed": 19.7075926300973,
+    "closing_speed": -0.6339351548300524,
+    "tangential_speed": 19.69739407874392,
+    "centripetal_requirement": 10.588096576277382,
+    "command": [
+      8.009476655673462,
+      6.947757042739794,
+      0.8108838723343355
+    ],
+    "allocation": {
+      "closing_speed": -0.6339351548300524,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.633935154830052,
+      "own_speed": 19.7075926300973,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.633935154830052,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.633935154830052,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.78,
+    "range": 36.65596528122028,
+    "own_speed": 19.708821382426297,
+    "closing_speed": -0.6324188052306086,
+    "tangential_speed": 19.69867220751629,
+    "centripetal_requirement": 10.585935570437032,
+    "command": [
+      7.932981669947171,
+      7.032704361641981,
+      0.8106792435023368
+    ],
+    "allocation": {
+      "closing_speed": -0.6324188052306086,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.632418805230609,
+      "own_speed": 19.708821382426297,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.632418805230609,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.632418805230609,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.8,
+    "range": 36.66817200965827,
+    "own_speed": 19.71006807905548,
+    "closing_speed": -0.6308938416411367,
+    "tangential_speed": 19.699968442654445,
+    "centripetal_requirement": 10.583804301435036,
+    "command": [
+      7.855604593994479,
+      7.116785107063974,
+      0.8104011814704493
+    ],
+    "allocation": {
+      "closing_speed": -0.6308938416411367,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.630893841641136,
+      "own_speed": 19.71006807905548,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.630893841641136,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.630893841641136,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.82,
+    "range": 36.68034810092722,
+    "own_speed": 19.711336504665574,
+    "closing_speed": -0.6293389568192316,
+    "tangential_speed": 19.70128724925332,
+    "centripetal_requirement": 10.581707627463324,
+    "command": [
+      7.777339796827777,
+      7.199975979851079,
+      0.8100482906600923
+    ],
+    "allocation": {
+      "closing_speed": -0.6293389568192316,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.629338956819232,
+      "own_speed": 19.711336504665574,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.629338956819232,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.629338956819232,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.84,
+    "range": 36.69249246257439,
+    "own_speed": 19.71262171353934,
+    "closing_speed": -0.6277455747943435,
+    "tangential_speed": 19.702623944907153,
+    "centripetal_requirement": 10.579640800100407,
+    "command": [
+      7.698191511362636,
+      7.2822618915020865,
+      0.809620405203231
+    ],
+    "allocation": {
+      "closing_speed": -0.6277455747943435,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.627745574794343,
+      "own_speed": 19.71262171353934,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.627745574794343,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.627745574794343,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.86,
+    "range": 36.70460454445513,
+    "own_speed": 19.713841625279017,
+    "closing_speed": -0.6260990481042118,
+    "tangential_speed": 19.70389686352795,
+    "centripetal_requirement": 10.577516266067429,
+    "command": [
+      7.618160238452184,
+      7.363623143162407,
+      0.8091166583814756
+    ],
+    "allocation": {
+      "closing_speed": -0.6260990481042118,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.626099048104212,
+      "own_speed": 19.713841625279017,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.626099048104212,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.626099048104212,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.88,
+    "range": 36.71668410263113,
+    "own_speed": 19.71497925668522,
+    "closing_speed": -0.6244929423430914,
+    "tangential_speed": 19.705086035247145,
+    "centripetal_requirement": 10.575312699020854,
+    "command": [
+      7.537323950845392,
+      7.444115380354978,
+      0.8085444612839969
+    ],
+    "allocation": {
+      "closing_speed": -0.6244929423430914,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.62449294234309,
+      "own_speed": 19.71497925668522,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.62449294234309,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.62449294234309,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.9,
+    "range": 36.7287314571419,
+    "own_speed": 19.71601819258769,
+    "closing_speed": -0.6228667423767013,
+    "tangential_speed": 19.706176960326165,
+    "centripetal_requirement": 10.573014503504677,
+    "command": [
+      7.4556498648850145,
+      7.523688053308277,
+      0.8078991242966904
+    ],
+    "allocation": {
+      "closing_speed": -0.6228667423767013,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.6228667423767,
+      "own_speed": 19.71601819258769,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.6228667423767,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.6228667423767,
+      "allocation_limited": false
+    }
+  },
+  {
+    "stamp": 259.92,
+    "range": 36.74074667383679,
+    "own_speed": 19.71698103071923,
+    "closing_speed": -0.6212594152254164,
+    "tangential_speed": 19.707191015077104,
+    "centripetal_requirement": 10.570644661974105,
+    "command": [
+      7.373176141323498,
+      7.602360143442975,
+      0.8071836246618224
+    ],
+    "allocation": {
+      "closing_speed": -0.6212594152254164,
+      "desired_closing_speed": 10.0,
+      "closing_speed_error": 10.621259415225417,
+      "own_speed": 19.71698103071923,
+      "startup_reserve_enabled": false,
+      "lateral_raw": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_allocated": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "lateral_limit": 20.0,
+      "forward_desired": 10.621259415225417,
+      "forward_reserve": 0.0,
+      "forward_available": 20.0,
+      "forward_allocated": 10.621259415225417,
+      "allocation_limited": false
+    }
+  }
+]

@@ -15,11 +15,11 @@ from target_config import load_target_config  # noqa: E402
 def test_defaults():
     config = load_target_config(PACKAGE / 'config/targets.yaml')
     assert config['tracked_target'] == 'target_drone'
-    assert config['targets']['target_point']['position'] == {'x': 0, 'y': 0, 'z': 20}
+    assert config['targets']['target_point']['position'] == {'x': 0, 'y': 0, 'z': 50}
     drone = config['targets']['target_drone']
     assert drone['position'] == {'x': 200, 'y': 0, 'z': 50}
     assert drone['motion'] == {
-        'mode': 'straight', 'speed': 10,
+        'mode': 'sine', 'speed': 10,
         'scenario': {'start_distance': 200, 'route_offset': 0, 'amplitude': 50, 'wavelength': 200},
         'line': {'direction': {'x': 1, 'y': 0}, 'length': 40},
         'circle': {'radius': 2},

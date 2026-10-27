@@ -7,7 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pn_math import geometry, acceleration
 from velocity_guidance import Guidance
 from bearing_only_guidance_msgs.msg import TruthSnapshot
-from px4_msgs.msg import VehicleControlMode
+from px4_msgs.msg import VehicleControlMode, VehicleLocalPosition
+from camera_up import CameraModel, default_camera
+from functools import partial
+config = default_camera().config
+config["tilt_deg"] = 90.
+Guidance = partial(Guidance, camera=CameraModel(config))
 
 
 @pytest.mark.parametrize('r,v', [((10,0,0),(-2,0,0)), ((10,0,0),(-2,3,0)),
@@ -35,11 +40,13 @@ def test_signs_vertical_and_acceleration():
     assert geometry((10,0,0),(0,3,-2))[3][2:4] == pytest.approx((.3,.2))
     geo = geometry((0,0,-10),(2,3,1))
     assert not geo[3][4] and all(math.isnan(x) for x in geo[3][2:4])
-    assert all(math.isfinite(x) for x in acceleration(geo,3,2,5))
+    config = dict(gain=3, closing_speed=2, closing_speed_gain=1,
+                  forward_accel_min=0, forward_accel_max=5, startup_speed=2)
+    assert all(math.isfinite(x) for x in acceleration(geo, (0,0,0), config, 5)[0])
     for v in ((0,0,0), (2,3,0), (-2,0,0)):
-        assert acceleration(geometry((10,0,0),v),3,2,5) == pytest.approx((2,0,0))
-    geo = geometry((10,0,0),(-10,20,0))
-    a = acceleration(geo,3,2,5)
+        command, _, diag = acceleration(geometry((10,0,0),v), (0,0,0), config, 5)
+        assert command == pytest.approx((max(2+v[0],0),0,0))
+    a, _, _ = acceleration(geometry((10,0,0),(-10,20,0)), (10,-20,0), config, 5)
     assert math.hypot(*a) == pytest.approx(5)
     assert a[1] > 0
 
@@ -48,6 +55,9 @@ def feed(g, t, offboard=False, r=(10.,0.,0.), v=(0.,0.,0.), epoch=0, run='test')
     m = VehicleControlMode(); m.timestamp=t//1000
     m.flag_armed=True; m.flag_control_offboard_enabled=offboard
     g.control_mode(m)
+    local = VehicleLocalPosition(); local.timestamp_sample=t//1000
+    local.xy_valid=local.z_valid=True; local.x=1.; local.y=2.; local.z=-3.
+    g.position(local)
     s = TruthSnapshot(); s.run_id=run; s.epoch=epoch
     s.header.stamp.sec,s.header.stamp.nanosec=divmod(t,10**9)
     s.x500_valid=s.target_point_valid=True; s.x500.pose.orientation.w=1.
@@ -58,31 +68,43 @@ def feed(g, t, offboard=False, r=(10.,0.,0.), v=(0.,0.,0.), epoch=0, run='test')
     return s
 
 
+def tick(g, now):
+    result = g.tick(now)
+    if result[2] is not None:
+        g.published(result[2])
+    return result
+
+
 def prime(g):
     for t in range(10**9,2_040_000_000,20_000_000):
         feed(g,t)
-        status,hb,sp,sight=g.tick(t)
+        status,hb,sp,sight=tick(g, t)
         assert hb.acceleration and not any((hb.position,hb.velocity,hb.attitude,hb.body_rate,hb.thrust_and_torque,hb.direct_actuator))
         assert sp is None
     assert status.ready
 
 
 def test_manual_gate_nan_preview_and_crossing():
-    g=Guidance(method='pn_truth'); prime(g)
+    from static_constraints import load_limits
+    limits=load_limits()
+    limits['methods']['pn_truth']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
+        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.,
+        legacy_forward_accel=2.,legacy_accel_max=5.)
+    g=Guidance(method='pn_truth',limits=limits); prime(g)
     feed(g,2_040_000_000,True)
-    status,hb,sp,sight=g.tick(2_040_000_000)
+    status,hb,sp,sight=tick(g, 2_040_000_000)
     assert status.setpoint_published
     assert tuple(sp.acceleration)==pytest.approx((2,0,0))
     assert all(math.isnan(x) for a in (sp.position,sp.velocity,sp.jerk) for x in a)
     assert sight.header.frame_id=='gazebo_world_ned'
     assert g.diagnostic.header.stamp==sight.header.stamp
     feed(g,2_060_000_000,True,r=(0.,0.,0.))
-    assert g.tick(2_060_000_000)[2] is not None
+    assert tick(g, 2_060_000_000)[2] is not None
     assert g.diagnostic.header.stamp.nanosec==40_000_000
     feed(g,2_080_000_000,True,r=(-1.,0.,0.),v=(-2.,0.,0.))
-    sp=g.tick(2_080_000_000)[2]
+    sp=tick(g, 2_080_000_000)[2]
     assert tuple(sp.acceleration)==pytest.approx((-2,0,0))
-    assert sp.yaw==pytest.approx(math.pi)
+    assert g.state=='tracking' and g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi)
     from rclpy.serialization import serialize_message
     for msg in (sp,g.diagnostic,g.acceleration_preview): assert serialize_message(msg)
 
@@ -90,57 +112,53 @@ def test_manual_gate_nan_preview_and_crossing():
 @pytest.mark.parametrize('fault',['stale','clock','epoch','run','sample_time','invalid'])
 def test_fault_latch(fault):
     g=Guidance(method='pn_truth'); prime(g)
-    feed(g,2_040_000_000,True); g.tick(2_040_000_000)
+    feed(g,2_040_000_000,True); tick(g, 2_040_000_000)
     t=2_060_000_000
     if fault=='stale':
         for t in range(2_060_000_000,2_581_000_000,20_000_000):
-            feed(g,t,True,r=(0.,0.,0.)); result=g.tick(t)
-    elif fault=='clock': result=g.tick(1_900_000_000)
+            feed(g,t,True,r=(0.,0.,0.)); result=tick(g, t)
+    elif fault=='clock': result=tick(g, 1_900_000_000)
     else:
         s=feed(g,t,True,epoch=int(fault=='epoch'),run='new' if fault=='run' else 'test')
         if fault=='sample_time': s.header.stamp.sec=1; g.truth(s)
         if fault=='invalid': s.x500_valid=False; g.truth(s)
-        result=g.tick(t)
+        result=tick(g, t)
     assert result[1] is None and result[2] is None and g.locked
-    feed(g,2_600_000_000,True); assert g.tick(2_600_000_000)[1] is None
+    feed(g,2_600_000_000,True); assert tick(g, 2_600_000_000)[1] is None
     feed(g,2_620_000_000,False)
-    status,hb,sp,_=g.tick(2_620_000_000)
+    status,hb,sp,_=tick(g, 2_620_000_000)
     assert hb is not None and not status.ready and sp is None
 
 
 def test_future_sample_deferred():
     g=Guidance(method='pn_truth'); prime(g)
     feed(g,2_040_000_000,r=(0.,10.,0.))
-    assert g.tick(2_036_000_000)[3].vector.x==pytest.approx(1)
-    assert g.tick(2_040_000_000)[3].vector.y==pytest.approx(1)
+    assert tick(g, 2_036_000_000)[3].vector.x==pytest.approx(1)
+    assert tick(g, 2_040_000_000)[3].vector.y==pytest.approx(1)
     g=Guidance(method='pn_truth'); feed(g,10**9)
-    assert g.tick(900_000_000)[1] is None
-    assert g.tick(1_000_000_000)[1] is not None
+    assert tick(g, 900_000_000)[1] is None
+    assert tick(g, 1_000_000_000)[1] is not None
 
-
-@pytest.mark.parametrize('name',['pn_gain','pn_forward_accel','pn_accel_max'])
-@pytest.mark.parametrize('value',[0,-1,math.nan,math.inf])
-def test_parameter_validation(name,value):
-    with pytest.raises(ValueError): Guidance(method='pn_truth',**{name:value})
 
 
 def test_vertical_holds_heading_and_default_uses_no_truth_for_control():
     from test_velocity_guidance import feed as velocity_feed
     g=Guidance(method='pn_truth'); prime(g)
-    feed(g,2_040_000_000,True,r=(0.,10.,0.)); g.tick(2_040_000_000)
+    feed(g,2_040_000_000,True,r=(0.,10.,0.)); tick(g, 2_040_000_000)
     feed(g,2_060_000_000,True,r=(0.,0.,-10.))
-    assert g.tick(2_060_000_000)[2].yaw==pytest.approx(math.pi/2)
+    assert tick(g, 2_060_000_000)[2] is not None
+    assert g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi/2)
     assert not g.diagnostic.angle_rates_valid
     g=Guidance()
     velocity_feed(g,10**9)
-    initial=g.tick(10**9)[3]
+    initial=tick(g, 10**9)[3]
     s=TruthSnapshot(); s.run_id='truth'; s.x500_valid=s.target_point_valid=True
     s.header.stamp.sec=1; s.target_point.pose.position.x=10.
     g.truth(s)
-    status,hb,sp,sight=g.tick(10**9)
+    status,hb,sp,sight=tick(g, 10**9)
     assert hb.velocity and sight==initial and g.diagnostic is not None
     s.epoch=1; g.truth(s)
-    assert g.tick(10**9)[1].velocity
+    assert tick(g, 10**9)[1].velocity
 
 
 def test_integrated_pn_layout():

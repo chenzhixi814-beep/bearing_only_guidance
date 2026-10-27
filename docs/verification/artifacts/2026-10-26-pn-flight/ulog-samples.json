@@ -1,0 +1,223 @@
+{
+  "session": "/home/lazzzy/.ros/log/2026-10-26-02-18-30-812055-lazzy-3436826",
+  "ulog": "/home/lazzzy/.ros/log/2026-10-26-02-18-30-812055-lazzy-3436826/px4_rootfs/log/2026-10-26/07_18_48.ulg",
+  "config": {
+    "accel_max": 20.0,
+    "acceleration_decoupled": false,
+    "default_method": "pn_truth",
+    "enable_fov_constraints": false,
+    "hover_thrust": 0.2960132418303571,
+    "jerk_max": 50.0,
+    "methods": {
+      "parallel_truth": {
+        "closing_speed": 1.0,
+        "velocity_gain": 1.0
+      },
+      "pn_truth": {
+        "closing_speed": 10.0,
+        "closing_speed_gain": 1.0,
+        "forward_accel_max": 20.0,
+        "forward_accel_min": 2.0,
+        "gain": 3.0,
+        "startup_speed": 2.0
+      },
+      "pursuit_truth": {
+        "speed": 1.0,
+        "velocity_gain": 1.0
+      },
+      "velocity_los": {
+        "speed": 1.0
+      }
+    },
+    "solver_budget_ms": 18.0,
+    "solver_maxiter": 40,
+    "speed_max": 40.0,
+    "thrust_calibration": {
+      "base_sdf": "/home/lazzzy/.ros/log/2026-10-26-02-18-30-812055-lazzy-3436826/camera_models/x500_base/model.sdf",
+      "hover_thrust": 0.2960132418303571,
+      "mass_kg": 2.0643076923076924,
+      "max_rot_velocity": 1000.0,
+      "motor_constant": 1.709716e-05,
+      "motor_min": 0.0,
+      "thrust_model_factor": 1.0
+    },
+    "thrust_max": 1.0,
+    "thrust_min": 0.12,
+    "tilt_max_deg": 65.0,
+    "yaw_rate_max": 1.5
+  },
+  "target": {
+    "tracked_target": "target_point",
+    "targets": {
+      "target_point": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 50.0
+        }
+      },
+      "target_drone": {
+        "position": {
+          "x": 200.0,
+          "y": 0.0,
+          "z": 50.0
+        },
+        "motion": {
+          "mode": "straight",
+          "speed": 10.0,
+          "scenario": {
+            "start_distance": 200.0,
+            "route_offset": 0.0,
+            "amplitude": 50.0,
+            "wavelength": 200.0
+          },
+          "line": {
+            "direction": {
+              "x": 1.0,
+              "y": 0.0
+            },
+            "length": 40.0
+          },
+          "circle": {
+            "radius": 2.0
+          }
+        }
+      }
+    }
+  },
+  "note": "Last groundtruth sample at or before each setpoint, not exact ROS snapshot alignment. LOS projection assumes target NED (0,0,-50).",
+  "samples": [
+    {
+      "time_s": 29.124,
+      "truth_stamp_us": 32408000,
+      "setpoint_stamp_us": 32420000,
+      "position_ned_m": [
+        209.8529052734375,
+        531.2723388671875,
+        -247.98509216308594
+      ],
+      "velocity_ned_m_s": [
+        33.044952392578125,
+        16.809919357299805,
+        -4.53372049331665
+      ],
+      "trajectory_acceleration_ned_m_s2": [
+        -6.934616565704346,
+        -17.576213836669922,
+        6.556509971618652
+      ],
+      "approx_forward_accel_m_s2": 19.999997916706363,
+      "approx_closing_speed_m_s": -27.727561697270396
+    },
+    {
+      "time_s": 29.904,
+      "truth_stamp_us": 33188000,
+      "setpoint_stamp_us": 33200000,
+      "position_ned_m": [
+        234.63394165039062,
+        543.3700561523438,
+        -249.25755310058594
+      ],
+      "velocity_ned_m_s": [
+        30.997045516967773,
+        14.914838790893555,
+        0.7337689995765686
+      ],
+      "trajectory_acceleration_ned_m_s2": [
+        -7.507605075836182,
+        -17.400978088378906,
+        6.390760898590088
+      ],
+      "approx_forward_accel_m_s2": 19.99999658189713,
+      "approx_closing_speed_m_s": -24.388921891451954
+    },
+    {
+      "time_s": 31.904,
+      "truth_stamp_us": 35188000,
+      "setpoint_stamp_us": 35200000,
+      "position_ned_m": [
+        292.1125183105469,
+        568.9752197265625,
+        -234.7742156982422
+      ],
+      "velocity_ned_m_s": [
+        26.272571563720703,
+        10.266942024230957,
+        13.343672752380371
+      ],
+      "trajectory_acceleration_ned_m_s2": [
+        -8.770431518554688,
+        -17.09233856201172,
+        5.561610221862793
+      ],
+      "approx_forward_accel_m_s2": 19.999996852778047,
+      "approx_closing_speed_m_s": -16.599103536626714
+    },
+    {
+      "time_s": 34.904,
+      "truth_stamp_us": 38188000,
+      "setpoint_stamp_us": 38200000,
+      "position_ned_m": [
+        351.7593078613281,
+        574.7890625,
+        -176.63743591308594
+      ],
+      "velocity_ned_m_s": [
+        12.192732810974121,
+        -8.251944541931152,
+        22.41332244873047
+      ],
+      "trajectory_acceleration_ned_m_s2": [
+        -3.010814666748047,
+        -4.340786457061768,
+        0.5351324677467346
+      ],
+      "approx_forward_accel_m_s2": 5.282198415168879,
+      "approx_closing_speed_m_s": 4.801942904266116
+    },
+    {
+      "time_s": 39.904,
+      "truth_stamp_us": 43188000,
+      "setpoint_stamp_us": 43200000,
+      "position_ned_m": [
+        382.5214538574219,
+        520.8551025390625,
+        -69.93645477294922
+      ],
+      "velocity_ned_m_s": [
+        2.0924324989318848,
+        -11.191844940185547,
+        19.578020095825195
+      ],
+      "trajectory_acceleration_ned_m_s2": [
+        -1.2250890731811523,
+        -1.121881127357483,
+        -0.7022925615310669
+      ],
+      "approx_forward_accel_m_s2": 1.606959929086994,
+      "approx_closing_speed_m_s": 8.381956606374137
+    },
+    {
+      "time_s": 44.904,
+      "truth_stamp_us": 48188000,
+      "setpoint_stamp_us": 48200000,
+      "position_ned_m": [
+        380.9407958984375,
+        464.9111328125,
+        16.59210968017578
+      ],
+      "velocity_ned_m_s": [
+        -2.251357078552246,
+        -11.168928146362305,
+        14.915172576904297
+      ],
+      "trajectory_acceleration_ned_m_s2": [
+        -1.1508747339248657,
+        -1.0550427436828613,
+        -0.8362380266189575
+      ],
+      "approx_forward_accel_m_s2": 1.6281822700421493,
+      "approx_closing_speed_m_s": 8.362407672026368
+    }
+  ]
+}

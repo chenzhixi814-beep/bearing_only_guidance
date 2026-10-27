@@ -2,6 +2,7 @@
 """Connect PX4's real interactive shell to the ROS launch terminal."""
 
 import errno
+import sys
 import fcntl
 import os
 import select
@@ -87,7 +88,7 @@ def main(command=None):
             return 0
         # Reopen to avoid changing the parent's shared stdout file flags.
         output = os.open('/proc/self/fd/1', os.O_WRONLY | os.O_NONBLOCK)
-        child = subprocess.Popen(command or ['make', 'px4_sitl', 'gz_x500'],
+        child = subprocess.Popen(command or sys.argv[1:] or ['make', 'px4_sitl', 'gz_x500'],
                                  stdin=slave, stdout=slave, stderr=slave,
                                  start_new_session=True)
         os.close(slave)

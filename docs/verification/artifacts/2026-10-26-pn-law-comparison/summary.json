@@ -1,0 +1,147 @@
+{
+  "closing_speed_allocation": {
+    "session": "/home/lazzzy/.ros/log/2026-10-26-02-48-18-685727-lazzy-3458566",
+    "ulog": "/home/lazzzy/.ros/log/2026-10-26-02-48-18-685727-lazzy-3458566/px4_rootfs/log/2026-10-26/07_48_35.ulg",
+    "offboard_start_s": 89.14,
+    "range_min_max_m": [
+      0.25117587950756215,
+      260.2531569057721
+    ],
+    "closing_min_max_m_s": [
+      -30.040933938275302,
+      9.397308805990873
+    ],
+    "tangential_min_max_m_s": [
+      0.20372155612877985,
+      24.041118703254828
+    ],
+    "speed_max_m_s": 38.467742919921875,
+    "samples": [
+      {
+        "seconds_after_offboard": 0,
+        "range_m": 157.51262934105495,
+        "closing_speed_m_s": -28.696938216687723,
+        "tangential_speed_m_s": 23.85577964782715,
+        "commanded_forward_m_s2": NaN,
+        "centripetal_requirement_m_s2": 3.613032332622938
+      },
+      {
+        "seconds_after_offboard": 10,
+        "range_m": 223.70388036908085,
+        "closing_speed_m_s": 9.375978715020615,
+        "tangential_speed_m_s": 2.1770713329315186,
+        "commanded_forward_m_s2": 0.6322637040975716,
+        "centripetal_requirement_m_s2": 0.02118711387952887
+      },
+      {
+        "seconds_after_offboard": 30,
+        "range_m": 38.672424242858874,
+        "closing_speed_m_s": 9.185544182260532,
+        "tangential_speed_m_s": 0.3226146399974823,
+        "commanded_forward_m_s2": 0.8140734935368118,
+        "centripetal_requirement_m_s2": 0.0026913287175143728
+      },
+      {
+        "seconds_after_offboard": 60,
+        "range_m": 37.152992853439955,
+        "closing_speed_m_s": -0.3991365004888745,
+        "tangential_speed_m_s": 19.53740119934082,
+        "commanded_forward_m_s2": 10.281634743020046,
+        "centripetal_requirement_m_s2": 10.274005303684762
+      },
+      {
+        "seconds_after_offboard": 90,
+        "range_m": 16.716746530561693,
+        "closing_speed_m_s": 7.488158095124458,
+        "tangential_speed_m_s": 4.9990363121032715,
+        "commanded_forward_m_s2": 3.318184530726486,
+        "centripetal_requirement_m_s2": 1.494929889858621
+      },
+      {
+        "seconds_after_offboard": 110,
+        "range_m": 31.940539310410102,
+        "closing_speed_m_s": -1.246687898947135,
+        "tangential_speed_m_s": 18.867345809936523,
+        "commanded_forward_m_s2": 11.105110405712203,
+        "centripetal_requirement_m_s2": 11.144982069720685
+      }
+    ]
+  },
+  "fixed_forward_20": {
+    "session": "/home/lazzzy/.ros/log/2026-10-26-03-27-12-236390-lazzy-3513063",
+    "ulog": "/home/lazzzy/.ros/log/2026-10-26-03-27-12-236390-lazzy-3513063/px4_rootfs/log/2026-10-26/08_27_29.ulg",
+    "offboard_start_s": 189.92,
+    "range_min_max_m": [
+      0.07233272126774294,
+      202.93357079341422
+    ],
+    "closing_min_max_m_s": [
+      -78.76170312277438,
+      74.49221337228938
+    ],
+    "tangential_min_max_m_s": [
+      0.010231237858950956,
+      54.208206956587176
+    ],
+    "speed_max_m_s": 78.77763366699219,
+    "samples": [
+      {
+        "seconds_after_offboard": 0,
+        "range_m": 79.21784296086336,
+        "closing_speed_m_s": -37.09942170654995,
+        "tangential_speed_m_s": 11.048140525817871,
+        "commanded_forward_m_s2": NaN,
+        "centripetal_requirement_m_s2": 1.5408322735891986
+      },
+      {
+        "seconds_after_offboard": 10,
+        "range_m": 37.02735174361515,
+        "closing_speed_m_s": 62.957617617470156,
+        "tangential_speed_m_s": 0.2923169732093811,
+        "commanded_forward_m_s2": 19.998358017505822,
+        "centripetal_requirement_m_s2": 0.00230773222503088
+      },
+      {
+        "seconds_after_offboard": 30,
+        "range_m": 132.92957369313814,
+        "closing_speed_m_s": -9.085293245325726,
+        "tangential_speed_m_s": 3.1663427352905273,
+        "commanded_forward_m_s2": 19.999662929453432,
+        "centripetal_requirement_m_s2": 0.07542133807237682
+      },
+      {
+        "seconds_after_offboard": 60,
+        "range_m": 126.81690478097244,
+        "closing_speed_m_s": -13.946547405191412,
+        "tangential_speed_m_s": 3.3270933628082275,
+        "commanded_forward_m_s2": 19.99967249742239,
+        "centripetal_requirement_m_s2": 0.08728765509583256
+      },
+      {
+        "seconds_after_offboard": 90,
+        "range_m": 139.7920593865904,
+        "closing_speed_m_s": -20.02420065796536,
+        "tangential_speed_m_s": 3.4298877716064453,
+        "commanded_forward_m_s2": 19.999703638380765,
+        "centripetal_requirement_m_s2": 0.08415449473622895
+      },
+      {
+        "seconds_after_offboard": 110,
+        "range_m": 63.15350169277707,
+        "closing_speed_m_s": 60.961747563211134,
+        "tangential_speed_m_s": 0.7543817162513733,
+        "commanded_forward_m_s2": 20.002156681765033,
+        "centripetal_requirement_m_s2": 0.00901124654311061
+      }
+    ],
+    "pitch_failure": {
+      "FD_FAIL_P_deg": 60,
+      "FD_FAIL_P_TTRI_s": 0.30000001192092896,
+      "MPC_TILTMAX_AIR_deg": 65.0,
+      "first_flag_s": 194.768,
+      "flagged_samples": 1023,
+      "max_abs_actual_pitch_deg": 71.57989511313454,
+      "max_abs_setpoint_pitch_deg": 65.00001178566721
+    }
+  }
+}
