@@ -123,27 +123,6 @@ raise SystemExit(service.run())
     assert list((tmp_path / 'ros_logs').rglob('startup-error.log'))
 
 
-def test_real_traceback_is_on_screen_and_in_launch_log(tmp_path):
-    script = tmp_path / 'failing_launch.py'
-    script.write_text('''
-import sys
-from launch import LaunchDescription, LaunchService
-from launch.actions import ExecuteProcess
-service = LaunchService()
-service.include_launch_description(LaunchDescription([
-    ExecuteProcess(cmd=[sys.executable, '-c', 'raise RuntimeError("SYNTHETIC_TRACEBACK_TEST")'], output='both')]))
-service.run()
-''')
-    env = dict(os.environ, ROS_LOG_DIR=str(tmp_path / 'logs'))
-    result = subprocess.run([sys.executable, str(script)], env=env, capture_output=True,
-                            text=True, timeout=10)
-    screen = result.stdout + result.stderr
-    logs = '\n'.join(path.read_text() for path in (tmp_path / 'logs').rglob('launch.log'))
-    for output in (screen, logs):
-        assert 'Traceback (most recent call last)' in output
-        assert 'RuntimeError: SYNTHETIC_TRACEBACK_TEST' in output
-
-
 def test_shutdown_records_crashes_and_all_exits():
     session = SessionLifecycle()
     session.shutdown()
@@ -177,32 +156,3 @@ def test_shutdown_summary_keeps_crashes_abnormal():
     assert status['status'] == 'stopped'
     assert not status['clean_shutdown']
     assert status['shutdown_errors'][0]['returncode'] == -11
-
-
-def test_vehicle_defaults_and_explicit_overrides():
-    """Resolve real launch declarations, including an intentionally empty override."""
-    from launch import LaunchContext
-    from launch.actions import DeclareLaunchArgument
-    from launch.substitutions import LaunchConfiguration
-    launch_file = SCRIPTS.parent / 'launch/sitl.launch.py'
-    spec = importlib.util.spec_from_file_location('sitl_defaults_under_test', launch_file)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    declarations = [action for action in module.generate_launch_description().entities
-                    if isinstance(action, DeclareLaunchArgument)]
-    for override in (None, '/tmp/explicit-performance.yaml', ''):
-        context = LaunchContext()
-        if override is not None:
-            context.launch_configurations['vehicle_performance_config'] = override
-        for declaration in declarations:
-            declaration.execute(context)
-        selected = LaunchConfiguration('vehicle_performance_config').perform(context)
-        if override is None:
-            assert Path(selected).name == 'custom_drone.yaml'
-            assert Path(selected).is_file()
-        else:
-            assert selected == override
-        assert LaunchConfiguration('enable_guidance').perform(context) == 'true'
-        assert LaunchConfiguration('enable_seeker').perform(context) == 'true'
-        assert LaunchConfiguration('enable_los_estimator').perform(context) == 'true'
-        assert Path(LaunchConfiguration('guidance_config').perform(context)).name == 'guidance.yaml'

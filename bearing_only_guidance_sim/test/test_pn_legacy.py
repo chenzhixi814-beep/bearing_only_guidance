@@ -60,3 +60,27 @@ def test_legacy_yaml_validation(tmp_path,field,value):
     limits=load_limits();limits['methods']['pn_truth'][field]=value
     path=tmp_path/'invalid.yaml';path.write_text(yaml.safe_dump(limits))
     with pytest.raises(ValueError,match='legacy_'):load_limits(path)
+
+
+PARAMS = dict(gain=3., closing_speed=10., closing_speed_gain=1., forward_accel_max=5., forward_accel_min=2., startup_speed=2.)
+
+@pytest.mark.parametrize('enabled',[False,True])
+def test_online_diagnostics_and_first_offboard_cycle(enabled):
+    from velocity_guidance import Guidance
+    from test_pn_guidance import feed
+    limits=load_limits()
+    limits.update(accel_max=5.,enable_fov_constraints=enabled)
+    limits['methods']['pn_truth']=dict(PARAMS,legacy_forward_accel=2.,legacy_accel_max=5.)
+    g=Guidance(method='pn_truth',limits=limits)
+    # Static target and host; initial LOS is visible to the upward camera.
+    feed(g,10**9,True,r=(10.,0.,-10.))
+    status,hb,sp,_=g.tick(10**9)
+    d=g.constraint_diagnostic
+    assert status.state=='tracking' and hb.acceleration and sp is not None
+    assert d['saturation_ratio']==1.
+    assert d['pn_allocation']['formula']=='legacy_fixed_forward'
+    assert d['pn_allocation']['forward_allocated']==2.
+    assert d['executed'] is None
+    g.published(sp)
+    assert d['executed']['acceleration']==pytest.approx(d['nominal'],abs=1e-6)
+    assert d['allocation_limited'] is False

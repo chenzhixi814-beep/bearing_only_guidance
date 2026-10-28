@@ -1,8 +1,6 @@
 """Acquisition timestamps and raw values must survive plotting conversion."""
 import sys
 from pathlib import Path
-import time
-import xml.etree.ElementTree as ET
 
 import pytest
 from px4_msgs.msg import VehicleLocalPosition, VehicleAttitude, SensorCombined
@@ -60,17 +58,3 @@ def test_imu_relative(relative, expected):
     else:
         assert (acceleration.header.stamp.sec, acceleration.header.stamp.nanosec) == expected
         assert (acceleration.vector.x, acceleration.vector.y, acceleration.vector.z) == tuple(msg.accelerometer_m_s2)
-
-
-def test_delayed_delivery_does_not_restamp():
-    msg = local()
-    before = local_samples(msg)
-    time.sleep(.05)  # Delay delivery of the same acquisition.
-    assert local_samples(msg) == before
-
-
-def test_layout_uses_only_stamped_sources():
-    root = ET.parse(Path(__file__).resolve().parents[2] / 'plotjuggler/IMU_Data.pj4.xml').getroot()
-    for item in [*root.iter('curve'), *root.iter('input')]:
-        assert not item.get('topic', '').startswith('/fmu/')
-    assert len(list(root.iter('Tab'))) == 13

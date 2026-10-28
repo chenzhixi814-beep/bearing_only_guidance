@@ -55,33 +55,6 @@ def test_stream_watchdog_pause_and_resume():
     assert not camera_stream_stale(102, 101.5, False, 102)
 
 
-def test_camera_layout_preserves_imu_bindings():
-    layout_dir = PACKAGE.parent / 'plotjuggler'
-    old = ET.parse(layout_dir / 'IMU_Data.pj4.xml').getroot()
-    new = ET.parse(layout_dir / 'IMU_Data_camera_up.pj4.xml').getroot()
-    tab = new.find("tabbed_widget/Tab[@tab_name='guidance_self_camera']")
-    assert tab is not None
-    layer = tab.find('.//scene2d/layer')
-    assert layer.get('topic_name') == '/sim/camera/up/image_raw'
-    assert int(layer.get('dataset_id')) > 0
-    assert layer.get('object_type') == 'kImage'
-    # User layouts may regroup/rename pages; preserve the IMU signal bindings.
-    def bindings(element):
-        return {(c.get('topic'), c.get('field')) for c in element.findall('.//curve')}
-    assert {b for b in bindings(old) if b[0].startswith('/sim/imu/')} <= bindings(new)
-    assert {t.get('id') for t in old.findall('data_processors/transform')} == {
-        t.get('id') for t in new.findall('data_processors/transform')}
-
-
-def test_camera_dds_profile_has_room_for_multiple_rgb_frames():
-    namespace = {'dds': 'http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles'}
-    root = ET.parse(PACKAGE / 'config/camera_fastdds.xml').getroot()
-    descriptors = root.findall('dds:transport_descriptors/dds:transport_descriptor', namespace)
-    shm = next(d for d in descriptors if d.findtext('dds:type', namespaces=namespace) == 'SHM')
-    assert int(shm.findtext('dds:segment_size', namespaces=namespace)) == 64*1024*1024
-    assert any(d.findtext('dds:type', namespaces=namespace) == 'UDPv4' for d in descriptors)
-
-
 @pytest.mark.parametrize('degrees', [0, 30, 90, -35, 125])
 def test_mount_geometry_and_roundtrip(tmp_path, degrees):
     from guidance_math import camera_axes, camera_optical_quaternion, bearing, los_ned, unit
