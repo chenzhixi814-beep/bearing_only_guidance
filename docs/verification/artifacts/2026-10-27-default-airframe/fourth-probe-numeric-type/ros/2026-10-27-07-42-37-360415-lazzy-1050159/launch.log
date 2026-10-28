@@ -1,0 +1,453 @@
+1793104957.3609967 [INFO] [launch]: All log files can be found below /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159
+1793104957.3610668 [INFO] [launch]: Default logging verbosity is set to INFO
+1793104958.5639803 [INFO] [MicroXRCEAgent-1]: process started with pid [1050658]
+1793104958.5678234 [MicroXRCEAgent-1] [35m[1793104958.567684][m info     | [34mUDPv4AgentLinux.cpp[m | [37minit                    [m | [32mrunning...[m             | port: 8888
+1793104958.5679026 [MicroXRCEAgent-1] [35m[1793104958.567825][m info     | [34mRoot.cpp          [m | [37mset_verbose_level       [m | [32mlogger setup[m           | verbose_level: 4
+1793104960.5859151 [INFO] [parameter_bridge-2]: process started with pid [1050770]
+1793104960.5860200 [INFO] [static_transform_publisher-3]: process started with pid [1050771]
+1793104960.5860555 [INFO] [python3-4]: process started with pid [1050772]
+1793104960.5860815 [INFO] [python3-5]: process started with pid [1050773]
+1793104960.5861042 [INFO] [python3-6]: process started with pid [1050774]
+1793104960.5861247 [INFO] [python3-7]: process started with pid [1050775]
+1793104960.5861444 [INFO] [python3-8]: process started with pid [1050796]
+1793104960.5861642 [INFO] [python3-9]: process started with pid [1050797]
+1793104960.5861819 [INFO] [python3-10]: process started with pid [1050798]
+1793104960.5861990 [INFO] [python3-11]: process started with pid [1050799]
+1793104960.5918300 [static_transform_publisher-3] [INFO] [1793104960.591652955] [static_transform_publisher_rSxBDYKGZ8NsZeWY]: Spinning until stopped - publishing transform
+1793104960.5919194 [static_transform_publisher-3] translation: ('0.000000', '0.000000', '0.000000')
+1793104960.5919468 [static_transform_publisher-3] rotation: ('-0.270598', '0.270598', '-0.653281', '0.653281')
+1793104960.5919681 [static_transform_publisher-3] from 'base_link' to 'camera_up_optical'
+1793104960.5931051 [python3-4] 
+1793104960.5931470 [python3-4] ______  __   __    ___ 
+1793104960.5931611 [python3-4] | ___ \ \ \ / /   /   |
+1793104960.5931733 [python3-4] | |_/ /  \ V /   / /| |
+1793104960.5931849 [python3-4] |  __/   /   \  / /_| |
+1793104960.5931969 [python3-4] | |     / /^\ \ \___  |
+1793104960.5932083 [python3-4] \_|     \/   \/     |_/
+1793104960.5932202 [python3-4] 
+1793104960.5932326 [python3-4] px4 starting.
+1793104960.5932441 [python3-4] 
+1793104960.5980382 [python3-4] [0mINFO  [37m[px4] [0mstartup script: /bin/sh /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification[0mINFO  [init] found model autostart file as SYS_AUTOSTART=4001
+1793104960.6065950 [python3-4] [0mINFO  [37m[param] [0mselected parameter default file parameters.bson[0m
+1793104960.6140442 [python3-4] [0mINFO  [37m[param] [0mimporting from 'parameters.bson'[0m
+1793104960.6141169 [python3-4] [0mINFO  [37m[parameters] [0mBSON document size 863 bytes, decoded 863 bytes (INT32:24, FLOAT:17)[0m
+1793104960.6209641 [python3-4] [0mINFO  [37m[param] [0mselected parameter backup file parameters_backup.bson[0m
+1793104960.6540751 [python3-6] [target_drone] Waiting for Gazebo services /world/default/create and /world/default/set_pose
+1793104961.1084144 [python3-4] [0m  CA_ROTOR0_PX: [0m[0mcurr: 0.1300[0m[0m -> new: 0.0830
+1793104961.1158781 [python3-4] [0m[0m  MC_ROLLRATE_K: [0m[0mcurr: 1.0000[0m[0m -> new: 0.2800
+1793104961.1235995 [python3-4] [0m[0m  CA_ROTOR0_PY: [0m[0mcurr: 0.2200[0m[0m -> new: 0.0827
+1793104961.1301601 [python3-4] [0m[0m  CA_ROTOR1_PX: [0m[0mcurr: -0.1300[0m[0m -> new: -0.0824
+1793104961.1373589 [python3-4] [0m[0m  CA_ROTOR0_PZ: [0m[0mcurr: 0.0000[0m[0m -> new: 0.0826
+1793104961.1444657 [python3-4] [0m[0m  CA_ROTOR1_PY: [0m[0mcurr: -0.2000[0m[0m -> new: -0.0828
+1793104961.1513636 [python3-4] [0m[0m  CA_ROTOR2_PX: [0m[0mcurr: 0.1300[0m[0m -> new: 0.0830
+1793104961.1664960 [python3-4] [0m[0m  CA_ROTOR1_PZ: [0m[0mcurr: 0.0000[0m[0m -> new: 0.0826
+1793104961.1736391 [python3-4] [0m[0m  CA_ROTOR2_PY: [0m[0mcurr: -0.2200[0m[0m -> new: -0.0828
+1793104961.1803989 [python3-4] [0m[0m  CA_ROTOR3_PX: [0m[0mcurr: -0.1300[0m[0m -> new: -0.0824
+1793104961.1872637 [python3-4] [0m[0m  MPC_TILTMAX_AIR: [0m[0mcurr: 45.0000[0m[0m -> new: 82.0000
+1793104961.1939144 [python3-4] [0m[0m  CA_ROTOR2_PZ: [0m[0mcurr: 0.0000[0m[0m -> new: 0.0826
+1793104961.2005396 [python3-4] [0m[0m  CA_ROTOR3_PY: [0m[0mcurr: 0.2000[0m[0m -> new: 0.0827
+1793104961.2077105 [python3-4] [0m[0m  CA_ROTOR3_PZ: [0m[0mcurr: 0.0000[0m[0m -> new: 0.0826
+1793104961.2142732 [python3-4] [0m[0m+ MPC_Z_VEL_MAX_DN: [0m[0mcurr: 30.0000[0m[0m -> new: 40.0000
+1793104961.2213078 [python3-4] [0m[0m  MC_YAWRATE_K: [0m[0mcurr: 1.0000[0m[0m -> new: 0.2800
+1793104961.2280574 [python3-4] [0m[0m+ MPC_XY_VEL_MAX: [0m[0mcurr: 30.0000[0m[0m -> new: 60.0000
+1793104961.2409012 [python3-4] [0m[0m  MPC_THR_MIN: [0m[0mcurr: 0.1200[0m[0m -> new: 0.0300
+1793104961.2668774 [python3-4] [0m[0m  MPC_THR_HOVER: [0m[0mcurr: 0.6000[0m[0m -> new: 0.1667
+1793104961.2743430 [python3-4] [0m[0m  FD_FAIL_P: [0m[0mcurr: 60[0m[0m -> new: 85
+1793104961.3015752 [python3-4] [0m[0m  FD_FAIL_R: [0m[0mcurr: 60[0m[0m -> new: 85
+1793104961.3085873 [python3-4] [0m[0m  CA_ROTOR0_KM: [0m[0mcurr: 0.0500[0m[0m -> new: 0.0160
+1793104961.3319459 [python3-4] [0m[0m  CA_ROTOR1_KM: [0m[0mcurr: 0.0500[0m[0m -> new: 0.0160
+1793104961.3456213 [python3-4] [0m[0m  MC_PITCHRATE_K: [0m[0mcurr: 1.0000[0m[0m -> new: 0.2800
+1793104961.3526618 [python3-4] [0m[0m  THR_MDL_FAC: [0m[0mcurr: 0.0000[0m[0m -> new: 1.0000
+1793104961.3668544 [python3-4] [0m[0m+ MPC_Z_VEL_MAX_UP: [0m[0mcurr: 30.0000[0m[0m -> new: 40.0000
+1793104961.3872511 [python3-4] [0m[0m  CA_ROTOR2_KM: [0m[0mcurr: -0.0500[0m[0m -> new: -0.0160
+1793104961.4218035 [python3-4] [0m[0m  CA_ROTOR3_KM: [0m[0mcurr: -0.0500[0m[0m -> new: -0.0160
+1793104961.4774418 [python3-4] [0m[0m  SIM_GZ_EC_MIN1: [0m[0mcurr: 150[0m[0m -> new: 0
+1793104961.4924798 [python3-4] [0m[0m  SIM_GZ_EC_MIN2: [0m[0mcurr: 150[0m[0m -> new: 0
+1793104961.5191846 [python3-4] [0m[0m  SIM_GZ_EC_MIN3: [0m[0mcurr: 150[0m[0m -> new: 0
+1793104961.5409727 [python3-4] [0m[0m  SIM_GZ_EC_MIN4: [0m[0mcurr: 150[0m[0m -> new: 0
+1793104961.5990832 [python3-4] [0m[0mINFO  [37m[dataman] [0mdata manager file './dataman' size is 1208528 bytes[0m
+1793104961.6514938 [parameter_bridge-2] [INFO] [1793104961.651323597] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/sim/camera/up/image_raw (gz.msgs.Image) -> /sim/camera/up/image_raw (sensor_msgs/msg/Image)] (Lazy 0)
+1793104961.6537240 [parameter_bridge-2] [INFO] [1793104961.653624263] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/sim/camera/up/camera_info (gz.msgs.CameraInfo) -> /sim/camera/up/camera_info (sensor_msgs/msg/CameraInfo)] (Lazy 0)
+1793104961.6842363 [python3-4] INFO  [init] Gazebo simulator 10.5.0
+1793104963.7524700 [python3-4] INFO  [init] Starting gazebo with world: /home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/worlds/default.sdf
+1793104965.8212042 [python3-4] INFO  [init] Waiting for Gazebo world...
+1793104966.1453640 [python3-5] [world system] Requested shared clock/truth system on world default
+1793104966.1539228 [INFO] [python3-5]: process has finished cleanly [pid 1050773]
+1793104966.2142317 [python3-4] [0m[INFO] [1793104966.214022087] [gazebo_truth_system]: INITIALIZED: motion and PostUpdate sampler[0m
+1793104966.2470725 [python3-6] [target_drone] Spawned target_drone in sine mode at ENU (200, 0, 50) m
+1793104966.2473700 [python3-4] [0m[INFO] [1793104966.247214435] [gazebo_truth_system]: PARTIAL: x500=0 target_point=0 target_drone=0 x500: missing x500 target_drone: missing model[0m
+1793104966.2645688 [INFO] [python3-6]: process has finished cleanly [pid 1050774]
+1793104966.2875571 [python3-4] [0m[INFO] [1793104966.287361923] [gazebo_truth_system]: PARTIAL: x500=0 target_point=0 target_drone=1 x500: missing x500[0m
+1793104966.4259262 [python3-10] [WORLD AVAILABLE] Waiting for IMU, motion, synchronous truth and Bridge
+1793104968.9551940 [python3-4] INFO  [init] Gazebo world is ready
+1793104968.9605389 [python3-4] INFO  [init] Gazebo model pose: 0 0 0.2 0 0 0
+1793104968.9605956 [python3-4] INFO  [init] Spawning Gazebo model
+1793104969.2502494 [python3-4] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="air_pressure_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159/camera_models/x500_base/model.sdf:L22]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+1793104969.2503271 [python3-4] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="magnetometer_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159/camera_models/x500_base/model.sdf:L36]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+1793104969.2503464 [python3-4] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="imu_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159/camera_models/x500_base/model.sdf:L60]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+1793104969.2503617 [python3-4] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="navsat_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159/camera_models/x500_base/model.sdf:L112]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+1793104969.2503760 [python3-4] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="camera_up"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159/camera_models/x500_base/model.sdf:L116]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+1793104969.4464908 [python3-4] libEGL warning: pci id for fd 112: 10de:2b87, driver (null)
+1793104969.4465692 [python3-4] 
+1793104969.4469790 [python3-4] pci id for fd 113: 10de:2b87, driver (null)
+1793104969.4473429 [python3-4] pci id for fd 114: 10de:2b87, driver (null)
+1793104969.4473624 [python3-4] libEGL warning: egl: failed to create dri2 screen
+1793104969.4477072 [python3-4] libEGL warning: pci id for fd 112: 10de:2b87, driver (null)
+1793104969.4477246 [python3-4] 
+1793104969.4484026 [python3-4] pci id for fd 113: 10de:2b87, driver (null)
+1793104969.4487598 [python3-4] pci id for fd 114: 10de:2b87, driver (null)
+1793104969.4487765 [python3-4] libEGL warning: egl: failed to create dri2 screen
+1793104969.4491267 [python3-4] libEGL warning: pci id for fd 112: 10de:2b87, driver (null)
+1793104969.4491429 [python3-4] 
+1793104969.5318449 [python3-4] [0m[INFO] [1793104969.531515238] [gazebo_truth_system]: VALID: complete synchronous snapshot[0m
+1793104969.5401618 [python3-7] [INFO] [1793104969.539841770] [sim_truth]: Waiting for EKF local reference and matching Gazebo truth
+1793104970.2354014 [python3-4] [0mINFO  [37m[gz_bridge] [0mworld: default, model: x500_0[0m
+1793104970.2454891 [python3-4] [0mINFO  [37m[lockstep_scheduler] [0msetting initial absolute time to 3540000 us[0m
+1793104970.3680282 [python3-4] [0mINFO  [37m[commander] [0mLED: open /dev/led0 failed (22)[0m
+1793104970.3680961 [python3-4] [33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: system power unavailable[0m
+1793104970.3681197 [python3-4] [33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: No connection to the GCS[0m
+1793104970.4418685 [python3-4] [0mINFO  [37m[vision_target_estimator] [0mVTE for static target init[0m
+1793104970.4920764 [python3-4] [0m+ UXRCE_DDS_DOM_ID: [0m[0mcurr: 184[0m[0m -> new: 185
+1793104970.4984214 [python3-4] [0m[0mINFO  [37m[uxrce_dds_client] [0minit UDP agent IP:127.0.0.1, port:8888[0m
+1793104970.4987009 [MicroXRCEAgent-1] [35m[1793104970.498613][m info     | [34mRoot.cpp          [m | [37mcreate_client           [m | [32mcreate[m                 | client_key: 0x00000001, session_id: 0x81
+1793104970.4988043 [MicroXRCEAgent-1] [35m[1793104970.498644][m info     | [34mSessionManager.hpp[m | [37mestablish_session       [m | [32msession established[m    | client_key: 0x00000001, address: 127.0.0.1:21949
+1793104970.5008848 [MicroXRCEAgent-1] [35m[1793104970.500777][m info     | [34mProxyClient.cpp   [m | [37mcreate_participant      [m | [32mparticipant created[m    | client_key: 0x00000001, participant_id: 0x001(1)
+1793104970.5010247 [MicroXRCEAgent-1] [35m[1793104970.500889][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x800(2), participant_id: 0x001(1)
+1793104970.5010517 [MicroXRCEAgent-1] [35m[1793104970.500931][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x800(4), participant_id: 0x001(1)
+1793104970.5018787 [MicroXRCEAgent-1] [35m[1793104970.501810][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x800(6), subscriber_id: 0x800(4)
+1793104970.5019765 [MicroXRCEAgent-1] [35m[1793104970.501915][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x801(2), participant_id: 0x001(1)
+1793104970.5020423 [MicroXRCEAgent-1] [35m[1793104970.501928][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x801(4), participant_id: 0x001(1)
+1793104970.5021114 [MicroXRCEAgent-1] [35m[1793104970.502072][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x801(6), subscriber_id: 0x801(4)
+1793104970.5021801 [MicroXRCEAgent-1] [35m[1793104970.502144][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x802(2), participant_id: 0x001(1)
+1793104970.5022411 [MicroXRCEAgent-1] [35m[1793104970.502154][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x802(4), participant_id: 0x001(1)
+1793104970.5023229 [MicroXRCEAgent-1] [35m[1793104970.502286][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x802(6), subscriber_id: 0x802(4)
+1793104970.5023973 [MicroXRCEAgent-1] [35m[1793104970.502361][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x803(2), participant_id: 0x001(1)
+1793104970.5024557 [MicroXRCEAgent-1] [35m[1793104970.502370][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x803(4), participant_id: 0x001(1)
+1793104970.5025239 [MicroXRCEAgent-1] [35m[1793104970.502488][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x803(6), subscriber_id: 0x803(4)
+1793104970.5025961 [MicroXRCEAgent-1] [35m[1793104970.502540][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x804(2), participant_id: 0x001(1)
+1793104970.5026121 [MicroXRCEAgent-1] [35m[1793104970.502551][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x804(4), participant_id: 0x001(1)
+1793104970.5027025 [MicroXRCEAgent-1] [35m[1793104970.502668][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x804(6), subscriber_id: 0x804(4)
+1793104970.5027697 [MicroXRCEAgent-1] [35m[1793104970.502734][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x805(2), participant_id: 0x001(1)
+1793104970.5028269 [MicroXRCEAgent-1] [35m[1793104970.502742][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x805(4), participant_id: 0x001(1)
+1793104970.5028937 [MicroXRCEAgent-1] [35m[1793104970.502858][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x805(6), subscriber_id: 0x805(4)
+1793104970.5029554 [MicroXRCEAgent-1] [35m[1793104970.502910][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x806(2), participant_id: 0x001(1)
+1793104970.5030119 [MicroXRCEAgent-1] [35m[1793104970.502921][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x806(4), participant_id: 0x001(1)
+1793104970.5030758 [MicroXRCEAgent-1] [35m[1793104970.503035][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x806(6), subscriber_id: 0x806(4)
+1793104970.5031371 [MicroXRCEAgent-1] [35m[1793104970.503082][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x807(2), participant_id: 0x001(1)
+1793104970.5031526 [MicroXRCEAgent-1] [35m[1793104970.503093][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x807(4), participant_id: 0x001(1)
+1793104970.5032411 [MicroXRCEAgent-1] [35m[1793104970.503207][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x807(6), subscriber_id: 0x807(4)
+1793104970.5033109 [MicroXRCEAgent-1] [35m[1793104970.503255][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x808(2), participant_id: 0x001(1)
+1793104970.5033665 [MicroXRCEAgent-1] [35m[1793104970.503267][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x808(4), participant_id: 0x001(1)
+1793104970.5034306 [MicroXRCEAgent-1] [35m[1793104970.503389][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x808(6), subscriber_id: 0x808(4)
+1793104970.5034933 [MicroXRCEAgent-1] [35m[1793104970.503442][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x809(2), participant_id: 0x001(1)
+1793104970.5035481 [MicroXRCEAgent-1] [35m[1793104970.503452][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x809(4), participant_id: 0x001(1)
+1793104970.5036132 [MicroXRCEAgent-1] [35m[1793104970.503564][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x809(6), subscriber_id: 0x809(4)
+1793104970.5036736 [MicroXRCEAgent-1] [35m[1793104970.503609][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x80A(2), participant_id: 0x001(1)
+1793104970.5036891 [MicroXRCEAgent-1] [35m[1793104970.503620][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x80A(4), participant_id: 0x001(1)
+1793104970.5037737 [MicroXRCEAgent-1] [35m[1793104970.503738][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x80A(6), subscriber_id: 0x80A(4)
+1793104970.5038354 [MicroXRCEAgent-1] [35m[1793104970.503783][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x80B(2), participant_id: 0x001(1)
+1793104970.5038507 [MicroXRCEAgent-1] [35m[1793104970.503794][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x80B(4), participant_id: 0x001(1)
+1793104970.5039477 [MicroXRCEAgent-1] [35m[1793104970.503913][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x80B(6), subscriber_id: 0x80B(4)
+1793104970.5040085 [MicroXRCEAgent-1] [35m[1793104970.503958][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x80C(2), participant_id: 0x001(1)
+1793104970.5040238 [MicroXRCEAgent-1] [35m[1793104970.503967][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x80C(4), participant_id: 0x001(1)
+1793104970.5041082 [MicroXRCEAgent-1] [35m[1793104970.504075][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x80C(6), subscriber_id: 0x80C(4)
+1793104970.5041704 [MicroXRCEAgent-1] [35m[1793104970.504120][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x80D(2), participant_id: 0x001(1)
+1793104970.5041862 [MicroXRCEAgent-1] [35m[1793104970.504128][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x80D(4), participant_id: 0x001(1)
+1793104970.5042839 [MicroXRCEAgent-1] [35m[1793104970.504246][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x80D(6), subscriber_id: 0x80D(4)
+1793104970.5043490 [MicroXRCEAgent-1] [35m[1793104970.504309][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x80E(2), participant_id: 0x001(1)
+1793104970.5044055 [MicroXRCEAgent-1] [35m[1793104970.504321][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x80E(4), participant_id: 0x001(1)
+1793104970.5044720 [MicroXRCEAgent-1] [35m[1793104970.504438][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x80E(6), subscriber_id: 0x80E(4)
+1793104970.5045369 [MicroXRCEAgent-1] [35m[1793104970.504486][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x80F(2), participant_id: 0x001(1)
+1793104970.5045528 [MicroXRCEAgent-1] [35m[1793104970.504494][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x80F(4), participant_id: 0x001(1)
+1793104970.5046470 [MicroXRCEAgent-1] [35m[1793104970.504612][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x80F(6), subscriber_id: 0x80F(4)
+1793104970.5047121 [MicroXRCEAgent-1] [35m[1793104970.504668][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x810(2), participant_id: 0x001(1)
+1793104970.5047274 [MicroXRCEAgent-1] [35m[1793104970.504677][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x810(4), participant_id: 0x001(1)
+1793104970.5048246 [MicroXRCEAgent-1] [35m[1793104970.504790][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x810(6), subscriber_id: 0x810(4)
+1793104970.5048869 [MicroXRCEAgent-1] [35m[1793104970.504843][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x811(2), participant_id: 0x001(1)
+1793104970.5049019 [MicroXRCEAgent-1] [35m[1793104970.504851][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x811(4), participant_id: 0x001(1)
+1793104970.5050027 [MicroXRCEAgent-1] [35m[1793104970.504968][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x811(6), subscriber_id: 0x811(4)
+1793104970.5050631 [MicroXRCEAgent-1] [35m[1793104970.505012][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x812(2), participant_id: 0x001(1)
+1793104970.5050783 [MicroXRCEAgent-1] [35m[1793104970.505024][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x812(4), participant_id: 0x001(1)
+1793104970.5051758 [MicroXRCEAgent-1] [35m[1793104970.505142][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x812(6), subscriber_id: 0x812(4)
+1793104970.5052373 [MicroXRCEAgent-1] [35m[1793104970.505191][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x813(2), participant_id: 0x001(1)
+1793104970.5052955 [MicroXRCEAgent-1] [35m[1793104970.505205][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x813(4), participant_id: 0x001(1)
+1793104970.5053594 [MicroXRCEAgent-1] [35m[1793104970.505320][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x813(6), subscriber_id: 0x813(4)
+1793104970.5054224 [MicroXRCEAgent-1] [35m[1793104970.505373][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x814(2), participant_id: 0x001(1)
+1793104970.5054770 [MicroXRCEAgent-1] [35m[1793104970.505382][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x814(4), participant_id: 0x001(1)
+1793104970.5055428 [MicroXRCEAgent-1] [35m[1793104970.505506][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x814(6), subscriber_id: 0x814(4)
+1793104970.5056241 [MicroXRCEAgent-1] [35m[1793104970.505587][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x815(2), participant_id: 0x001(1)
+1793104970.5056875 [MicroXRCEAgent-1] [35m[1793104970.505606][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x815(4), participant_id: 0x001(1)
+1793104970.5058391 [MicroXRCEAgent-1] [35m[1793104970.505759][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x815(6), subscriber_id: 0x815(4)
+1793104970.5059581 [MicroXRCEAgent-1] [35m[1793104970.505836][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x816(2), participant_id: 0x001(1)
+1793104970.5059850 [MicroXRCEAgent-1] [35m[1793104970.505847][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x816(4), participant_id: 0x001(1)
+1793104970.5060642 [MicroXRCEAgent-1] [35m[1793104970.505985][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x816(6), subscriber_id: 0x816(4)
+1793104970.5061333 [MicroXRCEAgent-1] [35m[1793104970.506052][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x817(2), participant_id: 0x001(1)
+1793104970.5061502 [MicroXRCEAgent-1] [35m[1793104970.506061][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x817(4), participant_id: 0x001(1)
+1793104970.5062497 [MicroXRCEAgent-1] [35m[1793104970.506210][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x817(6), subscriber_id: 0x817(4)
+1793104970.5063231 [MicroXRCEAgent-1] [35m[1793104970.506274][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x818(2), participant_id: 0x001(1)
+1793104970.5063393 [MicroXRCEAgent-1] [35m[1793104970.506284][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x818(4), participant_id: 0x001(1)
+1793104970.5064466 [MicroXRCEAgent-1] [35m[1793104970.506411][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x818(6), subscriber_id: 0x818(4)
+1793104970.5065114 [MicroXRCEAgent-1] [35m[1793104970.506462][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x819(2), participant_id: 0x001(1)
+1793104970.5065691 [MicroXRCEAgent-1] [35m[1793104970.506471][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x819(4), participant_id: 0x001(1)
+1793104970.5066321 [MicroXRCEAgent-1] [35m[1793104970.506596][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x819(6), subscriber_id: 0x819(4)
+1793104970.5066962 [MicroXRCEAgent-1] [35m[1793104970.506653][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x81A(2), participant_id: 0x001(1)
+1793104970.5067170 [MicroXRCEAgent-1] [35m[1793104970.506661][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x81A(4), participant_id: 0x001(1)
+1793104970.5068142 [MicroXRCEAgent-1] [35m[1793104970.506778][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x81A(6), subscriber_id: 0x81A(4)
+1793104970.5068793 [MicroXRCEAgent-1] [35m[1793104970.506828][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x81B(2), participant_id: 0x001(1)
+1793104970.5069339 [MicroXRCEAgent-1] [35m[1793104970.506837][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x81B(4), participant_id: 0x001(1)
+1793104970.5069971 [MicroXRCEAgent-1] [35m[1793104970.506957][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x81B(6), subscriber_id: 0x81B(4)
+1793104970.5070567 [MicroXRCEAgent-1] [35m[1793104970.507004][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x81C(2), participant_id: 0x001(1)
+1793104970.5070722 [MicroXRCEAgent-1] [35m[1793104970.507012][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x81C(4), participant_id: 0x001(1)
+1793104970.5071647 [MicroXRCEAgent-1] [35m[1793104970.507130][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x81C(6), subscriber_id: 0x81C(4)
+1793104970.5072269 [MicroXRCEAgent-1] [35m[1793104970.507177][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x81D(2), participant_id: 0x001(1)
+1793104970.5072424 [MicroXRCEAgent-1] [35m[1793104970.507186][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x81D(4), participant_id: 0x001(1)
+1793104970.5073485 [MicroXRCEAgent-1] [35m[1793104970.507312][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x81D(6), subscriber_id: 0x81D(4)
+1793104970.5074141 [MicroXRCEAgent-1] [35m[1793104970.507362][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x81E(2), participant_id: 0x001(1)
+1793104970.5074313 [MicroXRCEAgent-1] [35m[1793104970.507371][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x81E(4), participant_id: 0x001(1)
+1793104970.5075352 [MicroXRCEAgent-1] [35m[1793104970.507497][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x81E(6), subscriber_id: 0x81E(4)
+1793104970.5076008 [MicroXRCEAgent-1] [35m[1793104970.507547][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x81F(2), participant_id: 0x001(1)
+1793104970.5076163 [MicroXRCEAgent-1] [35m[1793104970.507555][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x81F(4), participant_id: 0x001(1)
+1793104970.5077212 [MicroXRCEAgent-1] [35m[1793104970.507680][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x81F(6), subscriber_id: 0x81F(4)
+1793104970.5077889 [MicroXRCEAgent-1] [35m[1793104970.507729][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x820(2), participant_id: 0x001(1)
+1793104970.5078046 [MicroXRCEAgent-1] [35m[1793104970.507738][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x820(4), participant_id: 0x001(1)
+1793104970.5078955 [MicroXRCEAgent-1] [35m[1793104970.507861][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x820(6), subscriber_id: 0x820(4)
+1793104970.5079596 [MicroXRCEAgent-1] [35m[1793104970.507910][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x821(2), participant_id: 0x001(1)
+1793104970.5080183 [MicroXRCEAgent-1] [35m[1793104970.507918][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x821(4), participant_id: 0x001(1)
+1793104970.5080829 [MicroXRCEAgent-1] [35m[1793104970.508038][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x821(6), subscriber_id: 0x821(4)
+1793104970.5081475 [MicroXRCEAgent-1] [35m[1793104970.508089][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x822(2), participant_id: 0x001(1)
+1793104970.5081646 [MicroXRCEAgent-1] [35m[1793104970.508097][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x822(4), participant_id: 0x001(1)
+1793104970.5082719 [MicroXRCEAgent-1] [35m[1793104970.508224][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x822(6), subscriber_id: 0x822(4)
+1793104970.5083427 [MicroXRCEAgent-1] [35m[1793104970.508277][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x823(2), participant_id: 0x001(1)
+1793104970.5083582 [MicroXRCEAgent-1] [35m[1793104970.508286][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x823(4), participant_id: 0x001(1)
+1793104970.5084453 [MicroXRCEAgent-1] [35m[1793104970.508409][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x823(6), subscriber_id: 0x823(4)
+1793104970.5085151 [MicroXRCEAgent-1] [35m[1793104970.508477][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x824(2), participant_id: 0x001(1)
+1793104970.5085747 [MicroXRCEAgent-1] [35m[1793104970.508486][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x824(4), participant_id: 0x001(1)
+1793104970.5086462 [MicroXRCEAgent-1] [35m[1793104970.508610][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x824(6), subscriber_id: 0x824(4)
+1793104970.5087123 [MicroXRCEAgent-1] [35m[1793104970.508667][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x825(2), participant_id: 0x001(1)
+1793104970.5087330 [MicroXRCEAgent-1] [35m[1793104970.508675][m info     | [34mProxyClient.cpp   [m | [37mcreate_subscriber       [m | [32msubscriber created[m     | client_key: 0x00000001, subscriber_id: 0x825(4), participant_id: 0x001(1)
+1793104970.5088339 [MicroXRCEAgent-1] [35m[1793104970.508795][m info     | [34mProxyClient.cpp   [m | [37mcreate_datareader       [m | [32mdatareader created[m     | client_key: 0x00000001, datareader_id: 0x825(6), subscriber_id: 0x825(4)
+1793104970.5089021 [MicroXRCEAgent-1] [35m[1793104970.508860][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x0DB(2), participant_id: 0x001(1)
+1793104970.5089626 [MicroXRCEAgent-1] [35m[1793104970.508889][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x0DB(3), participant_id: 0x001(1)
+1793104970.5091305 [MicroXRCEAgent-1] [35m[1793104970.509089][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x0DB(5), publisher_id: 0x0DB(3)
+1793104970.5093274 [MicroXRCEAgent-1] [35m[1793104970.509289][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x010(2), participant_id: 0x001(1)
+1793104970.5094528 [MicroXRCEAgent-1] [35m[1793104970.509301][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x010(3), participant_id: 0x001(1)
+1793104970.5095067 [MicroXRCEAgent-1] [35m[1793104970.509395][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x010(5), publisher_id: 0x010(3)
+1793104970.5095654 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/register_ext_component_reply_v1 data writer, topic i[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/arming_check_request_v1 data writer, topic id: 16[0m
+1793104970.5097210 [MicroXRCEAgent-1] [35m[1793104970.509667][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x0A6(2), participant_id: 0x001(1)
+1793104970.5097954 [MicroXRCEAgent-1] [35m[1793104970.509687][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x0A6(3), participant_id: 0x001(1)
+1793104970.5098650 [MicroXRCEAgent-1] [35m[1793104970.509817][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x0A6(5), publisher_id: 0x0A6(3)
+1793104970.5100279 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/mode_completed data writer, topic id: 166[0m
+1793104970.5101452 [MicroXRCEAgent-1] [35m[1793104970.509979][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x014(2), participant_id: 0x001(1)
+1793104970.5101669 [MicroXRCEAgent-1] [35m[1793104970.509991][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x014(3), participant_id: 0x001(1)
+1793104970.5101798 [MicroXRCEAgent-1] [35m[1793104970.510069][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x014(5), publisher_id: 0x014(3)
+1793104970.5102592 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/battery_status_v1 data writer, topic id: 20[0m
+1793104970.5103414 [MicroXRCEAgent-1] [35m[1793104970.510252][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x01B(2), participant_id: 0x001(1)
+1793104970.5103579 [MicroXRCEAgent-1] [35m[1793104970.510264][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x01B(3), participant_id: 0x001(1)
+1793104970.5104244 [MicroXRCEAgent-1] [35m[1793104970.510334][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x01B(5), publisher_id: 0x01B(3)
+1793104970.5104392 [MicroXRCEAgent-1] [35m[1793104970.510365][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x05A(2), participant_id: 0x001(1)
+1793104970.5104513 [MicroXRCEAgent-1] [35m[1793104970.510372][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x05A(3), participant_id: 0x001(1)
+1793104970.5105059 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/collision_constraints data writer, topic id: 27[0m
+1793104970.5105739 [MicroXRCEAgent-1] [35m[1793104970.510438][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x05A(5), publisher_id: 0x05A(3)
+1793104970.5105875 [MicroXRCEAgent-1] [35m[1793104970.510464][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x060(2), participant_id: 0x001(1)
+1793104970.5106444 [MicroXRCEAgent-1] [35m[1793104970.510474][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x060(3), participant_id: 0x001(1)
+1793104970.5106914 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/estimator_status_flags data writer, topic id: 90[0m
+1793104970.5107539 [MicroXRCEAgent-1] [35m[1793104970.510538][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x060(5), publisher_id: 0x060(3)
+1793104970.5108001 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/failsafe_flags data writer, topic id: 96[0m
+1793104970.5108619 [MicroXRCEAgent-1] [35m[1793104970.510566][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x09D(2), participant_id: 0x001(1)
+1793104970.5108750 [MicroXRCEAgent-1] [35m[1793104970.510573][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x09D(3), participant_id: 0x001(1)
+1793104970.5109224 [MicroXRCEAgent-1] [35m[1793104970.510638][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x09D(5), publisher_id: 0x09D(3)
+1793104970.5109720 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/manual_control_setpoint data writer, topic id: 157[0m
+1793104970.5110216 [MicroXRCEAgent-1] [35m[1793104970.510682][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x0A3(2), participant_id: 0x001(1)
+1793104970.5110340 [MicroXRCEAgent-1] [35m[1793104970.510694][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x0A3(3), participant_id: 0x001(1)
+1793104970.5110819 [MicroXRCEAgent-1] [35m[1793104970.510761][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x0A3(5), publisher_id: 0x0A3(3)
+1793104970.5111217 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/message_format_response data writer, topic id: 163[0m
+1793104970.5111792 [MicroXRCEAgent-1] [35m[1793104970.510795][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x0CA(2), participant_id: 0x001(1)
+1793104970.5111921 [MicroXRCEAgent-1] [35m[1793104970.510802][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x0CA(3), participant_id: 0x001(1)
+1793104970.5112395 [MicroXRCEAgent-1] [35m[1793104970.510867][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x0CA(5), publisher_id: 0x0CA(3)
+1793104970.5113316 [MicroXRCEAgent-1] [35m[1793104970.510908][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x0EF(2), participant_id: 0x001(1)
+1793104970.5113444 [MicroXRCEAgent-1] [35m[1793104970.510925][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x0EF(3), participant_id: 0x001(1)
+1793104970.5113926 [MicroXRCEAgent-1] [35m[1793104970.511011][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x0EF(5), publisher_id: 0x0EF(3)
+1793104970.5114050 [MicroXRCEAgent-1] [35m[1793104970.511042][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x109(2), participant_id: 0x001(1)
+1793104970.5114150 [MicroXRCEAgent-1] [35m[1793104970.511050][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x109(3), participant_id: 0x001(1)
+1793104970.5114613 [MicroXRCEAgent-1] [35m[1793104970.511123][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x109(5), publisher_id: 0x109(3)
+1793104970.5115075 [MicroXRCEAgent-1] [35m[1793104970.511153][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x10C(2), participant_id: 0x001(1)
+1793104970.5115197 [MicroXRCEAgent-1] [35m[1793104970.511161][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x10C(3), participant_id: 0x001(1)
+1793104970.5115666 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/position_setpoint_triplet data writer, topic id: 202[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/sensor_combined data writer, topic id: 239[0m
+1793104970.5115793 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/timesync_status data writer, topic id: 265[0m
+1793104970.5115891 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/transponder_report data writer, topic id: 268[0m
+1793104970.5116475 [MicroXRCEAgent-1] [35m[1793104970.511227][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x10C(5), publisher_id: 0x10C(3)
+1793104970.5116613 [MicroXRCEAgent-1] [35m[1793104970.511252][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x125(2), participant_id: 0x001(1)
+1793104970.5117123 [MicroXRCEAgent-1] [35m[1793104970.511267][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x125(3), participant_id: 0x001(1)
+1793104970.5117552 [MicroXRCEAgent-1] [35m[1793104970.511335][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x125(5), publisher_id: 0x125(3)
+1793104970.5118039 [MicroXRCEAgent-1] [35m[1793104970.511363][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x118(2), participant_id: 0x001(1)
+1793104970.5118167 [MicroXRCEAgent-1] [35m[1793104970.511371][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x118(3), participant_id: 0x001(1)
+1793104970.5118597 [MicroXRCEAgent-1] [35m[1793104970.511437][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x118(5), publisher_id: 0x118(3)
+1793104970.5118723 [MicroXRCEAgent-1] [35m[1793104970.511461][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x119(2), participant_id: 0x001(1)
+1793104970.5118833 [MicroXRCEAgent-1] [35m[1793104970.511472][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x119(3), participant_id: 0x001(1)
+1793104970.5119219 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_land_detected data writer, topic id: 293[0m
+1793104970.5119343 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_attitude data writer, topic id: 280[0m
+1793104970.5119851 [MicroXRCEAgent-1] [35m[1793104970.511533][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x119(5), publisher_id: 0x119(3)
+1793104970.5120285 [MicroXRCEAgent-1] [35m[1793104970.511561][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x11F(2), participant_id: 0x001(1)
+1793104970.5120404 [MicroXRCEAgent-1] [35m[1793104970.511568][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x11F(3), participant_id: 0x001(1)
+1793104970.5120785 [MicroXRCEAgent-1] [35m[1793104970.511633][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x11F(5), publisher_id: 0x11F(3)
+1793104970.5121152 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_attitude_groundtruth data writer, topic id: [0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_control_mode data writer, topic id: 287[0m
+1793104970.5123665 [MicroXRCEAgent-1] [35m[1793104970.512281][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x11C(2), participant_id: 0x001(1)
+1793104970.5124068 [MicroXRCEAgent-1] [35m[1793104970.512298][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x11C(3), participant_id: 0x001(1)
+1793104970.5125017 [MicroXRCEAgent-1] [35m[1793104970.512386][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x11C(5), publisher_id: 0x11C(3)
+1793104970.5125794 [MicroXRCEAgent-1] [35m[1793104970.512446][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x120(2), participant_id: 0x001(1)
+1793104970.5126021 [MicroXRCEAgent-1] [35m[1793104970.512454][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x120(3), participant_id: 0x001(1)
+1793104970.5126667 [MicroXRCEAgent-1] [35m[1793104970.512526][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x120(5), publisher_id: 0x120(3)
+1793104970.5127256 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_command_ack_v1 data writer, topic id: 284[0m
+1793104970.5127432 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_global_position data writer, topic id: 288[0m
+1793104970.5128131 [MicroXRCEAgent-1] [35m[1793104970.512655][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x122(2), participant_id: 0x001(1)
+1793104970.5128291 [MicroXRCEAgent-1] [35m[1793104970.512666][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x122(3), participant_id: 0x001(1)
+1793104970.5128796 [MicroXRCEAgent-1] [35m[1793104970.512735][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x122(5), publisher_id: 0x122(3)
+1793104970.5129318 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_gps_position data writer, topic id: 290[0m
+1793104970.5130036 [MicroXRCEAgent-1] [35m[1793104970.512930][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x126(2), participant_id: 0x001(1)
+1793104970.5130193 [MicroXRCEAgent-1] [35m[1793104970.512942][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x126(3), participant_id: 0x001(1)
+1793104970.5130823 [MicroXRCEAgent-1] [35m[1793104970.513015][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x126(5), publisher_id: 0x126(3)
+1793104970.5131943 [MicroXRCEAgent-1] [35m[1793104970.513056][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x127(2), participant_id: 0x001(1)
+1793104970.5132101 [MicroXRCEAgent-1] [35m[1793104970.513066][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x127(3), participant_id: 0x001(1)
+1793104970.5132740 [MicroXRCEAgent-1] [35m[1793104970.513137][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x127(5), publisher_id: 0x127(3)
+1793104970.5133758 [MicroXRCEAgent-1] [35m[1793104970.513182][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x12B(2), participant_id: 0x001(1)
+1793104970.5133922 [MicroXRCEAgent-1] [35m[1793104970.513205][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x12B(3), participant_id: 0x001(1)
+1793104970.5134420 [MicroXRCEAgent-1] [35m[1793104970.513320][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x12B(5), publisher_id: 0x12B(3)
+1793104970.5135510 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_local_position_v1 data writer, topic id: 294[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_local_position_groundtruth_v1 data writer, t[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_odometry data writer, topic id: 299[0m
+1793104970.5136375 [MicroXRCEAgent-1] [35m[1793104970.513515][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x130(2), participant_id: 0x001(1)
+1793104970.5136528 [MicroXRCEAgent-1] [35m[1793104970.513525][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x130(3), participant_id: 0x001(1)
+1793104970.5137081 [MicroXRCEAgent-1] [35m[1793104970.513609][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x130(5), publisher_id: 0x130(3)
+1793104970.5137486 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_status_v4 data writer, topic id: 304[0m
+1793104970.5138097 [MicroXRCEAgent-1] [35m[1793104970.513765][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x00D(2), participant_id: 0x001(1)
+1793104970.5138595 [MicroXRCEAgent-1] [35m[1793104970.513777][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x00D(3), participant_id: 0x001(1)
+1793104970.5139129 [MicroXRCEAgent-1] [35m[1793104970.513864][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x00D(5), publisher_id: 0x00D(3)
+1793104970.5140624 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/airspeed_validated_v1 data writer, topic id: 13[0m
+1793104970.5141249 [MicroXRCEAgent-1] [35m[1793104970.514049][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x143(2), participant_id: 0x001(1)
+1793104970.5141382 [MicroXRCEAgent-1] [35m[1793104970.514061][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x143(3), participant_id: 0x001(1)
+1793104970.5141881 [MicroXRCEAgent-1] [35m[1793104970.514134][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x143(5), publisher_id: 0x143(3)
+1793104970.5143216 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vtol_vehicle_status data writer, topic id: 323[0m
+1793104970.5143812 [MicroXRCEAgent-1] [35m[1793104970.514290][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x088(2), participant_id: 0x001(1)
+1793104970.5144298 [MicroXRCEAgent-1] [35m[1793104970.514301][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x088(3), participant_id: 0x001(1)
+1793104970.5144701 [MicroXRCEAgent-1] [35m[1793104970.514369][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x088(5), publisher_id: 0x088(3)
+1793104970.5145485 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/home_position_v1 data writer, topic id: 136[0m
+1793104970.5146079 [MicroXRCEAgent-1] [35m[1793104970.514536][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x146(2), participant_id: 0x001(1)
+1793104970.5146232 [MicroXRCEAgent-1] [35m[1793104970.514544][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x146(3), participant_id: 0x001(1)
+1793104970.5146732 [MicroXRCEAgent-1] [35m[1793104970.514615][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x146(5), publisher_id: 0x146(3)
+1793104970.5147221 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/wind data writer, topic id: 326[0m
+1793104970.5147779 [MicroXRCEAgent-1] [35m[1793104970.514659][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x076(2), participant_id: 0x001(1)
+1793104970.5147908 [MicroXRCEAgent-1] [35m[1793104970.514667][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x076(3), participant_id: 0x001(1)
+1793104970.5148396 [MicroXRCEAgent-1] [35m[1793104970.514737][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x076(5), publisher_id: 0x076(3)
+1793104970.5149279 [MicroXRCEAgent-1] [35m[1793104970.514771][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x144(2), participant_id: 0x001(1)
+1793104970.5149412 [MicroXRCEAgent-1] [35m[1793104970.514783][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x144(3), participant_id: 0x001(1)
+1793104970.5149872 [MicroXRCEAgent-1] [35m[1793104970.514850][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x144(5), publisher_id: 0x144(3)
+1793104970.5150306 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/gimbal_device_attitude_status data writer, topic id:[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vtx data writer, topic id: 324[0m
+1793104970.5150793 [MicroXRCEAgent-1] [35m[1793104970.514876][m info     | [34mProxyClient.cpp   [m | [37mcreate_topic            [m | [32mtopic created[m          | client_key: 0x00000001, topic_id: 0x08A(2), participant_id: 0x001(1)
+1793104970.5150909 [MicroXRCEAgent-1] [35m[1793104970.514887][m info     | [34mProxyClient.cpp   [m | [37mcreate_publisher        [m | [32mpublisher created[m      | client_key: 0x00000001, publisher_id: 0x08A(3), participant_id: 0x001(1)
+1793104970.5151300 [MicroXRCEAgent-1] [35m[1793104970.514949][m info     | [34mProxyClient.cpp   [m | [37mcreate_datawriter       [m | [32mdatawriter created[m     | client_key: 0x00000001, datawriter_id: 0x08A(5), publisher_id: 0x08A(3)
+1793104970.5151660 [python3-4] [0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/input_rc data writer, topic id: 138[0m
+1793104970.5154004 [MicroXRCEAgent-1] [35m[1793104970.515264][m info     | [34mProxyClient.cpp   [m | [37mcreate_replier          [m | [32mreplier created[m        | client_key: 0x00000001, requester_id: 0x800(7), participant_id: 0x001(1)
+1793104970.5631473 [python3-4] [0mINFO  [37m[mavlink] [0mmode: Normal, data rate: 4000000 B/s on udp port 18570 remote port 14550[0m
+1793104970.6808124 [python3-4] [0mINFO  [37m[mavlink] [0mmode: Onboard, data rate: 4000000 B/s on udp port 14580 remote port 14540[0m
+1793104970.6885753 [python3-4] [0mINFO  [37m[mavlink] [0mmode: Onboard, data rate: 4000 B/s on udp port 14280 remote port 14030[0m
+1793104970.6968250 [python3-4] [0mINFO  [37m[mavlink] [0mmode: Gimbal, data rate: 400000 B/s on udp port 13030 remote port 13280[0m
+1793104970.7630630 [python3-4] [0mINFO  [37m[logger] [0mlogger started (mode=all)[0m
+1793104970.7634883 [python3-4] [0mINFO  [37m[logger] [0mMax log file size: 1024 MiB[0m
+1793104970.7635264 [python3-4] [0mINFO  [37m[logger] [0mStart file log (type: full)[0m
+1793104970.7635415 [python3-4] [0mINFO  [37m[logger] [0m[logger] ./log/2026-10-27/12_42_50.ulg	[0m
+1793104970.7635527 [python3-4] [0mINFO  [37m[logger] [0mOpened full log file: ./log/2026-10-27/12_42_50.ulg[0m
+1793104970.7695739 [python3-4] [0mINFO  [37m[mavlink] [0mMAVLink only on localhost (set param MAV_{i}_BROADCAST = 1 to enable network)[0m
+1793104970.7696366 [python3-4] [0mINFO  [37m[mavlink] [0mMAVLink only on localhost (set param MAV_{i}_BROADCAST = 1 to enable network)[0m
+1793104971.1093421 [python3-4] [0mINFO  [37m[tone_alarm] [0mhome set[0m
+1793104971.1184919 [python3-7] [INFO] [1793104971.118378951] [sim_truth]: X500 comparison origin from Gazebo truth: (-8.382545065309553e-05, -0.00029843230539843127, -0.1599965726052896) m NED; EKF reference sim_time=4.196000 s; run_id=2402429988-2232826443, epoch=0
+1793104971.2132521 [python3-4] UXRCE_DDS_SYNCT	0
+1793104971.2133145 [python3-4] MC_AIRMODE	2
+1793104971.2133303 [python3-4] MAN_ARM_GESTURE	0
+1793104971.2133415 [python3-4] MPC_XY_VEL_ALL	-1.0000
+1793104971.2133496 [python3-4] MPC_Z_VEL_ALL	-1.0000
+1793104971.2133570 [python3-4] MPC_XY_VEL_MAX	60.0000
+1793104971.2133639 [python3-4] MPC_Z_VEL_MAX_UP	40.0000
+1793104971.2133713 [python3-4] MPC_Z_VEL_MAX_DN	40.0000
+1793104971.2133789 [python3-4] FD_FAIL_R	85
+1793104971.2133858 [python3-4] FD_FAIL_P	85
+1793104971.2133925 [python3-4] CA_ROTOR_COUNT	4
+1793104971.2133996 [python3-4] EKF2_IMU_POS_X	0.0000
+1793104971.2134063 [python3-4] EKF2_IMU_POS_Y	0.0000
+1793104971.2134128 [python3-4] EKF2_IMU_POS_Z	0.0000
+1793104971.2134206 [python3-4] CA_ROTOR0_PX	0.0830
+1793104971.2134268 [python3-4] CA_ROTOR0_PY	0.0827
+1793104971.2134342 [python3-4] CA_ROTOR0_PZ	0.0826
+1793104971.2134414 [python3-4] CA_ROTOR0_AX	0.0000
+1793104971.2134473 [python3-4] CA_ROTOR0_AY	0.0000
+1793104971.2134535 [python3-4] CA_ROTOR0_AZ	-1.0000
+1793104971.2134595 [python3-4] CA_ROTOR0_CT	6.5000
+1793104971.2134662 [python3-4] CA_ROTOR0_KM	0.0160
+1793104971.2134728 [python3-4] CA_ROTOR1_PX	-0.0824
+1793104971.2134788 [python3-4] CA_ROTOR1_PY	-0.0828
+1793104971.2134848 [python3-4] CA_ROTOR1_PZ	0.0826
+1793104971.2134917 [python3-4] CA_ROTOR1_AX	0.0000
+1793104971.2134981 [python3-4] CA_ROTOR1_AY	0.0000
+1793104971.2135041 [python3-4] CA_ROTOR1_AZ	-1.0000
+1793104971.2135105 [python3-4] CA_ROTOR1_CT	6.5000
+1793104971.2135179 [python3-4] CA_ROTOR1_KM	0.0160
+1793104971.2135251 [python3-4] CA_ROTOR2_PX	0.0830
+1793104971.2135324 [python3-4] CA_ROTOR2_PY	-0.0828
+1793104971.2135391 [python3-4] CA_ROTOR2_PZ	0.0826
+1793104971.2135458 [python3-4] CA_ROTOR2_AX	0.0000
+1793104971.2135522 [python3-4] CA_ROTOR2_AY	0.0000
+1793104971.2135596 [python3-4] CA_ROTOR2_AZ	-1.0000
+1793104971.2135661 [python3-4] CA_ROTOR2_CT	6.5000
+1793104971.2135725 [python3-4] CA_ROTOR2_KM	-0.0160
+1793104971.2135792 [python3-4] CA_ROTOR3_PX	-0.0824
+1793104971.2135856 [python3-4] CA_ROTOR3_PY	0.0827
+1793104971.2135918 [python3-4] CA_ROTOR3_PZ	0.0826
+1793104971.2135980 [python3-4] CA_ROTOR3_AX	0.0000
+1793104971.2136042 [python3-4] CA_ROTOR3_AY	0.0000
+1793104971.2136102 [python3-4] CA_ROTOR3_AZ	-1.0000
+1793104971.2136166 [python3-4] CA_ROTOR3_CT	6.5000
+1793104971.2136228 [python3-4] CA_ROTOR3_KM	-0.0160
+1793104971.2136292 [python3-4] MC_ROLLRATE_K	0.2800
+1793104971.2136357 [python3-4] MC_PITCHRATE_K	0.2800
+1793104971.2136419 [python3-4] MC_YAWRATE_K	0.2800
+1793104971.2136481 [python3-4] THR_MDL_FAC	1.0000
+1793104971.2136545 [python3-4] SIM_GZ_EC_MIN1	0
+1793104971.2136607 [python3-4] SIM_GZ_EC_MAX1	1000
+1793104971.2136669 [python3-4] SIM_GZ_EC_MIN2	0
+1793104971.2136738 [python3-4] SIM_GZ_EC_MAX2	1000
+1793104971.2136800 [python3-4] SIM_GZ_EC_MIN3	0
+1793104971.2136867 [python3-4] SIM_GZ_EC_MAX3	1000
+1793104971.2136931 [python3-4] SIM_GZ_EC_MIN4	0
+1793104971.2136996 [python3-4] SIM_GZ_EC_MAX4	1000
+1793104971.2137103 [python3-4] MPC_ACC_DECOUPLE	0
+1793104971.2137167 [python3-4] MPC_THR_HOVER	0.1667
+1793104971.2137232 [python3-4] MPC_THR_MIN	0.0300
+1793104971.2137296 [python3-4] MPC_THR_MAX	1.0000
+1793104971.2137363 [python3-4] MPC_TILTMAX_AIR	82.0000
+1793104971.2137423 [python3-4] INFO  [px4] not running
+1793104971.2138619 [python3-4] [0mINFO  [37m[px4] [0mStartup script returned successfully[0m
+1793104972.4457154 [python3-4] pxh> [33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: No connection to the GCS[0m
+1793104972.4737930 [python3-10] [READY] Complete session: IMU, targets/motion, synchronous truth, clock, five plotting sample streams and enabled Bridge
+1793104974.1934841 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1793104974.1951926 [INFO] [sitl]: [SHUTDOWN] Stopping remaining components
+1793104974.1956692 [INFO] [python3-11]: sending signal 'SIGINT' to process[python3-11]
+1793104974.1960185 [INFO] [python3-10]: sending signal 'SIGINT' to process[python3-10]
+1793104974.1963289 [INFO] [python3-9]: sending signal 'SIGINT' to process[python3-9]
+1793104974.1966293 [INFO] [python3-8]: sending signal 'SIGINT' to process[python3-8]
+1793104974.1969187 [INFO] [python3-7]: sending signal 'SIGINT' to process[python3-7]
+1793104974.1972537 [INFO] [python3-4]: sending signal 'SIGINT' to process[python3-4]
+1793104974.1975763 [INFO] [static_transform_publisher-3]: sending signal 'SIGINT' to process[static_transform_publisher-3]
+1793104974.1978962 [INFO] [parameter_bridge-2]: sending signal 'SIGINT' to process[parameter_bridge-2]
+1793104974.1982081 [INFO] [MicroXRCEAgent-1]: sending signal 'SIGINT' to process[MicroXRCEAgent-1]
+1793104974.2007964 [python3-4] 
+1793104974.2008452 [python3-4] PX4 Exiting...
+1793104974.2009230 [python3-4] [2Kpxh> Exiting NOW.
+1793104974.2009854 [static_transform_publisher-3] [INFO] [1793104974.197624533] [rclcpp]: signal_handler(signum=2)
+1793104974.2010520 [parameter_bridge-2] [INFO] [1793104974.197941639] [rclcpp]: signal_handler(signum=2)
+1793104974.2012751 [ERROR] [MicroXRCEAgent-1]: process has died [pid 1050658, exit code -2, cmd '/usr/local/bin/MicroXRCEAgent udp4 -p 8888'].
+1793104974.3038270 [INFO] [static_transform_publisher-3]: process has finished cleanly [pid 1050771]
+1793104974.3591568 [INFO] [python3-9]: process has finished cleanly [pid 1050797]
+1793104974.3651998 [INFO] [python3-7]: process has finished cleanly [pid 1050775]
+1793104974.3795617 [INFO] [python3-11]: process has finished cleanly [pid 1050799]
+1793104974.3940246 [INFO] [python3-10]: process has finished cleanly [pid 1050798]
+1793104974.4507363 [INFO] [python3-4]: process has finished cleanly [pid 1050772]
+1793104974.4546535 [INFO] [python3-8]: process has finished cleanly [pid 1050796]
+1793104975.2814937 [ERROR] [parameter_bridge-2]: process has died [pid 1050770, exit code -11, cmd '/opt/ros/lyrical/lib/ros_gz_bridge/parameter_bridge --ros-args -p config_file:=/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159/camera_bridge.yaml -p use_sim_time:=true'].
+1793104975.2817824 [ERROR] [sitl]: [SHUTDOWN ERROR] camera ros_gz_bridge exited with code -11; logs: /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-27-default-airframe/default/ros/2026-10-27-07-42-37-360415-lazzy-1050159

@@ -1,0 +1,3 @@
+[INFO] [1793105026.680538953] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/sim/camera/up/image_raw (gz.msgs.Image) -> /sim/camera/up/image_raw (sensor_msgs/msg/Image)] (Lazy 0)
+[INFO] [1793105026.683322611] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/sim/camera/up/camera_info (gz.msgs.CameraInfo) -> /sim/camera/up/camera_info (sensor_msgs/msg/CameraInfo)] (Lazy 0)
+[INFO] [1793105038.855767711] [rclcpp]: signal_handler(signum=2)

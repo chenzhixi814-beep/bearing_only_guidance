@@ -63,7 +63,7 @@ PN 的 `/sim/guidance/los_ned` 为真值单位 LOS；`/sim/guidance/acceleration
 `MPC_Z_VEL_MAX_DN`（下降）统一设为 30 m/s，并将 `MPC_XY_VEL_ALL`、
 `MPC_Z_VEL_ALL` 设为 -1，防止综合速度参数覆盖上述值。环境覆盖记录在
 `launch.resolved.json`。水平上限约束 XY 合速度，不是 X/Y 各自独立 30 m/s。
-期望速率由 YAML 中 `methods.velocity_los.speed`、`methods.pursuit_truth.speed` 或 `methods.parallel_truth.closing_speed` 分别决定，默认 1 m/s。旧数值 launch 参数一律报错，使用 `guidance_config` 选择配置文件。
+期望速率由 YAML 中 `methods.pursuit_los.speed`、`methods.pursuit_truth.speed` 或 `methods.parallel_truth.closing_speed` 分别决定，默认 1 m/s。旧数值 launch 参数一律报错，使用 `guidance_config` 选择配置文件。
 加速度、倾角和推力限制不变，因此上限提高不等于实际速度能瞬时达到指令。
 这些是用户指定的 SITL 实验值，超出 PX4 参数元数据的常规范围；可能保存到 SITL 参数文件。
 恢复本次调整前上限可在 PX4 控制台执行 `param set MPC_XY_VEL_MAX 12`、
@@ -83,7 +83,7 @@ PN 的 `/sim/guidance/los_ned` 为真值单位 LOS；`/sim/guidance/acceleration
 正常启动默认启用。关闭：`ros2 launch bearing_only_guidance_sim sitl.launch.py enable_camera:=false`。
 `enable_gui:=false` 只关闭 Gazebo 窗口，仍由现有 Sensors/ogre2 系统渲染相机；本次已在有显示环境、无 GUI 模式验证，未验证无 DISPLAY 的 EGL 部署。
 
-配置为 `config/camera_up.yaml`：光心位于 FLU base_link 原点，固定随动；默认 640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围，分辨率与视场从配置读取。安装角由同一文件的 `tilt_deg: 45.0` 配置，修改源码配置后需重新构建并重启仿真；0° 正上视，正角向机头，90° 正前视，负角向机尾，允许超过 90°，拒绝非有限值。配置单位为度，内部为 rad。C 系随安装角旋转，+X_C 对齐光轴；0° 时图像右方对应机体右方，下方对应机体前方；具体轴变换见[坐标约定](../design/coordinate_frames.md)。不增加质量、碰撞体或关节。Gazebo `x500_0` 保持不变；加速度实验直接运行已经构建的 PX4 二进制，并通过会话脚本固定悬停推力映射，人工飞行/velocity_los 保留原入口与 HTE，测角与制导共享该安装角，关闭图像相机时仍生效；测角采用同一零杆臂有限视场，后方/画面外无效，边缘裕量违约可诊断；不包含像素检测。
+配置为 `config/camera_up.yaml`：光心位于 FLU base_link 原点，固定随动；默认 640×480 RGB8、50 Hz 仿真采样、90° 水平视场、0.1–1000 m 成像范围，分辨率与视场从配置读取。安装角由同一文件的 `tilt_deg: 45.0` 配置，修改源码配置后需重新构建并重启仿真；0° 正上视，正角向机头，90° 正前视，负角向机尾，允许超过 90°，拒绝非有限值。配置单位为度，内部为 rad。C 系随安装角旋转，+X_C 对齐光轴；0° 时图像右方对应机体右方，下方对应机体前方；具体轴变换见[坐标约定](../design/coordinate_frames.md)。不增加质量、碰撞体或关节。Gazebo `x500_0` 保持不变；加速度实验直接运行已经构建的 PX4 二进制，并通过会话脚本固定悬停推力映射，显式空性能配置且关闭制导时保留原入口与 HTE；默认自定义机体即使人工飞行也使用会话标定入口，测角与制导共享该安装角，关闭图像相机时仍生效；测角采用同一零杆臂有限视场，后方/画面外无效，边缘裕量违约可诊断；不包含像素检测。
 
 链路为 Gazebo → `ros_gz_bridge` 单向桥接 → ROS → Foxglove。接口：
 
@@ -165,12 +165,12 @@ X500 动力学在外部 PX4 的 `Tools/simulation/gz/models/x500/model.sdf` 中�
 
 探针要求 Foxglove Bridge 开启，支持 `--host localhost --port 8765`。暂停期间没有新样本，应在非暂停状态抓流。返回成功表示数据结构与消息流通过，不等于已人工检查绘图。完整单目标功能验收使用 README 的 opt-in Gazebo/PX4 测试。
 
-只读手动速度制导抓流可运行：
+LOS 记录使用现有记录器：
 
 ```bash
-/usr/bin/python3 bearing_only_guidance_sim/test/manual_velocity_guidance.py --duration 20 --output /tmp/guidance.json
+/usr/bin/python3 bearing_only_guidance_sim/scripts/record_guidance_comparison.py --output /tmp/guidance.jsonl
 ```
 
-该探针对应 `velocity_los`，抓流期间保持手动模式。真实拨杆接管、飞行响应、目标距离变化、切回和 PlotJuggler 桌面视觉检查需要人工验收。历史结果见[速度制导验收](../verification/2026-10-19-velocity-guidance.md)；历史命令中的旧开关应改用 `enable_guidance`。
+额外 `.los.jsonl` 保存估计器字段和有效标志；无效浮点数为 null。旧 manual_velocity_guidance.py 随 velocity_los 删除。历史实验仍见[速度制导验收](../verification/2026-10-19-velocity-guidance.md)。显式闭环冒烟工具为 `test/manual_los_flight.py METHOD OUTPUT [--loss-recovery]`；该工具会解锁、起飞及切入 Offboard，只用于独占的 SITL 会话。
 
 加速度实验现在要求 X500 SDF 标定与推力线性化成组启用；模型标定约 0.296013 的悬停值替代旧 0.6。设置 THR_MDL_FAC=1、四路 SIM_GZ_EC_MIN=0，再停止 HTE。配置、实际读回和待做的空中接口测试见 [执行链路验证](../verification/2026-10-25-execution-chain.md)。

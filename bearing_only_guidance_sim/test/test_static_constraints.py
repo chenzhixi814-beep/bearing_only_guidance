@@ -396,6 +396,8 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
     limits['methods']['pn_truth']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
         forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.,
         legacy_forward_accel=2.,legacy_accel_max=5.)
+    limits['methods']['pursuit_truth'] = dict(speed=1., velocity_gain=1.)
+    limits['methods']['parallel_truth'] = dict(closing_speed=1., velocity_gain=1.)
     g=Guidance(method=method,limits=limits)
     def forbidden(*args, **kwargs):
         pytest.fail('disabled constraints invoked selector/optimizer/verification or cleared history')

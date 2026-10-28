@@ -1,0 +1,27 @@
+{
+  "method": "pursuit_los",
+  "closed_loop": true,
+  "ready": true,
+  "valid_estimates": 108,
+  "tracking_samples": 268,
+  "holding_samples": 0,
+  "faults": [],
+  "z_start": -8.4534330368042,
+  "z_end": -12.36556339263916,
+  "velocity_end": [
+    -0.004880034830421209,
+    0.5533483624458313,
+    -0.6431330442428589
+  ],
+  "acks": [],
+  "estimate_status_counts": {
+    "0": 1064,
+    "1": 110,
+    "2": 99,
+    "3": 0,
+    "4": 1,
+    "5": 4,
+    "6": 0
+  },
+  "launch_returncode": 0
+}

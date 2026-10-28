@@ -1,0 +1,14 @@
+[
+  "ros2",
+  "launch",
+  "bearing_only_guidance_sim",
+  "sitl.launch.py",
+  "world:=default",
+  "enable_gui:=false",
+  "enable_qgc:=false",
+  "enable_bridge:=false",
+  "enable_camera:=true",
+  "enable_guidance:=false",
+  "vehicle_performance_config:=/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/config/performance_custom_drone.yaml",
+  "guidance_config:=/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/config/guidance_6to1_truth.yaml"
+]

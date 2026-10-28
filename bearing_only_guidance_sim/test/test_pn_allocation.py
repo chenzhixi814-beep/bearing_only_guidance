@@ -77,7 +77,7 @@ def test_invalid_yaml_parameters(tmp_path,name,value):
 
 @pytest.mark.parametrize('changes', [
     dict(gain=0.),dict(closing_speed=0.),dict(closing_speed_gain=0.),dict(startup_speed=0.),
-    dict(forward_accel_min=6.,forward_accel_max=5.),dict(forward_accel_max=31.),
+    dict(forward_accel_min=6.,forward_accel_max=5.),dict(forward_accel_max=1e6),
     dict(forward_accel=2.),
 ])
 def test_invalid_bounds_and_legacy_yaml(tmp_path,changes):

@@ -273,29 +273,17 @@ PN 会向目标横向运动的一侧产生修正，逐步建立横向速度，�
 
 以下根据 2026-10-25 阅读到的代码记录，仅解释实现，不修改控制器。
 
-### 7.1 velocity_los：恒速视线追踪
+### 7.1 pursuit_truth 与 pursuit_los
 
-[velocity_guidance.py](../../bearing_only_guidance_sim/scripts/velocity_guidance.py) 中的 `velocity_los` 使用理想导引头角度和估计姿态，将视线转换到导航系后生成：
+两种输入渠道共用纯追踪加速度律 a=velocity_gain×(speed×u−v_own)。真值版取同步快照；LOS 版取共同滤波视线和当前 PX4 估计速度。旧 velocity_los 已移除，不能再按速度接口运行。
 
-$$
-\mathbf v_{\mathrm{NED},\mathrm{cmd}}=V_{\mathrm{guidance}}\mathbf u_{\mathrm{NED}}.
-$$
+### 7.2 pn_truth 与 pn_los
 
-这是速度层的纯追踪指令。PX4 负责跟踪期望速度，因此真实速度受加速度、姿态、延迟等影响，不会始终精确沿视线。该实现还单独设置目标水平投影方向的航向，近竖直时保持上一航向；航向设置不等于速度方向约束，也不保证安装相机能一直看到目标。
+当前执行旧版固定前向 PN：a_raw=gain×max(Vc,0)×u_dot+legacy_forward_accel×u，合成后按 legacy_accel_max 整体限幅。Vc≤0 时横向项为零，前向项仍存在。pn_truth 使用同步真值相对速度；pn_los 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离。暂时停用的侧向优先公式见 [PN 分配说明](pn_allocation.md)。
 
-当前没有到达目标后的减速或停车逻辑，不能把这个模式直接当作会自动稳定停在目标旁的跟随控制器。
+### 7.3 parallel_truth
 
-### 7.2 pn_truth：真值 PN 与暂时停用的侧向优先分配
-
-当前在线使用 `acceleration_legacy()` 的固定前向与整体缩放；下段说明的是保留在代码中的新版候选，固定点试飞后暂时停用。
-
-[pn_math.py](../../bearing_only_guidance_sim/scripts/pn_math.py) 保持同一同步快照的 NED 几何与侧向需求 N*max(Vc,0)*u_dot，前向改由期望接近速度的正误差产生。先保留低速起步所需最低前向额度，再分配侧向项，最后给前向需求剩余额度；合成后不再整体缩放。公式、阈值及诊断定义见 [PN 分配说明](pn_allocation.md)。
-
-前向沿视线，不一定沿机头或自身速度；达到期望接近速度后需求为零，不主动负向制动。目标正在远离时 PN 侧向项为零，但仍可有正前向需求。接近速度控制不等于主机绝对速度限幅，也没有末段停车保证。PN 使用真值几何，与纯方位方案比较必须说明信息条件。
-
-### 7.3 平行接近尚不是独立模式
-
-2026-10-25 实现新增 `pursuit_truth` 与 `parallel_truth`；详见 [即时约束设计](static_fov_guidance.md)。原 `velocity_los` 与 `pn_truth` 保留。不能因为 PN 旨在减小视线转动，就认定仿真始终满足恒方位；应检查实际的视线变化率、横向相对速度和闭合速度。
+目标速度前馈加沿视线的期望接近速度，再通过速度误差形成加速度。它依赖目标速度真值，保留为对照，不提供纯方位版本。
 
 ## 8. 容易混淆的问题
 
@@ -341,3 +329,7 @@ $$
 - 指令与实际响应误差、目标是否离开视场，以及到达后的行为。
 
 具体实现公式可继续阅读[真值 PN：NED 三轴加速度计算详解](../references/2026-10-23-pn-ned-acceleration-walkthrough.md)；纯方位信息与视场约束见[单目纯方位制导分析](monocular_bearing_only_guidance.md)。
+
+## 当前实现的五种方法
+
+默认 pn_truth。pursuit_truth 与 pursuit_los 共用速度误差加速度律；pn_truth 与 pn_los 共用旧版固定前向 PN 合成与整体限幅。parallel_truth 依赖目标速度前馈，仅保留真值版本。LOS 方法共用独立估计器的滤波视线，pn_los 用观测时刻本机速度点乘视线近似接近速度，不估计距离或目标速度。pursuit_los 阻尼及约束筛选使用当前估计速度。各方法配置独立，比较时须记录解析参数和公共限制。velocity_los 已删除；所有方法均使用加速度执行链路。

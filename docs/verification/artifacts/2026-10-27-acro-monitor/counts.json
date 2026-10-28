@@ -1,0 +1,6 @@
+{
+  "/fmu/out/manual_control_setpoint": 866,
+  "/sim/imu/gyro": 8688,
+  "/sim/motors/speed_command": 1737,
+  "/fmu/out/vehicle_status_v4": 69
+}

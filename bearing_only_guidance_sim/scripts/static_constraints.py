@@ -34,14 +34,16 @@ from guidance_math import camera_axes
 G = 9.80665
 
 
-def load_limits(path=None):
+def load_limits(path=None, vehicle=None):
     """读取并校验制导能力限制，返回参数字典。
 
     参数：
         path：YAML 文件路径，str 或 pathlib.Path；None 时读取本包的
             config/guidance.yaml。配置在调用时读取，不自动监控文件变化。
 
-    返回：dict，保留 YAML 中的键值。当前算法使用以下参数：
+    vehicle：已加载机体配置；None 时缺少机体字段则读取默认 custom_drone.yaml；
+        False 表示原 X500。完整 resolved 文件直接使用其中的标定值。
+    返回：dict，合并机体字段后的完整配置。当前算法使用以下参数：
         velocity_gain：速度误差转加速度的比例增益，1/s。
         accel_max：合加速度模长上限，m/s²，不是逐轴上限。
         speed_max：当前及 v+a*dt 的三维速度模长上限，m/s。
@@ -66,6 +68,20 @@ def load_limits(path=None):
                 'thrust_min', 'thrust_max', 'jerk_max', 'yaw_rate_max', 'solver_budget_ms')
     if not isinstance(config, dict):
         raise ValueError('guidance configuration must be a mapping')
+    # Resolved session files already contain calibrated vehicle values. Source
+    # guidance files obtain them from the vehicle; never duplicate them in YAML.
+    vehicle_keys = ('speed_max', 'tilt_max_deg', 'thrust_min', 'thrust_max', 'hover_thrust')
+    if vehicle is not None or any(key not in config for key in vehicle_keys):
+        if vehicle is None:
+            from vehicle_performance import load_performance
+            vehicle = load_performance(Path(__file__).resolve().parents[1]/'config/custom_drone.yaml')
+        if vehicle is False:
+            # Explicit original-X500 mode; hover is calibrated from its SDF at launch.
+            values = dict(speed_max=40., tilt_max_deg=82., thrust_min=.03, thrust_max=1., hover_thrust=1/6)
+        else:
+            values = {key: vehicle[key] for key in vehicle_keys if key != 'hover_thrust'}
+            values['hover_thrust'] = 1/vehicle['thrust_to_weight']
+        config.update(values)
     for name in positive:
         if type(config.get(name)) not in (int, float) or not math.isfinite(config[name]) or config[name] <= 0:
             raise ValueError(f'{name} must be finite and positive')
@@ -82,8 +98,10 @@ def load_limits(path=None):
     methods = config.get('methods', {})
     if not isinstance(methods, dict):
         raise ValueError('methods must be a mapping')
-    if set(methods) != {'velocity_los', 'pn_truth', 'pursuit_truth', 'parallel_truth'}:
-        raise ValueError('methods must define all four guidance methods')
+    if 'velocity_los' in methods:
+        raise ValueError('velocity_los 已移除，pursuit_los 使用加速度接口及对应 PX4 标定路径；请更新 methods 配置。')
+    if set(methods) != {'pursuit_los', 'pn_los', 'pn_truth', 'pursuit_truth', 'parallel_truth'}:
+        raise ValueError('methods must define all five guidance methods')
     if config.get('default_method') not in methods:
         raise ValueError('invalid default_method')
     for method, fields in methods.items():
@@ -94,10 +112,16 @@ def load_limits(path=None):
             validate_parameters(fields, config['accel_max'])
             validate_legacy_parameters(fields, config['accel_max'])
             continue
+        if method == 'pn_los':
+            from pn_math import validate_legacy_parameters
+            if set(fields) != {'gain', 'legacy_forward_accel', 'legacy_accel_max'}:
+                raise ValueError('unknown or missing fields in methods.pn_los')
+            validate_legacy_parameters(fields, config['accel_max'])
+            continue
         required = {
                     'pursuit_truth': ('speed', 'velocity_gain'),
                     'parallel_truth': ('closing_speed', 'velocity_gain'),
-                    'velocity_los': ('speed',)}[method]
+                    'pursuit_los': ('speed', 'velocity_gain')}[method]
         if set(fields) != set(required):
             raise ValueError(f'unknown or missing fields in methods.{method}')
         for key in required:
@@ -125,13 +149,13 @@ def nominal(method, geo, own_velocity, target_velocity, speed, gain, maximum, pn
     的一次计算结果，不使用无限额度重算 PN。
     """
     from pn_math import acceleration_legacy
-    if method == 'pn_truth':
+    if method in ('pn_truth', 'pn_los'):
         return acceleration_legacy(geo, pn_config['gain'], pn_config['legacy_forward_accel'],
                                    min(maximum, pn_config['legacy_accel_max']))[0]
     desired = np.asarray(geo[0])*speed
     if method == 'parallel_truth':
         desired = desired+target_velocity
-    elif method != 'pursuit_truth':
+    elif method not in ('pursuit_truth', 'pursuit_los'):
         raise ValueError('unknown acceleration guidance method')
     raw = gain*(desired-own_velocity)
     return tuple(raw*min(1., maximum/max(float(np.linalg.norm(raw)), 1e-12)))

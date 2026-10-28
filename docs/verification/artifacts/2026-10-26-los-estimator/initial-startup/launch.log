@@ -1,0 +1,219 @@
+[INFO] [launch]: All log files can be found below /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-26-los-estimator/pursuit_los/ros/2026-10-26-21-28-23-699482-lazzy-80098
+[INFO] [launch]: Default logging verbosity is set to INFO
+[GUIDANCE CONFIG] accel_max: 30.0
+acceleration_decoupled: false
+default_method: pursuit_los
+enable_fov_constraints: false
+hover_thrust: 0.5920264836607142
+jerk_max: 50.0
+methods:
+  parallel_truth:
+    closing_speed: 1.0
+    velocity_gain: 1.0
+  pn_los:
+    gain: 3.0
+    legacy_accel_max: 10.0
+    legacy_forward_accel: 5.0
+  pn_truth:
+    closing_speed: 10.0
+    closing_speed_gain: 1.0
+    forward_accel_max: 20.0
+    forward_accel_min: 2.0
+    gain: 3.0
+    legacy_accel_max: 10.0
+    legacy_forward_accel: 5.0
+    startup_speed: 2.0
+  pursuit_los:
+    speed: 1.0
+    velocity_gain: 1.0
+  pursuit_truth:
+    speed: 1.0
+    velocity_gain: 1.0
+solver_budget_ms: 18.0
+solver_maxiter: 40
+speed_max: 40.0
+thrust_calibration:
+  base_sdf: /home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/models/x500_base/model.sdf
+  hover_thrust: 0.5920264836607142
+  mass_kg: 2.0643076923076924
+  max_rot_velocity: 1000.0
+  motor_constant: 8.54858e-06
+  motor_min: 0.0
+  thrust_model_factor: 1.0
+thrust_max: 1.0
+thrust_min: 0.12
+tilt_max_deg: 65.0
+yaw_rate_max: 1.5
+
+[STARTING] Agent, Bridge, PX4/Gazebo, QGC, targets, truth states; tracking selection: target_point; component details: /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-26-los-estimator/pursuit_los/ros/2026-10-26-21-28-23-699482-lazzy-80098/launch.log
+[INFO] [MicroXRCEAgent-1]: process started with pid [80568]
+[STARTED] MicroXRCEAgent process started
+[INFO] [python3-2]: process started with pid [80622]
+[INFO] [python3-3]: process started with pid [80623]
+[INFO] [python3-4]: process started with pid [80624]
+[INFO] [python3-5]: process started with pid [80625]
+[INFO] [python3-6]: process started with pid [80626]
+[INFO] [python3-7]: process started with pid [80627]
+[INFO] [python3-8]: process started with pid [80628]
+[INFO] [python3-9]: process started with pid [80629]
+[INFO] [python3-10]: process started with pid [80630]
+[INFO] [python3-11]: process started with pid [80631]
+[INFO] [python3-12]: process started with pid [80632]
+
+______  __   __    ___ 
+| ___ \ \ \ / /   /   |
+| |_/ /  \ V /   / /| |
+|  __/   /   \  / /_| |
+| |     / /^\ \ \___  |
+\_|     \/   \/     |_/
+
+px4 starting.
+
+[0mINFO  [37m[px4] [0mstartup script: /bin/sh /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification[0mINFO  [init] found model autostart file as SYS_AUTOSTART=4001
+[0mINFO  [37m[param] [0mselected parameter default file parameters.bson[0m
+[0mINFO  [37m[param] [0mimporting from 'parameters.bson'[0m
+[0mINFO  [37m[parameters] [0mBSON document size 863 bytes, decoded 863 bytes (INT32:24, FLOAT:17)[0m
+[0mINFO  [37m[param] [0mselected parameter backup file parameters_backup.bson[0m
+[python3-4] [target] Waiting for Gazebo service /world/default/create
+[python3-9] [INFO] [1793068107.266571114] [sim_seeker]: Finite-FOV zero-lever-arm seeker enabled; selected target_point; angles rad
+[python3-11] [INFO] [1793068107.412813370] [velocity_guidance]: guidance target=target_point method=pursuit_los
+[python3-11] [INFO] [1793068107.420821717] [velocity_guidance]: resolved guidance config: {"accel_max": 30.0, "acceleration_decoupled": false, "default_method": "pursuit_los", "enable_fov_constraints": false, "hover_thrust": 0.5920264836607142, "jerk_max": 50.0, "methods": {"parallel_truth": {"closing_speed": 1.0, "velocity_gain": 1.0}, "pn_los": {"gain": 3.0, "legacy_accel_max": 10.0, "legacy_forward_accel": 5.0}, "pn_truth": {"closing_speed": 10.0, "closing_speed_gain": 1.0, "forward_accel_max": 20.0, "forward_accel_min": 2.0, "gain": 3.0, "legacy_accel_max": 10.0, "legacy_forward_accel": 5.0, "startup_speed": 2.0}, "pursuit_los": {"speed": 1.0, "velocity_gain": 1.0}, "pursuit_truth": {"speed": 1.0, "velocity_gain": 1.0}}, "solver_budget_ms": 18.0, "solver_maxiter": 40, "speed_max": 40.0, "thrust_calibration": {"base_sdf": "/home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/models/x500_base/model.sdf", "hover_thrust": 0.5920264836607142, "mass_kg": 2.0643076923076924, "max_rot_velocity": 1000.0, "motor_constant": 8.54858e-06, "motor_min": 0.0, "thrust_model_factor": 1.0}, "thrust_max": 1.0, "thrust_min": 0.12, "tilt_max_deg": 65.0, "yaw_rate_max": 1.5}
+[0m  MPC_TILTMAX_AIR: [0m[0mcurr: 45.0000[0m[0m -> new: 65.0000
+[0m[0m+ MPC_Z_VEL_MAX_DN: [0m[0mcurr: 30.0000[0m[0m -> new: 40.0000
+[0m[0m+ MPC_XY_VEL_MAX: [0m[0mcurr: 30.0000[0m[0m -> new: 40.0000
+[0m[0m  MPC_THR_HOVER: [0m[0mcurr: 0.6000[0m[0m -> new: 0.5920
+[0m[0m  THR_MDL_FAC: [0m[0mcurr: 0.0000[0m[0m -> new: 1.0000
+[0m[0m+ MPC_Z_VEL_MAX_UP: [0m[0mcurr: 30.0000[0m[0m -> new: 40.0000
+[0m[0m  SIM_GZ_EC_MIN1: [0m[0mcurr: 150[0m[0m -> new: 0
+[0m[0m  SIM_GZ_EC_MIN2: [0m[0mcurr: 150[0m[0m -> new: 0
+[0m[0m  SIM_GZ_EC_MIN3: [0m[0mcurr: 150[0m[0m -> new: 0
+[0m[0m  SIM_GZ_EC_MIN4: [0m[0mcurr: 150[0m[0m -> new: 0
+[0m[0mINFO  [37m[dataman] [0mdata manager file './dataman' size is 1208528 bytes[0m
+INFO  [init] Gazebo simulator 10.5.0
+INFO  [init] Starting gazebo with world: /home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/worlds/default.sdf
+INFO  [init] Waiting for Gazebo world...
+[python3-8] [WORLD AVAILABLE] Waiting for IMU, motion, synchronous truth and Bridge
+[python3-3] [world system] Requested shared clock/truth system on world default
+[INFO] [python3-3]: process has finished cleanly [pid 80623]
+[0m[INFO] [1793068112.957641587] [gazebo_truth_system]: INITIALIZED: motion and PostUpdate sampler[0m
+[0m[INFO] [1793068112.959711100] [gazebo_truth_system]: PARTIAL: x500=0 target_point=0 target_drone=0 x500: missing x500 target_point: missing model[0m
+[python3-11] [INFO] [1793068113.042952099] [velocity_guidance]: waiting for inputs
+[python3-11] [INFO] [1793068113.815166787] [velocity_guidance]: LOS observation segment changed
+[python3-4] [target] Spawned target_point at ENU (0, 60, 60) m
+[INFO] [python3-4]: process has finished cleanly [pid 80624]
+[0m[INFO] [1793068114.075225270] [gazebo_truth_system]: PARTIAL: x500=0 target_point=1 target_drone=0 x500: missing x500[0m
+INFO  [init] Gazebo world is ready
+INFO  [init] Gazebo model pose: 0 0 0.2 0 0 0
+INFO  [init] Spawning Gazebo model
+[1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="air_pressure_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-26-los-estimator/pursuit_los/ros/2026-10-26-21-28-23-699482-lazzy-80098/calibrated_models/x500_base/model.sdf:L219]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="magnetometer_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-26-los-estimator/pursuit_los/ros/2026-10-26-21-28-23-699482-lazzy-80098/calibrated_models/x500_base/model.sdf:L233]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="imu_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-26-los-estimator/pursuit_los/ros/2026-10-26-21-28-23-699482-lazzy-80098/calibrated_models/x500_base/model.sdf:L257]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="x500_base"]/link[@name="base_link"]/sensor[@name="navsat_sensor"]/gz_frame_id:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/artifacts/2026-10-26-los-estimator/pursuit_los/ros/2026-10-26-21-28-23-699482-lazzy-80098/calibrated_models/x500_base/model.sdf:L309]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[0m[INFO] [1793068115.219748702] [gazebo_truth_system]: VALID: complete synchronous snapshot[0m
+[python3-5] [INFO] [1793068115.226452571] [sim_truth]: Waiting for EKF local reference and matching Gazebo truth
+[0mINFO  [37m[gz_bridge] [0mworld: default, model: x500_0[0m
+[0mINFO  [37m[lockstep_scheduler] [0msetting initial absolute time to 3020000 us[0m
+[0mINFO  [37m[commander] [0mLED: open /dev/led0 failed (22)[0m
+[33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: system power unavailable[0m
+[33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: No connection to the GCS[0m
+[0mINFO  [37m[vision_target_estimator] [0mVTE for static target init[0m
+[0m+ UXRCE_DDS_DOM_ID: [0m[0mcurr: 184[0m[0m -> new: 183
+[0m[0mINFO  [37m[uxrce_dds_client] [0minit UDP agent IP:127.0.0.1, port:8888[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/register_ext_component_reply_v1 data writer, topic i[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/arming_check_request_v1 data writer, topic id: 16[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/mode_completed data writer, topic id: 166[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/battery_status_v1 data writer, topic id: 20[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/collision_constraints data writer, topic id: 27[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/estimator_status_flags data writer, topic id: 90[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/failsafe_flags data writer, topic id: 96[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/manual_control_setpoint data writer, topic id: 157[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/message_format_response data writer, topic id: 163[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/position_setpoint_triplet data writer, topic id: 202[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/sensor_combined data writer, topic id: 239[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/timesync_status data writer, topic id: 265[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/transponder_report data writer, topic id: 268[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_land_detected data writer, topic id: 293[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_attitude data writer, topic id: 280[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_attitude_groundtruth data writer, topic id: [0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_control_mode data writer, topic id: 287[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_command_ack_v1 data writer, topic id: 284[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_global_position data writer, topic id: 288[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_gps_position data writer, topic id: 290[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_local_position_v1 data writer, topic id: 294[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_local_position_groundtruth_v1 data writer, t[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_odometry data writer, topic id: 299[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vehicle_status_v4 data writer, topic id: 304[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/airspeed_validated_v1 data writer, topic id: 13[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vtol_vehicle_status data writer, topic id: 323[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/home_position_v1 data writer, topic id: 136[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/wind data writer, topic id: 326[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/gimbal_device_attitude_status data writer, topic id:[0m[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/vtx data writer, topic id: 324[0m
+[0mINFO  [37m[uxrce_dds_client] [0msuccessfully created rt/fmu/out/input_rc data writer, topic id: 138[0m
+[0mINFO  [37m[tone_alarm] [0mhome set[0m
+[0mINFO  [37m[mavlink] [0mmode: Normal, data rate: 4000000 B/s on udp port 18570 remote port 14550[0m
+[python3-11] [INFO] [1793068116.580182763] [velocity_guidance]: invalid local estimate
+[0mINFO  [37m[mavlink] [0mmode: Onboard, data rate: 4000000 B/s on udp port 14580 remote port 14540[0m
+[0mINFO  [37m[mavlink] [0mmode: Onboard, data rate: 4000 B/s on udp port 14280 remote port 14030[0m
+[0mINFO  [37m[mavlink] [0mmode: Gimbal, data rate: 400000 B/s on udp port 13030 remote port 13280[0m
+[0mINFO  [37m[logger] [0mlogger started (mode=all)[0m
+[0mINFO  [37m[logger] [0mMax log file size: 1024 MiB[0m
+[0mINFO  [37m[logger] [0mStart file log (type: full)[0m
+[0mINFO  [37m[logger] [0m[logger] ./log/2026-10-27/02_28_36.ulg	[0m
+[0mINFO  [37m[logger] [0mOpened full log file: ./log/2026-10-27/02_28_36.ulg[0m
+[0mINFO  [37m[mavlink] [0mMAVLink only on localhost (set param MAV_{i}_BROADCAST = 1 to enable network)[0m
+[0mINFO  [37m[mavlink] [0mMAVLink only on localhost (set param MAV_{i}_BROADCAST = 1 to enable network)[0m
+UXRCE_DDS_SYNCT	0
+MC_AIRMODE	2
+MAN_ARM_GESTURE	0
+MPC_XY_VEL_ALL	-1.0000
+MPC_Z_VEL_ALL	-1.0000
+MPC_XY_VEL_MAX	40.0000
+MPC_Z_VEL_MAX_UP	40.0000
+MPC_Z_VEL_MAX_DN	40.0000
+THR_MDL_FAC	1.0000
+SIM_GZ_EC_MIN1	0
+SIM_GZ_EC_MAX1	1000
+SIM_GZ_EC_MIN2	0
+SIM_GZ_EC_MAX2	1000
+SIM_GZ_EC_MIN3	0
+SIM_GZ_EC_MAX3	1000
+SIM_GZ_EC_MIN4	0
+SIM_GZ_EC_MAX4	1000
+MPC_ACC_DECOUPLE	0
+MPC_THR_HOVER	0.5920
+MPC_THR_MIN	0.1200
+MPC_THR_MAX	1.0000
+MPC_TILTMAX_AIR	65.0000
+INFO  [px4] not running
+[0mINFO  [37m[px4] [0mStartup script returned successfully[0m
+pxh> [python3-5] [INFO] [1793068117.100692164] [sim_truth]: X500 comparison origin from Gazebo truth: (2.3718751111664786e-18, -5.236539474278818e-18, -0.2253652895808481) m NED; EKF reference sim_time=3.688000 s; run_id=3175646534-2630337221, epoch=0
+[python3-11] [INFO] [1793068118.080158787] [velocity_guidance]: LOS estimator: local estimator reset
+[python3-11] [INFO] [1793068118.100224450] [velocity_guidance]: missing or stale truth/control mode
+[33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: No connection to the GCS[0m
+[python3-11] [INFO] [1793068118.460389297] [velocity_guidance]: priming heartbeat (>1 s)
+[python3-8] [READY] Complete session: IMU, targets/motion, synchronous truth, clock, five plotting sample streams and enabled Bridge
+[python3-11] [INFO] [1793068119.480251968] [velocity_guidance]: ready: switch to Offboard using the mode switch
+[33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: No connection to the GCS[0m
+[33mWARN  [37m[health_and_arming_checks] [33mPreflight Fail: No connection to the GCS[0m
+[33mWARN  [37m[commander] [33mArming denied: Resolve system health failures first	[0m
+[0mINFO  [37m[tone_alarm] [0mnotify negative[0m
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [sitl]: [SHUTDOWN] Stopping remaining components
+[INFO] [python3-12]: sending signal 'SIGINT' to process[python3-12]
+[INFO] [python3-11]: sending signal 'SIGINT' to process[python3-11]
+[INFO] [python3-10]: sending signal 'SIGINT' to process[python3-10]
+[INFO] [python3-9]: sending signal 'SIGINT' to process[python3-9]
+[INFO] [python3-8]: sending signal 'SIGINT' to process[python3-8]
+[INFO] [python3-7]: sending signal 'SIGINT' to process[python3-7]
+[INFO] [python3-6]: sending signal 'SIGINT' to process[python3-6]
+[INFO] [python3-5]: sending signal 'SIGINT' to process[python3-5]
+[INFO] [python3-2]: sending signal 'SIGINT' to process[python3-2]
+[INFO] [MicroXRCEAgent-1]: sending signal 'SIGINT' to process[MicroXRCEAgent-1]
+
+PX4 Exiting...
+[2Kpxh> Exiting NOW.
+[ERROR] [MicroXRCEAgent-1]: process has died [pid 80568, exit code -2, cmd '/usr/local/bin/MicroXRCEAgent udp4 -p 8888'].
+[INFO] [python3-9]: process has finished cleanly [pid 80629]
+[INFO] [python3-2]: process has finished cleanly [pid 80622]
+[INFO] [python3-7]: process has finished cleanly [pid 80627]
+[INFO] [python3-10]: process has finished cleanly [pid 80630]
+[INFO] [python3-8]: process has finished cleanly [pid 80628]
+[INFO] [python3-12]: process has finished cleanly [pid 80632]
+[INFO] [python3-5]: process has finished cleanly [pid 80625]
+[INFO] [python3-11]: process has finished cleanly [pid 80631]
+[INFO] [python3-6]: process has finished cleanly [pid 80626]

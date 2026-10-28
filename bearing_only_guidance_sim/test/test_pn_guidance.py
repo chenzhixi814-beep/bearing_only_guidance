@@ -141,24 +141,13 @@ def test_future_sample_deferred():
 
 
 
-def test_vertical_holds_heading_and_default_uses_no_truth_for_control():
-    from test_velocity_guidance import feed as velocity_feed
+def test_vertical_holds_heading():
     g=Guidance(method='pn_truth'); prime(g)
     feed(g,2_040_000_000,True,r=(0.,10.,0.)); tick(g, 2_040_000_000)
     feed(g,2_060_000_000,True,r=(0.,0.,-10.))
     assert tick(g, 2_060_000_000)[2] is not None
     assert g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi/2)
     assert not g.diagnostic.angle_rates_valid
-    g=Guidance()
-    velocity_feed(g,10**9)
-    initial=tick(g, 10**9)[3]
-    s=TruthSnapshot(); s.run_id='truth'; s.x500_valid=s.target_point_valid=True
-    s.header.stamp.sec=1; s.target_point.pose.position.x=10.
-    g.truth(s)
-    status,hb,sp,sight=tick(g, 10**9)
-    assert hb.velocity and sight==initial and g.diagnostic is not None
-    s.epoch=1; g.truth(s)
-    assert tick(g, 10**9)[1].velocity
 
 
 def test_integrated_pn_layout():

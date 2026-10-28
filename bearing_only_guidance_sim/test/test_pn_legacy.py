@@ -55,7 +55,7 @@ def test_active_paths_never_call_new_formula(monkeypatch,enabled):
 @pytest.mark.parametrize('field,value', [
     ('legacy_forward_accel',0.),('legacy_forward_accel',math.nan),
     ('legacy_forward_accel',True),('legacy_accel_max',-1.),
-    ('legacy_accel_max',math.inf),('legacy_accel_max',31.)])
+    ('legacy_accel_max',math.inf),('legacy_accel_max',1e6)])
 def test_legacy_yaml_validation(tmp_path,field,value):
     limits=load_limits();limits['methods']['pn_truth'][field]=value
     path=tmp_path/'invalid.yaml';path.write_text(yaml.safe_dump(limits))

@@ -246,31 +246,25 @@
 </DockSplitter>
 </Container>
 </Tab>
-<Tab containers="1" id="4fedd444-3afd-41ea-9398-74722bf88845" tab_name="guidance_velocity">
+<Tab containers="1" id="4fedd444-3afd-41ea-9398-74722bf88845" tab_name="guidance_acceleration">
 <Container>
 <DockSplitter count="3" orientation="-" sizes="0.3333333333333333;0.3333333333333333;0.3333333333333333">
 <DockArea id="5dc89238-fa6e-444b-9166-e903daa3495d" name="...">
-<plot id="2f1eb274-ba24-48cf-bb95-08c17882d9f6" line_width="1.0" mode="TimeSeries" style="Lines" title="X velocity [m/s]" tracker_enabled="true">
+<plot id="2f1eb274-ba24-48cf-bb95-08c17882d9f6" line_width="1.0" mode="TimeSeries" style="Lines" title="X acceleration command [m/s²]" tracker_enabled="true">
 <range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
-<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
-<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
-<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/x" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/x" markers_visible="true" topic="/sim/guidance/acceleration_setpoint" visible="true"/>
 </plot>
 </DockArea>
 <DockArea id="b0536790-f930-433d-9670-f313a4aed991" name="...">
-<plot id="7574670a-a349-4f31-a467-d8831696d4f2" line_width="1.0" mode="TimeSeries" style="Lines" title="Y velocity [m/s]" tracker_enabled="true">
+<plot id="7574670a-a349-4f31-a467-d8831696d4f2" line_width="1.0" mode="TimeSeries" style="Lines" title="Y acceleration command [m/s²]" tracker_enabled="true">
 <range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
-<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
-<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
-<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/y" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/y" markers_visible="true" topic="/sim/guidance/acceleration_setpoint" visible="true"/>
 </plot>
 </DockArea>
 <DockArea id="0600b322-5e22-406f-a667-44e1cf616124" name="...">
-<plot id="dbe5bdd8-fef8-4dd1-bc8d-8035c0292761" line_width="1.0" mode="TimeSeries" style="Lines" title="Z velocity [m/s]" tracker_enabled="true">
+<plot id="dbe5bdd8-fef8-4dd1-bc8d-8035c0292761" line_width="1.0" mode="TimeSeries" style="Lines" title="Z acceleration command [m/s²]" tracker_enabled="true">
 <range bottom="-1" left="0" left_ns="0" right="5" right_ns="5000000000" top="1" x_basis="absolute"/>
-<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/guidance/velocity_setpoint" visible="true"/>
-<curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/estimate/x500_0/velocity" visible="true"/>
-<curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="twist/linear/z" markers_visible="true" topic="/sim/truth/x500_0/state" visible="true"/>
+<curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="vector/z" markers_visible="true" topic="/sim/guidance/acceleration_setpoint" visible="true"/>
 </plot>
 </DockArea>
 </DockSplitter>
@@ -316,6 +310,44 @@
 </DockArea>
 </DockSplitter>
 </Container>
+</Tab>
+<Tab containers="1" id="los-estimator" tab_name="los_estimator">
+  <Container>
+    <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
+      <DockSplitter count="2" orientation="|" sizes="0.50000000;0.50000000">
+        <DockArea id="los-angles-area" name="...">
+          <plot id="los-angles" line_width="1.0" mode="TimeSeries" style="Lines" title="Azimuth [rad] | blue: estimate (local NED), red: truth (world NED)" tracker_enabled="true">
+            <range bottom="-1.479705" left="422.960000" left_ns="422960000000" right="427.960000" right_ns="427960000000" top="-1.470417" x_basis="absolute" />
+            <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="azimuth" markers_visible="true" topic="/sim/guidance/los_estimate" visible="true" />
+            <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="azimuth" markers_visible="true" topic="/sim/guidance/los_rate_ned" visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="bea9b39c-3b70-4e52-962d-095ea021c224" name="...">
+          <plot id="0924e48d-dd80-4978-9a13-918d4457b1f5" line_width="1.0" mode="TimeSeries" style="Lines" title="Elevation [rad] | blue: estimate (local NED), red: truth (world NED)" tracker_enabled="true">
+            <range bottom="1.570644" left="422.960000" left_ns="422960000000" right="427.960000" right_ns="427960000000" top="1.570644" x_basis="absolute" />
+            <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="elevation" markers_visible="true" topic="/sim/guidance/los_estimate" visible="true" />
+            <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="elevation" markers_visible="true" topic="/sim/guidance/los_rate_ned" visible="true" />
+          </plot>
+        </DockArea>
+      </DockSplitter>
+      <DockSplitter count="2" orientation="|" sizes="0.50000000;0.50000000">
+        <DockArea id="los-rates-area" name="...">
+          <plot id="los-rates" line_width="1.0" mode="TimeSeries" style="Lines" title="Azimuth rate [rad/s] | blue: estimate (local NED), red: truth (world NED)" tracker_enabled="true">
+            <range bottom="-1.877935" left="422.960000" left_ns="422960000000" right="427.960000" right_ns="427960000000" top="0.050087" x_basis="absolute" />
+            <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="azimuth_rate" markers_visible="true" topic="/sim/guidance/los_estimate" visible="true" />
+            <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="azimuth_rate" markers_visible="true" topic="/sim/guidance/los_rate_ned" visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="c52cc974-e4a2-4acc-b5e3-a8089e5bce9d" name="...">
+          <plot id="72d162ab-7bb3-4a2e-9c61-fead49fba6e2" line_width="1.0" mode="TimeSeries" style="Lines" title="Elevation rate [rad/s] | blue: estimate (local NED), red: truth (world NED)" tracker_enabled="true">
+            <range bottom="-0.000001" left="422.960000" left_ns="422960000000" right="427.960000" right_ns="427960000000" top="0.000031" x_basis="absolute" />
+            <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="elevation_rate" markers_visible="true" topic="/sim/guidance/los_estimate" visible="true" />
+            <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="elevation_rate" markers_visible="true" topic="/sim/guidance/los_rate_ned" visible="true" />
+          </plot>
+        </DockArea>
+      </DockSplitter>
+    </DockSplitter>
+  </Container>
 </Tab>
 </tabbed_widget>
   <data_processors>

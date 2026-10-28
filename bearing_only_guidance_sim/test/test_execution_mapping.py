@@ -99,6 +99,24 @@ def test_joystick_live_parameter_check(monkeypatch):
     with pytest.raises(ValueError,match='MC_AIRMODE'): read_parameters('/px4-param',{'MC_AIRMODE':2})
 
 
+@pytest.mark.parametrize('axis', ['ROLL', 'PITCH', 'YAW'])
+def test_live_rate_tuning_preserves_mapping_checks(monkeypatch, axis):
+    import px4_mapping_monitor as monitor
+    gain = f'MC_{axis}RATE_K'
+    values = {gain: .5, 'MPC_THR_HOVER': 1/6, 'CA_ROTOR0_CT': 6.5}
+    monkeypatch.setattr(monitor.subprocess, 'run',
+                        lambda cmd, **kw: SimpleNamespace(stdout=str(values[cmd[-1]])))
+    requested = dict(values, **{gain: .28})
+    assert read_parameters('/px4-param', requested) == values
+    values['CA_ROTOR0_CT'] = 1.
+    with pytest.raises(ValueError, match='CA_ROTOR0_CT'):
+        read_parameters('/px4-param', requested)
+    values['CA_ROTOR0_CT'] = 6.5
+    values[gain] = float('nan')
+    with pytest.raises(ValueError, match=gain):
+        read_parameters('/px4-param', requested)
+
+
 @pytest.mark.parametrize('flag,field', [('--speed','speed'),('--pn-gain','gain'),('--pn-forward-accel','forward_accel'),('--pn-accel-max','accel_max')])
 def test_retired_cli_rejected(flag,field):
     script=Path(__file__).resolve().parents[1]/'scripts/velocity_guidance.py'

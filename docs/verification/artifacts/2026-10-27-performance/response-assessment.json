@@ -1,0 +1,64 @@
+{
+  "vehicle_attitude_setpoint": {
+    "thrust_body[2]": {
+      "mean": -0.1666666865348816,
+      "minimum": -0.1666666716337204,
+      "maximum": -0.1666666716337204
+    }
+  },
+  "vehicle_thrust_setpoint": {
+    "xyz[2]": {
+      "mean": -0.1666666716337204,
+      "minimum": -0.1666666716337204,
+      "maximum": -0.1666666716337204
+    }
+  },
+  "actuator_motors": {
+    "control[0]": {
+      "mean": 0.40747204422950745,
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "control[1]": {
+      "mean": 0.3931208848953247,
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "control[2]": {
+      "mean": 0.4154144823551178,
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "control[3]": {
+      "mean": 0.3759809732437134,
+      "minimum": 0.0,
+      "maximum": 1.0
+    }
+  },
+  "vehicle_local_position": {
+    "z": {
+      "mean": -55.58702850341797,
+      "minimum": -92.3709716796875,
+      "maximum": -22.662872314453125
+    },
+    "vz": {
+      "mean": -23.111900329589844,
+      "minimum": -25.776636123657227,
+      "maximum": -15.556723594665527
+    }
+  },
+  "control_allocator_status": {
+    "unallocated_thrust[2]": {
+      "mean": 0.23935911059379578,
+      "minimum": -1.4901161193847656e-08,
+      "maximum": 0.3333333134651184
+    }
+  },
+  "window_px4_s": [
+    26,
+    29
+  ],
+  "valid_hover": false,
+  "gain_comparison_admissible": false,
+  "reason": "uncontrolled_altitude_during_nominal_zero_acceleration_hover; inherited_execution_chain_requires_investigation; no_PID_changes"
+}

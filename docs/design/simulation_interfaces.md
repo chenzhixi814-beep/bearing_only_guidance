@@ -26,7 +26,7 @@ X500 的位置参考点为物理 `base_link` 惯性参数中的质心，姿态�
 
 ## 理想虚拟导引头
 
-默认不启动。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。只检查 X500 与所选目标的有效性；删除其他目标不影响测角。所选目标缺失时持续输出带原采样时间的无效观测，制导停止心跳/轨迹，会话监视器随后关闭故障会话。输出 `/seeker/observation`：
+默认启动，可用 `enable_seeker:=false` 关闭（LOS 方法或 LOS 估计器启用时会强制开启）。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。只检查 X500 与所选目标的有效性；删除其他目标不影响测角。所选目标缺失时持续输出带原采样时间的无效观测，制导停止心跳/轨迹，会话监视器随后关闭故障会话。输出 `/seeker/observation`：
 
 | 字段 | 约定 |
 |---|---|
@@ -47,52 +47,25 @@ uORB 原始时间字段通常为 PX4 启动后微秒。DDS 客户端可能根据
 
 精确离线评估入口为 [`aligned_evaluator.py`](../../bearing_only_guidance_sim/scripts/aligned_evaluator.py)。它读取归一化 JSONL 真值/估计记录、显式时间分段映射与空间标定，输出独立 JSONL 误差记录；不会订阅、改写或重发布既有曲线。映射段必须按已知初始化条件或独立标定产生，不能通过整段估计轨迹拟合得到。缺失段、超出标定区间、真值插值区间过大、PX4 重置计数不匹配及跨 `(run_id, epoch)` 配对均拒绝给出有效误差。接口和记录格式见 [`aligned_evaluator.md`](aligned_evaluator.md)。目前尚无经独立标定的本机时间映射和 `T_NG` 数值，故工具不会自行生成可用于实验结论的标定。
 
-当前已实现无噪声/延迟、零杆臂的有限矩形视场测角、NED 速度接口基线、三类同步真值加速度制导和目标相对位置评估。相机安装与视场参数共享，支持即时视场诊断/筛选；详见 [即时约束设计](static_fov_guidance.md)。遮挡、固定 F 系冻结、自动减速和预测控制留待后续。
+当前已实现无噪声/延迟、零杆臂的有限矩形视场测角、独立 LOS 估计器、两类 LOS 加速度制导、三类同步真值加速度制导和目标相对位置评估。相机安装与视场参数共享，支持即时视场诊断/筛选；详见 [即时约束设计](static_fov_guidance.md)。遮挡、固定 F 系冻结、自动减速和预测控制留待后续。
 
 Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1Link.html)，速度检查在 PreUpdate 中启用。
 
 
-## 速度制导与监视接口
+## LOS 估计器与制导接口
 
-`velocity_guidance.py` 仅订阅 `/seeker/observation`、`/fmu/out/vehicle_attitude`、`/fmu/out/vehicle_local_position_v1`、`/fmu/out/vehicle_control_mode`。从 `q_alpha=α`、`q_beta=β` 重建 `ℓ_C=[cosα cosβ,sinα,−cosα sinβ]`，按 `R_NB_est R_BC` 恢复 NED，并输出 `v_d=methods.velocity_los.speed × ℓ_N`。无目标真值或距离输入。
+`los_estimator.py` 仅订阅 `/seeker/observation`、`/fmu/out/vehicle_attitude` 和 `/fmu/out/vehicle_local_position_v1`。纯计算类为 `los_estimator_core.LosEstimator`，不依赖 ROS。相机安装配置与导引头相同。
 
-姿态缓存 2 s；在观测采样时刻 SLERP（最短四元数弧，括区 ≤100 ms，不外推）。测角、姿态和速度 ≤0.5 s，控制模式 ≤0.6 s（适配 PX4 Commander 的约 504 ms 稳态周期）；时间回退、观测段变化、姿态重置、无效速度或非有限数清空缓存，停发心跳/速度。接管中故障锁定到收到非 Offboard 模式，随后重新准备。50 Hz 仿真时钟心跳先于轨迹，连续 >1 s 才 ready；手动仅心跳，Offboard 且 armed 且 ready 才发轨迹。
+输出 `/sim/guidance/los_estimate`（LosEstimate，local_ned）：header 为测角采样时间，publish_stamp 为状态处理时间，继承 run_id/epoch；包含滤波单位视线、其导数、NED 方位/高低角及其速率、观测时刻匹配速度及时间戳。视线、速率、速度分别检查有效标志；无效浮点字段为 NaN，JSON 为 null。没有距离、目标速度、姿态或控制指令。
 
-| 话题 | 类型 / 时间 / 单位 |
-|---|---|
-| `/sim/guidance/los_ned` | Vector3Stamped；匹配观测采样时间；local_ned，无量纲 |
-| `/sim/guidance/velocity_setpoint` | Vector3Stamped；输入有效时发布期望速度，包含手动阶段预览；当前计算周期时间；local_ned，m/s |
-| `/sim/guidance/status` | GuidanceStatus；当前周期 Header；ready、offboard_active、heartbeat_published、setpoint_published、observation_age（s，缺失为 NaN）、reason、state |
-| `/sim/evaluation/target/relative_position` | Vector3Stamped；原同步真值 Header；gazebo_world_ned，m；当前选中目标减主机；控制器不读取 |
+估计器仿真 50 Hz 处理，滤波只在新观测成功匹配后更新。SLERP 不外推，姿态括区≤100 ms；速度取观测前≤100 ms 的最近样本；等待和处理延迟均计入观测的 100 ms 年龄。重复观测仅第一次生效，未来样本等待时钟。时钟/输入回退、run_id/epoch 变化及 PX4 重置清历史并输出 RESET。
 
-`/fmu/in/offboard_control_mode` 只有 velocity=true；`/fmu/in/trajectory_setpoint` 的 position、acceleration、jerk 全 NaN，velocity=NED，yaw=目标水平投影航向，近竖直保持上一航向（rad），yawspeed=0。时间戳为当前仿真时间微秒；不发 VehicleCommand。发布与模式约束参考 [PX4 Offboard](https://docs.px4.io/main/en/flight_modes/offboard)。
+α–β 定义：azimuth=atan2(u_E,u_N)，elevation=atan2(-u_D,hypot(u_N,u_E))；第二帧以实际 dt 初始化速率，此后使用 alpha=0.85、beta≈0.182144335206（50 Hz 连续有效观测下，角速率相对真实连续导数的 −3 dB 带宽约 2 Hz），角速率修正 beta×残差/dt。方位环绕 ±π，导数由滤波角度和速率链式构造，与视线正交。dt 超过 100 ms 或水平分量≤1e-3 后重初始化；竖直区域仍保留解耦视线，但两种角速率与导数无效。
 
-world 插件加载等待 Gazebo 原生 stats 中 iterations>0，再提交 system/add 请求；服务已公布不代表 world 实体已构造。错误挂载只输出诊断并停用该插件，不再抛出异常终止 Gazebo。
+LOS 制导仅订阅 LosEstimate、PX4 当前局部位置/速度和控制模式；真值方法仅订阅 TruthSnapshot、局部位置及控制模式。两者接入公共 acceleration_tick，复用名义公式、约束选择、位置保持和发布确认。LOS 的实际可见性来自估计器状态，约束预测采用滤波视线和当前估计速度。pursuit_los 的阻尼使用当前速度；pn_los 的接近速度近似为观测时刻速度点乘滤波视线，诊断来源 v_own_dot_u，距离为 null。
 
+普通失视和等待速率保持并自动恢复。输入或节点发布超过 100 ms、RESET 和无效数据在接管中锁定；人工切出 Offboard 后可重入。保持位置/航向需当前有效且≤100 ms。控制模式≤600 ms，轨迹发布间隔≤100 ms。SITL 真值继续生成模拟测角和时钟；这不等于 LOS 节点读取真值。local_ned 与 gazebo_world_ned 曲线在显式时间和旋转标定前不能直接作误差相减。
 
-### 相机安装角配置
+完整字段、启动参数与五种方法说明见[包 README](../../bearing_only_guidance_sim/README.md)。
 
-`bearing_only_guidance_sim/config/camera_up.yaml` 的 `tilt_deg` 默认 45.0，修改后重启仿真。0° 正上视，正角向机头，90° 正前视，负角向机尾；允许超过 90°，拒绝非有限值。launch 读取一次并将同一解析配置传给测角、制导，两端不依赖图像相机是否开启。C 随安装角 θ 旋转：FRD 中 X_C=(sinθ,0,−cosθ)、Y_C=(−cosθ,0,−sinθ)、Z_C=(0,1,0)；光学轴为 X_O=+Z_C、Y_O=−Y_C、Z_O=X_C。Gazebo 与四元数静态 TF 使用相同安装关系。现有话题、消息字段和 frame 名称保持不变；测角采用零杆臂有限矩形视场模型，目标中心在后方或画面外无效；边缘裕量违约单独标记。完整变换见 [坐标系约定](coordinate_frames.md#5-机体制导系-c-与固定制导系-f)。
-
-
-### 可配置真值 PN
-
-`guidance_method=velocity_los|pn_truth|pursuit_truth|parallel_truth`（默认前者），沿用 `enable_guidance` 开关。三类真值方法使用 `TruthSnapshot` 中选中目标的世界 NED 同步几何；不使用 seeker 或估计姿态作为加速度计算输入。实际可见且 armed+Offboard 时直接执行加速度，心跳 acceleration=true，position/velocity/jerk=NaN，无重力补偿项。失视或 static_filter 无可用候选时固定 PX4 局部位置与航向保持，心跳 position=true，velocity/acceleration/jerk=NaN；继续计算并自动重试。必要输入故障仍锁存。
-
-新增 `/sim/guidance/los_rate_ned`：`bearing_only_guidance_msgs/msg/LosRateNed`，Header 为真值采样时间、`gazebo_world_ned`。两模式均可发布，仅作真值评估参考。设 ρ=hypot(r_N,r_E)：
-
-- azimuth=atan2(r_E,r_N)，elevation=atan2(−r_D,ρ)，单位 rad。
-- azimuth_rate=(r_N v_E−r_E v_N)/ρ²。
-- ρ_dot=(r_N v_N+r_E v_E)/ρ，elevation_rate=(−ρ v_D+r_D ρ_dot)/R²，单位 rad/s。
-- ρ/R≤10⁻⁶ 时两个 rate 为 NaN、angle_rates_valid=false；角度仍保留，向量控制不受角度奇异性影响。
-
-PN 侧向需求为 N*max(−u·v,0)*(v−u(u·v))/R。当前在线采用固定前向项与合成后的整体缩放；[侧向优先分配](pn_allocation.md)候选在固定点试飞后暂时停用。PN 的 los_ned 为世界真值单位 LOS（采样时间、gazebo_world_ned）；acceleration_setpoint 为限幅后预览（当前计算时间、local_ned，NED 轴，m/s²）。不发 velocity_setpoint。两种坐标标签的 NED 轴约定一致，加速度不依赖原点平移。
-
-真值缓存只选时间≤当前仿真时刻且加速度方法年龄≤100 ms 的最近有效几何。R≤10⁻⁶ m 不产生新几何，旧样本仍按原采样时间过期；穿过后正常继续，不设置到达半径。run_id/epoch 改变、时间回退及失效沿用人工重新接管机制。配置、限制和启动命令见包 README 的“真值比例导引”。
-
-
-单目标监视以独立 Gazebo stats 判定暂停；clock 和有效快照分别要求时间戳在 2 秒墙钟内推进，恢复宽限 2 秒。READY 同时要求主机、选中目标和时间流有效。`/sim/truth/status` 在原因变化时报告具体实体失效原因，不逐帧输出。退出记录的 `first_failure` 不被关闭覆盖；`component_exits` 持续记录关闭期间退出码，`shutdown_errors` 保存异常退出（包括 -11）。`stopped` 不等价于正常退出。
-
-旧 YAML 缺少 `motion.scenario` 时补默认值。新轨迹的 x/y 由 start_distance/route_offset 解析，旧 hover/line 的 x/y 来自 position，circle 起点由中心和半径决定，z 均来自 position.z。S 曲线采用弧长查表近似名义速度；默认八组合的 1 cm / 0.1% 精度门槛不适用于任意自定义曲线。
-
-真值加速度执行状态见 GuidanceStatus.state（preview/tracking/holding/fault）。VehicleLocalPosition 用于固定位置保持；100 ms 新鲜度与 xy_valid/z_valid 检查，禁止用 Gazebo 世界位置替代。/sim/guidance/constraints 区分 selected/candidate/executed、实际失视与求解失败，源时间和控制时间分别记录。
+单目标监视以独立 Gazebo stats 判定暂停；clock 和有效快照分别要求时间戳在 2 秒墙钟内推进，恢复宽限 2 秒。READY 同时要求主机、选中目标和时间流有效。退出记录的 first_failure 不被关闭覆盖，component_exits 持续记录关闭期间退出码，shutdown_errors 保存异常退出；stopped 不等价于正常退出。

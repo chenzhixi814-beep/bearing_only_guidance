@@ -2,7 +2,7 @@
 
 日常构建与启动请先看[仿真包快速启动](../bearing_only_guidance_sim/README.md)。后续问题分析和手动调整记录集中在[待办清单](todo_list.md)。
 
-当前设计与运行约定从 `design/`、`operations/` 阅读；实验过程与当时结论从 `verification/` 阅读，原始证据在 `verification/artifacts/`。历史报告保留当时状态，不代表当前实现；近期 PN 方案处置可先看 [2026-10-26 决策记录](verification/2026-10-26-pn-allocation-decision.md)。
+当前设计与运行约定从 `design/`、`operations/` 阅读；实验过程与当时结论从 `verification/` 阅读，原始证据在 `verification/artifacts/`。当前默认使用自定义机体，导引头与制导开启（默认 `pn_truth`），LOS 估计器开启，具体参数及选择方式见仿真包 README。历史报告保留当时状态，不代表当前实现；近期 PN 方案处置可先看 [2026-10-26 决策记录](verification/2026-10-26-pn-allocation-decision.md)。
 
 ## 设计与接口 · `design/`
 
@@ -15,7 +15,6 @@
 | [坐标系与视线角定义](design/coordinate_frames.md) | 坐标变换和已确定约定，含仍需确认的设计项 |
 | [Gazebo/PX4 坐标关系源码复核](design/2026-10-18-navigation-frame-source-review.md) | 逐条解释机体轴、两种姿态真值、EKF 初始化、位置原点及地球模型边界 |
 | [仿真需求草案](design/simulation_requirements_draft.md) | 目标场景、数据边界和未来闭环需求；讨论稿，不代表全部已实现 |
-
 | [精确评估记录与标定格式](design/aligned_evaluator.md) | 评估记录、时间对齐与标定格式 |
 | [自定义无人机结构参数](design/custom_drone_parameters.md) | 结构尺寸、坐标与模型参数记录 |
 | [PN 侧向优先与前向余量分配](design/pn_allocation.md) | 新版候选、参数与诊断；采用状态见近期决策记录 |
@@ -33,10 +32,17 @@
 
 ## 验证与历史实验 · `verification/`
 
-按日期倒序排列，同日按文件名排序；每份记录的测试范围、限制和结论以原文为准。
+按日期倒序分组；每份记录的测试范围、限制和结论以原文为准。
 
 | 日期 | 记录 |
 |---|---|
+| 2026-10-28 | [配置合并与加载验证](verification/2026-10-28-config-consolidation.md) |
+| 2026-10-27 | [默认自定义机体参数与无解锁启动复核](verification/2026-10-27-default-airframe.md) |
+| 2026-10-27 | [自定义机体质量属性与电机几何接入](verification/2026-10-27-custom-airframe.md) |
+| 2026-10-27 | [自定义 STL 渲染与质心对齐](verification/2026-10-27-mesh.md) |
+| 2026-10-27 | [6:1 / 200 km/h 等效模型实现与验收停点](verification/2026-10-27-performance.md) |
+| 2026-10-27 | [自定义机体偏航分配诊断与修复](verification/2026-10-27-yaw-allocation.md) |
+| 2026-10-26 | [LOS 估计器与五种制导验证](verification/2026-10-26-los-estimator.md) |
 | 2026-10-26 | [GitHub 旧版 PN 与当前飞行配置对比](verification/2026-10-26-pn-version-comparison.md) |
 | 2026-10-26 | [新版 PN 重新启用](verification/2026-10-26-pn-reactivated.md) |
 | 2026-10-26 | [PN 在线绕圈与诊断序列化缺陷](verification/2026-10-26-pn-orbit.md) |

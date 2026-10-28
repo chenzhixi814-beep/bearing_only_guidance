@@ -6,9 +6,9 @@ import xml.etree.ElementTree as ET
 G = 9.80665
 
 
-def calibrate_x500(px4_dir, base_path=None):
+def calibrate_x500(px4_dir, base_path=None, model_path=None):
     models = Path(px4_dir) / 'Tools/simulation/gz/models'
-    model = ET.parse(models / 'x500/model.sdf').getroot().find('model')
+    model = ET.parse(model_path or models / 'x500/model.sdf').getroot().find('model')
     base_path = Path(base_path) if base_path else models / 'x500_base/model.sdf'
     base = ET.parse(base_path).getroot().find('model')
     includes = model.findall('include')

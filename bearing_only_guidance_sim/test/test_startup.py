@@ -25,7 +25,7 @@ def test_preflight_serializes_real_messages(prefix, tmp_path):
     result = run_preflight(prefix, tmp_path)
     assert result['ok']
     assert set(result['serialized_bytes']) == {
-        'EntityState', 'SensorCombined', 'Clock', 'TruthSnapshot', 'BearingObservation', 'LosRateNed'}
+        'EntityState', 'SensorCombined', 'Clock', 'TruthSnapshot', 'BearingObservation', 'LosRateNed', 'LosEstimate'}
     assert all(size > 0 for size in result['serialized_bytes'].values())
     assert result['python_executable'] == sys.executable
     assert (tmp_path / 'preflight.log').is_file()
@@ -177,3 +177,32 @@ def test_shutdown_summary_keeps_crashes_abnormal():
     assert status['status'] == 'stopped'
     assert not status['clean_shutdown']
     assert status['shutdown_errors'][0]['returncode'] == -11
+
+
+def test_vehicle_defaults_and_explicit_overrides():
+    """Resolve real launch declarations, including an intentionally empty override."""
+    from launch import LaunchContext
+    from launch.actions import DeclareLaunchArgument
+    from launch.substitutions import LaunchConfiguration
+    launch_file = SCRIPTS.parent / 'launch/sitl.launch.py'
+    spec = importlib.util.spec_from_file_location('sitl_defaults_under_test', launch_file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    declarations = [action for action in module.generate_launch_description().entities
+                    if isinstance(action, DeclareLaunchArgument)]
+    for override in (None, '/tmp/explicit-performance.yaml', ''):
+        context = LaunchContext()
+        if override is not None:
+            context.launch_configurations['vehicle_performance_config'] = override
+        for declaration in declarations:
+            declaration.execute(context)
+        selected = LaunchConfiguration('vehicle_performance_config').perform(context)
+        if override is None:
+            assert Path(selected).name == 'custom_drone.yaml'
+            assert Path(selected).is_file()
+        else:
+            assert selected == override
+        assert LaunchConfiguration('enable_guidance').perform(context) == 'true'
+        assert LaunchConfiguration('enable_seeker').perform(context) == 'true'
+        assert LaunchConfiguration('enable_los_estimator').perform(context) == 'true'
+        assert Path(LaunchConfiguration('guidance_config').perform(context)).name == 'guidance.yaml'

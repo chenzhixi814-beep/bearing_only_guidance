@@ -1,0 +1,13 @@
+far: 1000.0
+frame_id: camera_up_optical
+gz_image_topic: /sim/camera/up/image_raw
+gz_info_topic: /sim/camera/up/camera_info
+height: 480
+height_m: 0.0
+horizontal_fov: 1.5707963267948966
+margin_x: 0.05
+margin_y: 0.05
+near: 0.1
+rate: 50
+tilt_deg: 45.0
+width: 640

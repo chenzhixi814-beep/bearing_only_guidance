@@ -19,6 +19,7 @@ MESSAGE_TYPES = (
     ('bearing_only_guidance_msgs.msg', 'TruthSnapshot'),
     ('bearing_only_guidance_msgs.msg', 'BearingObservation'),
     ('bearing_only_guidance_msgs.msg', 'LosRateNed'),
+    ('bearing_only_guidance_msgs.msg', 'LosEstimate'),
 )
 
 

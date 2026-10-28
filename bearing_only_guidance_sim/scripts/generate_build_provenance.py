@@ -37,6 +37,7 @@ def main():
     parser.add_argument('--package-root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--plugin', type=Path, required=True)
+    parser.add_argument('--drag-plugin', type=Path)
     args = parser.parse_args()
     root = args.source_root.resolve()
     tracked, tracked_error = git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z')
@@ -51,12 +52,14 @@ def main():
 
     package = args.package_root.resolve()
     artifact_paths = []
-    for folder in ('scripts', 'launch', 'config'):
+    for folder in ('scripts', 'launch', 'config', 'models'):
         artifact_paths.extend(p for p in (package / folder).rglob('*')
                               if p.is_file() and included(p.relative_to(root)))
     artifact_paths.extend((root / 'bearing_only_guidance_msgs').glob('msg/*.msg'))
     artifacts = {str(path.relative_to(root)): digest(path) for path in sorted(artifact_paths)}
     artifacts['lib/libguidance_truth_system.so'] = digest(args.plugin.resolve())
+    if args.drag_plugin:
+        artifacts['lib/libguidance_quadratic_drag.so'] = digest(args.drag_plugin.resolve())
     px4_msgs_inventory = json.dumps(
         {name: value for name, value in sorted(files.items()) if name.startswith('px4_msgs/')},
         sort_keys=True, separators=(',', ':')).encode()

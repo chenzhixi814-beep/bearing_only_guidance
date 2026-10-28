@@ -1,0 +1,73 @@
+"""Optional equivalent performance model; never edits upstream PX4 assets."""
+import json
+import math
+from pathlib import Path
+import shutil
+import xml.etree.ElementTree as ET
+import yaml
+from thrust_calibration import calibrate_x500, G
+
+
+def load_performance(path):
+    path = Path(path).resolve()
+    config = yaml.safe_load(path.read_text())
+    required = {'thrust_to_weight', 'level_speed_m_s', 'drag_coefficient', 'speed_max', 'tilt_max_deg', 'failure_angle_deg', 'thrust_min', 'thrust_max', 'speed_max_up', 'speed_max_down'}
+    if not isinstance(config, dict) or not required <= set(config) or set(config)-required-{'airframe', 'rate_gain_initial'}:
+        raise ValueError('invalid vehicle performance fields')
+    if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for k, v in config.items() if k != 'airframe'):
+        raise ValueError('performance values must be finite and positive')
+    if not (config['thrust_to_weight'] > 1 and 0 < config['tilt_max_deg'] < config['failure_angle_deg'] < 90
+            and 0 < config['thrust_min'] < 1/config['thrust_to_weight'] < config['thrust_max'] <= 1
+            and config['level_speed_m_s'] <= config['speed_max']):
+        raise ValueError('invalid performance bounds')
+    if 'airframe' in config:
+        if not isinstance(config['airframe'], dict):
+            raise ValueError('airframe must be a mapping')
+        config['airframe_config'] = str(path)
+    return config
+
+
+def prepare_performance(px4_dir, overlay, config, plugin):
+    overlay = Path(overlay)
+    overlay.mkdir(exist_ok=True)
+    source = Path(px4_dir)/'Tools/simulation/gz/models'
+    # Detach both model directories before modifying either SDF, including camera overlays.
+    for name in ('x500', 'x500_base'):
+        destination = overlay/name
+        if destination.is_symlink():
+            destination.unlink()
+        if not destination.exists():
+            shutil.copytree(source/name, destination)
+    model_path = overlay/'x500/model.sdf'
+    airframe = None
+    if config.get('airframe_config'):
+        from custom_airframe import apply_airframe
+        airframe = apply_airframe(overlay/'x500_base/model.sdf', model_path, config['airframe_config'])
+    original = calibrate_x500(px4_dir, overlay/'x500_base/model.sdf', model_path=model_path)
+    tree = ET.parse(model_path)
+    model = tree.getroot().find('model')
+    thrust = original['mass_kg']*G*config['thrust_to_weight']
+    constant = thrust/(4*original['max_rot_velocity']**2)
+    for motor in model.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']"):
+        motor.find('motorConstant').text = str(constant)
+        for tag in ('rotorDragCoefficient', 'rollingMomentCoefficient'):
+            element = motor.find(tag)
+            if element is not None:
+                element.text = '0'
+    drag = ET.SubElement(model, 'plugin', filename=str(plugin), name='bearing_only_guidance::QuadraticDrag')
+    ET.SubElement(drag, 'coefficient').text = str(config['drag_coefficient'])
+    tree.write(model_path, encoding='unicode', xml_declaration=True)
+    calibration = calibrate_x500(overlay, overlay/'x500_base/model.sdf', model_path=model_path)
+    if airframe:
+        from custom_airframe import allocation_parameters
+        moments = [float(m.findtext('momentConstant')) for m in model.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']")]
+        if len(set(moments)) != 1 or not math.isfinite(moments[0]) or moments[0] <= 0:
+            raise ValueError('custom allocation requires identical positive moment constants')
+        calibration['airframe'] = airframe
+        calibration['allocation_parameters'] = allocation_parameters(airframe, moments[0])
+    report = dict(config=config, calibration=calibration, maximum_thrust_n=thrust,
+                  theoretical_drag_coefficient=original['mass_kg']*G*math.sqrt(config['thrust_to_weight']**2-1)/config['level_speed_m_s']**2,
+                  pn_forward_at_20_m_s=config['drag_coefficient']*400/original['mass_kg'],
+                  status='theoretical_initial_configuration_not_flight_validated')
+    (overlay.parent/'vehicle_performance.resolved.json').write_text(json.dumps(report, indent=2)+'\n')
+    return calibration

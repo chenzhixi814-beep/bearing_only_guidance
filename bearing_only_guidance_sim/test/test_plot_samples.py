@@ -73,4 +73,4 @@ def test_layout_uses_only_stamped_sources():
     root = ET.parse(Path(__file__).resolve().parents[2] / 'plotjuggler/IMU_Data.pj4.xml').getroot()
     for item in [*root.iter('curve'), *root.iter('input')]:
         assert not item.get('topic', '').startswith('/fmu/')
-    assert len(list(root.iter('Tab'))) == 12
+    assert len(list(root.iter('Tab'))) == 13

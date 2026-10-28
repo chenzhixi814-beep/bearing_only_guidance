@@ -1,0 +1,10 @@
+{
+  "source": "/home/lazzzy/.ros/log/2026-10-27-04-42-51-858713-lazzy-702117",
+  "archive": "/home/lazzzy/Projects/ros2_ws/experiment_data/performance_6to1_200kph/yaw_diagnosis/20261027T094936.021534Z_manual_heading_loss_r01",
+  "cause": "CT=1, KM=.016: PX4 weak-axis filter zeroes yaw row (all abs entries <= .05)",
+  "heading_estimation_fault": false,
+  "allocation_fault": true,
+  "fix": "uniform CT=6.5, preserve KM=+/- .016",
+  "yaw_authority_before": 0.016,
+  "yaw_authority_after": 0.104
+}

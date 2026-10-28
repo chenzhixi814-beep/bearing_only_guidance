@@ -115,7 +115,7 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
 
 
 @pytest.mark.parametrize('target,path', [('target_point', ''), ('target_drone', 'straight'), ('target_drone', 'sine')])
-@pytest.mark.parametrize('method,enable_fov_constraints', [('velocity_los',False)]+[(m,c) for m in ('pursuit_truth','pn_truth','parallel_truth') for c in (False,True)])
+@pytest.mark.parametrize('method,enable_fov_constraints', [(m,c) for m in ('pursuit_los','pn_los','pursuit_truth','pn_truth','parallel_truth') for c in (False,True)])
 def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fov_constraints):
     """Independent unarmed sessions; finite seeker may reject the initial target."""
     import math
@@ -137,7 +137,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
     statuses, previews, heartbeats, trajectories, constraints = [], [], [], [], []
     for kind, topic, samples in (
         (GuidanceStatus, '/sim/guidance/status', statuses),
-        (Vector3Stamped, '/sim/guidance/' + ('velocity_setpoint' if method == 'velocity_los' else 'acceleration_setpoint'), previews),
+        (Vector3Stamped, '/sim/guidance/acceleration_setpoint', previews),
         (OffboardControlMode, '/fmu/in/offboard_control_mode', heartbeats),
         (TrajectorySetpoint, '/fmu/in/trajectory_setpoint', trajectories),
         (String, '/sim/guidance/constraints', constraints)):
@@ -160,21 +160,21 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
             while time.monotonic() < deadline:
                 executor.spin_once(timeout_sec=.1)
                 assert process.poll() is None, log_path.read_text()
-                if '[READY]' in log_path.read_text() and ((any(s.ready for s in statuses) and len(previews) >= 20) or (method == 'velocity_los' and len(statuses) >= 100)):
+                if '[READY]' in log_path.read_text() and ((any(s.ready for s in statuses) and len(previews) >= 20) or (method.endswith('_los') and len(statuses) >= 100)):
                     break
             assert '[READY]' in log_path.read_text(), log_path.read_text()
             assert f'guidance target={target} method={method}' in log_path.read_text()
-            if method != 'velocity_los':
+            if method.endswith('_truth'):
                 assert any(s.ready for s in statuses), log_path.read_text()
                 assert heartbeats and previews
             assert all(math.isfinite(v) for p in previews for v in (p.vector.x, p.vector.y, p.vector.z))
             for heartbeat in heartbeats:
-                assert heartbeat.velocity == (method == 'velocity_los')
-                assert heartbeat.acceleration == (method != 'velocity_los')
+                assert not heartbeat.velocity
+                assert heartbeat.acceleration
                 assert not any((heartbeat.position, heartbeat.attitude, heartbeat.body_rate,
                                 heartbeat.thrust_and_torque, heartbeat.direct_actuator))
             diagnostics=[json.loads(msg.data) for msg in constraints]
-            if method != 'velocity_los':
+            if method.endswith('_truth'):
                 assert diagnostics
                 assert all(d['source']=='synchronous_gazebo_truth' and d['method']==method for d in diagnostics)
                 assert all(d['enable_fov_constraints']==enable_fov_constraints and 'run_id' in d for d in diagnostics)
@@ -398,3 +398,68 @@ def test_interface_tool_unarmed_and_mapping_monitor(tmp_path, monkeypatch):
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid,signal.SIGKILL);process.wait(timeout=5)
             executor.shutdown();node.destroy_node();rclpy.shutdown(context=context)
+
+
+@pytest.mark.parametrize('required', [True, False])
+def test_los_estimator_exit_policy(tmp_path, monkeypatch, required):
+    """LOS dependency is fatal; optional truth-side estimation is degraded only."""
+    import rclpy
+    from rclpy.context import Context
+    from bearing_only_guidance_msgs.msg import LosEstimate
+    partition = 'los_lifecycle_' + uuid.uuid4().hex
+    monkeypatch.setenv('GZ_PARTITION', partition)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '184')
+    monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path/'ros'))
+    context = Context()
+    rclpy.init(context=context)
+    node = rclpy.create_node('los_lifecycle_probe', context=context)
+    executor = rclpy.executors.SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    samples = []
+    node.create_subscription(LosEstimate, '/sim/guidance/los_estimate', samples.append, 10)
+    log_path = tmp_path/'launch.log'
+    with log_path.open('w') as log:
+        process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+            'world:=default', 'target:=target_point', 'enable_gui:=false', 'enable_qgc:=false',
+            'enable_bridge:=false', 'enable_camera:=false', 'enable_guidance:=true',
+            'enable_los_estimator:=true', 'guidance_method:='+('pn_los' if required else 'pn_truth')],
+            stdout=log, stderr=log, start_new_session=True)
+        try:
+            deadline = time.monotonic()+100
+            while (not samples or '[READY]' not in log_path.read_text()) and time.monotonic()<deadline:
+                assert process.poll() is None, log_path.read_text()
+                executor.spin_once(timeout_sec=.1)
+            assert samples and '[READY]' in log_path.read_text(), log_path.read_text()
+            candidates = []
+            for entry in Path('/proc').iterdir():
+                if not entry.name.isdigit(): continue
+                try:
+                    command = (entry/'cmdline').read_bytes().split(b'\0')
+                    env = (entry/'environ').read_bytes().split(b'\0')
+                    if any(arg.endswith(b'/scripts/los_estimator.py') for arg in command) and f'GZ_PARTITION={partition}'.encode() in env:
+                        candidates.append(int(entry.name))
+                except (OSError, PermissionError):
+                    pass
+            assert len(candidates) == 1
+            os.kill(candidates[0], signal.SIGTERM)
+            if required:
+                process.wait(timeout=25)
+                report = json.loads(next((tmp_path/'ros').rglob('session-status.json')).read_text())
+                assert report['status'] == 'failed' and report['component'] == 'los_estimator'
+            else:
+                deadline = time.monotonic()+5
+                while '[DEGRADED] los_estimator' not in log_path.read_text() and time.monotonic()<deadline:
+                    executor.spin_once(timeout_sec=.1)
+                assert '[DEGRADED] los_estimator' in log_path.read_text()
+                assert process.poll() is None
+            (tmp_path/'los-lifecycle.json').write_text(json.dumps(dict(required=required, passed=True)))
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGINT)
+                try: process.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+            executor.shutdown()
+            node.destroy_node()
+            rclpy.shutdown(context=context)

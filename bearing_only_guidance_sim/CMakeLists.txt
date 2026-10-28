@@ -14,7 +14,10 @@ add_library(guidance_truth_system SHARED src/truth_system.cpp)
 target_compile_features(guidance_truth_system PUBLIC cxx_std_17)
 target_link_libraries(guidance_truth_system gz-sim::gz-sim rclcpp::rclcpp
   ${rosgraph_msgs_TARGETS} ${std_msgs_TARGETS} ${bearing_only_guidance_msgs_TARGETS})
-install(TARGETS guidance_truth_system LIBRARY DESTINATION lib)
+add_library(guidance_quadratic_drag SHARED src/quadratic_drag.cpp)
+target_compile_features(guidance_quadratic_drag PUBLIC cxx_std_17)
+target_link_libraries(guidance_quadratic_drag gz-sim::gz-sim)
+install(TARGETS guidance_truth_system guidance_quadratic_drag LIBRARY DESTINATION lib)
 install(DIRECTORY ../environment DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY models DESTINATION share/${PROJECT_NAME})
@@ -32,17 +35,19 @@ add_custom_target(build_provenance ALL
     --package-root "${CMAKE_CURRENT_SOURCE_DIR}"
     --output "${BUILD_PROVENANCE_FILE}"
     --plugin "$<TARGET_FILE:guidance_truth_system>"
-  DEPENDS guidance_truth_system
+    --drag-plugin "$<TARGET_FILE:guidance_quadratic_drag>"
+  DEPENDS guidance_truth_system guidance_quadratic_drag
     "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py"
   VERBATIM
 )
 install(FILES "${BUILD_PROVENANCE_FILE}" DESTINATION share/${PROJECT_NAME})
 install(CODE
-  "execute_process(COMMAND \"${Python3_EXECUTABLE}\" \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py\" --source-root \"${CMAKE_CURRENT_SOURCE_DIR}/..\" --package-root \"${CMAKE_CURRENT_SOURCE_DIR}\" --output \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/build_provenance.json\" --plugin \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_truth_system.so\" RESULT_VARIABLE provenance_result)\nif(NOT provenance_result EQUAL 0)\n  message(FATAL_ERROR \"Failed to write installed build provenance\")\nendif()"
+  "execute_process(COMMAND \"${Python3_EXECUTABLE}\" \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py\" --source-root \"${CMAKE_CURRENT_SOURCE_DIR}/..\" --package-root \"${CMAKE_CURRENT_SOURCE_DIR}\" --output \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/build_provenance.json\" --plugin \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_truth_system.so\" --drag-plugin \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_quadratic_drag.so\" RESULT_VARIABLE provenance_result)\nif(NOT provenance_result EQUAL 0)\n  message(FATAL_ERROR \"Failed to write installed build provenance\")\nendif()"
 )
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_static_constraints test/test_static_constraints.py)
+  ament_add_pytest_test(test_vehicle_performance test/test_vehicle_performance.py)
   ament_add_pytest_test(test_execution_mapping test/test_execution_mapping.py)
   ament_add_pytest_test(test_camera_up test/test_camera_up.py)
   ament_add_pytest_test(test_target_drone_trajectory test/test_target_drone_trajectory.py)
@@ -60,6 +65,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_pn_allocation test/test_pn_allocation.py)
   ament_add_pytest_test(test_pn_guidance test/test_pn_guidance.py)
   ament_add_pytest_test(test_guidance_targets test/test_guidance_targets.py)
+  ament_add_pytest_test(test_los_estimator test/test_los_estimator.py)
+  ament_add_pytest_test(test_los_guidance test/test_los_guidance.py)
   ament_add_pytest_test(test_velocity_guidance test/test_velocity_guidance.py)
   ament_add_pytest_test(test_world_system_loader test/test_world_system_loader.py)
 endif()

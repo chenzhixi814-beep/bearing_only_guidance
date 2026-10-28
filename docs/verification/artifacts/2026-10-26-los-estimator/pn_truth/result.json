@@ -1,0 +1,27 @@
+{
+  "method": "pn_truth",
+  "closed_loop": true,
+  "ready": true,
+  "valid_estimates": 0,
+  "tracking_samples": 268,
+  "holding_samples": 0,
+  "faults": [],
+  "z_start": -8.668129920959473,
+  "z_end": -54.195640563964844,
+  "velocity_end": [
+    -0.285794734954834,
+    20.696178436279297,
+    -12.06762981414795
+  ],
+  "acks": [],
+  "estimate_status_counts": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0
+  },
+  "launch_returncode": 0
+}

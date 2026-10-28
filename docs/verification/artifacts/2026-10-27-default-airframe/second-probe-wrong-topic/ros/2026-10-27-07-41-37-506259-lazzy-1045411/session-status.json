@@ -1,0 +1,69 @@
+{
+  "status": "stopped",
+  "clean_shutdown": false,
+  "first_failure": null,
+  "component_exits": [
+    {
+      "component": "world system attachment",
+      "returncode": 0,
+      "during_shutdown": false
+    },
+    {
+      "component": "target_drone creation",
+      "returncode": 0,
+      "during_shutdown": false
+    },
+    {
+      "component": "MicroXRCEAgent",
+      "returncode": -2,
+      "during_shutdown": true
+    },
+    {
+      "component": "camera optical static TF",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "motor_monitor",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "PX4 mapping monitor",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "plot_samples",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "session_monitor",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "PX4",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "sim_truth",
+      "returncode": 0,
+      "during_shutdown": true
+    },
+    {
+      "component": "camera ros_gz_bridge",
+      "returncode": -11,
+      "during_shutdown": true
+    }
+  ],
+  "shutdown_errors": [
+    {
+      "component": "camera ros_gz_bridge",
+      "returncode": -11,
+      "during_shutdown": true
+    }
+  ]
+}

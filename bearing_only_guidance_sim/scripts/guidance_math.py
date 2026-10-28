@@ -4,9 +4,8 @@
 N 为局部 NED 系（北、东、下），B 为机体 FRD 系（前、右、下）。
 姿态 q 表示 B -> N 的旋转；C 系与 B 系的分量关系为：
     C 随安装倾角旋转，+X_C 对齐光轴；默认倾角为零。
-本模块只计算几何方向，不计算目标距离或速度大小。调用方使用
-    velocity_NED = guidance_speed * los_ned(...)
-生成恒定速率的速度指令。
+本模块只计算几何方向，不计算目标距离或速度大小。LOS 估计器在采样时刻
+还原方向，再由独立角滤波构造单位视线导数。
 """
 import math
 from collections import deque
@@ -76,7 +75,7 @@ def los_ned(alpha, beta, q, tilt=0.):
     """由 C 系测角还原 NED 视线单位向量，输出顺序为 (北, 东, 下)。
 
     alpha、beta 对应观测消息的 q_alpha、q_beta，单位 rad。
-    速度制导调用方传入观测采样时刻的 PX4 估计姿态 q，而非接收时刻姿态，
+    LOS 估计器传入观测采样时刻的 PX4 估计姿态 q，而非接收时刻姿态，
     避免机体转动时把不同时刻的数据混用于坐标转换。
     """
     if not all(math.isfinite(v) for v in (alpha, beta)):

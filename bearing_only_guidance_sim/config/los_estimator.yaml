@@ -1,0 +1,4 @@
+# Rate estimate -3 dB bandwidth: approximately 2 Hz at 50 Hz observation updates.
+# Relative to the continuous true angular rate; angle output has a different response.
+alpha: 0.85
+beta: 0.182144335206
