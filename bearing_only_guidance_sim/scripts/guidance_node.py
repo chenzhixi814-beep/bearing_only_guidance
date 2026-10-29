@@ -115,7 +115,7 @@ class Guidance:
         self.locked |= self.active or bool(self.method.endswith('_truth') and self.mode and self.mode.flag_control_offboard_enabled)
         self.truth_history.clear()
         self.estimates.clear()
-        self.tracking.reset()
+        self.tracking.reset(reason)
         self.clear_execution()
         self.seen_visible = False
         self.truth_time = None
@@ -242,8 +242,10 @@ class Guidance:
         mode = next((m for m in reversed(self.mode_history) if m.timestamp*1000 <= now), None)
         engaged = bool(mode and mode.flag_control_offboard_enabled and mode.flag_armed)
         if self.previous_engaged and not engaged:
-            self.tracking.reset()
+            self.tracking.clear_control('left armed Offboard')
             self.since = None
+        elif not engaged:
+            self.tracking.clear_control('open-loop preview')
         self.previous_engaged = engaged
         if mode and not mode.flag_control_offboard_enabled:
             self.locked = False
@@ -299,6 +301,8 @@ class Guidance:
                 feedback_age_s=None if self.tracking.feedback_stamp is None else (now-self.tracking.feedback_stamp)/1e9)
             self.constraint_diagnostic['acceleration_tracking'] = tracking_diagnostic
             self.constraint_diagnostic['state'] = status.state
+            self.constraint_diagnostic['command_source'] = ('open_loop_preview'
+                if self.command_output is not None else 'unavailable')
             self.constraint_diagnostic['execution_reason'] = reason
             self.constraint_diagnostic['cycle_compute_ms'] = (time.perf_counter()-compute_start)*1000
         return status, heartbeat, setpoint, sight
@@ -398,7 +402,10 @@ class Guidance:
             else:
                 selection = Selection((*raw, heading), 'constraints bypassed', None, False, 0., {})
             guidance_reference = selection.command
-            if self.tracking_enabled and selection.command is not None and self.feedback_reason is None:
+            if (self.tracking_enabled and status.offboard_active and not self.locked
+                    and self.input_wait is None
+                    and (not self.enable_fov_constraints or actual['visible'])
+                    and selection.command is not None and self.feedback_reason is None):
                 reference = selection.command[:3]
                 self.tracking.reference(now, reference)
                 command = self.tracking.propose(now, reference, selection.command[3], self.limits,
@@ -443,7 +450,8 @@ class Guidance:
                 saturation_ratio=pn_diagnostic['saturation_ratio'] if pn_diagnostic is not None else (1. if magnitude == 0 else min(1., self.limits['accel_max']/magnitude)),
                 pn_allocation=pn_diagnostic,
                 allocation_limited=pn_diagnostic['allocation_limited'] if pn_diagnostic is not None else magnitude > self.limits['accel_max'],
-                nominal=list(raw), nominal_yaw=heading, selected=selection.command,
+                nominal=list(raw), guidance_reference=guidance_reference,
+                nominal_yaw=heading, selected=selection.command,
                 preview_source='nominal' if selection.command is None else 'selected',
                 candidate=selection.candidate, executed=None, reason=selection.reason,
                 feasible=selection.feasible, nominal_feasible=selection.nominal_feasible,
@@ -506,7 +514,7 @@ class Guidance:
                     self.hold = ((local.x, local.y, local.z), local.heading)
                 hb.acceleration = False
                 hb.position = True
-                self.tracking.clear_control()
+                self.tracking.clear_control('holding: '+holding_reason)
                 self.state, reason = 'holding', holding_reason
             else:
                 self.hold = None
@@ -524,6 +532,8 @@ class Guidance:
                 sp.yawspeed = math.nan
                 # Publication is acknowledged by the ROS transport after publish() returns.
                 self.active = status.setpoint_published = True
+        elif selection is not None and selection.command is not None:
+            self.command_output = vector(now, selection.command[:3])
         if self.constraint_diagnostic is not None:
             self.constraint_diagnostic['acceleration_tracking'] = self.tracking.diagnostic if self.tracking_enabled else {'enabled': False}
             self.constraint_diagnostic.update(state=self.state, execution_reason=reason, executed=None)
@@ -543,6 +553,9 @@ class Guidance:
             if self.tracking_enabled:
                 self.tracking.commit(setpoint.acceleration)
             self.command_output = vector(now, setpoint.acceleration)
+            if self.constraint_diagnostic is not None:
+                self.constraint_diagnostic['command_source'] = (
+                    'closed_loop_execution' if self.tracking_enabled else 'open_loop_execution')
             self.selector.record_execution((*map(float, setpoint.acceleration), float(setpoint.yaw)))
             self.last_acceleration_time = now
 
@@ -601,9 +614,16 @@ class GuidanceNode(Node):
         now = self.get_clock().now().nanoseconds
         messages = self.guidance.tick(now)
         # 按 outputs 顺序先发布 Offboard 心跳，再发布轨迹指令。
-        for output, msg in zip(self.outputs, messages):
+        for index, (output, msg) in enumerate(zip(self.outputs, messages)):
             if msg is not None:
-                output.publish(msg)
+                try:
+                    output.publish(msg)
+                except Exception:
+                    if index <= 2:  # Later monitor failure cannot undo a sent trajectory.
+                        self.guidance.tracking.pending = None
+                        if self.guidance.tracking.diagnostic is not None:
+                            self.guidance.tracking.diagnostic['commit_reason'] = 'publication failed'
+                    raise
                 if output is self.outputs[2]:
                     self.guidance.published(msg)
         feedback = self.guidance.feedback_output
@@ -614,9 +634,10 @@ class GuidanceNode(Node):
             self.command_publisher.publish(command)
             attitude = next((a for a in reversed(self.preview_attitudes)
                              if 0 <= now-a.timestamp_sample*1000 <= 100_000_000), None)
-            if attitude is not None:
+            q = (self.guidance.preview_attitude if not self.guidance.method.endswith('_los')
+                 else tuple(attitude.q) if attitude is not None else ())
+            if q:
                 try:
-                    q = attitude.q
                     body = rotate((q[0], -q[1], -q[2], -q[3]),
                         (command.vector.x, command.vector.y, command.vector.z))
                     msg = vector(now, body)

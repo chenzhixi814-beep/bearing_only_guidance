@@ -67,7 +67,7 @@ class AccelerationTracking:
         self.attitude_reset = self.calibration = None
         self.reset()
 
-    def reset(self):
+    def reset(self, reason='initialization or observation reset'):
         self.attitudes = AttitudeBuffer()
         self.samples = deque(maxlen=500)
         self.references = deque(maxlen=200)
@@ -76,12 +76,14 @@ class AccelerationTracking:
         self.last_sensor = None
         self.pending = None
         self.error = None
-        self.diagnostic = None
+        self.diagnostic = dict(reset_reason=reason, committed=False, commit_reason='reset')
 
-    def clear_control(self):
+    def clear_control(self, reason='control reset'):
         self.integral = np.zeros(3)
         self.references.clear()
         self.consumed = self.pending = None
+        self.diagnostic = dict(reset_reason=reason, integral=self.integral.tolist(),
+                               committed=False, commit_reason='control cleared')
 
     def attitude(self, msg):
         if self.attitude_reset is not None and msg.quat_reset_counter != self.attitude_reset:
@@ -147,11 +149,28 @@ class AccelerationTracking:
         dt = (0. if self.consumed is None else (self.feedback_stamp-self.consumed)/1e9)
         # A new takeover starts with zero I. No stale interval is integrated.
         dt = min(.1, max(0., dt)) if integrate and new and sampled_reference is not None else 0.
-        trial = bounded(self.integral+self.config['ki']*error*dt, self.config['integral_max'])
+        integral_raw = self.integral+self.config['ki']*error*dt
+        trial = bounded(integral_raw, self.config['integral_max'])
         pi = self.config['kp']*error+trial
         correction = bounded(pi, self.config['correction_max'])
         raw = np.asarray(reference)+pi
         command = limit_command(np.asarray(reference)+correction, heading, limits, self.config['command_accel_max'])
+        requested = np.asarray(reference)+correction
+        norm_limited = bounded(requested, self.config['command_accel_max'])
+        reasons = []
+        if np.linalg.norm(integral_raw) > self.config['integral_max']+1e-5:
+            reasons.append('integral_norm')
+        if np.linalg.norm(pi) > self.config['correction_max']+1e-5:
+            reasons.append('correction_norm')
+        if np.linalg.norm(requested) > self.config['command_accel_max']+1e-5:
+            reasons.append('command_norm')
+        try:
+            _, tilt, thrust = acceleration_attitude(norm_limited, heading, limits)
+            if tilt > math.radians(limits['tilt_max_deg']): reasons.append('tilt')
+            if thrust < limits['thrust_min']: reasons.append('thrust_min')
+            if thrust > limits['thrust_max']: reasons.append('thrust_max')
+        except ValueError:
+            reasons.append('mapping_invalid')
         antiwindup = command-raw
         trial = bounded(trial+antiwindup*dt, self.config['integral_max'])  # back calculation: 1/s
         if integrate and new:
@@ -159,10 +178,14 @@ class AccelerationTracking:
         self.diagnostic = dict(feedback_stamp_ns=self.feedback_stamp,
             feedback_age_s=(now-self.feedback_stamp)/1e9, feedback_ned=self.feedback.tolist(),
             reference_at_sample=None if sampled_reference is None else sampled_reference.tolist(),
+            current_reference=list(reference), limit_reasons=reasons,
             error=error.tolist(), pi=pi.tolist(), correction=correction.tolist(),
             integral=self.integral.tolist(), proposed_integral=trial.tolist(),
             limited=bool(np.linalg.norm(command-raw)>1e-5), antiwindup=antiwindup.tolist(),
-            new_feedback=new, integration_dt_s=dt, committed=False)
+            new_feedback=new, integration_dt_s=dt, committed=False,
+            commit_reason='awaiting publication' if self.pending is not None else 'duplicate feedback or disabled',
+            integration_reason=('no matched reference' if sampled_reference is None else
+                'first sample' if self.consumed is None else 'new sample' if new else 'duplicate sample'))
         return tuple(map(float, command))
 
     def commit(self, actual=None):
@@ -174,6 +197,8 @@ class AccelerationTracking:
             if self.diagnostic is not None:
                 self.diagnostic['integral'] = self.integral.tolist()
                 self.diagnostic['committed'] = True
+                self.diagnostic['commit_reason'] = 'trajectory published'
+                self.diagnostic['actual_command'] = list(map(float, command if actual is None else actual))
         self.pending = None
 
 

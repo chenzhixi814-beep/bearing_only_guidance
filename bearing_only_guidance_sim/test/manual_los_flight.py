@@ -21,6 +21,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--loss-recovery', action='store_true')
     parser.add_argument('--tracking', choices=['on', 'off'], help='override only acceleration_tracking.enabled for an isolated comparison')
+    parser.add_argument('--guidance-config', type=Path, help='explicit trial YAML; copied into the trial archive')
     parser.add_argument('--flight-seconds', type=float, default=5.)
     args=parser.parse_args()
     method=args.method
@@ -31,7 +32,7 @@ def main():
     base=Path(__file__).resolve().parents[1]
     config=yaml.safe_load((base/'config/targets.yaml').read_text());config['tracked_target']='target_point';config['targets']['target_point']['position']={'x':60,'y':0,'z':60}
     (out/'targets.yaml').write_text(yaml.safe_dump(config))
-    limits=yaml.safe_load((base/'config/guidance.yaml').read_text());limits['enable_fov_constraints']=loss_recovery
+    limits=yaml.safe_load((args.guidance_config or base/'config/guidance.yaml').read_text());limits['enable_fov_constraints']=loss_recovery
     if args.tracking is not None:
         limits['acceleration_tracking']['enabled'] = args.tracking == 'on'
     (out/'guidance.yaml').write_text(yaml.safe_dump(limits))
@@ -47,6 +48,8 @@ def main():
             run_id=msg.run_id, epoch=msg.epoch,
             relative_position=[getattr(target.pose.position,a)-getattr(msg.x500.pose.position,a) for a in 'xyz'],
             relative_velocity=[getattr(target.twist.linear,a)-getattr(msg.x500.twist.linear,a) for a in 'xyz'],
+            velocity_ned=[getattr(msg.x500.twist.linear,a) for a in 'xyz'],
+            attitude_xyzw=[getattr(msg.x500.pose.orientation,a) for a in 'xyzw'],
             acceleration=[getattr(msg.x500.acceleration.linear,a) for a in 'xyz']))
     node.create_subscription(TruthSnapshot,'/sim/truth/snapshot',truth,10)
     pub=node.create_publisher(VehicleCommand,'/fmu/in/vehicle_command',10)

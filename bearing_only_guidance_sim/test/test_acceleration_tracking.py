@@ -174,6 +174,8 @@ def test_final_constraints_hold_and_reset():
     assert g.state=='holding' and hb.position and sp is not None
     assert not np.any(g.tracking.integral)
     assert g.tracking.pending is None
+    assert g.command_output is None
+    assert g.constraint_diagnostic['command_source']=='unavailable'
 
 
 def test_origin_guard(tmp_path):
@@ -248,6 +250,26 @@ def test_failed_tracking_transport_does_not_commit():
     assert g.tracking.integral==pytest.approx(before)
     assert g.selector.previous==pytest.approx(previous)
     assert g.last_publish_time==10**9 and g.command_output is None
+    assert g.tracking.pending is None
+    assert g.tracking.diagnostic['commit_reason']=='publication failed'
+
+
+def test_monitor_failure_after_trajectory_preserves_commit():
+    from guidance_node import GuidanceNode
+    limits=fixed_limits();limits['acceleration_tracking']['enabled']=True
+    g=make_guidance(limits=limits)
+    _,_,sp,_=integrated(g,10**9,True);g.published(sp)
+    integrated(g,1_020_000_000,True)
+    class Output:
+        def __init__(self,fail=False):self.fail=fail
+        def publish(self,msg):
+            if self.fail:raise RuntimeError('monitor failed')
+    node=NS(guidance=g,outputs=[Output(),Output(),Output(),Output(True)],
+        get_clock=lambda:NS(now=lambda:NS(nanoseconds=1_020_000_000)))
+    with pytest.raises(RuntimeError,match='monitor failed'):GuidanceNode.cycle(node)
+    assert g.last_publish_time==1_020_000_000
+    assert g.tracking.diagnostic['committed']
+    assert g.tracking.diagnostic['commit_reason']=='trajectory published'
 
 
 def test_fov_constraint_sight_remains_a_ros_monitor_message():
@@ -256,3 +278,96 @@ def test_fov_constraint_sight_remains_a_ros_monitor_message():
     result=integrated(g,10**9)
     from geometry_msgs.msg import Vector3Stamped
     assert isinstance(result[3],Vector3Stamped)
+
+
+def test_preview_bypasses_pi_and_exit_preserves_feedback():
+    limits=fixed_limits();limits['acceleration_tracking']['enabled']=True
+    g=make_guidance(limits=limits)
+    for i in range(4):
+        t=10**9+i*20_000_000
+        _,_,sp,_=integrated(g,t,True);g.published(sp)
+    assert np.linalg.norm(g.tracking.integral)>0
+    for i in range(4,8):
+        t=10**9+i*20_000_000
+        _,_,sp,_=integrated(g,t,False,specific=(-100.,20.,-G))
+        assert sp is None and g.command_output is not None
+        assert g.command_output==g.acceleration_preview
+        assert g.constraint_diagnostic['command_source']=='open_loop_preview'
+        assert not np.any(g.tracking.integral) and g.tracking.pending is None
+        assert g.tracking.feedback_stamp==t and g.feedback_output is not None
+        assert g.selector.previous is None and g.last_publish_time is None
+    _,_,sp,_=integrated(g,t+20_000_000,True)
+    assert g.command_output is None
+    assert g.tracking.diagnostic['integration_dt_s']==0
+    g.published(sp)
+    assert g.constraint_diagnostic['command_source']=='closed_loop_execution'
+    assert list(sp.acceleration)==pytest.approx([
+        g.command_output.vector.x,g.command_output.vector.y,g.command_output.vector.z])
+
+
+def test_offboard_unarmed_is_preview():
+    limits=fixed_limits();limits['acceleration_tracking']['enabled']=True
+    g=make_guidance(limits=limits);t=10**9
+    integrated(g,t,False)
+    g.mode.flag_control_offboard_enabled=True;g.mode.flag_armed=False
+    _,_,sp,_=g.tick(t)
+    assert sp is None and g.command_output==g.acceleration_preview
+    assert g.constraint_diagnostic['command_source']=='open_loop_preview'
+
+
+def test_quadratic_drag_growth_before_and_after_capacity():
+    from audit_acceleration_drag import simulate
+    limits=fixed_limits()
+    rows=simulate(limits, .02, seconds=12.)
+    free=[r for r in rows if not r['limit_reasons']]
+    saturated=[r for r in rows if 'command_norm' in r['limit_reasons']]
+    # Growing disturbance produces appreciable error even before any limit.
+    assert len(free)>50 and free[-1]['actual_ned'][0]<10.
+    assert free[-1]['integral'][0]>free[10]['integral'][0]
+    assert saturated and saturated[-1]['command_ned'][0]==pytest.approx(30.)
+    assert saturated[-1]['actual_ned'][0]<.01
+    assert saturated[-1]['velocity_ned'][0]==pytest.approx(math.sqrt(30/.02),abs=.01)
+    assert all(np.linalg.norm(r['integral'])<=20.+1e-8 for r in rows)
+    achievable=[r for r in free if r['required_feasible']]
+    assert achievable[-1]['actual_ned'][0]<18.
+    assert next(r['simulation_s'] for r in rows if not r['required_feasible']) < saturated[0]['simulation_s']
+
+
+@pytest.mark.parametrize('reference,updates,expected', [
+    ((100.,0.,0.),{},'command_norm'),
+    ((20.,0.,0.),{'tilt_max_deg':25.},'tilt'),
+    ((0.,0.,-20.),{'thrust_max':.2},'thrust_max'),
+    ((0.,0.,9.),{'thrust_min':.1},'thrust_min')])
+def test_limit_reasons(reference,updates,expected):
+    c=controller();limits=fixed_limits();limits.update(updates)
+    c.feedback=np.array(reference);c.feedback_stamp=10**9;c.reference(10**9,reference)
+    c.propose(10**9,reference,0.,limits,True)
+    assert expected in c.diagnostic['limit_reasons']
+
+
+def test_integral_and_correction_limits_reported_separately():
+    c=controller();limits=fixed_limits();c.integral=np.array([20.,0.,0.]);c.consumed=10**9
+    c.feedback=np.array([-100.,0.,0.]);c.feedback_stamp=1_020_000_000
+    c.reference(c.feedback_stamp,(0.,0.,0.))
+    c.propose(c.feedback_stamp,(0.,0.,0.),0.,limits,True)
+    assert {'integral_norm','correction_norm'} <= set(c.diagnostic['limit_reasons'])
+
+
+def test_analysis_uses_filtered_reference_and_feedback_sample_time(tmp_path):
+    import json
+    from analyze_acceleration_tracking import analyze
+    rows=[];truth=[]
+    for i in range(3):
+        t=10**9+i*20_000_000
+        truth.append(dict(stamp_ns=t,acceleration=[float(i),0.,0.],
+            relative_position=[10.-i,0.,0.],relative_velocity=[-1.,0.,0.],run_id='test',epoch=0))
+        if i:
+            rows.append(dict(control_stamp_ns=t,method='pn_truth',nominal=[100.,0.,0.],
+                guidance_reference=[float(i),0.,0.,0.],executed=dict(interface='tracking',acceleration=[float(i),0.,0.]),
+                acceleration_tracking=dict(feedback_stamp_ns=t-20_000_000,feedback_ned=[float(i-1),0.,0.]),
+                actual_loss=False,desired_tilt_rad=None,desired_thrust=None))
+    for name,data in [('constraints',rows),('truth',truth)]:
+        (tmp_path/(name+'.jsonl')).write_text(''.join(json.dumps(r)+'\n' for r in data))
+    report=analyze(tmp_path)
+    assert report['rmse_ned']==[0.,0.,0.]
+    assert report['feedback_truth_at_sample']['rmse_ned']==[0.,0.,0.]

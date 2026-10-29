@@ -117,8 +117,8 @@ PJ 两份布局的 `acceleration_comparison` 页面：左列 NED、右列 FRD；
 | 变量 / 话题 | 意义、源头与流向 |
 |---|---|
 | `/sim/guidance/acceleration_feedback_ned` | IMU FRD 比力经采样同步姿态旋转、加重力与低通后的 NED 运动加速度；base_link 惯性质心；原测量时间；进入 PI 误差 |
-| `/sim/guidance/acceleration_command_ned` | 导引参考经 PI 与输出约束后的 NED 指令；成功发布 PX4 轨迹后输出；控制时间 |
-| `/sim/guidance/acceleration_command_frd` | 同一已发送指令以有效 PX4 姿态转 FRD；用于显示，不回流控制 |
+| `/sim/guidance/acceleration_command_ned` | 未接管为筛选后开环预览；接管 tracking 成功发布后为实际 NED 指令；保持/故障无新样本；控制时间 |
+| `/sim/guidance/acceleration_command_frd` | 同一 command 以与蓝色参考一致的姿态转 FRD；用于显示，不回流控制 |
 | `constraints.acceleration_tracking` | 反馈时间/年龄、采样参考、误差、PI、积分、限幅及反算、提交状态；来自节点跟踪器 |
 
 原导引期望与 Gazebo 实际加速度含义不变。公式与状态处理见 [加速度跟踪设计](../design/acceleration_tracking.md)。

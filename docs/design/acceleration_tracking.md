@@ -55,13 +55,13 @@ I_next = norm_limit(I_trial + (command - unlimited) dt_sample, integral_max)
 
 启用视场约束时，以发送指令的独立模长上限重新检查补偿后的最终指令，包括视场、速度、倾角、推力、jerk、yaw rate；沿用上一条实际发布指令作为变化率参考。最终复核失败进入既有位置保持，不再次求解以绕过约束。
 
-`propose()` 仅形成待提交状态；`published()` 只在轨迹 `publish()` 成功返回后提交积分，并按实际 float32 指令修正反算值，记录执行历史。预览、重复采样、位置保持和发布异常均不积累积分。发送监视向量也只在实际发布后生成。
+`propose()` 仅形成待提交状态；`published()` 只在轨迹 `publish()` 成功返回后提交积分，并按实际 float32 指令修正反算值，记录执行历史。预览、重复采样、位置保持和发布异常均不积累积分。接管中的发送监视向量只在实际发布后生成；未接管时完全旁路 P/I，发布筛选后的开环参考。
 
-进入 holding 清除积分、参考历史和待提交状态，保留仍有效的观测缓存以维持位置保持的健康检查。退出 armed+Offboard、时间回退、姿态/局部估计重置、观测会话重置及其他故障清除全部跟踪缓存。任何反馈失效在接管前阻止 ready、停止心跳；接管中进入既有 fault 锁定，停止心跳与轨迹，须人工切出 Offboard 后重入。不会静默转开环。
+进入 holding 清除积分、参考历史和待提交状态，保留仍有效的观测缓存以维持位置保持的健康检查。退出 armed+Offboard 仅清除控制状态和执行历史，保留 IMU 同步与低通；时间回退、姿态/局部估计重置、观测会话重置及其他故障清除全部跟踪缓存。任何反馈失效在接管前阻止 ready、停止心跳；接管中进入既有 fault 锁定，停止心跳与轨迹，须人工切出 Offboard 后重入。不会静默转开环。
 
 ## 监视与验证边界
 
-原 `acceleration_setpoint` / `_frd` 保留 PI 前的导引期望含义，Gazebo 实际运动加速度话题不变。反馈向量使用 IMU 原测量时间，发送向量使用控制时间；FRD 发送监视使用当前可用 PX4 姿态旋转，缺少有效姿态则不发布该向量。它与 Gazebo 真值姿态旋转的 FRD 数据可能存在估计差异。
+原 `acceleration_setpoint` / `_frd` 保留 PI 前的导引期望含义，Gazebo 实际运动加速度话题不变。反馈向量使用 IMU 原测量时间，发送向量使用控制时间；FRD command 与蓝色参考使用同一姿态旋转（truth 方法用同步真值姿态，LOS 方法用有效 PX4 姿态），缺少有效姿态则不发布该向量。LOS 方法与 Gazebo 真值姿态旋转的 FRD 数据可能存在估计差异；NED 同轴且按采样时间配对是优先比较口径。
 
 两份 PJ 布局的 `acceleration_comparison` 页保留六张轴向图，蓝色期望、绿色发送、红色真值；新增 `acceleration_feedback` 页对比 NED 滤波反馈与真值。JSON 包含反馈年龄、参考匹配、误差、PI、积分、限幅、反算和提交状态。
 
@@ -69,6 +69,10 @@ I_next = norm_limit(I_trial + (command - unlimited) dt_sample, integral_max)
 
 真实会话由用户人工解锁及切模式。比较旁路与启用时使用同一算法、目标工况及参数快照，只改变 enabled；通过既有 `record_guidance_comparison.py` 归档参数、JSON 和首次接近/失视。固定评价包括仿真时间上的分轴 RMSE、稳态偏差、峰峰振荡、补偿与饱和比例、首次接近最短距离与失视。不可实现的受限工况单列，不能要求饱和指令被准确实现。
 
-### 未接管时的 PJ 加载
+### command 来源与诊断
 
-发送指令话题在未接管时没有样本，当前 PJ 的交互布局加载会提示缺少六条曲线。使用同目录的 `IMU_Data_startup.pj4.xml` / `IMU_Data_camera_up_startup.pj4.xml` 可先显示期望、真值及反馈；它们保留六张轴向图，省略发送曲线。收到真实发送指令后再加载原完整布局。详见 [布局加载说明](../../plotjuggler/README.md)。此显示兼容措施不改变发送话题的有效性语义。
+未接管时 `command_source=open_loop_preview`，有效输入下绿色与蓝色重合。接管后只有成功发布才置 `closed_loop_execution`（关闭跟踪时为 `open_loop_execution`）；保持、故障、尚未成功发布时为 `unavailable`，不发布 command 新样本。`executed` 保留实际轨迹记录，不用预览填充。两份完整 PJ 布局用于所有阶段。
+
+`guidance_reference` 是筛选后、PI 前的参考；`reference_at_sample` 是闭环误差实际使用的历史参考，`current_reference` 是本周期前馈。`limit_reasons` 分别记录积分模长、总补偿模长、发送模长、倾角、最小/最大推力或映射失效；这些是各级请求超限原因，并不等于 PX4 执行器饱和。`integration_reason`、`commit_reason`、`reset_reason` 解释积分时间与生命周期。`actual_command` 记录成功提交的 float32 指令。
+
+平方阻力增长审计见 [本轮验证](../verification/2026-10-29-offboard-feedback.md)。简化模型中的恒定加速度要求速度持续增长，阻力随速度平方增加，不能用恒定扰动收敛测试证明这种工况无稳态误差。不得把 5 m/s² 基线结果用于当前 20 m/s² 工况。

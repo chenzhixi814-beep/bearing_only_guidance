@@ -32,15 +32,52 @@ def analyze(directory):
         if state['stamp_ns']<rows[0]['control_stamp_ns']:continue
         if approach.update(state['stamp_ns'],state['relative_position'],state['relative_velocity'],
                            (state['run_id'],state['epoch'])):break
-    reference=np.array([r['nominal'] for r,_ in paired])
+    reference=np.array([(r.get('guidance_reference') or r['nominal'])[:3] for r,_ in paired])
     actual=np.array([t['acceleration'] for _,t in paired])
     error=reference-actual
     sent=np.array([r['executed']['acceleration'] for r,_ in paired])
     tail=np.array([r['control_stamp_ns'] for r,_ in paired])>=rows[-1]['control_stamp_ns']-2_000_000_000
     tracking=[r.get('acceleration_tracking') or {} for r,_ in paired]
+    feedback_pairs=[]
+    used=set()
+    for row in rows:
+        d=row.get('acceleration_tracking') or {}
+        stamp=d.get('feedback_stamp_ns')
+        if stamp is None or stamp in used or d.get('feedback_ned') is None:continue
+        i=bisect.bisect_left(stamps,stamp)
+        choices=[j for j in (i-1,i) if 0<=j<len(stamps)]
+        if not choices:continue
+        j=min(choices,key=lambda j:abs(stamps[j]-stamp))
+        if abs(stamps[j]-stamp)>20_000_000:continue
+        used.add(stamp)
+        feedback_pairs.append((d,truth[j],abs(stamps[j]-stamp)))
+    feedback_report=None
+    if feedback_pairs:
+        delta=np.array([np.array(d['feedback_ned'])-t['acceleration'] for d,t,_ in feedback_pairs])
+        feedback_report=dict(unique_samples=len(delta),
+            match_max_ms=max(gap for _,_,gap in feedback_pairs)/1e6,
+            bias_ned=delta.mean(axis=0).tolist(),rmse_ned=np.sqrt((delta**2).mean(axis=0)).tolist(),
+            note='Filtered feedback minus unfiltered truth at IMU sample time; includes filter lag, not sensor bias alone.')
+    seconds=(np.array([r['control_stamp_ns'] for r,_ in paired])-paired[0][0]['control_stamp_ns'])/1e9
+    def slope(values):
+        return np.polyfit(seconds,values,1)[0].tolist() if np.ptp(seconds)>0 else None
+    crossing=approach.result().get('crossing_ns')
+    first=np.array([r['control_stamp_ns'] for r,_ in paired]) <= (crossing or rows[-1]['control_stamp_ns'])
+    first_window=dict(samples=int(first.sum()),
+        rmse_ned=np.sqrt(np.mean(error[first]**2,axis=0)).tolist(),
+        vector_rmse=float(np.sqrt(np.mean(np.sum(error[first]**2,axis=1)))),
+        mean_correction_norm=float(np.mean(np.linalg.norm(sent[first]-reference[first],axis=1))),
+        limited_fraction=float(np.mean([np.linalg.norm(d.get('antiwindup',[0.,0.,0.]))>1e-5
+            for d,keep in zip(tracking,first) if keep])),
+        actual_loss_fraction=float(np.mean([r['actual_loss'] for (r,_),keep in zip(paired,first) if keep])))
     return dict(directory=str(directory),algorithm=rows[0]['method'],sample_pairs=len(paired),
         simulation_start_ns=rows[0]['control_stamp_ns'], simulation_end_ns=rows[-1]['control_stamp_ns'],
         truth_match_max_ms=20, rmse_ned=np.sqrt(np.mean(error**2,axis=0)).tolist(),
+        error_trend_ned_m_s3=slope(error),correction_trend_ned_m_s3=slope(sent-reference),
+        feedback_truth_at_sample=feedback_report,
+        first_approach_window=first_window,
+        limit_reason_fractions={reason:float(np.mean([reason in d.get('limit_reasons',[]) for d in tracking]))
+            for reason in sorted({reason for d in tracking for reason in d.get('limit_reasons',[])})},
         final_2s_bias_ned=np.mean(error[tail],axis=0).tolist(),
         final_2s_acceleration_peak_to_peak_ned=np.ptp(actual[tail],axis=0).tolist(),
         correction_mean_norm=float(np.mean(np.linalg.norm(sent-reference,axis=1))),
