@@ -5,10 +5,11 @@ import sys
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pn_math import geometry, acceleration
-from velocity_guidance import Guidance
+from algorithm_inputs import make_guidance as Guidance
 from bearing_only_guidance_msgs.msg import TruthSnapshot
 from px4_msgs.msg import VehicleControlMode, VehicleLocalPosition
-from camera_up import CameraModel, default_camera
+from camera_up import CameraModel
+from algorithm_inputs import fixed_camera as default_camera
 from functools import partial
 config = default_camera().config
 config["tilt_deg"] = 90.
@@ -85,11 +86,11 @@ def prime(g):
 
 
 def test_manual_gate_nan_preview_and_crossing():
-    from static_constraints import load_limits
+    from algorithm_inputs import fixed_limits as load_limits
     limits=load_limits()
     limits['methods']['pn_truth']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
         forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.,
-        legacy_forward_accel=2.,legacy_accel_max=5.)
+        legacy_forward_accel=2.)
     g=Guidance(method='pn_truth',limits=limits); prime(g)
     feed(g,2_040_000_000,True)
     status,hb,sp,sight=tick(g, 2_040_000_000)

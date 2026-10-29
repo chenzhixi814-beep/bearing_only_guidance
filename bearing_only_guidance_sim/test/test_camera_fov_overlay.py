@@ -1,0 +1,219 @@
+"""Reference-box geometry, non-destructive RGB drawing, and ROS transport."""
+import math
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
+import yaml
+
+SCRIPTS = Path(__file__).resolve().parents[1]/'scripts'
+sys.path.insert(0, str(SCRIPTS))
+from camera_up import CameraModel, load_camera_config
+from camera_fov_overlay import rectangle, annotate
+
+
+def camera():
+    config = load_camera_config(ALGORITHM_CONFIG/'camera_up.yaml')
+    config.update(width=1920, height=1080, video_fov=dict(horizontal_fov_deg=90., vertical_fov_deg=90.),
+                  tilt_deg=0., seeker_fov=dict(horizontal_fov_deg=13.2, vertical_fov_deg=7.4))
+    return CameraModel(config, view='video')
+
+
+def test_box_matches_pinhole_and_angle_boundaries():
+    c = camera()
+    x0, y0, x1, y1 = rectangle(c)
+    assert (x0+x1, y0+y1) == pytest.approx((1920, 1080))
+    assert x1-x0 == pytest.approx(1920*math.tan(math.radians(6.6)))
+    assert y1-y0 == pytest.approx(1080*math.tan(math.radians(3.7)))
+    # The same corner rays projected through the displayed camera land on the box.
+    for x, y, sx, sy in ((x0, y0, -1, -1), (x1, y1, 1, 1)):
+        ray = (sy*math.tan(math.radians(3.7)), sx*math.tan(math.radians(6.6)), -1.)
+        assert c.project(ray, (1, 0, 0, 0))['pixel'] == pytest.approx((x, y))
+
+
+def test_annotate_preserves_source_padding_and_center():
+    c = camera()
+    step = c.width*3+8
+    raw = bytes([80])*(step*c.height)
+    msg = SimpleNamespace(encoding='rgb8', width=c.width, height=c.height, step=step, data=raw)
+    result = annotate(msg, c)
+    assert msg.data == raw and result != raw
+    rows = np.frombuffer(result, np.uint8).reshape(c.height, step)
+    assert np.all(rows[:, c.width*3:] == 80)
+    pixels = rows[:, :c.width*3].reshape(c.height, c.width, 3)
+    x0, y0, x1, y1 = map(round, rectangle(c))
+    assert tuple(pixels[y0, c.width//2]) == (255, 255, 0)
+    assert tuple(pixels[c.height//2, x1]) == (255, 255, 0)
+    assert tuple(pixels[c.height//2, c.width//2]) == (80, 80, 80)
+    msg.encoding = 'bgr8'
+    with pytest.raises(ValueError, match='RGB8'):
+        annotate(msg, c)
+
+
+@pytest.mark.parametrize('overlay', [
+    None, {}, {'horizontal_fov_deg': 13.2}, {'horizontal_fov_deg': 91., 'vertical_fov_deg': 7.4},
+    {'horizontal_fov_deg': 13.2, 'vertical_fov_deg': math.nan},
+    {'horizontal_fov_deg': True, 'vertical_fov_deg': 7.4},
+])
+def test_invalid_reference_configuration(overlay):
+    with pytest.raises(ValueError, match='seeker_fov'):
+        CameraModel(dict(camera().config, seeker_fov=overlay))
+
+
+def test_equal_fovs_fit_image_edges():
+    c = camera()
+    c = CameraModel(dict(c.config, seeker_fov=dict(horizontal_fov_deg=90., vertical_fov_deg=90.)), view='video')
+    assert rectangle(c) == pytest.approx((0, 0, c.width, c.height))
+    msg = SimpleNamespace(encoding='rgb8', width=c.width, height=c.height,
+                          step=c.width*3, data=bytes(c.width*c.height*3))
+    assert len(annotate(msg, c)) == len(msg.data)
+
+
+def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
+    import rclpy
+    from rclpy.context import Context
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import Image
+
+    monkeypatch.setenv('ROS_DOMAIN_ID', '221')
+    monkeypatch.setenv('FASTDDS_DEFAULT_PROFILES_FILE', str(SCRIPTS.parent/'config/camera_fastdds.xml'))
+    c = camera()
+    path = tmp_path/'camera.yaml'
+    path.write_text(yaml.safe_dump(c.config))
+    context = Context()
+    rclpy.init(context=context)
+    node = rclpy.create_node('overlay_test', context=context)
+    executor = rclpy.executors.SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    publisher = node.create_publisher(Image, '/sim/camera/up/image_raw', qos_profile_sensor_data)
+    received = []
+    node.create_subscription(Image, '/sim/camera/up/image_fov', received.append, qos_profile_sensor_data)
+    image = Image()
+    image.header.frame_id = 'camera_up_optical'
+    image.header.stamp.sec, image.header.stamp.nanosec = 12, 345
+    image.width, image.height, image.step = c.width, c.height, c.width*3
+    image.encoding = 'rgb8'
+    image.data = bytes([80])*(image.step*image.height)
+    with (tmp_path/'overlay.log').open('w') as log:
+        process = subprocess.Popen([sys.executable, str(SCRIPTS/'camera_fov_overlay.py'),
+                                    '--camera-config', str(path)], stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic()+15
+            while not received and process.poll() is None and time.monotonic() < deadline:
+                publisher.publish(image)
+                executor.spin_once(timeout_sec=.1)
+            assert received, (tmp_path/'overlay.log').read_text()
+            result = received[-1]
+            assert result.header == image.header
+            assert (result.width, result.height, result.encoding, result.step, result.is_bigendian) == (
+                image.width, image.height, image.encoding, image.step, image.is_bigendian)
+            assert bytes(result.data) == annotate(image, c)
+            assert bytes(image.data) == bytes([80])*(image.step*image.height)
+        finally:
+            process.send_signal(signal.SIGINT) if process.poll() is None else None
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            executor.shutdown()
+            node.destroy_node()
+            rclpy.shutdown(context=context)
+        assert process.returncode == 0, (tmp_path/'overlay.log').read_text()
+
+
+def test_video_changes_do_not_change_seeker_or_guidance():
+    from sim_seeker import observation
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
+    from algorithm_inputs import make_guidance as Guidance
+    from algorithm_inputs import fixed_limits as load_limits
+
+    config = camera().config
+    wider = dict(config, video_fov=dict(horizontal_fov_deg=120., vertical_fov_deg=100.))
+    seeker, other = CameraModel(config), CameraModel(wider)
+    sight = (0., math.tan(math.radians(10.)), -1.)
+    q = (1., 0., 0., 0.)
+    assert CameraModel(config, view='video').project(sight, q)['visible']
+    assert not seeker.project(sight, q)['visible']
+    assert seeker.project(sight, q) == other.project(sight, q)
+    assert rectangle(CameraModel(config, view='video')) != rectangle(CameraModel(wider, view='video'))
+
+    snapshot = TruthSnapshot()
+    snapshot.x500_valid = snapshot.target_point_valid = True
+    snapshot.x500.pose.orientation.w = 1.
+    for axis, value in zip('xyz', sight):
+        setattr(snapshot.target_point.pose.position, axis, float(value))
+    a, b = observation(snapshot, camera=seeker), observation(snapshot, camera=other)
+    assert not a.valid and not b.valid
+    assert a.reason == b.reason == 'OUTSIDE_IMAGE'
+    assert math.isnan(a.q_beta) and math.isnan(b.q_alpha)
+
+    distance = math.hypot(*sight)
+    direction = tuple(v/distance for v in sight)
+    for method in ('pn_truth', 'pn_los'):
+        first = Guidance(camera=seeker, limits=load_limits(), method=method)
+        second = Guidance(camera=other, limits=load_limits(), method=method)
+        assert first.project_input(direction, q, distance) == second.project_input(direction, q, distance)
+        # Candidate FOV constraints use the seeker frustum for truth and measured LOS.
+        inputs = sight if method.endswith('_truth') else direction
+        checks = first.selector.constraints((0., 0., 0., 0.), inputs, (0., 0., 0.), .02)
+        assert checks == second.selector.constraints((0., 0., 0., 0.), inputs, (0., 0., 0.), .02)
+        assert checks['right'] < 0.
+
+
+def test_seeker_changes_update_gate_and_box_but_not_video_intrinsics():
+    config = camera().config
+    wider = dict(config, seeker_fov=dict(horizontal_fov_deg=30., vertical_fov_deg=20.))
+    sight, q = (0., math.tan(math.radians(10.)), -1.), (1., 0., 0., 0.)
+    assert not CameraModel(config).project(sight, q)['visible']
+    assert CameraModel(wider).project(sight, q)['visible']
+    original = CameraModel(config, view='video')
+    changed = CameraModel(wider, view='video')
+    assert (original.fx, original.fy) == (changed.fx, changed.fy)
+    assert original.project(sight, q) == changed.project(sight, q)
+    assert rectangle(original) != rectangle(changed)
+
+
+def test_sdf_and_camera_info_use_video_not_seeker(tmp_path):
+    import xml.etree.ElementTree as ET
+    from camera_up import prepare_camera, info_valid
+    config = camera().config
+    base = tmp_path/'px4/Tools/simulation/gz/models/x500_base'
+    base.mkdir(parents=True)
+    (base/'model.sdf').write_text('<sdf><model><link name="base_link"/></model></sdf>')
+    overlay, _, _ = prepare_camera(tmp_path/'px4', tmp_path/'session', config)
+    sdf = ET.parse(overlay/'x500_base/model.sdf').find('.//camera')
+    assert float(sdf.findtext('horizontal_fov')) == pytest.approx(math.pi/2)
+    video, seeker = CameraModel(config, view='video'), CameraModel(config)
+    assert float(sdf.findtext('lens/intrinsics/fx')) == pytest.approx(video.fx)
+    assert video.fx != pytest.approx(seeker.fx)
+    info = SimpleNamespace(width=video.width, height=video.height,
+                           header=SimpleNamespace(frame_id=config['frame_id']),
+                           distortion_model='plumb_bob', d=[0.]*5,
+                           k=[video.fx, 0, 960, 0, video.fy, 540, 0, 0, 1],
+                           p=[video.fx, 0, 960, 0, 0, video.fy, 540, 0, 0, 0, 1, 0],
+                           r=[1, 0, 0, 0, 1, 0, 0, 0, 1])
+    assert info_valid(info, video)
+    assert not info_valid(info, seeker)
+
+
+@pytest.mark.parametrize('old_key', ['horizontal_fov', 'vertical_fov', 'horizontal_fov_deg',
+                                     'vertical_fov_deg', 'fov_overlay'])
+def test_old_fov_schema_requires_explicit_migration(old_key):
+    with pytest.raises(ValueError, match='migrate camera FOV to video_fov and seeker_fov'):
+        CameraModel(dict(camera().config, **{old_key: 1.}))
+
+
+@pytest.mark.parametrize('field', ['video_fov', 'seeker_fov'])
+def test_both_fovs_are_required(field):
+    config = dict(camera().config)
+    del config[field]
+    with pytest.raises(ValueError, match=field):
+        CameraModel(config)

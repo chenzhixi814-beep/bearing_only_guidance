@@ -155,7 +155,10 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       auto link = gz::sim::Model(x500).LinkByName(ecm, "base_link");
       // x500 uses a merged include; resolve its canonical physical link as fallback.
       if (!link) link = gz::sim::Model(x500).CanonicalLink(ecm);
-      if (link) gz::sim::Link(link).EnableVelocityChecks(ecm);
+      if (link) {
+        gz::sim::Link(link).EnableVelocityChecks(ecm);
+        gz::sim::Link(link).EnableAccelerationChecks(ecm);
+      }
     }
     if (info.paused) return;
     target = tracked_target == "target_drone" ? Find(ecm, "target_drone") : gz::sim::kNullEntity;
@@ -234,6 +237,20 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       if (!v) throw std::runtime_error("missing physical link velocity");
       pose->Pos() += pose->Rot().RotateVector(offset);
       msg.x500 = Convert(ns, *pose, *v);
+      // Link acceleration is at the link origin. Shift to the inertial COM,
+      // matching position/velocity, including angular and centripetal terms.
+      auto a = link.WorldLinearAcceleration(ecm);
+      auto alpha = link.WorldAngularAcceleration(ecm);
+      auto omega = link.WorldAngularVelocity(ecm);
+      if (a && alpha && omega) {
+        const auto r = pose->Rot().RotateVector(offset);
+        const auto com_a = *a + alpha->Cross(r) + omega->Cross(omega->Cross(r));
+        if (com_a.IsFinite()) {
+          msg.x500.acceleration.linear.x = com_a.Y();
+          msg.x500.acceleration.linear.y = com_a.X();
+          msg.x500.acceleration.linear.z = -com_a.Z();
+        }
+      }
       msg.x500_valid = true;
     } catch (const std::exception &e) { reasons += " x500: " + std::string(e.what()); }
     try {

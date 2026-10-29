@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 import pytest
+from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from vehicle_performance import load_performance, prepare_performance
 from first_approach import FirstApproach
@@ -85,12 +86,23 @@ def test_custom_airframe_mass_com_inertia_and_allocation(tmp_path):
         for tag in ('ixx','iyy','izz'):
             ET.SubElement(tensor, tag).text = '0.000001'
     tree.write(base)
+    # A camera at the CAD tip must survive the COM relocation of other sensors.
+    tree = ET.parse(base)
+    camera = ET.SubElement(tree.find(".//link[@name='base_link']"), 'sensor', name='camera_up', type='camera')
+    ET.SubElement(camera, 'pose').text = '0 0 0 0 -1.5707963267948966 0'
+    tree.write(base)
     upstream = base.read_bytes()
-    config = load_performance(Path(__file__).resolve().parents[1]/'config/custom_drone.yaml')
+    config = load_performance(ALGORITHM_CONFIG/'custom_drone.yaml')
     overlay = tmp_path/'overlay'
     result = prepare_performance(tmp_path, overlay, config, '/tmp/plugin.so')
     assert base.read_bytes() == upstream
     final = ET.parse(overlay/'x500_base/model.sdf').getroot().find('model')
+    camera_pose = final.findtext("link[@name='base_link']/sensor[@name='camera_up']/pose")
+    assert list(map(float, camera_pose.split())) == [0, 0, 0, 0, -math.pi/2, 0]
+    for sensor in final.findall("link[@name='base_link']/sensor"):
+        if sensor.get('name') != 'camera_up':
+            assert list(map(float, sensor.findtext('pose').split()))[:3] == pytest.approx(
+                list(map(float, final.findtext("link[@name='base_link']/inertial/pose").split()))[:3])
     masses, centers = [], []
     for link in final.findall('link'):
         masses.append(float(link.findtext('inertial/mass')))

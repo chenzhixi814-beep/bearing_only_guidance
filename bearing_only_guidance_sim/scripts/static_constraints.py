@@ -3,14 +3,14 @@
 阅读顺序：nominal() 生成名义加速度；acceleration_attitude() 计算期望姿态；
 StaticSelector.constraints()/verify() 检查约束；select() 决定选用哪条指令。
 本模块只做数学计算，不发布 ROS 消息、不发送 PX4 指令，也不自行停止心跳。
-调用方 velocity_guidance.py 负责 Offboard 门控及失败后的处理。
+调用方 guidance_node.py 负责 Offboard 门控及失败后的处理。
 
 统一约定：
     N：世界 NED（北、东、下）；B：机体 FRD（前、右、下）。
     位置/速度/加速度采用同一 NED 系，单位分别为 m、m/s、m/s²。
     command = (a_N, a_E, a_D, heading)，前三项为加速度，最后一项为 rad。
     a_D < 0 表示向上加速；加速度指令不额外叠加重力。
-    sight 是从本机指向目标的 NED 单位向量，不包含目标距离。
+    sight 默认是光心 NED 单位视线；position_input=True 时为质心到目标的 NED 位置（m）。
 
 PX4 映射参考 PositionControl::_accelerationControl() 和
 ControlMath::bodyzToAttitude()。这里只计算饱和前的姿态/推力，并通过约束
@@ -29,6 +29,9 @@ from scipy.optimize import minimize
 from scipy.spatial.transform import Rotation
 import yaml
 from guidance_math import camera_axes
+
+# 名义制导周期，仿真秒；定时器和墙钟求解预算共用。
+GUIDANCE_PERIOD_S = 0.02
 
 # 标准重力加速度，m/s²；与所对照 PX4 映射中的重力常数一致。
 G = 9.80665
@@ -54,7 +57,7 @@ def load_limits(path=None, vehicle=None):
             a_D，False 时包含；对应 PX4 的水平/竖直加速度解耦选项。
         jerk_max：相邻指令加速度变化率的模长上限，m/s³。
         yaw_rate_max：相邻航向指令最短角差的变化率上限，rad/s。
-        solver_budget_ms：select() 内的求解接受截止预算，墙钟 ms。
+        solver_budget_ratio：名义制导周期的预算比例，(0, 1]；预算按墙钟计时。
         solver_maxiter：SLSQP 最大迭代次数，正整数。
 
     异常：参数缺失、类型错误、非有限值或不满足限制时抛 ValueError；
@@ -65,9 +68,11 @@ def load_limits(path=None, vehicle=None):
     path = path or Path(__file__).resolve().parents[1]/'config/guidance.yaml'
     config = yaml.safe_load(Path(path).read_text())
     positive = ( 'accel_max', 'speed_max', 'tilt_max_deg', 'hover_thrust',
-                'thrust_min', 'thrust_max', 'jerk_max', 'yaw_rate_max', 'solver_budget_ms')
+                'thrust_min', 'thrust_max', 'jerk_max', 'yaw_rate_max', 'solver_budget_ratio')
     if not isinstance(config, dict):
         raise ValueError('guidance configuration must be a mapping')
+    if 'solver_budget_ms' in config:
+        raise ValueError('solver_budget_ms was removed; use solver_budget_ratio (fraction of guidance period)')
     # Resolved session files already contain calibrated vehicle values. Source
     # guidance files obtain them from the vehicle; never duplicate them in YAML.
     vehicle_keys = ('speed_max', 'tilt_max_deg', 'thrust_min', 'thrust_max', 'hover_thrust')
@@ -87,6 +92,8 @@ def load_limits(path=None, vehicle=None):
             raise ValueError(f'{name} must be finite and positive')
     if not 0 < config['tilt_max_deg'] < 89 or not 0 < config['thrust_min'] < config['hover_thrust'] < config['thrust_max'] <= 1:
         raise ValueError('invalid tilt/thrust bounds')
+    if config['solver_budget_ratio'] > 1:
+        raise ValueError('solver_budget_ratio must be in (0, 1]')
     for name in ('acceleration_decoupled', 'enable_fov_constraints'):
         if type(config.get(name)) is not bool:
             raise ValueError(f'{name} must be boolean')
@@ -114,9 +121,9 @@ def load_limits(path=None, vehicle=None):
             continue
         if method == 'pn_los':
             from pn_math import validate_legacy_parameters
-            if set(fields) != {'gain', 'legacy_forward_accel', 'legacy_accel_max'}:
-                raise ValueError('unknown or missing fields in methods.pn_los')
             validate_legacy_parameters(fields, config['accel_max'])
+            if set(fields) != {'gain', 'legacy_forward_accel'}:
+                raise ValueError('unknown or missing fields in methods.pn_los')
             continue
         required = {
                     'pursuit_truth': ('speed', 'velocity_gain'),
@@ -151,7 +158,7 @@ def nominal(method, geo, own_velocity, target_velocity, speed, gain, maximum, pn
     from pn_math import acceleration_legacy
     if method in ('pn_truth', 'pn_los'):
         return acceleration_legacy(geo, pn_config['gain'], pn_config['legacy_forward_accel'],
-                                   min(maximum, pn_config['legacy_accel_max']))[0]
+                                   maximum)[0]
     desired = np.asarray(geo[0])*speed
     if method == 'parallel_truth':
         desired = desired+target_velocity
@@ -243,12 +250,12 @@ class StaticSelector:
     它不是实际测得的加速度。首次调用/reset() 后没有变化约束。
     本类不处理目标首次进入视场的事件，也不预测后续飞行状态。
     """
-    def __init__(self, camera, limits, mode='off'):
+    def __init__(self, camera, limits, mode='off', *, position_input=False):
         """初始化选择器，无返回值。
 
         参数：
             camera：camera_up.CameraModel 实例，包含安装角 tilt（rad）、
-                width/height、focal（px）、mx/my（每侧裕量，px）。
+                width/height、fx/fy（px）、mx/my（每侧裕量，px）。
             limits：load_limits() 返回的已校验参数；构造时浅复制字典。
             mode：'off' 直接返回名义指令，不检查约束；
                 'static_filter' 选用经过筛选的可行指令。
@@ -259,6 +266,7 @@ class StaticSelector:
         self.camera, self.limits, self.mode = camera, dict(limits), mode
         self.previous = None
         # 每一行是相机 C 轴在 FRD 中的分量，左乘机体系向量得到 C 坐标。
+        self.position_input = position_input
         self.axes = np.asarray(camera_axes(camera.tilt))
 
     def reset(self):
@@ -278,7 +286,7 @@ class StaticSelector:
 
         参数：
             command：长度 4 的候选 (a_N,a_E,a_D,heading)，SI 单位及 rad。
-            sight：长度 3 的 NED 单位 LOS，从本机指向目标，无量纲。
+            sight：长度 3 的光心 NED 单位 LOS；position_input=True 时为质心相对位置（m）。
             velocity：长度 3 的当前本机 NED 速度，m/s；不是目标相对速度。
             dt：相邻指令的时间间隔，s；用于加速度差和航向差上限。
                 调用方应提供正的有限数，实时节点使用实际发布间隔，首条使用 0.02 s 检查速度包络。
@@ -302,7 +310,7 @@ class StaticSelector:
             yaw_rate：仅有 previous 时增加，yaw_rate_max*dt 减去航向
                 最短角差的绝对值，单位 rad；不是直接返回航向角速度。
 
-        前提：sight 已归一化，velocity 形状正确，limits 已校验。
+        前提：方向输入已归一化；位置输入保留距离。velocity 形状正确，limits 已校验。
             本函数不修改 previous，也不检查实际姿态过渡。
         异常：候选形状/有限性不合格或姿态映射退化时抛 ValueError；
             其他错误形状也可能由 NumPy 抛出异常。
@@ -312,9 +320,15 @@ class StaticSelector:
             raise ValueError('non-finite command/state')
         r, tilt, thrust = acceleration_attitude(c[:3], c[3], cfg)
         # NED -> 期望 FRD -> 相机 C。C=(光轴深度, 图像向上, 图像向右)。
-        depth, up, right = self.axes @ (r.T @ np.asarray(sight))
-        hx = (self.camera.width/2-self.camera.mx)/self.camera.focal
-        hy = (self.camera.height/2-self.camera.my)/self.camera.focal
+        body = r.T @ np.asarray(sight)
+        if self.position_input:
+            body = body - np.asarray(self.camera.lever_frd)
+        norm = np.linalg.norm(body)
+        if norm < 1e-12:
+            raise ValueError('target at optical origin')
+        depth, up, right = self.axes @ (body / norm)
+        hx = (self.camera.width/2-self.camera.mx)/self.camera.fx
+        hy = (self.camera.height/2-self.camera.my)/self.camera.fy
         speed = float(np.linalg.norm(velocity))
         # 正深度下，-hx*depth <= right <= hx*depth（竖直方向同理）。
         # 不除以 depth，可避免优化迭代靠近零深度时发生投影除零。
@@ -348,13 +362,14 @@ class StaticSelector:
         except (ValueError, FloatingPointError, OverflowError):
             return False, {'invalid': -1.}
 
-    def select(self, nominal_command, sight, velocity, dt=.02):
+    def select(self, nominal_command, sight, velocity, dt=GUIDANCE_PERIOD_S):
         """检查名义指令，必要时求解，并返回 Selection 结果。
 
         参数：
             nominal_command：长度 4 的名义指令 (a_N,a_E,a_D,heading)，
                 加速度为 NED m/s²、航向为 rad。航向已由调用方给出。
-            sight：当前目标 NED 单位 LOS，长度 3、有限，模长误差须
+            sight：默认光心 NED 单位 LOS；position_input=True 时为质心相对位置（m）。
+                单位方向长度 3、有限，模长误差须
                 <= 1e-6；它与 velocity 应来自同一同步状态。
             velocity：当前本机 NED 速度，m/s，长度 3、有限。
             dt：指令时间间隔，s，默认 .02（50 Hz），须有限且 > 0。
@@ -383,14 +398,14 @@ class StaticSelector:
             elapsed_ms 仍可能超过预算，不提供硬实时强制中断。
         """
         start = time.perf_counter()
-        budget = self.limits['solver_budget_ms']/1000
+        budget = self.limits['solver_budget_ratio'] * GUIDANCE_PERIOD_S
         command = np.asarray(nominal_command, dtype=float)
         sight = np.asarray(sight, dtype=float)
         velocity = np.asarray(velocity, dtype=float)
         if (command.shape != (4,) or not np.isfinite(command).all()
                 or sight.shape != (3,) or velocity.shape != (3,) or not np.isfinite(velocity).all()
                 or not math.isfinite(dt) or dt <= 0 or not np.isfinite(sight).all()
-                or abs(np.linalg.norm(sight)-1) > 1e-6):
+                or (not self.position_input and abs(np.linalg.norm(sight)-1) > 1e-6)):
             return Selection(None, 'invalid state/dt', False, False, (time.perf_counter()-start)*1000, {})
         if self.mode == 'off':
             return Selection(tuple(command), 'constraints bypassed', None, False,

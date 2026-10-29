@@ -1,5 +1,7 @@
 # 仿真接口约定
 
+绘图字段、加速度物理含义和布局绑定统一查阅 [PlotJuggler 字段词典](../operations/plotjuggler_field_dictionary.md)；本文保留生产端设计与同步契约。
+
 ## 已实现：同步真值
 
 `guidance_truth_system` 由 `load_world_system.py` 通过 Gazebo 的 `/world/<world>/entity/system/add` 服务挂载到 **world 实体**。插件拒绝挂载到任何模型；目标生成脚本只创建可视模型，不承载公共设施。在 `PreUpdate` 执行存在的运动目标轨迹，在物理计算后的 `PostUpdate` 读取同一步状态，发布 `/sim/truth/snapshot`（`bearing_only_guidance_msgs/msg/TruthSnapshot`）。`/clock` 的生命周期仅依赖 world，与任何目标或载机模型无关。`/sim/truth/status` 提供 INITIALIZED、VALID、PARTIAL（各实体有效标志）或 RESET（reliable/transient-local/depth 1）。该链路无需 PX4 DDS groundtruth 扩展。
@@ -10,7 +12,7 @@
 
 采样按仿真时间 20 ms 截止点调度，使用实际物理步时间，步长不整除时有至多一步量化误差；不补造遗漏样本。墙钟传输延迟不会改写采样时间。暂停不新增样本；重置递增 `epoch`，清空轨迹/采样时间并重新发现实体；插件重启改变 `run_id`。消费者只能在相同 `(run_id, epoch)` 内配对，且仍应检查采样时间新鲜度。
 
-快照 header 与三个 EntityState header 完全相同。`header.frame_id=gazebo_world_ned`，原点是 Gazebo 世界原点，轴为 NED，单位 m、m/s。姿态为机体 FRD 到世界 NED 的 Hamilton 四元数，geometry_msgs 顺序 xyzw。未知角速度及线/角加速度填 NaN。
+快照 header 与三个 EntityState header 完全相同。`header.frame_id=gazebo_world_ned`，原点是 Gazebo 世界原点，轴为 NED，单位 m、m/s。姿态为机体 FRD 到世界 NED 的 Hamilton 四元数，geometry_msgs 顺序 xyzw。主机线加速度取同一步 Gazebo 物理值并补偿到惯性质心，拆分为 NED/FRD 监视话题；未知角速度、角加速度及目标加速度仍填 NaN。
 
 X500 的位置参考点为物理 `base_link` 惯性参数中的质心，姿态保留 base_link 轴（FLU 转 FRD）。位置加上旋转后的惯性偏移；速度使用 Gazebo link 的偏移点速度 API，包含角速度叉乘杆臂项。当前 X500 的惯性偏移为零；这里不把包含旋翼的整机多刚体质心冒充 base_link 质心。若将来模型改变，需要重新确认该机体系参考点。
 

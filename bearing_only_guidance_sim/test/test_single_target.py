@@ -3,11 +3,12 @@ import math
 from pathlib import Path
 import sys
 import pytest
+from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from target_config import load_target_config, resolve_target_config
 from target_drone_trajectory import trajectory, target_velocity
 
-CONFIG = Path(__file__).resolve().parents[1] / 'config/targets.yaml'
+CONFIG = ALGORITHM_CONFIG / 'targets.yaml'
 
 
 @pytest.mark.parametrize('speed', [10, 20])

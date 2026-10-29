@@ -108,7 +108,7 @@ def main():
     parser.add_argument('--bridge-port', type=int, default=0)
     parser.add_argument('--log-dir', default='ROS launch log')
     args = parser.parse_args()
-    camera = CameraModel(load_camera_config(args.camera_config)) if args.camera_config else None
+    camera = CameraModel(load_camera_config(args.camera_config), view='video') if args.camera_config else None
     if not 0 < args.imu_timeout < float('inf'):
         parser.error('--imu-timeout must be finite and positive')
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)

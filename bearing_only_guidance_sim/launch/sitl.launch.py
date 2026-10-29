@@ -35,7 +35,7 @@ from target_config import load_target_config, resolve_target_config  # noqa: E40
 from environment_manifest import capture
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle
-from camera_up import prepare_camera, load_camera_config
+from camera_up import prepare_camera, load_camera_config, resolve_camera_geometry, CameraModel
 from static_constraints import load_limits
 from thrust_calibration import calibrate_x500
 from vehicle_performance import load_performance, prepare_performance
@@ -120,7 +120,7 @@ def _start_session(context):
     enable_seeker = enabled('enable_seeker')
     legacy = {'guidance_speed': 'methods.<method>.speed / closing_speed',
               'constraint_mode': 'enable_fov_constraints', 'pn_gain': 'methods.pn_truth.gain',
-              'pn_forward_accel': 'methods.pn_truth.legacy_forward_accel', 'pn_accel_max': 'methods.pn_truth.legacy_accel_max'}
+              'pn_forward_accel': 'methods.pn_truth.legacy_forward_accel', 'pn_accel_max': 'accel_max'}
     for name, field in legacy.items():
         if LaunchConfiguration(name).perform(context):
             raise RuntimeError(f'{name} is retired; set {field} in guidance_config YAML')
@@ -176,7 +176,6 @@ def _start_session(context):
     run_dir = Path(launch_config.log_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     camera_path = str(run_dir / 'camera.resolved.yaml')
-    Path(camera_path).write_text(yaml.safe_dump(camera_config))
     if enable_los_estimator:
         los_config = str(run_dir / 'los_estimator.resolved.yaml')
         Path(los_config).write_text(yaml.safe_dump(estimator_config))
@@ -216,10 +215,16 @@ def _start_session(context):
         camera_processes = [
             ExecuteProcess(cmd=[str(bridge_exe), '--ros-args', '-p', f'config_file:={bridge_config}',
                                 '-p', 'use_sim_time:=true'], additional_env=camera_dds_env, output='both'),
-            ExecuteProcess(cmd=[str(tf_exe), '--x', '0', '--y', '0', '--z', str(camera_config['height_m']),
+            ExecuteProcess(cmd=[str(tf_exe), '--x', str(camera_config['position_flu_m'][0]), '--y', str(camera_config['position_flu_m'][1]), '--z', str(camera_config['position_flu_m'][2]),
                                 '--qx', str(qx), '--qy', str(qy), '--qz', str(qz), '--qw', str(qw),
                                 '--frame-id', 'base_link', '--child-frame-id', camera_config['frame_id'],
                                 '--ros-args', '-p', 'use_sim_time:=true'], output='both')]
+
+    if enable_camera:
+        camera_processes.append(ExecuteProcess(
+            cmd=[sys.executable, str(package_share / 'scripts/camera_fov_overlay.py'),
+                 '--camera-config', camera_path],
+            additional_env=camera_dds_env, output='both'))
 
     target_config_path = str(run_dir / 'targets.resolved.yaml')
     Path(target_config_path).write_text(yaml.safe_dump(config, sort_keys=False))
@@ -247,6 +252,13 @@ def _start_session(context):
         limits['thrust_calibration'] = calibration
         if not limits['thrust_min'] < limits['hover_thrust'] < limits['thrust_max']:
             raise RuntimeError('calibrated hover thrust is outside configured thrust bounds')
+    final_base = (overlay / 'x500_base/model.sdf' if enable_camera or acceleration_experiment
+                  else px4_dir / 'Tools/simulation/gz/models/x500_base/model.sdf')
+    camera_config = resolve_camera_geometry(camera_config, final_base)
+    Path(camera_path).write_text(yaml.safe_dump(camera_config))
+    (run_dir / 'camera.resolved.json').write_text(json.dumps(camera_config, indent=2))
+    print('[CAMERA GEOMETRY] ' + json.dumps(dict(camera_config,
+        com_to_optical_frd_m=CameraModel(camera_config).lever_frd)), flush=True)
     Path(guidance_path).write_text(yaml.safe_dump(limits))
     print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
@@ -485,7 +497,7 @@ def _start_session(context):
     estimator = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/los_estimator.py'),
                                     '--camera-config', camera_path, '--config', los_config], output='both')
 
-    guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/velocity_guidance.py'),
+    guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/guidance_node.py'),
                                    '--target-config', target_config_path,
                                    '--method', guidance_method,
                                    '--camera-config', camera_path, '--guidance-config', guidance_path,
@@ -509,13 +521,13 @@ def _start_session(context):
             (selected_target, tracked_target + ' creation', True),
             (world_system, 'world system attachment', True),
             *((action, name, False) for name, action in zip(
-                ('camera ros_gz_bridge', 'camera optical static TF'), camera_processes)),
+                ('camera ros_gz_bridge', 'camera optical static TF', 'camera FOV overlay'), camera_processes)),
             (agent, 'MicroXRCEAgent', False), (px4, 'PX4', False),
             (truth, 'sim_truth', False), (plotting, 'plot_samples', False), (motors, 'motor_monitor', False), (monitor, 'session_monitor', False),
             *(([(foxglove, 'Foxglove Bridge', False)]) if enable_bridge else []),
             *(([(qgc, 'QGC', False)]) if enable_qgc else []),
             *(([(seeker, 'sim_seeker', False)]) if enable_seeker else []),
-            *(([(guidance, 'velocity_guidance', False)]) if enable_guidance else []),
+            *(([(guidance, 'guidance_node', False)]) if enable_guidance else []),
             *(([(mapping_monitor, 'PX4 mapping monitor', False)]) if acceleration_experiment else []),
         )
     ]

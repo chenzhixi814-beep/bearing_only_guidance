@@ -9,6 +9,7 @@ import rclpy
 from std_msgs.msg import String
 from bearing_only_guidance_msgs.msg import GuidanceStatus, LosEstimate, TruthSnapshot
 from first_approach import FirstApproach
+from archive_performance_trial import snapshot_parameters
 
 
 def finite_json(value):
@@ -41,15 +42,29 @@ def main():
     parser.add_argument('--stop-mode', choices=('10m', 'first-approach'), default='10m')
     parser.add_argument('--target', choices=('target_point', 'target_drone'), default='target_point')
     parser.add_argument('--post-approach-seconds', type=float, default=2.)
+    parameters = parser.add_mutually_exclusive_group(required=True)
+    parameters.add_argument('--session-dir', type=Path, help='launch log directory containing resolved configuration')
+    parameters.add_argument('--parameter-snapshot', type=Path, help='existing parameters/snapshot.json from the trial archiver')
     args=parser.parse_args()
     if not math.isfinite(args.post_approach_seconds) or args.post_approach_seconds < 2:
         parser.error('--post-approach-seconds must be finite and at least 2')
     if not math.isfinite(args.wall_timeout) or args.wall_timeout<=0:
         parser.error('--wall-timeout must be finite and positive')
-    rclpy.init();node=rclpy.create_node('guidance_comparison_recorder')
     output=Path(args.output);output.parent.mkdir(parents=True,exist_ok=True)
+    if args.session_dir is not None:
+        parameter_path = output.with_suffix(output.suffix+'.parameters')
+        parameter_snapshot = snapshot_parameters(args.session_dir, parameter_path)
+        parameter_path = parameter_path/'snapshot.json'
+    else:
+        parameter_path = args.parameter_snapshot.resolve()
+        parameter_snapshot = json.loads(parameter_path.read_text())
+    if not parameter_snapshot.get('complete'):
+        parser.error('session parameter snapshot is incomplete; start a fresh launch session')
+    rclpy.init();node=rclpy.create_node('guidance_comparison_recorder')
     start_stamp=None; segment=None; latest_status=None; finished=False; wall_start=time.monotonic()
-    summary=dict(source=None,active_samples=0,stop='wall_timeout',
+    summary=dict(parameter_snapshot=str(parameter_path), target=args.target,
+                 stop_mode=args.stop_mode, wall_timeout_s=args.wall_timeout,
+                 post_approach_sim_s=args.post_approach_seconds, source=None,active_samples=0,stop='wall_timeout',
                  corrections=0,actual_loss=0,solver_failure=0,holding_samples=0,desired_loss=0,nominal_saturation=0,
                  minimum_range_m=None,minimum_actual_margin_px=None,minimum_desired_margin_px=None,
                  maximum_selector_ms=0.,maximum_compute_ms=0.,over_20ms=0)

@@ -191,7 +191,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                     for d in diagnostics:
                         pn=d['pn_allocation']
                         assert pn['formula']=='legacy_fixed_forward'
-                        assert pn['accel_max']==config['methods']['pn_truth']['legacy_accel_max']
+                        assert pn['accel_max']==config['accel_max']
                         assert d['saturation_ratio']==pn['saturation_ratio']
                         assert d['allocation_limited']==pn['allocation_limited']
                         assert math.hypot(*d['nominal'])<=pn['accel_max']+1e-7

@@ -171,3 +171,12 @@ v_rel = v_target - v_o
 - [PX4 外部定位参考系说明](https://docs.px4.io/main/en/ros/external_position_estimation)
 - [Gazebo 坐标系说明](https://gazebosim.org/api/sim/10/frame_reference.html)
 - 本地消息定义：[VehicleAttitude](../../px4_msgs/msg/VehicleAttitude.msg)、[VehicleLocalPosition](../../px4_msgs/msg/VehicleLocalPosition.msg)、[VehicleOdometry](../../px4_msgs/msg/VehicleOdometry.msg)、[VehicleAttitudeSetpoint](../../px4_msgs/msg/VehicleAttitudeSetpoint.msg)
+
+
+### 光心与质心的平移
+
+CAD 原点 = 网格导引头顶点 = 物理 base_link 原点；默认光心也位于此点，机身质心位于最终 SDF 的 base_link/inertial/pose。相机位置 position_flu_m 使用 FLU 米；杆臂 b_B = diag(1, -1, -1) (position_flu_m − body_com_flu_m) 使用 FRD 米。世界 NED 中 p_optical = p_body_com + R_NB b_B。
+
+TruthSnapshot 主机位置、真值制导和距离评估继续采用机身质心；BearingObservation 与 LosEstimate 的视线来自光心。CameraModel.project_position 接受有距离的质心到目标向量；project 接受光心原点方向，绝不做平移。LOS 估计只旋转、滤波方向，不凭空推断距离。LOS 制导使用现有本机速度近似，未增加角速度订阅或 ω×r 补偿；近距离和快速转动可能有误差。顶点只是光心安装近似，未完成实际镜头标定。
+
+视频流与导引头共享光心和安装姿态，但各自使用 video_fov / seeker_fov 的角度范围。测角、LOS 有效性和制导诊断来自导引头；视频 CameraInfo 与 PJ 全画面来自视频流。缩放视频视场不应改变导引头的观测结果。

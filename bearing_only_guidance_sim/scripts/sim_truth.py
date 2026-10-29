@@ -13,6 +13,7 @@ from bearing_only_guidance_msgs.msg import TruthSnapshot
 from px4_msgs.msg import VehicleLocalPosition
 from simulation_interfaces.msg import EntityState
 from geometry_msgs.msg import Vector3Stamped
+from guidance_math import rotate
 from frame_math import enu_to_ned, ned_to_enu, gazebo_orientation_to_ned_frd
 
 
@@ -99,6 +100,27 @@ class EkfRelativeTruth:
         return state
 
 
+def acceleration_samples(state):
+    """Same-step COM motion acceleration; never substitute IMU specific force."""
+    a = state.acceleration.linear
+    q = state.pose.orientation
+    values = (a.x, a.y, a.z)
+    if not all(math.isfinite(v) for v in (*values, q.w, q.x, q.y, q.z)):
+        return ()
+    try:
+        body = rotate((q.w, -q.x, -q.y, -q.z), values)
+    except ValueError:
+        return ()
+    samples = []
+    for frame, v in (('gazebo_world_ned', values), ('base_link_frd', body)):
+        sample = Vector3Stamped()
+        sample.header = deepcopy(state.header)
+        sample.header.frame_id = frame
+        sample.vector.x, sample.vector.y, sample.vector.z = v
+        samples.append(sample)
+    return samples
+
+
 class SimTruth(Node):
     def __init__(self, tracked_target="target_point"):
         super().__init__('sim_truth', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
@@ -106,6 +128,8 @@ class SimTruth(Node):
         self.target_publisher = self.create_publisher(EntityState, '/sim/truth/target/state', 10)
         self.target_relative_publisher = self.create_publisher(
             Vector3Stamped, '/sim/evaluation/target/relative_position', 10)
+        self.acceleration_outputs = [self.create_publisher(Vector3Stamped, topic, 10) for topic in (
+            '/sim/truth/x500_0/acceleration_ned', '/sim/truth/x500_0/acceleration_frd')]
         self.local_frame = EkfRelativeTruth()
         self.last_alignment_status = None
         self.local_publisher = self.create_publisher(
@@ -128,6 +152,8 @@ class SimTruth(Node):
             self.target_relative_publisher.publish(evaluation)
         if not msg.x500_valid:
             return
+        for output, sample in zip(self.acceleration_outputs, acceleration_samples(msg.x500)):
+            output.publish(sample)
         relative = self.local_frame.convert(msg)
         if self.local_frame.status != self.last_alignment_status:
             log = self.get_logger().error if self.local_frame.invalid else self.get_logger().info

@@ -48,7 +48,7 @@ def main():
     parser.add_argument('--config', required=True)
     args = parser.parse_args()
     rclpy.init()
-    node = LosEstimatorNode(CameraModel(load_camera_config(args.camera_config)), load_config(args.config))
+    node = LosEstimatorNode(CameraModel(load_camera_config(args.camera_config), view='seeker'), load_config(args.config))
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):

@@ -17,10 +17,12 @@ pytestmark = pytest.mark.skipif(os.environ.get('GUIDANCE_GZ_TEST') != '1', reaso
 
 
 @pytest.mark.parametrize('mode,rate,speed,offset', [
-    ('hover', 1, 2, 0), ('line', 1, 2, 0), ('circle', .5, 2, 0),
+    ('hover', 1, 2, 0), ('freefall', 100, 2, 0), ('line', 1, 2, 0), ('circle', .5, 2, 0),
     ('circle', 1, 2, 0), ('circle', 2, 2, 0),
     *[(m, 100, v, o) for m in ('straight', 'sine') for v in (10, 20) for o in (0, 400)], ('wrong_start', 100, 10, 0)])
 def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_property):
+    freefall = mode == 'freefall'
+    if freefall: mode = 'hover'
     wrong_start = mode == 'wrong_start'
     if wrong_start: mode = 'straight'
     scenario = mode in ("straight", "sine")
@@ -45,7 +47,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
       <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
       <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
       <model name="x500_0"><pose>1 2 3 0.4 -0.6 1.2</pose>
-        <link name="base_link"><gravity>false</gravity><inertial><pose>0.2 0.3 0.4 0 0 0</pose><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial></link></model>
+        <link name="base_link"><gravity>{'true' if freefall else 'false'}</gravity><inertial><pose>0.2 0.3 0.4 0 0 0</pose><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial></link></model>
       <model name="target_point"><static>true</static><pose>0 0 20 0 0 0</pose><link name="link"/></model>
 
 </world></sdf>''')
@@ -144,6 +146,8 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
             assert msg.x500_valid and not msg.target_point_valid and msg.target_drone_valid
             assert all(s.header == msg.header for s in (msg.x500, msg.target_point, msg.target_drone))
             assert math.isnan(msg.x500.twist.angular.x)
+            a = msg.x500.acceleration.linear
+            assert (a.x, a.y, a.z) == pytest.approx((0., 0., 9.8 if freefall else 0.), abs=1e-5)
             p, v = msg.target_drone.pose.position, msg.target_drone.twist.linear
             # Velocity agrees with the actual curve/heading, including line reversals.
             if mode == 'hover': assert (p.x, p.y, p.z, v.x, v.y, v.z) == pytest.approx((0,20,-20,0,0,0))
@@ -181,7 +185,8 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         from gz.math import Quaterniond, Vector3d
         offset = Quaterniond(.4, -.6, 1.2).rotate_vector(Vector3d(.2, .3, .4))
         p = active[-1].x500.pose.position
-        assert (p.x, p.y, p.z) == pytest.approx((2+offset.y(), 1+offset.x(), -3-offset.z()), abs=1e-5)
+        if not freefall:
+            assert (p.x, p.y, p.z) == pytest.approx((2+offset.y(), 1+offset.x(), -3-offset.z()), abs=1e-5)
         control(pause=True); spin(.3); count = len(samples); spin(.4)
         assert len(samples) == count
         old = samples[-1]

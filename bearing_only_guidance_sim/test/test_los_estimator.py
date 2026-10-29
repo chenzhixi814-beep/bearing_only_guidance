@@ -164,9 +164,9 @@ def test_filter_config_is_independent_and_strict(tmp_path):
 def test_configured_rate_bandwidth_with_sinusoidal_observations(frequency, expected_gain):
     """Measure the actual estimator output against a known continuous derivative."""
     from los_estimator_core import load_config
-    config = load_config(Path(__file__).resolve().parents[1]/'config/los_estimator.yaml')
+    from algorithm_inputs import CONFIG
+    config = load_config(CONFIG/'los_estimator.yaml')
     e = LosEstimator(**config)
-    assert (e.alpha, e.beta) == (LosEstimator().alpha, LosEstimator().beta)
     amplitude, dt, count = .001, .02, 2000
     omega = 2*math.pi*frequency
     cosine = sine = 0.

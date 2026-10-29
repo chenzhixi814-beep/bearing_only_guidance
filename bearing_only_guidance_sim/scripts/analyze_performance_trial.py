@@ -72,7 +72,9 @@ def analyze(directory, target, active_start_ns=None, response=False):
             item.update(parsed=True, datasets=len(log.data_list), start_us=int(log.start_timestamp), last_us=int(log.last_timestamp))
         except Exception as exc: item['error'] = repr(exc)
         ulogs.append(item)
-    result = dict(acceptance_passed=False, reason='offline_data_validation_only', topic_counts=counts,
+    snapshot_path = directory/'parameters/snapshot.json'
+    parameter_snapshot = json.loads(snapshot_path.read_text()) if snapshot_path.is_file() else dict(complete=False, missing=['parameters/snapshot.json'])
+    result = dict(parameter_snapshot=parameter_snapshot, acceptance_passed=False, reason='offline_data_validation_only', topic_counts=counts,
                   topic_types=types, receipt_coverage_ns=coverage, simulation_coverage_ns=sim_coverage, missing_topics=[t for t in required if not counts.get(t)],
                   invalid_truth_samples=missing_truth, errors=errors, ulogs=ulogs,
                   first_approach=approach.result() if active_start_ns is not None else None,

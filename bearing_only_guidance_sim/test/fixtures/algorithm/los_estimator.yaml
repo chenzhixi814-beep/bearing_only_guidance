@@ -1,0 +1,3 @@
+# Fixed algorithm test input; independent of user tuning.
+alpha: 0.85
+beta: 0.182144335206

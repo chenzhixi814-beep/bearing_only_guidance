@@ -279,7 +279,7 @@ PN 会向目标横向运动的一侧产生修正，逐步建立横向速度，�
 
 ### 7.2 pn_truth 与 pn_los
 
-当前执行旧版固定前向 PN：a_raw=gain×max(Vc,0)×u_dot+legacy_forward_accel×u，合成后按 legacy_accel_max 整体限幅。Vc≤0 时横向项为零，前向项仍存在。pn_truth 使用同步真值相对速度；pn_los 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离。暂时停用的侧向优先公式见 [PN 分配说明](pn_allocation.md)。
+当前执行旧版固定前向 PN：a_raw=gain×max(Vc,0)×u_dot+legacy_forward_accel×u，合成后按公共 accel_max 整体限幅。Vc≤0 时横向项为零，前向项仍存在。pn_truth 使用同步真值相对速度；pn_los 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离。暂时停用的侧向优先公式见 [PN 分配说明](pn_allocation.md)。
 
 ### 7.3 parallel_truth
 

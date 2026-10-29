@@ -1,0 +1,34 @@
+{
+  "config/guidance.yaml": {
+    "matches": true,
+    "sha256": "fb0ce5e4b7a43fc4bdb2e54819dd12f276d4066ba87938e3fbc15150b07bc298"
+  },
+  "config/camera_up.yaml": {
+    "matches": true,
+    "sha256": "07d0cea3f904a72821162e1e93723e85678a9ee0f962e1e7a57cb9e19dad7d6f"
+  },
+  "config/custom_drone.yaml": {
+    "matches": true,
+    "sha256": "09471f31913017832951aebeccf40340d2331115990b6640cde45e6a57803cbe"
+  },
+  "config/targets.yaml": {
+    "matches": true,
+    "sha256": "742a25ff1c83d8039e2b5d7da63399c02dcac419070280de096258b398500380"
+  },
+  "config/los_estimator.yaml": {
+    "matches": true,
+    "sha256": "98e8cca2c531ed1fad9b0c3f7a0a10e24b99a125a2d086d31c5560854e751f8f"
+  },
+  "scripts/archive_performance_trial.py": {
+    "matches": true,
+    "sha256": "b777af295b31bb169ee2f4464aa0583cf682cfaf04d4baa9e0f5293870d78f3e"
+  },
+  "scripts/record_guidance_comparison.py": {
+    "matches": true,
+    "sha256": "d5b812f83e18a4cae1a723f32226abbca80194a36c1ed1e659e72cfaace570d3"
+  },
+  "scripts/analyze_performance_trial.py": {
+    "matches": true,
+    "sha256": "4f3b88fd0182bbd14b423b7dfcd08a305a300c2c7213b7051c07673d8850ebbd"
+  }
+}

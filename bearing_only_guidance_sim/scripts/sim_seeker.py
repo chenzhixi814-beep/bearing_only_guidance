@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finite rectangular field-of-view, zero-lever-arm bearing sensor from synchronous truth."""
+"""Finite rectangular field-of-view, optical-origin bearing sensor from synchronous truth."""
 import argparse
 import math
 import signal
@@ -29,6 +29,7 @@ def observation(snapshot, tracked_target="target_point", camera=None):
         target = getattr(snapshot, tracked_target).pose.position
         relative = tuple(getattr(target, a)-getattr(source.position, a) for a in 'xyz')
         q = source.orientation
+        relative = camera.relative_from_com(relative, (q.w, q.x, q.y, q.z))
         projection = camera.project(relative, (q.w, q.x, q.y, q.z))
         if not projection['visible']:
             raise ValueError('BEHIND_CAMERA' if projection['depth'] <= 0 else 'OUTSIDE_IMAGE')
@@ -46,7 +47,7 @@ class SimSeeker(Node):
         self.camera = camera
         self.output = self.create_publisher(BearingObservation, '/seeker/observation', 10)
         self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.on_snapshot, 10)
-        self.get_logger().info(f'Finite-FOV zero-lever-arm seeker enabled; selected {tracked_target}; angles rad')
+        self.get_logger().info(f'Finite-FOV optical-origin seeker enabled; selected {tracked_target}; angles rad')
 
     def on_snapshot(self, msg):
         self.output.publish(observation(msg, self.tracked_target, camera=self.camera))
@@ -57,7 +58,7 @@ def main():
     parser.add_argument('target_config')
     parser.add_argument('--camera-config', required=True)
     args = parser.parse_args()
-    camera = CameraModel(load_camera_config(args.camera_config))
+    camera = CameraModel(load_camera_config(args.camera_config), view='seeker')
     config = load_target_config(args.target_config)
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stop_requested = False

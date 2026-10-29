@@ -67,8 +67,10 @@ def apply_airframe(base_path, model_path, config_path):
     put(inertial, 'mass', body_mass)
     put(inertial, 'pose', ' '.join(map(str, (*body_com, 0., 0., 0.))))
     # Sensor installation data are unavailable: keep the existing colocated
-    # sensor convention at body COM, rather than silently leaving an IMU at tip.
+    # non-camera sensor convention at body COM; optical mount stays at its configured pose.
     for sensor in body.findall('sensor'):
+        if sensor.get('name') == 'camera_up':
+            continue
         pose = list(map(float, sensor.findtext('pose', '0 0 0 0 0 0').split()))
         put(sensor, 'pose', ' '.join(map(str, (*body_com, *pose[3:]))))
     tensor = inertial.find('inertia')
@@ -154,7 +156,7 @@ def apply_airframe(base_path, model_path, config_path):
                 total_com_flu_m=com.tolist(), body_central_inertia_flu_kg_m2=inertia.tolist(),
                 aggregate_central_inertia_flu_kg_m2=aggregate_inertia.tolist(), rotors=rotor_records,
                 visual=visual_record,
-                approximation='CAD total central inertia assigned to body; rotor mass/inertia inherited; primitive contact; sensors colocated at body COM; visual mesh is nonphysical')
+                approximation='CAD total central inertia assigned to body; rotor mass/inertia inherited; primitive contact; non-camera sensors colocated at body COM; camera retains configured pose; visual mesh is nonphysical')
 
 
 def allocation_parameters(airframe, moment_constant):

@@ -23,6 +23,35 @@ TOPICS = ['/clock', '/sim/truth/snapshot', '/sim/guidance/status',
           '/fmu/out/vehicle_status', '/fmu/out/failsafe_flags']
 
 
+def snapshot_parameters(session_dir, destination):
+    """Copy resolved session inputs, never mutable source YAML, before recording."""
+    session_dir, destination = Path(session_dir), Path(destination)
+    destination.mkdir(parents=True, exist_ok=False)
+    files = []
+    for path in sorted(session_dir.rglob('*')):
+        if path.is_file() and ('.resolved.' in path.name or path.name == 'build_provenance.json'):
+            relative = path.relative_to(session_dir)
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            files.append(dict(path=str(relative), sha256=hashlib.sha256(target.read_bytes()).hexdigest()))
+    names = {Path(item['path']).name for item in files}
+    required = {'launch.resolved.json', 'guidance.resolved.yaml', 'camera.resolved.yaml', 'targets.resolved.yaml'}
+    missing = sorted(required - names)
+    # An enabled estimator requires its own filter snapshot; disabled is explicit.
+    launch_files = list(destination.rglob('launch.resolved.json'))
+    if len(launch_files) == 1:
+        launch = json.loads(launch_files[0].read_text())
+        if str(launch.get('enable_los_estimator', 'false')).lower() == 'true' and 'los_estimator.resolved.yaml' not in names:
+            missing.append('los_estimator.resolved.yaml')
+        if launch.get('vehicle_performance_config') and 'vehicle_performance.resolved.json' not in names:
+            missing.append('vehicle_performance.resolved.json')
+    report = dict(source='launch_session_resolved_files', files=files,
+                  complete=not missing, missing=missing)
+    (destination / 'snapshot.json').write_text(json.dumps(report, indent=2)+'\n')
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', default='/home/lazzzy/Projects/ros2_ws/experiment_data/performance_6to1_200kph')
@@ -46,6 +75,13 @@ def main():
                     reason='capture_incomplete', topics=TOPICS)
     (directory/'request.json').write_text(json.dumps(manifest, indent=2)+'\n')
     processes = []
+    manifest['parameter_snapshot'] = snapshot_parameters(args.session_dir, directory/'parameters')
+    (directory/'request.json').write_text(json.dumps(manifest, indent=2)+'\n')
+    if not manifest['parameter_snapshot']['complete']:
+        manifest['reason'] = 'missing_resolved_parameters'
+        (directory/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+        print('Missing session parameters: '+', '.join(manifest['parameter_snapshot']['missing']), file=sys.stderr)
+        return 1
     try:
         with (directory/'topics.txt').open('w') as stream:
             subprocess.run(['ros2', 'topic', 'list', '-t'], stdout=stream, stderr=subprocess.STDOUT, check=True)
@@ -60,7 +96,7 @@ def main():
             if bag.poll() is not None:
                 raise RuntimeError('rosbag failed to start; inspect bag.log')
             recorder = subprocess.Popen([sys.executable, str(Path(__file__).with_name('record_guidance_comparison.py')),
-                '--output', str(directory/'diagnostics.jsonl'), '--stop-mode', 'first-approach',
+                '--output', str(directory/'diagnostics.jsonl'), '--parameter-snapshot', str(directory/'parameters/snapshot.json'), '--stop-mode', 'first-approach',
                 '--target', args.target, '--wall-timeout', str(args.wall_timeout)], stdout=recorder_log, stderr=subprocess.STDOUT)
             processes.append(recorder)
             recorder.wait()

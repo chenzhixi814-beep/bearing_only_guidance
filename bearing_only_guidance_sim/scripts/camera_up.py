@@ -21,9 +21,19 @@ def validate_camera_config(config):
     for key in ('width', 'height'):
         if type(config.get(key)) is not int or config[key] <= 0:
             raise ValueError(f'camera {key} must be a positive integer')
-    fov = config.get('horizontal_fov')
-    if isinstance(fov, bool) or not isinstance(fov, (float, int)) or not 0 < fov < math.pi:
-        raise ValueError('camera horizontal_fov must be in (0, pi) radians')
+    if any(key in config for key in ('horizontal_fov', 'vertical_fov',
+                                      'horizontal_fov_deg', 'vertical_fov_deg', 'fov_overlay')):
+        raise ValueError('migrate camera FOV to video_fov and seeker_fov, each with horizontal_fov_deg / vertical_fov_deg')
+    for view in ('video_fov', 'seeker_fov'):
+        fov = config.get(view)
+        if not isinstance(fov, dict) or set(fov) != {'horizontal_fov_deg', 'vertical_fov_deg'}:
+            raise ValueError(f'{view} requires horizontal_fov_deg and vertical_fov_deg')
+        for key, value in fov.items():
+            if type(value) not in (int, float) or not 0 < value < 180:
+                raise ValueError(f'{view}.{key} must be in (0, 180) degrees')
+    for key in ('horizontal_fov_deg', 'vertical_fov_deg'):
+        if config['seeker_fov'][key] > config['video_fov'][key]:
+            raise ValueError(f'seeker_fov.{key} must fit inside video_fov for the full reference box')
     for key in ('margin_x', 'margin_y'):
         value = config.get(key)
         if isinstance(value, bool) or not isinstance(value, (float, int)) or not 0 <= value < .5:
@@ -37,22 +47,45 @@ def validate_camera_config(config):
     for key in ('frame_id', 'gz_image_topic', 'gz_info_topic'):
         if not isinstance(config.get(key), str) or not config[key].strip():
             raise ValueError(f'camera {key} must be a nonempty string')
-    if type(config.get('height_m')) not in (int, float) or config['height_m'] != 0:
-        raise ValueError('only zero camera lever arm is supported')
+    if 'height_m' in config:
+        raise ValueError('height_m was removed; migrate to position_flu_m: [x, y, z] in metres')
+    for key in ('position_flu_m', 'body_com_flu_m'):
+        value = config.get(key, [0., 0., 0.] if key == 'body_com_flu_m' else None)
+        if (not isinstance(value, (list, tuple)) or len(value) != 3
+                or any(type(v) not in (int, float) or not math.isfinite(v) for v in value)):
+            raise ValueError(f'camera {key} must contain three finite numbers')
 
 
 class CameraModel:
-    """Square-pixel pinhole. C=(depth, -image_down, image_right)."""
-    def __init__(self, config):
+    """Pinhole geometry; seeker by default, video explicitly for image consumers."""
+    def __init__(self, config, *, view='seeker'):
         validate_camera_config(config)
+        if view not in ('video', 'seeker'):
+            raise ValueError('camera view must be video or seeker')
+        self.view = view
         self.config = dict(config)
+        fov = config[view + '_fov']
+        com = config.get('body_com_flu_m', (0., 0., 0.))
+        flu = tuple(p-c for p, c in zip(config['position_flu_m'], com))
+        self.lever_frd = (flu[0], -flu[1], -flu[2])
         self.width, self.height = config['width'], config['height']
         self.tilt = math.radians(config['tilt_deg'])
         if not math.isfinite(self.tilt):
             raise ValueError('camera tilt must be finite')
-        self.focal = self.width / (2 * math.tan(config['horizontal_fov']/2))
-        self.vertical_fov = 2 * math.atan(self.height/(2*self.focal))
+        self.fx = self.width / (2 * math.tan(math.radians(fov['horizontal_fov_deg'])/2))
+        self.vertical_fov = math.radians(fov['vertical_fov_deg'])
+        self.fy = self.height / (2 * math.tan(self.vertical_fov/2))
         self.mx, self.my = config['margin_x']*self.width, config['margin_y']*self.height
+
+    def relative_from_com(self, relative, q):
+        """Translate a metric COM-to-target vector to the optical origin (world NED)."""
+        from guidance_math import rotate
+        offset = rotate(q, self.lever_frd)
+        return tuple(v-r for v, r in zip(relative, offset))
+
+    def project_position(self, relative, q):
+        """Project a metric COM-relative position; candidate attitudes move the origin."""
+        return self.project(self.relative_from_com(relative, q), q)
 
     def coordinates(self, relative, q):
         from guidance_math import rotate, unit, camera_axes
@@ -61,10 +94,11 @@ class CameraModel:
         return tuple(sum(a*b for a, b in zip(axis, body)) for axis in camera_axes(self.tilt))
 
     def project(self, relative, q):
+        """Project an optical-origin direction; never apply translation to bearings."""
         depth, up, right = self.coordinates(relative, q)
         if depth <= 0:
             return dict(depth=depth, pixel=None, visible=False, margin_ok=False, margin_px=None)
-        x, y = self.width/2+self.focal*right/depth, self.height/2-self.focal*up/depth
+        x, y = self.width/2+self.fx*right/depth, self.height/2-self.fy*up/depth
         # Snap only floating-point roundoff at exact pixel/margin boundaries.
         def snap(value, edges):
             return next((edge for edge in edges if abs(value-edge) < 1e-9), value)
@@ -75,8 +109,9 @@ class CameraModel:
                     margin_ok=min(margins) >= 0, margin_px=margins)
 
 
-def default_camera():
-    return CameraModel(load_camera_config(Path(__file__).resolve().parents[1]/'config/camera_up.yaml'))
+def default_camera(*, view='seeker'):
+    """Seeker by default; image consumers must explicitly select video."""
+    return CameraModel(load_camera_config(Path(__file__).resolve().parents[1]/'config/camera_up.yaml'), view=view)
 
 def prepare_camera(px4_dir, run_dir, config_path):
     config = load_camera_config(config_path) if not isinstance(config_path, dict) else config_path
@@ -91,14 +126,25 @@ def prepare_camera(px4_dir, run_dir, config_path):
     sensor = ET.SubElement(link, 'sensor', name='camera_up', type='camera')
     def put(parent, tag, value):
         ET.SubElement(parent, tag).text = str(value)
-    put(sensor, 'pose', f"0 0 0 0 {math.radians(config['tilt_deg'])-math.pi/2} 0")
+    put(sensor, 'pose', f"{' '.join(map(str, config['position_flu_m']))} 0 {math.radians(config['tilt_deg'])-math.pi/2} 0")
     put(sensor, 'always_on', 'true')
     put(sensor, 'update_rate', config['rate'])
     put(sensor, 'topic', config['gz_image_topic'])
     put(sensor, 'gz_frame_id', config['frame_id'])
     camera = ET.SubElement(sensor, 'camera')
-    put(camera, 'horizontal_fov', config['horizontal_fov'])
+    put(camera, 'horizontal_fov', math.radians(config['video_fov']['horizontal_fov_deg']))
     put(camera, 'camera_info_topic', config['gz_info_topic'])
+    intrinsics = CameraModel(config, view='video')
+    lens = ET.SubElement(camera, 'lens')
+    put(lens, 'type', 'gnomonical')
+    matrix = ET.SubElement(lens, 'intrinsics')
+    for key, value in dict(fx=intrinsics.fx, fy=intrinsics.fy,
+                           cx=config['width']/2, cy=config['height']/2, s=0.).items():
+        put(matrix, key, value)
+    projection = ET.SubElement(lens, 'projection')
+    for key, value in dict(p_fx=intrinsics.fx, p_fy=intrinsics.fy,
+                           p_cx=config['width']/2, p_cy=config['height']/2, tx=0., ty=0.).items():
+        put(projection, key, value)
     image = ET.SubElement(camera, 'image')
     for key in ('width', 'height'):
         put(image, key, config[key])
@@ -106,12 +152,6 @@ def prepare_camera(px4_dir, run_dir, config_path):
     clip = ET.SubElement(camera, 'clip')
     for key in ('near', 'far'):
         put(clip, key, config[key])
-    visual = ET.SubElement(link, 'visual', name='camera_up_housing')
-    put(visual, 'pose', f"0 0 {config['height_m'] - .02} 0 0 0")
-    geometry = ET.SubElement(visual, 'geometry')
-    put(ET.SubElement(geometry, 'box'), 'size', '.035 .035 .025')
-    material = ET.SubElement(visual, 'material')
-    put(material, 'ambient', '.1 .1 .1 1')
     overlay = Path(run_dir) / 'camera_models'
     model = overlay / 'x500_base'
     model.mkdir(parents=True)
@@ -135,17 +175,17 @@ def prepare_camera(px4_dir, run_dir, config_path):
 
 
 def image_valid(msg, camera=None):
-    camera = camera or default_camera()
+    camera = camera or default_camera(view='video')
     return (msg.width == camera.width and msg.height == camera.height and msg.encoding == 'rgb8'
             and msg.step == camera.width*3 and len(msg.data) == camera.width*camera.height*3
             and msg.header.frame_id == camera.config['frame_id'])
 
 
 def info_valid(msg, camera=None):
-    camera = camera or default_camera()
-    f, cx, cy = camera.focal, camera.width/2, camera.height/2
-    k = (f, 0, cx, 0, f, cy, 0, 0, 1)
-    p = (f, 0, cx, 0, 0, f, cy, 0, 0, 0, 1, 0)
+    camera = camera or default_camera(view='video')
+    fx, fy, cx, cy = camera.fx, camera.fy, camera.width/2, camera.height/2
+    k = (fx, 0, cx, 0, fy, cy, 0, 0, 1)
+    p = (fx, 0, cx, 0, 0, fy, cy, 0, 0, 0, 1, 0)
     return (msg.width == camera.width and msg.height == camera.height
             and msg.header.frame_id == camera.config['frame_id']
             and msg.distortion_model == 'plumb_bob' and len(msg.d) == 5
@@ -161,3 +201,17 @@ def camera_stream_stale(now, received, paused, resume_grace_until):
     """Wall-clock watchdog; pause suspends it and resume grants a full 2 seconds."""
     return (not paused and now >= resume_grace_until
             and (received is None or now - received > 2))
+
+
+def resolve_camera_geometry(config, base_sdf):
+    """Resolve the truth body's COM from the final base_link, in FLU metres."""
+    link = ET.parse(base_sdf).find(".//link[@name='base_link']")
+    if link is None:
+        raise ValueError('final model has no base_link')
+    pose = link.find('inertial/pose')
+    if pose is not None and pose.get('relative_to', '') not in ('', 'base_link'):
+        raise ValueError('body inertial pose must be relative to base_link')
+    values = list(map(float, (pose.text if pose is not None else '0 0 0 0 0 0').split()))
+    result = dict(config, body_com_flu_m=values[:3])
+    validate_camera_config(result)
+    return result

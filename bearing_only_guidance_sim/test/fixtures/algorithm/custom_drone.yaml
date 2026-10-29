@@ -1,0 +1,41 @@
+# Fixed algorithm test input; independent of user tuning.
+thrust_to_weight: 6.0
+level_speed_m_s: 55.55555555555556
+drag_coefficient: 0.02313784476670373
+speed_max: 60.0
+speed_max_up: 40.0
+speed_max_down: 40.0
+tilt_max_deg: 82.0
+failure_angle_deg: 85.0
+thrust_min: 0.03
+thrust_max: 1.0
+rate_gain_initial: 0.28
+airframe:
+  mass_kg: 1.2309012
+  com_cad_m:
+  - 7.9445145e-05
+  - 0.0002828377
+  - 0.1869439
+  inertia_cad_kg_m2:
+  - - 0.0090205901
+    - -2.0451598e-05
+    - 1.5536263e-05
+  - - -2.0451598e-05
+    - 0.0090388635
+    - 4.1079738e-05
+  - - 1.5536263e-05
+    - 4.1079738e-05
+    - 0.004757911
+  rotor_plane_cad_z_m: 0.2695
+  opposite_rotor_distance_m: 0.234
+  contact_radius_m: 0.035
+  contact_length_m: 0.3445
+  visual_mesh: ../../../models/custom_drone/meshes/demo_drone_mesh.stl
+  visual_scale: 0.001
+  visual_pose:
+  - 0.0
+  - 0.0
+  - -0.162
+  - 1.5707963267948966
+  - 0.0
+  - 0.0

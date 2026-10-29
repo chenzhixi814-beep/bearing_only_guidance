@@ -5,7 +5,8 @@ import sys
 from types import SimpleNamespace
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from velocity_guidance import Guidance, VelocityGuidance
+from guidance_node import GuidanceNode
+from algorithm_inputs import make_guidance as Guidance
 from bearing_only_guidance_msgs.msg import LosEstimate
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode
 from static_constraints import nominal
@@ -121,18 +122,19 @@ def test_pn_nonclosing_keeps_forward_and_whole_vector_limit():
     r = feed(g, T+20_000_000)
     r.los_rate_ned = [0., 100., 0.]
     sp = tick(g, T+20_000_000)[2]
-    assert math.hypot(*sp.acceleration) == pytest.approx(g.limits['methods']['pn_los']['legacy_accel_max'])
+    assert math.hypot(*sp.acceleration) == pytest.approx(g.limits['accel_max'])
     assert sp.acceleration[1] > 0
 
 
 def test_node_subscription_isolation(monkeypatch):
     subscriptions = []
-    monkeypatch.setattr(VelocityGuidance.__bases__[0], '__init__', lambda *a, **k: None)
-    monkeypatch.setattr(VelocityGuidance, 'create_publisher', lambda *a, **k: None)
-    monkeypatch.setattr(VelocityGuidance, 'create_subscription', lambda self, kind, topic, *a: subscriptions.append(topic))
-    monkeypatch.setattr(VelocityGuidance, 'create_timer', lambda *a: None)
-    monkeypatch.setattr(VelocityGuidance, 'get_logger', lambda self: SimpleNamespace(info=lambda _: None))
-    VelocityGuidance(None, method='pn_los')
+    monkeypatch.setattr(GuidanceNode.__bases__[0], '__init__', lambda *a, **k: None)
+    monkeypatch.setattr(GuidanceNode, 'create_publisher', lambda *a, **k: None)
+    monkeypatch.setattr(GuidanceNode, 'create_subscription', lambda self, kind, topic, *a: subscriptions.append(topic))
+    monkeypatch.setattr(GuidanceNode, 'create_timer', lambda *a: None)
+    monkeypatch.setattr(GuidanceNode, 'get_logger', lambda self: SimpleNamespace(info=lambda _: None))
+    from algorithm_inputs import fixed_camera, fixed_limits
+    GuidanceNode(None, method='pn_los', camera=fixed_camera(), limits=fixed_limits())
     assert '/sim/truth/snapshot' not in subscriptions
     assert '/seeker/observation' not in subscriptions
     assert '/sim/guidance/los_estimate' in subscriptions
@@ -201,7 +203,7 @@ def test_estimator_transport_serializes_invalid_and_valid_results():
 
 def test_independent_los_schema_and_initial_comparison_parameters(tmp_path):
     import yaml
-    from static_constraints import load_limits
+    from algorithm_inputs import fixed_limits as load_limits
     config = load_limits()
     truth = dict(config['methods']['pn_truth'])
     config['methods']['pn_los']['gain'] = 4.

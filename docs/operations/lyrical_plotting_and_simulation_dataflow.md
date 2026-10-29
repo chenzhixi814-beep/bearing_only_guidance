@@ -1,5 +1,7 @@
 # 当前仿真数据流
 
+当前 PJ 监视字段及操作以 [PlotJuggler 字段词典](plotjuggler_field_dictionary.md) 为集中入口。下文保留数据流及历史变更背景。
+
 ```mermaid
 flowchart LR
   PX4[PX4 uORB] --> DDS[MicroXRCE DDS]

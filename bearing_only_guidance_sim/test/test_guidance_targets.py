@@ -2,7 +2,7 @@
 import math
 
 import pytest
-from velocity_guidance import Guidance
+from algorithm_inputs import make_guidance as Guidance
 from pn_math import geometry, acceleration_legacy
 
 
@@ -106,7 +106,7 @@ def test_moving_target_relative_velocity_and_common_translation():
                 g.acceleration_preview.vector.z) == pytest.approx(acceleration_legacy(
                     expected, g.limits['methods']['pn_truth']['gain'],
                     g.limits['methods']['pn_truth']['legacy_forward_accel'],
-                    g.limits['methods']['pn_truth']['legacy_accel_max'])[0])
+                    g.limits['accel_max'])[0])
         rates = (g.diagnostic.azimuth_rate, g.diagnostic.elevation_rate)
         if target_velocity == (0., 0., 0.):
             stationary_rates = rates

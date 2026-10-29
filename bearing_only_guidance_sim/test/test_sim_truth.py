@@ -186,7 +186,7 @@ def test_only_selected_target_loss_stops_target_monitoring():
     node = SimpleNamespace(
         tracked_target='target_point', target_publisher=Publisher(),
         target_relative_publisher=Publisher(),
-        local_publisher=Publisher(), local_frame=frame,
+        local_publisher=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
         last_alignment_status=None,
         get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
     msg = snapshot_at((0., 0., 0.), stamp_ns=1_000_000_000)
@@ -218,7 +218,7 @@ def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
     frame.set_reference(reference_at(1_000_000_000))
     node = SimpleNamespace(
         tracked_target=selected, target_publisher=Publisher(), target_relative_publisher=Publisher(),
-        local_publisher=Publisher(), local_frame=frame,
+        local_publisher=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
         last_alignment_status=None,
         get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
     msg = snapshot_at((100., 200., -50.), stamp_ns=1_000_000_000)
@@ -320,3 +320,23 @@ def test_selected_target_topics_over_ros(selected):
         peer.destroy_node()
         truth.destroy_node()
         rclpy.shutdown()
+
+
+def test_motion_acceleration_is_same_step_and_rotated_not_differentiated():
+    from sim_truth import acceleration_samples
+    from simulation_interfaces.msg import EntityState
+    state = EntityState()
+    state.header.stamp.sec = 7
+    state.pose.orientation.w = math.sqrt(.5)
+    state.pose.orientation.z = math.sqrt(.5)  # body forward points east
+    state.acceleration.linear.x = 1.
+    state.acceleration.linear.y = 2.
+    state.acceleration.linear.z = 3.
+    ned, frd = acceleration_samples(state)
+    assert (ned.vector.x, ned.vector.y, ned.vector.z) == (1., 2., 3.)
+    assert (frd.vector.x, frd.vector.y, frd.vector.z) == pytest.approx((2., -1., 3.))
+    assert ned.header.stamp == frd.header.stamp == state.header.stamp
+    assert ned.header.frame_id == 'gazebo_world_ned'
+    assert frd.header.frame_id == 'base_link_frd'
+    state.acceleration.linear.x = math.nan
+    assert acceleration_samples(state) == ()

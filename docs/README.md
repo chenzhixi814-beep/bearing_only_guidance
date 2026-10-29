@@ -1,5 +1,7 @@
 # 文档索引
 
+PJ 分类变量的意义、源头与流向统一查阅 [PlotJuggler 字段词典](operations/plotjuggler_field_dictionary.md)。
+
 日常构建与启动请先看[仿真包快速启动](../bearing_only_guidance_sim/README.md)。后续问题分析和手动调整记录集中在[待办清单](todo_list.md)。
 
 当前设计与运行约定从 `design/`、`operations/` 阅读；实验过程与当时结论从 `verification/` 阅读，原始证据在 `verification/artifacts/`。当前默认使用自定义机体，导引头与制导开启（默认 `pn_truth`），LOS 估计器开启，具体参数及选择方式见仿真包 README。历史报告保留当时状态，不代表当前实现；近期 PN 方案处置可先看 [2026-10-26 决策记录](verification/2026-10-26-pn-allocation-decision.md)。
@@ -24,6 +26,8 @@
 
 | 文档 | 用途 |
 |---|---|
+| [配置生效、算法回归与飞行评价](operations/configuration_testing.md) | 用户配置传递、固定算法输入、实际会话参数快照及运行方法 |
+| [当前测试用例清单](operations/test_inventory.md) | 自动化测试逐项说明、参数化数量、运行开关及手动探针边界 |
 | [SITL 运行细节与诊断](operations/sitl_runtime_details.md) | 采样时间、相机/DDS、制导计算、速度上限、探针和电机模型参数 |
 | [当前仿真数据流](operations/lyrical_plotting_and_simulation_dataflow.md) | PX4、Gazebo、ROS、Bridge 与 PJ 的数据流和阅读入口 |
 | [环境复现与只读检查](operations/environment_reproduction.md) | 环境清单、外部 PX4 补丁、Bridge 安装和验证命令 |
@@ -36,6 +40,7 @@
 
 | 日期 | 记录 |
 |---|---|
+| 2026-10-28 | [配置与算法测试分离验证](verification/2026-10-28-configuration-testing.md) |
 | 2026-10-28 | [配置合并与加载验证](verification/2026-10-28-config-consolidation.md) |
 | 2026-10-27 | [默认自定义机体参数与无解锁启动复核](verification/2026-10-27-default-airframe.md) |
 | 2026-10-27 | [自定义机体质量属性与电机几何接入](verification/2026-10-27-custom-airframe.md) |

@@ -218,7 +218,53 @@
         </DockSplitter>
       </Container>
     </Tab>
-    <currentTabIndex index="7"/>
+    <Tab containers="1" id="6d5f7d3e-4a10-4af6-932f-425509d6b8fa" tab_name="acceleration_comparison">
+  <Container>
+    <DockSplitter count="2" orientation="-" sizes="0.5;0.5">
+      <DockSplitter count="3" orientation="|" sizes="0.33333333;0.33333333;0.33333334">
+        <DockArea id="316d326f-a373-40e4-b699-ddb4c966a7b6" name="...">
+          <plot id="1e3a5815-21d6-4148-abb0-3f935c329b26" line_width="1.0" mode="TimeSeries" style="Lines" title="NED X / North [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_setpoint" field="vector/x" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/x" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="c4f42a84-7431-4540-ae56-c06fba8a2d08" name="...">
+          <plot id="1ec72cc9-eb4b-48bb-9c35-f7d9bbe4a6be" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Y / East [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_setpoint" field="vector/y" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/y" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="dd4d8f04-7a1e-47d4-9e5c-8f70b24fc974" name="...">
+          <plot id="79839d0f-832c-40a4-9914-7ea8af3f186e" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Z / Down [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_setpoint" field="vector/z" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/z" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+      </DockSplitter>
+      <DockSplitter count="3" orientation="|" sizes="0.33333333;0.33333333;0.33333334">
+        <DockArea id="83cc6e7c-ca57-47b3-a3f4-71a112752c79" name="...">
+          <plot id="4c8d958f-9b43-42c1-bdbc-14949f5be4a3" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD X / Forward [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_setpoint_frd" field="vector/x" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_frd" field="vector/x" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="30dfc38f-b531-4cdc-98be-7376b3446174" name="...">
+          <plot id="891df1b8-a6ca-4179-8c0c-9a125ed3b575" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD Y / Right [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_setpoint_frd" field="vector/y" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_frd" field="vector/y" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="02ca3720-247e-4233-9faa-c36d24d691b6" name="...">
+          <plot id="6403894e-b4c8-4cd2-82cf-1c8b97c6ea4e" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD Z / Down [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_setpoint_frd" field="vector/z" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_frd" field="vector/z" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+      </DockSplitter>
+    </DockSplitter>
+  </Container>
+</Tab>
+<currentTabIndex index="7"/>
   <Tab containers="1" id="4990dd5a-379a-498d-afb3-15a4ef51c20e" tab_name="guidance_seeker">
 <Container>
 <DockSplitter count="3" orientation="-" sizes="0.3333333333333333;0.3333333333333333;0.3333333333333333">

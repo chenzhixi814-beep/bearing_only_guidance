@@ -6,26 +6,37 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from camera_up import CameraModel, load_camera_config, default_camera, image_valid, info_valid
+from camera_up import CameraModel, load_camera_config, image_valid, info_valid
+from algorithm_inputs import fixed_camera as configured_camera
 from guidance_math import los_ned, camera_axes, rotate
-from static_constraints import (StaticSelector, load_limits, acceleration_attitude,
+from static_constraints import (StaticSelector, acceleration_attitude,
                                 attitude_quaternion, nominal)
+from algorithm_inputs import fixed_limits as load_limits
 from pn_math import geometry
 from sim_seeker import observation
-from velocity_guidance import Guidance
+from algorithm_inputs import make_guidance as Guidance
 from test_pn_guidance import feed, tick
+from test_camera_up import with_fov
+
+
+
+
+def wide_camera():
+    """Explicit broad-FOV fixture for legacy guidance scenarios."""
+    return CameraModel(with_fov(configured_camera().config, tilt_deg=45., width=640, height=480,
+                            horizontal_fov_deg=90., vertical_fov_deg=math.degrees(2*math.atan(.75))))
 
 
 @pytest.mark.parametrize('tilt', [-30, 0, 45, 90])
 @pytest.mark.parametrize('width,height,fov', [(640,480,math.pi/2), (1280,720,1.2), (320,640,2.)])
 def test_camera_parameter_chain(tilt, width, height, fov):
-    config = default_camera().config
-    config.update(tilt_deg=tilt, width=width, height=height, horizontal_fov=fov)
+    config = wide_camera().config
+    config = with_fov(config, tilt_deg=tilt, width=width, height=height, horizontal_fov_deg=math.degrees(fov), vertical_fov_deg=math.degrees(.8))
     camera = CameraModel(config)
     axes = np.array(camera_axes(camera.tilt))
-    assert camera.vertical_fov == pytest.approx(2*math.atan(height/width*math.tan(fov/2)))
+    assert camera.vertical_fov == pytest.approx(.8)
     def point(x, y):
-        c = (1, (height/2-y)/camera.focal, (x-width/2)/camera.focal)
+        c = (1, (height/2-y)/camera.fy, (x-width/2)/camera.fx)
         return axes.T @ c
     for x,y in [(width/2,height/2), (camera.mx,camera.my), (.01,height/2), (width+.01,height/2)]:
         r = point(x,y)
@@ -36,10 +47,10 @@ def test_camera_parameter_chain(tilt, width, height, fov):
         assert los_ned(alpha,beta,(1,0,0,0),camera.tilt) == pytest.approx(r/np.linalg.norm(r))
     assert not camera.project(-axes[0],(1,0,0,0))['visible']
     assert not camera.project(point(.01,height/2),(1,0,0,0))['margin_ok']
-    f,cx,cy = camera.focal,width/2,height/2
+    f,fy,cx,cy = camera.fx,camera.fy,width/2,height/2
     info = SimpleNamespace(width=width,height=height,header=SimpleNamespace(frame_id=config['frame_id']),
-                           distortion_model='plumb_bob',d=[0.]*5,k=[f,0,cx,0,f,cy,0,0,1],
-                           r=[1,0,0,0,1,0,0,0,1],p=[f,0,cx,0,0,f,cy,0,0,0,1,0])
+                           distortion_model='plumb_bob',d=[0.]*5,k=[f,0,cx,0,fy,cy,0,0,1],
+                           r=[1,0,0,0,1,0,0,0,1],p=[f,0,cx,0,0,fy,cy,0,0,0,1,0])
     assert info_valid(info,camera)
     info.k[4] += 1
     assert not info_valid(info,camera)
@@ -48,12 +59,16 @@ def test_camera_parameter_chain(tilt, width, height, fov):
     assert image_valid(image,camera)
 
 
-@pytest.mark.parametrize('key,value', [('width',0),('height',True),('horizontal_fov',math.pi),
-    ('horizontal_fov',math.nan),('margin_x',.5),('margin_y',-.1),('height_m',.1),
+@pytest.mark.parametrize('key,value', [('width',0),('height',True),('horizontal_fov_deg',180),
+    ('horizontal_fov_deg',math.nan),('margin_x',.5),('margin_y',-.1),('height_m',.1),
     ('height_m',True),('rate',0),('rate',math.inf),('near',math.nan),('far',.01),
     ('frame_id',''),('gz_image_topic',None),('gz_info_topic',' ')])
 def test_reject_camera_config(key,value):
-    config=default_camera().config; config[key]=value
+    config=wide_camera().config
+    if key in ('horizontal_fov_deg', 'vertical_fov_deg'):
+        config['seeker_fov'] = dict(config['seeker_fov'], **{key: value})
+    else:
+        config[key]=value
     with pytest.raises(ValueError): CameraModel(config)
 
 
@@ -75,14 +90,14 @@ def test_mapping_matches_px4_unsaturated_analytic():
 
 def test_nominal_formulas_and_vertical():
     geo=geometry((0,0,-20),(0,0,0))
-    own=np.array([1,2,3]); target=np.array([2,1,0]); params=dict(gain=3, closing_speed=2, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2,legacy_forward_accel=2,legacy_accel_max=100)
+    own=np.array([1,2,3]); target=np.array([2,1,0]); params=dict(gain=3, closing_speed=2, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2,legacy_forward_accel=2)
     assert nominal('pursuit_truth',geo,own,target,10,2,100,params)==pytest.approx((-2,-4,-26))
     assert nominal('parallel_truth',geo,own,target,10,2,100,params)==pytest.approx((2,-2,-26))
     assert nominal('pn_truth',geo,own,target,10,2,100,params)==pytest.approx((0,0,-2))
 
 
 def test_feasible_passthrough_and_filter_without_centering():
-    camera=default_camera(); selector=StaticSelector(camera,load_limits(),'static_filter')
+    camera=wide_camera(); selector=StaticSelector(camera,load_limits(),'static_filter')
     sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
     result=selector.select((0,0,0,0),sight,(0,0,0))
     assert result.feasible and not result.corrected and result.command==(0,0,0,0)
@@ -99,7 +114,7 @@ def test_feasible_passthrough_and_filter_without_centering():
 
 def test_infeasible_speed_and_solver_exception_revalidate(monkeypatch):
     import static_constraints as module
-    camera=default_camera(); sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
+    camera=wide_camera(); sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
     limits=load_limits(); limits['speed_max']=30
     selector=StaticSelector(camera,limits,'static_filter')
     assert selector.select((0,0,0,0),sight,(31,0,0)).command is None
@@ -117,7 +132,7 @@ def test_infeasible_speed_and_solver_exception_revalidate(monkeypatch):
 
 def test_late_or_false_solver_success_rejected(monkeypatch):
     import static_constraints as module
-    selector=StaticSelector(default_camera(),load_limits(),'static_filter')
+    selector=StaticSelector(wide_camera(),load_limits(),'static_filter')
     sight=np.array([.1,0,-1.]); sight/=np.linalg.norm(sight)
     monkeypatch.setattr(module,'minimize',lambda *a,**kw: SimpleNamespace(success=True,x=np.array([0,0,0,0])))
     assert selector.select((0,0,0,0),sight,(0,0,0)).command is None
@@ -133,7 +148,7 @@ def test_late_or_false_solver_success_rejected(monkeypatch):
 @pytest.mark.parametrize('method',['pursuit_truth','pn_truth','parallel_truth'])
 def test_unarmed_preview_and_acceleration_only_gate(method,mode):
     limits=load_limits(); limits['enable_fov_constraints']=mode=='static_filter'
-    g=Guidance(method=method,limits=limits)
+    g=Guidance(camera=wide_camera(), method=method,limits=limits)
     for t in range(10**9,2_040_000_000,20_000_000):
         feed(g,t,r=(10.,0.,-10.))
         status,hb,sp,sight=tick(g, t)
@@ -152,7 +167,7 @@ def test_unarmed_preview_and_acceleration_only_gate(method,mode):
 
 
 def test_seeker_reports_margin_and_backside():
-    camera=default_camera()
+    camera=wide_camera()
     from bearing_only_guidance_msgs.msg import TruthSnapshot
     s=TruthSnapshot(); s.x500_valid=s.target_point_valid=True; s.x500.pose.orientation.w=1.
     axes=np.array(camera_axes(camera.tilt))
@@ -164,11 +179,11 @@ def test_seeker_reports_margin_and_backside():
 
 
 def test_exact_image_boundaries_and_margins():
-    config=default_camera().config;config['tilt_deg']=0
+    config=wide_camera().config;config['tilt_deg']=0
     camera=CameraModel(config)
     def project(x,y):
-        return camera.project(((y-camera.height/2)/camera.focal,
-                               (x-camera.width/2)/camera.focal,-1),(1,0,0,0))
+        return camera.project(((y-camera.height/2)/camera.fy,
+                               (x-camera.width/2)/camera.fx,-1),(1,0,0,0))
     assert project(0,0)['visible']
     assert not project(camera.width,0)['visible']
     assert not project(0,camera.height)['visible']
@@ -178,7 +193,7 @@ def test_exact_image_boundaries_and_margins():
 
 def test_current_speed_boundary_and_change_limits():
     limits=load_limits(); limits['speed_max']=30
-    selector=StaticSelector(default_camera(),limits,'static_filter')
+    selector=StaticSelector(wide_camera(),limits,'static_filter')
     sight=np.array([1.,0,-1]);sight/=np.linalg.norm(sight)
     assert not selector.verify((1,0,0,0),sight,(30,0,0),.02)[0]
     assert selector.verify((-1,0,0,0),sight,(30,0,0),.02)[0]
@@ -190,7 +205,7 @@ def test_current_speed_boundary_and_change_limits():
 
 def test_truth_state_future_deferral_is_synchronous_and_unarmed_offboard():
     from px4_msgs.msg import VehicleControlMode
-    g=Guidance(method='parallel_truth')
+    g=Guidance(camera=wide_camera(), method='parallel_truth')
     for t in range(10**9,2_040_000_000,20_000_000):
         feed(g,t,r=(10.,0.,-10.))
         tick(g, t)
@@ -208,7 +223,7 @@ def test_truth_state_future_deferral_is_synchronous_and_unarmed_offboard():
 
 @pytest.mark.parametrize('mode',['off','static_filter'])
 def test_nonfinite_command_never_transmitted(mode):
-    selector=StaticSelector(default_camera(),load_limits(),mode)
+    selector=StaticSelector(wide_camera(),load_limits(),mode)
     assert selector.select((math.nan,0,0,0),(1,0,0),(0,0,0)).command is None
     assert selector.select((0,0,0,0),(1,0,0),(math.inf,0,0)).command is None
 
@@ -217,7 +232,7 @@ def test_nonfinite_command_never_transmitted(mode):
 def test_tracking_hold_resume_fixed_px4_position(method):
     from px4_msgs.msg import VehicleLocalPosition
     limits=load_limits(); limits['enable_fov_constraints']=True
-    g = Guidance(method=method, limits=limits)
+    g = Guidance(camera=wide_camera(), method=method, limits=limits)
     t = 10**9
     def cycle(r=(10.,0.,-10.), offboard=True, position=(12.,34.,-5.), attitude=None):
         nonlocal t
@@ -264,7 +279,7 @@ def test_tracking_hold_resume_fixed_px4_position(method):
 def test_waiting_first_visibility_and_failed_filter_retry(monkeypatch):
     from static_constraints import Selection
     limits=load_limits(); limits['enable_fov_constraints']=True
-    g=Guidance(method='pn_truth', limits=limits)
+    g=Guidance(camera=wide_camera(), method='pn_truth', limits=limits)
     feed(g,10**9,True,r=(-10.,0.,10.))
     status,hb,sp,_=tick(g, 10**9)
     assert hb.position and sp and status.reason=='waiting for first visibility'
@@ -281,7 +296,7 @@ def test_waiting_first_visibility_and_failed_filter_retry(monkeypatch):
 
 def test_execution_intervals_repeat_and_gap():
     limits=load_limits(); limits['enable_fov_constraints']=True
-    g=Guidance(method='pn_truth',limits=limits)
+    g=Guidance(camera=wide_camera(), method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(10.,0.,-10.));tick(g, 10**9)
     previous=g.selector.previous.copy()
     assert tick(g, 10**9)[2] is None
@@ -298,7 +313,7 @@ def test_execution_intervals_repeat_and_gap():
 @pytest.mark.parametrize('fault', ['truth_age', 'position_age', 'position_invalid', 'heading_nan'])
 def test_hold_input_faults(fault):
     limits=load_limits(); limits['enable_fov_constraints']=True
-    g=Guidance(method='pn_truth',limits=limits)
+    g=Guidance(camera=wide_camera(), method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(10.,0.,-10.));tick(g, 10**9)
     t=1_020_000_000
     if fault=='truth_age':
@@ -314,7 +329,7 @@ def test_hold_input_faults(fault):
 
 def test_next_speed_envelope_and_preview_not_execution():
     limits=load_limits(); limits['speed_max']=30
-    selector=StaticSelector(default_camera(),limits,'off')
+    selector=StaticSelector(wide_camera(),limits,'off')
     sight=np.array([1.,0,-1.]);sight/=np.linalg.norm(sight)
     checks=selector.constraints((0,1,0,0),sight,(30,0,0),.1)
     assert checks['speed_tangent']==0 and checks['speed_next']<0
@@ -323,11 +338,11 @@ def test_next_speed_envelope_and_preview_not_execution():
 
 
 def test_diagnostic_serialization_failure_does_not_stop_control():
-    from velocity_guidance import VelocityGuidance
+    from guidance_node import GuidanceNode
     class Output:
         def __init__(self): self.messages=[]
         def publish(self,msg): self.messages.append(msg)
-    g=Guidance(method='pn_truth')
+    g=Guidance(camera=wide_camera(), method='pn_truth')
     feed(g,10**9,True,r=(10.,0.,-10.))
     tick=g.tick
     def corrupt(now):
@@ -340,17 +355,17 @@ def test_diagnostic_serialization_failure_does_not_stop_control():
     node=SimpleNamespace(guidance=g,outputs=outputs,last_reason=None,
         get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
         get_logger=lambda: SimpleNamespace(warning=warnings.append,info=lambda _:None),
-        constraint_output=Output(),rate_output=Output(),acceleration_output=Output())
-    VelocityGuidance.cycle(node)
+        constraint_output=Output(),rate_output=Output(),acceleration_output=Output(),acceleration_body_output=Output())
+    GuidanceNode.cycle(node)
     assert outputs[1].messages and outputs[2].messages and warnings
     assert not node.constraint_output.messages
 
 
 def test_visible_image_edge_does_not_require_margin_or_hover():
-    camera=default_camera()
+    camera=wide_camera()
     # Target center is inside image but outside the desired-pose 5% margin.
     r=np.asarray(camera_axes(camera.tilt)).T @ (1.,0.,.999)
-    g=Guidance(method='pn_truth')
+    g=Guidance(camera=wide_camera(), method='pn_truth')
     feed(g,10**9,True,r=tuple(map(float,r)),v=(8.,2.,0.))
     status,hb,sp,_=tick(g, 10**9)
     assert g.constraint_diagnostic['actual']['visible']
@@ -361,7 +376,7 @@ def test_visible_image_edge_does_not_require_margin_or_hover():
 
 def test_hold_local_age_limit_and_disarm_history():
     limits=load_limits(); limits['enable_fov_constraints']=True
-    g=Guidance(method='pn_truth',limits=limits)
+    g=Guidance(camera=wide_camera(), method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(-10.,0.,10.))
     g.local_history[-1].timestamp_sample-=100_000
     assert tick(g, 10**9)[0].state=='holding'
@@ -378,7 +393,7 @@ def test_hold_local_age_limit_and_disarm_history():
 
 def test_truth_freshness_100_ms_without_publication_gap():
     from px4_msgs.msg import VehicleControlMode
-    g=Guidance(method='pn_truth')
+    g=Guidance(camera=wide_camera(), method='pn_truth')
     feed(g,10**9,True,r=(10.,0.,-10.));tick(g, 10**9)
     for t in range(1_020_000_000,1_100_000_001,20_000_000):
         mode=VehicleControlMode();mode.timestamp=t//1000
@@ -395,10 +410,10 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
     limits=load_limits(); limits['accel_max']=20.
     limits['methods']['pn_truth']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
         forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.,
-        legacy_forward_accel=2.,legacy_accel_max=5.)
+        legacy_forward_accel=2.)
     limits['methods']['pursuit_truth'] = dict(speed=1., velocity_gain=1.)
     limits['methods']['parallel_truth'] = dict(closing_speed=1., velocity_gain=1.)
-    g=Guidance(method=method,limits=limits)
+    g=Guidance(camera=wide_camera(), method=method,limits=limits)
     def forbidden(*args, **kwargs):
         pytest.fail('disabled constraints invoked selector/optimizer/verification or cleared history')
     for name in ('select', 'verify', 'constraints'):
@@ -427,7 +442,7 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
             raw=u-own
         else:
             raw=target+u-own
-        maximum=cfg['legacy_accel_max'] if method=='pn_truth' else 20
+        maximum=g.limits['accel_max']
         expected=raw*min(1.,maximum/max(np.linalg.norm(raw),1e-12))
         status,hb,sp,_=tick(g,t)
         assert status.state=='tracking' and hb.acceleration and not hb.position
@@ -454,7 +469,7 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
 @pytest.mark.parametrize('fault', ['invalid_truth', 'stale_truth', 'invalid_local'])
 def test_switch_preserves_input_faults_and_manual_lifecycle(enabled, method, fault):
     limits=load_limits();limits['enable_fov_constraints']=enabled
-    g=Guidance(method=method,limits=limits)
+    g=Guidance(camera=wide_camera(), method=method,limits=limits)
     feed(g,10**9,r=(10.,0.,-10.))
     assert tick(g,10**9)[2] is None and g.selector.previous is None
     feed(g,1_020_000_000,True,r=(10.,0.,-10.))
@@ -481,3 +496,30 @@ def test_switch_preserves_input_faults_and_manual_lifecycle(enabled, method, fau
             local=g.local;local.xy_valid=False;g.position(local)
         result=tick(g,1_120_000_000)
     assert result[0].state=='fault' and result[1] is result[2] is None and g.locked
+
+
+@pytest.mark.parametrize('ratio,elapsed,accepted', [(.9,.017,True),(.9,.019,False),(.5,.011,False)])
+def test_solver_budget_uses_nominal_period_not_publish_gap(monkeypatch, ratio, elapsed, accepted):
+    import static_constraints as module
+    limits = load_limits()
+    limits['solver_budget_ratio'] = ratio
+    selector = StaticSelector(wide_camera(), limits, 'static_filter')
+    monkeypatch.setattr(selector, 'verify', lambda *args: (True, {}))
+    times = iter([0.])
+    monkeypatch.setattr(module.time, 'perf_counter', lambda: next(times, elapsed))
+    # A delayed publication must not enlarge the nominal 20 ms budget.
+    result = selector.select((0.,0.,0.,0.), (0.,0.,-1.), (0.,0.,0.), dt=1.)
+    assert result.feasible is accepted
+    if not accepted:
+        assert result.reason == 'solver deadline'
+
+
+@pytest.mark.parametrize('value', [0., -0.1, 1.1, math.inf, math.nan, True])
+def test_solver_budget_ratio_bounds(tmp_path, value):
+    import yaml
+    config = load_limits()
+    config['solver_budget_ratio'] = value
+    path = tmp_path/'guidance.yaml'
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match='solver_budget_ratio'):
+        load_limits(path)

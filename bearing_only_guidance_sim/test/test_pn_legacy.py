@@ -9,7 +9,8 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pn_math import acceleration_legacy, geometry
-from static_constraints import load_limits, nominal
+from static_constraints import nominal
+from algorithm_inputs import fixed_limits as load_limits
 
 
 @pytest.mark.parametrize('r,v,expected', [
@@ -30,13 +31,14 @@ def test_historical_analytic_outputs(r,v,expected):
 @pytest.mark.parametrize('enabled',[False,True])
 def test_active_paths_never_call_new_formula(monkeypatch,enabled):
     import pn_math
-    from velocity_guidance import Guidance
+    from algorithm_inputs import make_guidance as Guidance
     from test_pn_guidance import feed
     def disabled(*args,**kwargs):
         pytest.fail('disabled new PN formula was invoked')
     monkeypatch.setattr(pn_math,'acceleration',disabled)
     limits=load_limits();limits['enable_fov_constraints']=enabled
-    limits['methods']['pn_truth'].update(legacy_forward_accel=2.,legacy_accel_max=5.)
+    limits['accel_max']=5.
+    limits['methods']['pn_truth'].update(legacy_forward_accel=2., forward_accel_max=5.)
     g=Guidance(method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(10.,0.,-10.))
     _,_,sp,_=g.tick(10**9)
@@ -48,7 +50,7 @@ def test_active_paths_never_call_new_formula(monkeypatch,enabled):
     assert math.hypot(*d['nominal'])==pytest.approx(2.)
     assert json.loads(json.dumps(d,allow_nan=False))['executed'] is not None
     geo=geometry((10,0,0),(-3,2,0))
-    assert nominal('pn_truth',geo,(3,-2,0),(0,0,0),1,1,20,limits['methods']['pn_truth'])==pytest.approx(
+    assert nominal('pn_truth',geo,(3,-2,0),(0,0,0),1,1,5,limits['methods']['pn_truth'])==pytest.approx(
         acceleration_legacy(geo,3.,2.,5.)[0])
 
 
@@ -66,12 +68,18 @@ PARAMS = dict(gain=3., closing_speed=10., closing_speed_gain=1., forward_accel_m
 
 @pytest.mark.parametrize('enabled',[False,True])
 def test_online_diagnostics_and_first_offboard_cycle(enabled):
-    from velocity_guidance import Guidance
+    from algorithm_inputs import make_guidance as Guidance
     from test_pn_guidance import feed
     limits=load_limits()
     limits.update(accel_max=5.,enable_fov_constraints=enabled)
-    limits['methods']['pn_truth']=dict(PARAMS,legacy_forward_accel=2.,legacy_accel_max=5.)
-    g=Guidance(method='pn_truth',limits=limits)
+    limits['methods']['pn_truth']=dict(PARAMS,legacy_forward_accel=2.)
+    from camera_up import CameraModel
+    from algorithm_inputs import fixed_camera as default_camera
+    from test_camera_up import with_fov
+    camera = CameraModel(with_fov(default_camera().config, tilt_deg=45.,
+                                 horizontal_fov_deg=90., vertical_fov_deg=90.))
+    g=Guidance(method='pn_truth',limits=limits,camera=camera)
+    # Explicit broad-FOV fixture keeps this PN formula test independent of user settings.
     # Static target and host; initial LOS is visible to the upward camera.
     feed(g,10**9,True,r=(10.,0.,-10.))
     status,hb,sp,_=g.tick(10**9)

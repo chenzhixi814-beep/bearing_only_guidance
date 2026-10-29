@@ -168,9 +168,9 @@ X500 动力学在外部 PX4 的 `Tools/simulation/gz/models/x500/model.sdf` 中�
 LOS 记录使用现有记录器：
 
 ```bash
-/usr/bin/python3 bearing_only_guidance_sim/scripts/record_guidance_comparison.py --output /tmp/guidance.jsonl
+/usr/bin/python3 bearing_only_guidance_sim/scripts/record_guidance_comparison.py --session-dir /absolute/session/log/directory --output /tmp/guidance.jsonl
 ```
 
-额外 `.los.jsonl` 保存估计器字段和有效标志；无效浮点数为 null。旧 manual_velocity_guidance.py 随 velocity_los 删除。历史实验仍见[速度制导验收](../verification/2026-10-19-velocity-guidance.md)。显式闭环冒烟工具为 `test/manual_los_flight.py METHOD OUTPUT [--loss-recovery]`；该工具会解锁、起飞及切入 Offboard，只用于独占的 SITL 会话。
+额外 `.los.jsonl` 保存估计器字段和有效标志；无效浮点数为 null。旧 manual_guidance_node.py 随 velocity_los 删除。历史实验仍见[速度制导验收](../verification/2026-10-19-velocity-guidance.md)。显式闭环冒烟工具为 `test/manual_los_flight.py METHOD OUTPUT [--loss-recovery]`；该工具会解锁、起飞及切入 Offboard，只用于独占的 SITL 会话。
 
 加速度实验现在要求 X500 SDF 标定与推力线性化成组启用；模型标定约 0.296013 的悬停值替代旧 0.6。设置 THR_MDL_FAC=1、四路 SIM_GZ_EC_MIN=0，再停止 HTE。配置、实际读回和待做的空中接口测试见 [执行链路验证](../verification/2026-10-25-execution-chain.md)。

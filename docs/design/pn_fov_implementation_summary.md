@@ -57,7 +57,7 @@ $$
 代码位置：
 
 - [pn_math.py](../../bearing_only_guidance_sim/scripts/pn_math.py)：`geometry()`（第 9 行）、`acceleration_legacy()`（第 100 行）。
-- [velocity_guidance.py](../../bearing_only_guidance_sim/scripts/velocity_guidance.py)：`truth_tick()`（第 352 行）负责在线调用及名义航向生成。
+- [guidance_node.py](../../bearing_only_guidance_sim/scripts/guidance_node.py)：`truth_tick()`（第 352 行）负责在线调用及名义航向生成。
 
 **注意：`pn_math.py` 中另一个 `acceleration()` 当前未被在线 PN 链路调用。配置中的接近速度反馈参数也暂未参与当前 PN 指令。**
 
@@ -215,7 +215,7 @@ $$
 
 只有成功发布的加速度指令才进入历史。进入保持、退出 Offboard 等情况会清空历史，因此首次执行和恢复首条指令没有相邻变化约束。
 
-代码位置：[velocity_guidance.py](../../bearing_only_guidance_sim/scripts/velocity_guidance.py) 的 `truth_tick()`，其中第 449 行附近为执行与保持分支；`published()`（第 491 行）记录实际发布历史。
+代码位置：[guidance_node.py](../../bearing_only_guidance_sim/scripts/guidance_node.py) 的 `truth_tick()`，其中第 449 行附近为执行与保持分支；`published()`（第 491 行）记录实际发布历史。
 
 关闭 `enable_fov_constraints` 时，不调用筛选器；实际失视和超出筛选速度包络不触发上述保持。真值失效等原有输入故障处理仍然生效。
 
@@ -230,11 +230,11 @@ $$
 
 ## 7. 推荐代码阅读顺序
 
-1. `velocity_guidance.py::truth_tick()`：总调用链。
+1. `guidance_node.py::truth_tick()`：总调用链。
 2. `pn_math.py::geometry()`、`acceleration_legacy()`：名义 PN。
 3. `static_constraints.py::acceleration_attitude()`：加速度到姿态、推力的映射。
 4. `static_constraints.py::constraints()`：视场与能力约束。
 5. `static_constraints.py::select()`：直接通过、优化修正和后备复核。
-6. `velocity_guidance.py::truth_tick()` 的执行分支及 `published()`：保持、恢复和历史更新。
+6. `guidance_node.py::truth_tick()` 的执行分支及 `published()`：保持、恢复和历史更新。
 
 配置见 [guidance.yaml](../../bearing_only_guidance_sim/config/guidance.yaml)。更多执行细节见 [即时视场设计说明](static_fov_guidance.md)。该既有说明中 PN“侧向优先分配”的段落与当前运行调用不一致，当前应以 `acceleration_legacy()` 的固定前向、合成后整体缩放为准。

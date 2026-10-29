@@ -67,6 +67,8 @@ def geometry(r, v):
 
 def validate_parameters(config, maximum):
     """校验 PN 参数：正增益/速度，0 <= 前向预留 <= 需求上限 <= 合额度。"""
+    if 'legacy_accel_max' in config:
+        raise ValueError('legacy_accel_max was removed; use shared accel_max')
     if 'forward_accel' in config:
         raise ValueError('methods.pn_truth.forward_accel is retired; replace with '
                          'closing_speed, closing_speed_gain, forward_accel_max, '
@@ -74,7 +76,7 @@ def validate_parameters(config, maximum):
     positive = ('gain', 'closing_speed', 'closing_speed_gain', 'startup_speed')
     bounds = ('forward_accel_min', 'forward_accel_max')
     required = set(positive + bounds)
-    allowed = required | {'legacy_forward_accel', 'legacy_accel_max'}
+    allowed = required | {'legacy_forward_accel'}
     if not required <= set(config) or set(config) - allowed:
         raise ValueError('unknown or missing fields in methods.pn_truth')
     for name in positive + bounds:
@@ -88,13 +90,15 @@ def validate_parameters(config, maximum):
 
 
 def validate_legacy_parameters(config, maximum):
-    """旧公式的显式试验参数；PN 上限不得超过公共加速度上限。"""
-    for name in ('gain', 'legacy_forward_accel', 'legacy_accel_max'):
+    """旧公式的显式试验参数；PN 使用公共加速度上限。"""
+    if 'legacy_accel_max' in config:
+        raise ValueError('legacy_accel_max was removed; use shared accel_max')
+    for name in ('gain', 'legacy_forward_accel'):
         value = config.get(name)
         if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
             raise ValueError(f'methods.pn_truth.{name} must be finite and positive')
-    if not math.isfinite(maximum) or not 0 < config['legacy_accel_max'] <= maximum:
-        raise ValueError('PN requires 0 < legacy_accel_max <= accel_max')
+    if not math.isfinite(maximum) or maximum <= 0:
+        raise ValueError('PN requires finite positive accel_max')
 
 
 def acceleration_legacy(geo, gain, forward, maximum):

@@ -1,0 +1,4 @@
+[INFO] [launch]: All log files can be found below /home/lazzzy/.ros/log/2026-10-28-02-40-31-124896-lazzy-2184802
+[INFO] [launch]: Default logging verbosity is set to INFO
+[ERROR] [sitl]: [STARTUP FAILED] Diagnostics: /home/lazzzy/.ros/log/2026-10-28-02-40-31-124896-lazzy-2184802/startup-error.log
+[ERROR] [launch]: Caught exception in launch (see debug for traceback): PN requires 0 < legacy_accel_max <= accel_max

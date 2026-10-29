@@ -70,7 +70,7 @@ def compare(camera, limits, scenario, speed, method, mode):
         if math.hypot(*u[:2])>1e-6: last_heading=math.atan2(u[1],u[0])
         values=limits['methods'][method]
         if method=='pn_truth':
-            raw,_,pn_diagnostic=acceleration_legacy(geo,values['gain'],values['legacy_forward_accel'],values['legacy_accel_max'])
+            raw,_,pn_diagnostic=acceleration_legacy(geo,values['gain'],values['legacy_forward_accel'],limits['accel_max'])
             allocation_limited+=pn_diagnostic['allocation_limited']
         else:
             raw=nominal(method,geo,velocity,target_v,values.get('speed',values.get('closing_speed',1.)),
@@ -78,7 +78,7 @@ def compare(camera, limits, scenario, speed, method, mode):
         result=selector.select((*raw,last_heading),u,velocity,dt)
         times.append(result.elapsed_ms)
         correction+=result.corrected
-        saturation+=math.hypot(*raw)>=(values['legacy_accel_max'] if method=='pn_truth' else limits['accel_max'])-1e-6
+        saturation+=math.hypot(*raw)>=limits['accel_max']-1e-6
         if result.command is None:
             stop='infeasible';break
         command=result.command

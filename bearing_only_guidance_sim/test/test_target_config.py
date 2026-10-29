@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
 import yaml
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -14,7 +15,7 @@ from target_config import load_target_config  # noqa: E402
 
 @pytest.mark.parametrize('mode', ('hover', 'line', 'circle'))
 def test_external_file_and_modes(tmp_path, mode):
-    config = yaml.safe_load((PACKAGE / 'config/targets.yaml').read_text())
+    config = yaml.safe_load((ALGORITHM_CONFIG / 'targets.yaml').read_text())
     config['tracked_target'] = 'target_drone'
     config['targets']['target_point']['position']['x'] = -25
     config['targets']['target_drone']['position']['y'] = 42
@@ -46,7 +47,7 @@ def test_external_file_and_modes(tmp_path, mode):
      'circle.radius'),
 ])
 def test_invalid_config(tmp_path, change, error):
-    config = copy.deepcopy(yaml.safe_load((PACKAGE / 'config/targets.yaml').read_text()))
+    config = copy.deepcopy(yaml.safe_load((ALGORITHM_CONFIG / 'targets.yaml').read_text()))
     change(config)
     path = tmp_path / 'invalid.yaml'
     path.write_text(yaml.safe_dump(config))
@@ -82,7 +83,7 @@ def test_legacy_fixture(tmp_path, mode, target, capsys):
 @pytest.mark.parametrize('key,value', [('wavelength', 0), ('wavelength', float('inf')),
                                       ('amplitude', -1), ('route_offset', float('nan'))])
 def test_invalid_scenario(tmp_path, key, value):
-    data = yaml.safe_load((PACKAGE / 'config/targets.yaml').read_text())
+    data = yaml.safe_load((ALGORITHM_CONFIG / 'targets.yaml').read_text())
     data['targets']['target_drone']['motion']['scenario'][key] = value
     path = tmp_path / 'invalid_scenario.yaml'
     path.write_text(yaml.safe_dump(data))

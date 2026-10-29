@@ -1,12 +1,12 @@
 # 同步真值三类制导与即时矩形视场约束
 
-2026-10-26。实现入口为 `velocity_guidance.py`，数学实现为 `static_constraints.py`。
+2026-10-26。实现入口为 `guidance_node.py`，数学实现为 `static_constraints.py`。
 
 ## 统一几何
 
-`camera_up.yaml` 为唯一相机参数源。启动时复制到会话目录，仿真光心和 TF 平移均为零；安装角同时用于 Gazebo 传感器、光学 TF、测角/方向还原、seeker 视场和命令约束。0° 朝上、90° 朝前、负角朝尾。
+`camera_up.yaml` 为唯一相机参数源。启动时复制到会话目录，仿真光心和 TF 平移由 position_flu_m 指定（默认 CAD 顶点零位置）；最终模型质心解析为 body_com_flu_m，真值视场检查使用质心到光心杆臂；安装角同时用于 Gazebo 传感器、光学 TF、测角/方向还原、seeker 视场和命令约束。0° 朝上、90° 朝前、负角朝尾。
 
-C 轴在 FRD 中为 `(sin t,0,-cos t)`、`(-cos t,0,-sin t)`、`(0,1,0)`。C 坐标分别为深度、图像向上、图像向右。正方形像素无畸变针孔：`f=w/(2tan(hfov/2))`，`vfov=2atan(h/(2f))`，主点 `(w/2,h/2)`。投影 `px=w/2+f*Cz/Cx`，`py=h/2-f*Cy/Cx`。实际图像边界采用半开区间 `[0,w)×[0,h)`；裕量边界包含在可行区内。seeker 深度非正或图像外无效；裕量违约仍产生有效测角，reason 标注违约。
+C 轴在 FRD 中为 `(sin t,0,-cos t)`、`(-cos t,0,-sin t)`、`(0,1,0)`。C 坐标分别为深度、图像向上、图像向右。无畸变针孔：`fx=w/(2tan(hfov/2))`，`fy=h/(2tan(vfov/2))`；hfov/vfov 分别来自配置 seeker_fov.horizontal_fov_deg / vertical_fov_deg（完整视场，deg），进入上述三角函数前转换成 rad，主点 `(w/2,h/2)`。投影 `px=w/2+fx*Cz/Cx`，`py=h/2-fy*Cy/Cx`。实际图像边界采用半开区间 `[0,w)×[0,h)`；裕量边界包含在可行区内。seeker 深度非正或图像外无效；裕量违约仍产生有效测角，reason 标注违约。
 
 验收对象为目标中心，不要求居中，也不要求轮廓全部可见。不建模遮挡、畸变或识别。图像相机关闭时，seeker 与约束仍遵循同一虚拟相机模型。
 
@@ -63,3 +63,5 @@ C 轴在 FRD 中为 `(sin t,0,-cos t)`、`(-cos t,0,-sin t)`、`(0,1,0)`。C 坐
 JSON 分开记录 source_stamp_ns/control_stamp_ns、nominal_yaw、selected（计算选用）、candidate（筛选诊断）、executed（实际发布，未发布为 null）。actual_loss 与 solver_failure 分别统计。关闭时 `constraints_checked=false`，`feasible/nominal_feasible/selected_feasible` 为 null，余量为空，不误报可行；保留未限幅公式 `unsaturated`、限幅后 `nominal` 与实际发布 `executed`。未饱和姿态模型只在映射参数一致且未饱和时适用，不预测实际姿态过渡；JSON 序列化异常仅跳过该周期诊断。
 
 启动日志保留 px4_parameters.requested.json、读取运行实值的 px4_parameters.actual.tsv 及 px4_hte.actual.txt；元数据范围不能证明请求的 30 已裁剪为 20/8/4。参数读取不发送解锁或模式命令。离线比较仍为理想积分、无可行候选时终止的数学实验，不模拟 PX4 位置保持闭环。
+
+视频流 video_fov 只决定 Gazebo、CameraInfo 与 PJ 完整画面范围；所有导引头观测及制导约束使用 seeker_fov。叠框直接使用 seeker_fov 投影到 video_fov 图像，不再保留独立参考框参数。两者安装旋转与光心相同。

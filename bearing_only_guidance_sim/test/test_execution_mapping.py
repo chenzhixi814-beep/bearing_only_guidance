@@ -9,11 +9,13 @@ import numpy as np
 import pytest
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from static_constraints import load_limits, nominal
+from static_constraints import nominal
+from algorithm_inputs import fixed_limits as load_limits
 from thrust_calibration import calibrate_x500, G
 from px4_mapping_monitor import read_parameters
 from pn_math import geometry
-from velocity_guidance import Guidance, VelocityGuidance
+from guidance_node import GuidanceNode
+from algorithm_inputs import make_guidance as Guidance
 from test_pn_guidance import feed
 
 
@@ -69,16 +71,16 @@ def test_independent_signs_and_rotations(axis):
     own=4*u;target=2*other
     geo=geometry(r,target-own)
     expected=3*4*(target/20)+2*u
-    assert nominal('pn_truth',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2, legacy_accel_max=100))==pytest.approx(expected)
-    assert nominal('pursuit_truth',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2, legacy_accel_max=100))==pytest.approx(-3*u)
+    assert nominal('pn_truth',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2))==pytest.approx(expected)
+    assert nominal('pursuit_truth',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2))==pytest.approx(-3*u)
     zero=np.zeros(3)
-    assert nominal('parallel_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2, legacy_accel_max=100))==pytest.approx(
-        nominal('pursuit_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2, legacy_accel_max=100)))
+    assert nominal('parallel_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2))==pytest.approx(
+        nominal('pursuit_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2)))
 
 
 def test_explicit_legacy_pn_limit_and_publish_acknowledgement():
     limits=load_limits();limits['accel_max']=20
-    limits['methods']['pn_truth'].update(legacy_forward_accel=12.,legacy_accel_max=20.)
+    limits['methods']['pn_truth'].update(legacy_forward_accel=12.)
     g=Guidance(method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(10.,0.,-10.))
     status,hb,sp,_=g.tick(10**9)
@@ -119,7 +121,7 @@ def test_live_rate_tuning_preserves_mapping_checks(monkeypatch, axis):
 
 @pytest.mark.parametrize('flag,field', [('--speed','speed'),('--pn-gain','gain'),('--pn-forward-accel','forward_accel'),('--pn-accel-max','accel_max')])
 def test_retired_cli_rejected(flag,field):
-    script=Path(__file__).resolve().parents[1]/'scripts/velocity_guidance.py'
+    script=Path(__file__).resolve().parents[1]/'scripts/guidance_node.py'
     result=subprocess.run([sys.executable,str(script),'--target-config','unused','--camera-config','unused',
                            '--guidance-config','unused',flag,'20'],capture_output=True,text=True)
     assert result.returncode==2 and 'retired' in result.stderr and field in result.stderr
@@ -130,8 +132,8 @@ def test_rotation_equivariance():
     rotation=Rotation.from_euler('xyz', [.6,-.4,1.2]).as_matrix()
     r=np.array([15.,-20.,-30.]);own=np.array([5.,2.,-1.]);target=np.array([-3.,4.,2.])
     for method in ('pn_truth','pursuit_truth','parallel_truth'):
-        original=nominal(method,geometry(r,target-own),own,target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2, legacy_forward_accel=2, legacy_accel_max=100))
-        rotated=nominal(method,geometry(rotation@r,rotation@(target-own)),rotation@own,rotation@target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2, legacy_forward_accel=2, legacy_accel_max=100))
+        original=nominal(method,geometry(r,target-own),own,target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2, legacy_forward_accel=2))
+        rotated=nominal(method,geometry(rotation@r,rotation@(target-own)),rotation@own,rotation@target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2, legacy_forward_accel=2))
         assert rotated==pytest.approx(rotation@original)
 
 
@@ -144,7 +146,7 @@ def test_failed_transport_does_not_record_execution():
             if self.fail: raise RuntimeError('transport failed')
     node=SimpleNamespace(guidance=g,outputs=[Output(),Output(),Output(True),Output()],
         get_clock=lambda:SimpleNamespace(now=lambda:SimpleNamespace(nanoseconds=10**9)))
-    with pytest.raises(RuntimeError,match='transport failed'): VelocityGuidance.cycle(node)
+    with pytest.raises(RuntimeError,match='transport failed'): GuidanceNode.cycle(node)
     assert g.selector.previous is None and g.last_publish_time is None
     assert g.constraint_diagnostic['executed'] is None
 
@@ -158,7 +160,7 @@ def test_operator_step_validation(values,valid):
 
 def test_nominal_verification_deadline_holds(monkeypatch):
     import static_constraints as module
-    from camera_up import default_camera
+    from algorithm_inputs import fixed_camera as default_camera
     selector=module.StaticSelector(default_camera(),load_limits(),'static_filter')
     clock=[0.]
     monkeypatch.setattr(module.time,'perf_counter',lambda:clock[0])
@@ -183,7 +185,7 @@ def test_global_fov_switch_requires_boolean(tmp_path,value):
 
 def test_removed_per_method_mode_and_preview_are_rejected(tmp_path):
     from static_constraints import StaticSelector
-    from camera_up import default_camera
+    from algorithm_inputs import fixed_camera as default_camera
     config=load_limits();config['methods']['pn_truth']['constraint_mode']='static_filter'
     path=tmp_path/'guidance.yaml';path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError,match='methods.pn_truth'):
@@ -211,8 +213,8 @@ def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, s
         guidance=g, outputs=outputs, last_reason=None,
         get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
         get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
-        constraint_output=Output(), rate_output=Output(), acceleration_output=Output())
-    VelocityGuidance.cycle(node)
+        constraint_output=Output(), rate_output=Output(), acceleration_output=Output(), acceleration_body_output=Output())
+    GuidanceNode.cycle(node)
     assert g.state == state
     assert outputs[1].messages and outputs[2].messages
     assert not warnings
