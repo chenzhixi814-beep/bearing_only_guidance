@@ -484,40 +484,46 @@
     <DockSplitter count="2" orientation="-" sizes="0.5;0.5">
       <DockSplitter count="3" orientation="|" sizes="0.33333333;0.33333333;0.33333334">
         <DockArea id="d70c0d8c-ab58-4719-9fab-fe0090904539" name="...">
-          <plot id="618063a7-4dac-4833-b7fd-3bf5daa60eb1" line_width="1.0" mode="TimeSeries" style="Lines" title="NED X / North [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+          <plot id="618063a7-4dac-4833-b7fd-3bf5daa60eb1" line_width="1.0" mode="TimeSeries" style="Lines" title="NED X / North [m/s^2] | blue: expected, green: sent, red: actual" tracker_enabled="true">
             <curve topic="/sim/guidance/acceleration_setpoint" field="vector/x" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/guidance/acceleration_command_ned" field="vector/x" color="#2ca02c" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
             <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/x" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
           </plot>
         </DockArea>
         <DockArea id="8e18fdf1-f067-45f6-817d-e01b19dc23f0" name="...">
-          <plot id="d02d85aa-b1e9-4d0f-aaab-666d6b0b32c6" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Y / East [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+          <plot id="d02d85aa-b1e9-4d0f-aaab-666d6b0b32c6" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Y / East [m/s^2] | blue: expected, green: sent, red: actual" tracker_enabled="true">
             <curve topic="/sim/guidance/acceleration_setpoint" field="vector/y" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/guidance/acceleration_command_ned" field="vector/y" color="#2ca02c" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
             <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/y" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
           </plot>
         </DockArea>
         <DockArea id="87928724-ac27-41d5-8a87-7baf50459f70" name="...">
-          <plot id="2e893937-84aa-49cc-b4e3-fde76ea34ef6" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Z / Down [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+          <plot id="2e893937-84aa-49cc-b4e3-fde76ea34ef6" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Z / Down [m/s^2] | blue: expected, green: sent, red: actual" tracker_enabled="true">
             <curve topic="/sim/guidance/acceleration_setpoint" field="vector/z" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/guidance/acceleration_command_ned" field="vector/z" color="#2ca02c" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
             <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/z" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
           </plot>
         </DockArea>
       </DockSplitter>
       <DockSplitter count="3" orientation="|" sizes="0.33333333;0.33333333;0.33333334">
         <DockArea id="c3dc5553-6221-4656-a4cd-2057e68730d4" name="...">
-          <plot id="2e893d81-d8a2-4adc-86f7-274748bee8bb" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD X / Forward [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+          <plot id="2e893d81-d8a2-4adc-86f7-274748bee8bb" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD X / Forward [m/s^2] | blue: expected, green: sent, red: actual" tracker_enabled="true">
             <curve topic="/sim/guidance/acceleration_setpoint_frd" field="vector/x" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/guidance/acceleration_command_frd" field="vector/x" color="#2ca02c" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
             <curve topic="/sim/truth/x500_0/acceleration_frd" field="vector/x" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
           </plot>
         </DockArea>
         <DockArea id="cc5184c0-208d-4749-acf1-5a67703840d2" name="...">
-          <plot id="b5a052a6-fb9f-4107-aa84-1459ae4eca54" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD Y / Right [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+          <plot id="b5a052a6-fb9f-4107-aa84-1459ae4eca54" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD Y / Right [m/s^2] | blue: expected, green: sent, red: actual" tracker_enabled="true">
             <curve topic="/sim/guidance/acceleration_setpoint_frd" field="vector/y" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/guidance/acceleration_command_frd" field="vector/y" color="#2ca02c" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
             <curve topic="/sim/truth/x500_0/acceleration_frd" field="vector/y" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
           </plot>
         </DockArea>
         <DockArea id="89e69faa-1406-4d2a-bb28-3bd482373e05" name="...">
-          <plot id="9121d154-02e5-446d-9ecc-6bfb80be22e0" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD Z / Down [m/s^2] | blue: expected, red: actual" tracker_enabled="true">
+          <plot id="9121d154-02e5-446d-9ecc-6bfb80be22e0" line_width="1.0" mode="TimeSeries" style="Lines" title="FRD Z / Down [m/s^2] | blue: expected, green: sent, red: actual" tracker_enabled="true">
             <curve topic="/sim/guidance/acceleration_setpoint_frd" field="vector/z" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/guidance/acceleration_command_frd" field="vector/z" color="#2ca02c" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
             <curve topic="/sim/truth/x500_0/acceleration_frd" field="vector/z" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
           </plot>
         </DockArea>
@@ -526,7 +532,34 @@
   </Container>
 </Tab>
 <currentTabIndex index="13"/>
-  </tabbed_widget>
+  <Tab containers="1" id="e2458d3c-0ca8-4b1d-9b9e-d0a571cb7730" tab_name="acceleration_feedback">
+  <Container>
+    <DockSplitter count="1" orientation="-" sizes="1">
+      <DockSplitter count="3" orientation="|" sizes="0.33333333;0.33333333;0.33333334">
+        <DockArea id="3dc4b029-2ae5-4bd9-a06a-b6a412f1e956" name="...">
+          <plot id="b6f882d1-b36a-468b-9a13-b0090caf616f" line_width="1.0" mode="TimeSeries" style="Lines" title="NED X / North [m/s^2] | blue: filtered IMU feedback, red: Gazebo truth" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_feedback_ned" field="vector/x" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/x" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="38d7d8ad-4d20-4353-b412-174a6b6f80d9" name="...">
+          <plot id="945bd512-158d-46a2-ac68-75798ebf37f5" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Y / East [m/s^2] | blue: filtered IMU feedback, red: Gazebo truth" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_feedback_ned" field="vector/y" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/y" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+        <DockArea id="493da112-7c94-4fd2-b607-3a40b408e9fe" name="...">
+          <plot id="19af3dce-cce0-465a-a935-9bdb59cb72f1" line_width="1.0" mode="TimeSeries" style="Lines" title="NED Z / Down [m/s^2] | blue: filtered IMU feedback, red: Gazebo truth" tracker_enabled="true">
+            <curve topic="/sim/guidance/acceleration_feedback_ned" field="vector/z" color="#1f77b4" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+            <curve topic="/sim/truth/x500_0/acceleration_ned" field="vector/z" color="#d62728" dataset_source="[stream] Foxglove Bridge" visible="true" markers_visible="true" />
+          </plot>
+        </DockArea>
+      </DockSplitter>
+      </DockSplitter>
+  </Container>
+</Tab>
+
+</tabbed_widget>
   <data_processors>
     <transform api_version="1" backend="luau" id="attitude/estimate/roll_deg" owner_plugin="toolbox-transform-editor">
       <input column="7" dataset_source="[stream] Foxglove Bridge" field="quaternion/w" name="/sim/estimate/x500_0/attitude/quaternion/w" topic="/sim/estimate/x500_0/attitude"/>

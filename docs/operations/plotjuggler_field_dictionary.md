@@ -111,3 +111,14 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 源码入口：[真值物理采样](../../bearing_only_guidance_sim/src/truth_system.cpp)、[真值监视输出](../../bearing_only_guidance_sim/scripts/sim_truth.py)、[导引及预期量](../../bearing_only_guidance_sim/scripts/guidance_node.py)、[PX4 转发](../../bearing_only_guidance_sim/scripts/plot_samples.py)。设计契约见[仿真接口](../design/simulation_interfaces.md)，启动见[包 README](../../bearing_only_guidance_sim/README.md)。
 
 PJ 两份布局的 `acceleration_comparison` 页面：左列 NED、右列 FRD；每列从上到下为 x、y、z 轴，每张图叠加该轴预期加速度（蓝）与实际运动加速度（红），单位 m/s²。
+
+## 加速度跟踪流向
+
+| 变量 / 话题 | 意义、源头与流向 |
+|---|---|
+| `/sim/guidance/acceleration_feedback_ned` | IMU FRD 比力经采样同步姿态旋转、加重力与低通后的 NED 运动加速度；base_link 惯性质心；原测量时间；进入 PI 误差 |
+| `/sim/guidance/acceleration_command_ned` | 导引参考经 PI 与输出约束后的 NED 指令；成功发布 PX4 轨迹后输出；控制时间 |
+| `/sim/guidance/acceleration_command_frd` | 同一已发送指令以有效 PX4 姿态转 FRD；用于显示，不回流控制 |
+| `constraints.acceleration_tracking` | 反馈时间/年龄、采样参考、误差、PI、积分、限幅及反算、提交状态；来自节点跟踪器 |
+
+原导引期望与 Gazebo 实际加速度含义不变。公式与状态处理见 [加速度跟踪设计](../design/acceleration_tracking.md)。

@@ -1,0 +1,37 @@
+accel_max: 5.0
+acceleration_decoupled: false
+acceleration_tracking:
+  command_accel_max: 30.0
+  correction_max: 20.0
+  enabled: false
+  feedback_cutoff_hz: 2.0
+  integral_max: 20.0
+  ki: 0.5
+  kp: 0.15
+default_method: pn_truth
+enable_fov_constraints: false
+jerk_max: 50.0
+methods:
+  parallel_truth:
+    closing_speed: 10.0
+    velocity_gain: 3.0
+  pn_los:
+    gain: 1.0
+    legacy_forward_accel: 5.0
+  pn_truth:
+    closing_speed: 10.0
+    closing_speed_gain: 1.0
+    forward_accel_max: 5.0
+    forward_accel_min: 2.0
+    gain: 1.0
+    legacy_forward_accel: 5.0
+    startup_speed: 2.0
+  pursuit_los:
+    speed: 1.0
+    velocity_gain: 1.0
+  pursuit_truth:
+    speed: 20.0
+    velocity_gain: 3.0
+solver_budget_ratio: 0.9
+solver_maxiter: 40
+yaw_rate_max: 1.5

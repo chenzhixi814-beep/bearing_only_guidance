@@ -1,0 +1,31 @@
+{
+  "tilt_deg": 0.0,
+  "frame_id": "camera_up_optical",
+  "width": 1920,
+  "height": 1080,
+  "rate": 50,
+  "video_fov": {
+    "horizontal_fov_deg": 90,
+    "vertical_fov_deg": 90
+  },
+  "seeker_fov": {
+    "horizontal_fov_deg": 30,
+    "vertical_fov_deg": 20
+  },
+  "near": 0.1,
+  "far": 1000.0,
+  "position_flu_m": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "margin_x": 0.05,
+  "margin_y": 0.05,
+  "gz_image_topic": "/sim/camera/up/image_raw",
+  "gz_info_topic": "/sim/camera/up/camera_info",
+  "body_com_flu_m": [
+    -0.00029842894036323086,
+    -8.382450585389865e-05,
+    -0.18239304981789586
+  ]
+}

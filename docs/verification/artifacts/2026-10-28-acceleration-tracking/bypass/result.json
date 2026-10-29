@@ -1,0 +1,49 @@
+{
+  "method": "pn_truth",
+  "closed_loop": true,
+  "tracking_override": "off",
+  "flight_seconds": 12.0,
+  "ready": true,
+  "valid_estimates": 0,
+  "tracking_samples": 616,
+  "holding_samples": 0,
+  "faults": [],
+  "z_start": -8.545552253723145,
+  "z_end": -60.57903289794922,
+  "velocity_end": [
+    2.5073845386505127,
+    -9.849891662597656,
+    3.177701234817505
+  ],
+  "test_parameter_overrides": {
+    "COM_RC_IN_MODE": 4,
+    "NAV_DLL_ACT": 0
+  },
+  "state_transitions": [
+    {
+      "state": "preview",
+      "reason": "missing or stale truth/control mode",
+      "stamp_ns": 228000000
+    },
+    {
+      "state": "tracking",
+      "reason": "acceleration Offboard active (pn_truth)",
+      "stamp_ns": 18660000000
+    },
+    {
+      "state": "preview",
+      "reason": "ready: switch to Offboard using the mode switch",
+      "stamp_ns": 30980000000
+    }
+  ],
+  "estimate_status_counts": {
+    "0": 0,
+    "1": 1455,
+    "2": 6,
+    "3": 0,
+    "4": 193,
+    "5": 4,
+    "6": 0
+  },
+  "launch_returncode": 0
+}

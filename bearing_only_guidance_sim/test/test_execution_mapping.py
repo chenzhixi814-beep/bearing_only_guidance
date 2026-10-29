@@ -213,6 +213,7 @@ def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, s
         guidance=g, outputs=outputs, last_reason=None,
         get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
         get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
+        preview_attitudes=[], feedback_publisher=Output(), command_publisher=Output(), command_body_publisher=Output(),
         constraint_output=Output(), rate_output=Output(), acceleration_output=Output(), acceleration_body_output=Output())
     GuidanceNode.cycle(node)
     assert g.state == state

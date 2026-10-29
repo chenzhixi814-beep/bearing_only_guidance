@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
-from bearing_only_guidance_msgs.msg import LosEstimate,GuidanceStatus
+from bearing_only_guidance_msgs.msg import LosEstimate,GuidanceStatus,TruthSnapshot
 from px4_msgs.msg import VehicleLocalPosition,VehicleGlobalPosition,VehicleCommand,VehicleControlMode
 from std_msgs.msg import String
 import argparse
@@ -20,6 +20,8 @@ def main():
     parser.add_argument('method', choices=['pursuit_los','pn_los','pn_truth'])
     parser.add_argument('output', type=Path)
     parser.add_argument('--loss-recovery', action='store_true')
+    parser.add_argument('--tracking', choices=['on', 'off'], help='override only acceleration_tracking.enabled for an isolated comparison')
+    parser.add_argument('--flight-seconds', type=float, default=5.)
     args=parser.parse_args()
     method=args.method
     loss_recovery=args.loss_recovery
@@ -30,11 +32,23 @@ def main():
     config=yaml.safe_load((base/'config/targets.yaml').read_text());config['tracked_target']='target_point';config['targets']['target_point']['position']={'x':60,'y':0,'z':60}
     (out/'targets.yaml').write_text(yaml.safe_dump(config))
     limits=yaml.safe_load((base/'config/guidance.yaml').read_text());limits['enable_fov_constraints']=loss_recovery
+    if args.tracking is not None:
+        limits['acceleration_tracking']['enabled'] = args.tracking == 'on'
     (out/'guidance.yaml').write_text(yaml.safe_dump(limits))
     rclpy.init();node=rclpy.create_node('los_flight_probe',parameter_overrides=[rclpy.parameter.Parameter('use_sim_time',value=True)])
     samples={k:[] for k in ('estimate','status','local','global','mode','constraints')}
     for kind,topic,key in ((LosEstimate,'/sim/guidance/los_estimate','estimate'),(GuidanceStatus,'/sim/guidance/status','status'),(VehicleLocalPosition,'/fmu/out/vehicle_local_position_v1','local'),(VehicleGlobalPosition,'/fmu/out/vehicle_global_position','global'),(VehicleControlMode,'/fmu/out/vehicle_control_mode','mode'),(String,'/sim/guidance/constraints','constraints')):
         node.create_subscription(kind,topic,samples[key].append,qos_profile_sensor_data)
+    truth_samples=[]
+    def truth(msg):
+        target=msg.target_point
+        if not (msg.x500_valid and msg.target_point_valid):return
+        truth_samples.append(dict(stamp_ns=msg.header.stamp.sec*10**9+msg.header.stamp.nanosec,
+            run_id=msg.run_id, epoch=msg.epoch,
+            relative_position=[getattr(target.pose.position,a)-getattr(msg.x500.pose.position,a) for a in 'xyz'],
+            relative_velocity=[getattr(target.twist.linear,a)-getattr(msg.x500.twist.linear,a) for a in 'xyz'],
+            acceleration=[getattr(msg.x500.acceleration.linear,a) for a in 'xyz']))
+    node.create_subscription(TruthSnapshot,'/sim/truth/snapshot',truth,10)
     pub=node.create_publisher(VehicleCommand,'/fmu/in/vehicle_command',10)
     def spin(sec):
         end=time.monotonic()+sec
@@ -52,7 +66,7 @@ def main():
         pub.publish(m);spin(.3)
     logpath=out/'launch.log';log=logpath.open('w')
     proc=subprocess.Popen(['ros2','launch','bearing_only_guidance_sim','sitl.launch.py','world:=default','enable_gui:=false','enable_qgc:=false','enable_bridge:=false','enable_camera:=false','enable_guidance:=true','guidance_method:='+method,'target_config:='+str(out/'targets.yaml'),'guidance_config:='+str(out/'guidance.yaml')],stdout=log,stderr=log,start_new_session=True)
-    report={'method':method,'closed_loop':False}
+    report={'method':method,'closed_loop':False, 'tracking_override':args.tracking, 'flight_seconds':args.flight_seconds}
     try:
         assert wait(lambda: samples['status'] and samples['status'][-1].ready and (method.endswith('_truth') or (samples['estimate'] and samples['estimate'][-1].rate_valid)),100), 'no ready estimator'
         print('READY',method,flush=True)
@@ -81,7 +95,7 @@ def main():
             assert wait(lambda:samples['status'][-1].state=='tracking',8), 'no automatic recovery'
             report['loss_recovery']=True
         start=node.get_clock().now().nanoseconds;z0=samples['local'][-1].z
-        assert wait(lambda:node.get_clock().now().nanoseconds-start>=5_000_000_000,15)
+        assert wait(lambda:node.get_clock().now().nanoseconds-start>=args.flight_seconds*1e9,max(15.,args.flight_seconds*3))
         active=[s for s in samples['status'] if s.setpoint_published]
         report.update(closed_loop=True,tracking_samples=sum(s.state=='tracking' for s in active),holding_samples=sum(s.state=='holding' for s in active),faults=[s.reason for s in samples['status'] if s.offboard_active and s.state=='fault'],z_start=z0,z_end=samples['local'][-1].z,velocity_end=[samples['local'][-1].vx,samples['local'][-1].vy,samples['local'][-1].vz])
         command(21)
@@ -102,6 +116,8 @@ def main():
             try:proc.wait(timeout=20)
             except subprocess.TimeoutExpired:os.killpg(proc.pid,signal.SIGKILL);proc.wait()
         report['launch_returncode']=proc.returncode
+        with (out/'truth.jsonl').open('w') as f:
+            for m in truth_samples:f.write(json.dumps(m)+'\n')
         (out/'result.json').write_text(json.dumps(report,indent=2)+'\n')
         with (out/'constraints.jsonl').open('w') as f:
             for m in samples['constraints']:f.write(m.data+'\n')

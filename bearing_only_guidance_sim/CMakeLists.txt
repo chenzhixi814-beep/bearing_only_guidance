@@ -46,6 +46,7 @@ install(CODE
 )
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_acceleration_tracking test/test_acceleration_tracking.py)
   ament_add_pytest_test(test_configuration_contract test/test_configuration_contract.py)
   ament_add_pytest_test(test_static_constraints test/test_static_constraints.py)
   ament_add_pytest_test(test_vehicle_performance test/test_vehicle_performance.py)

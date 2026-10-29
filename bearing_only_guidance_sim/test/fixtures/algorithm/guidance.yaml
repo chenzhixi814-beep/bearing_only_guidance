@@ -29,3 +29,13 @@ yaw_rate_max: 1.5
 # Fraction of nominal guidance period; 0.9 * 20 ms = 18 ms wall-clock acceptance budget.
 solver_budget_ratio: 0.9
 solver_maxiter: 40
+
+# PI tracking: NED motion acceleration at base_link COM. Restart to apply.
+acceleration_tracking:
+  enabled: false
+  kp: 0.15                 # dimensionless, same gain on all axes
+  ki: 0.5                  # 1/s, integral error gain
+  feedback_cutoff_hz: 2.0   # Hz, first order IMU motion-acceleration low pass
+  correction_max: 20.0     # m/s^2, total PI correction norm
+  integral_max: 20.0       # m/s^2, integral correction norm
+  command_accel_max: 30.0  # m/s^2, sent command norm; guidance accel_max remains separate

@@ -1,0 +1,35 @@
+{
+  "source": "launch_session_resolved_files",
+  "files": [
+    {
+      "path": "camera.resolved.json",
+      "sha256": "12063a169660fbe321852e7ff6bde296d45a889d87882898658d7aab3a254b97"
+    },
+    {
+      "path": "camera.resolved.yaml",
+      "sha256": "8d6294e657abc60a816d28666152a480a469fe96e2724503fe643dc7d37cbf6b"
+    },
+    {
+      "path": "guidance.resolved.yaml",
+      "sha256": "a3ed3ea5a28cb921e9fd4a0a529af926ca5e4a33891ef5a5c2890747ddd62fc7"
+    },
+    {
+      "path": "launch.resolved.json",
+      "sha256": "2d69e0c7f8b6f1de76ba9eac1b15d788d858e2fadd5062a8d0db96937f4e00dc"
+    },
+    {
+      "path": "los_estimator.resolved.yaml",
+      "sha256": "095bcf5a957b4ca5f28f00df19f643d0ba6acee8671f8acd36ceb5dd2b2c98eb"
+    },
+    {
+      "path": "targets.resolved.yaml",
+      "sha256": "6dfaa72b9dfccafd6c203a30fea5780dd31d6783380927f0fbedc97ad3e37df9"
+    },
+    {
+      "path": "vehicle_performance.resolved.json",
+      "sha256": "902552ed7cb8a4d65e7c0ffe33e306a009b3735e3fd2f60ea0a327f1cea9ab6c"
+    }
+  ],
+  "complete": true,
+  "missing": []
+}

@@ -562,3 +562,11 @@ camera_up.yaml 中两组参数都是完整视场角，单位 deg：
 用户配置检查当前值是否正确生效；算法回归使用 `test/fixtures/algorithm/` 中的固定输入，不跟随日常调参。飞行记录必须提供实际会话目录 `--session-dir`，保存解析配置及校验摘要。详见[配置测试与评价说明](../docs/operations/configuration_testing.md)。
 
 求解预算使用 `solver_budget_ratio`（无单位，范围 `(0, 1]`），乘以代码中的名义制导周期 `GUIDANCE_PERIOD_S`。当前 50 Hz、周期 20 ms，默认比例 0.9 对应 18 ms 墙钟接受预算；不随实际发布延迟增长，也不保证硬实时返回。该预算仅在开启约束筛选时使用。旧 `solver_budget_ms` 配置需改成比例；源码修改后重建并重启。`solver_maxiter` 仍独立限制最多迭代次数。详见[验证说明](../docs/verification/2026-10-28-solver-budget.md)。
+
+### 加速度反馈跟踪
+
+新会话默认启用 `config/guidance.yaml` 的 `acceleration_tracking`。构建后按原命令启动；确认 `/sim/guidance/status` 的 ready 及 `/sim/guidance/acceleration_feedback_ned`，人工解锁/切 Offboard 后再查看 `acceleration_command_ned`。未解锁时不应有发送指令向量。旁路比较只将 `acceleration_tracking.enabled` 改为 false 后启动新会话；已有进程不热更新。
+
+PI 前的导引期望仍受 `accel_max` 限制，发送指令使用独立上限，并复核机体限制及启用的视场约束。反馈故障阻止接管或锁定退出；初始增益尚待飞行标定。参数语义、时间同步、监视话题与验证边界见 [设计文档](../docs/design/acceleration_tracking.md)。
+
+PJ 尚未接管时请加载 `plotjuggler/IMU_Data_startup.pj4.xml` 或 `IMU_Data_camera_up_startup.pj4.xml`。原完整布局中的六条发送指令曲线在 armed + Offboard 成功发送轨迹前没有样本，会触发 Missing curves；此时点 Cancel，再加载启动布局。获得实际指令数据后再切回完整布局，详见 [布局加载说明](../plotjuggler/README.md)。这只影响显示，无需构建或重启仿真。

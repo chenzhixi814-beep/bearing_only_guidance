@@ -1,0 +1,27 @@
+targets:
+  target_drone:
+    motion:
+      circle:
+        radius: 2
+      line:
+        direction:
+          x: 1
+          y: 0
+        length: 40
+      mode: sine
+      scenario:
+        amplitude: 50
+        route_offset: 0
+        start_distance: 200
+        wavelength: 200
+      speed: 10
+    position:
+      x: 200
+      y: 0
+      z: 50
+  target_point:
+    position:
+      x: 60
+      y: 0
+      z: 60
+tracked_target: target_point

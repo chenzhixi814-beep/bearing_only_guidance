@@ -254,6 +254,10 @@ def _start_session(context):
             raise RuntimeError('calibrated hover thrust is outside configured thrust bounds')
     final_base = (overlay / 'x500_base/model.sdf' if enable_camera or acceleration_experiment
                   else px4_dir / 'Tools/simulation/gz/models/x500_base/model.sdf')
+    if enable_guidance and limits['acceleration_tracking']['enabled']:
+        from acceleration_tracking import verify_sensor_origin
+        (run_dir / 'acceleration_tracking_origin.json').write_text(
+            json.dumps(verify_sensor_origin(final_base), indent=2))
     camera_config = resolve_camera_geometry(camera_config, final_base)
     Path(camera_path).write_text(yaml.safe_dump(camera_config))
     (run_dir / 'camera.resolved.json').write_text(json.dumps(camera_config, indent=2))

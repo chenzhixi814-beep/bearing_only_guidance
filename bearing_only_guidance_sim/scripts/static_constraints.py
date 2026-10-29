@@ -99,9 +99,13 @@ def load_limits(path=None, vehicle=None):
             raise ValueError(f'{name} must be boolean')
     if type(config.get('solver_maxiter')) is not int or config['solver_maxiter'] <= 0:
         raise ValueError('solver_maxiter must be a positive integer')
-    allowed = {*positive, 'solver_maxiter', 'acceleration_decoupled', 'methods', 'default_method', 'thrust_calibration', 'enable_fov_constraints'}
+    allowed = {*positive, 'solver_maxiter', 'acceleration_decoupled', 'methods', 'default_method', 'thrust_calibration', 'enable_fov_constraints', 'acceleration_tracking'}
     if set(config) - allowed:
         raise ValueError(f'unknown guidance fields: {sorted(set(config)-allowed)}')
+    from acceleration_tracking import validate_config
+    validate_config(config.get('acceleration_tracking'))
+    if config['acceleration_tracking']['enabled'] and config['acceleration_tracking']['command_accel_max'] < config['accel_max']:
+        raise ValueError('command_accel_max must cover accel_max')
     methods = config.get('methods', {})
     if not isinstance(methods, dict):
         raise ValueError('methods must be a mapping')

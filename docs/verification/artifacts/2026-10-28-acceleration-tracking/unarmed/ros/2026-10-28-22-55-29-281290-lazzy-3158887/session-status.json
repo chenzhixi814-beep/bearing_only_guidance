@@ -1,0 +1,18 @@
+{
+  "status": "running",
+  "clean_shutdown": false,
+  "first_failure": null,
+  "component_exits": [
+    {
+      "component": "world system attachment",
+      "returncode": 0,
+      "during_shutdown": false
+    },
+    {
+      "component": "target_drone creation",
+      "returncode": 0,
+      "during_shutdown": false
+    }
+  ],
+  "shutdown_errors": []
+}

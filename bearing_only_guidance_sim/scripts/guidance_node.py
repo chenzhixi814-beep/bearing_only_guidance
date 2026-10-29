@@ -16,12 +16,13 @@ from geometry_msgs.msg import Vector3Stamped
 from std_msgs.msg import String
 from bearing_only_guidance_msgs.msg import GuidanceStatus, TruthSnapshot, LosRateNed, LosEstimate
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode
-from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude
+from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude, SensorCombined
 from target_config import load_target_config
 from pn_math import geometry, acceleration_legacy, validate_parameters, validate_legacy_parameters
 from camera_up import CameraModel, load_camera_config, default_camera
 from static_constraints import GUIDANCE_PERIOD_S, Selection, StaticSelector, load_limits, nominal, acceleration_attitude, attitude_quaternion
 from guidance_math import yaw, rotate
+from acceleration_tracking import AccelerationTracking
 
 
 def stamp_ns(stamp):
@@ -104,12 +105,17 @@ class Guidance:
         self.estimate_segment = None
         self.input_wait = None
         self.local_reset = None
+        self.tracking = AccelerationTracking(self.limits['acceleration_tracking'])
+        self.tracking_enabled = self.tracking.config['enabled']
+        self.feedback_output = self.command_output = None
+        self.previous_engaged = False
 
     def invalidate(self, reason):
         """清空输入与准备状态；Offboard 中故障需人工切出后才允许重新接管。"""
         self.locked |= self.active or bool(self.method.endswith('_truth') and self.mode and self.mode.flag_control_offboard_enabled)
         self.truth_history.clear()
         self.estimates.clear()
+        self.tracking.reset()
         self.clear_execution()
         self.seen_visible = False
         self.truth_time = None
@@ -179,10 +185,10 @@ class Guidance:
         valid = msg.xy_valid and msg.z_valid and all(math.isfinite(v) for v in (msg.x, msg.y, msg.z, msg.heading))
         if self.method.endswith('_los'):
             valid = valid and msg.v_xy_valid and msg.v_z_valid and all(math.isfinite(v) for v in (msg.vx, msg.vy, msg.vz))
-            reset = (msg.xy_reset_counter, msg.z_reset_counter, msg.vxy_reset_counter, msg.vz_reset_counter, msg.heading_reset_counter)
-            if self.local_reset is not None and reset != self.local_reset:
-                self.invalidate('local estimator reset')
-            self.local_reset = reset
+        reset = (msg.xy_reset_counter, msg.z_reset_counter, msg.vxy_reset_counter, msg.vz_reset_counter, msg.heading_reset_counter)
+        if self.local_reset is not None and reset != self.local_reset:
+            self.invalidate('local estimator reset')
+        self.local_reset = reset
         if not valid:
             self.invalidate('invalid local estimate')
             return
@@ -190,6 +196,25 @@ class Guidance:
             self.invalidate('velocity time moved backward')
         self.local = msg
         self.local_history.append(msg)
+
+    def attitude(self, msg):
+        if self.tracking_enabled:
+            try:
+                self.tracking.attitude(msg)
+            except ValueError as exc:
+                self.invalidate(str(exc))
+                self.tracking.error = str(exc)
+                self.tracking.attitude_reset = msg.quat_reset_counter
+
+    def sensor(self, msg):
+        if self.tracking_enabled:
+            try:
+                self.tracking.sensor(msg)
+                self.tracking.error = None
+            except ValueError as exc:
+                self.invalidate(str(exc))
+                self.tracking.error = str(exc)
+                self.tracking.calibration = msg.accel_calibration_count
 
     def control_mode(self, msg):
         """缓存 PX4 模式和 armed 状态，作为是否允许发送轨迹指令的依据。"""
@@ -215,6 +240,11 @@ class Guidance:
         # 只使用时间戳 <= now 的样本，未来样本留待后续周期处理。
         local = next((m for m in reversed(self.local_history) if m.timestamp_sample*1000 <= now), None)
         mode = next((m for m in reversed(self.mode_history) if m.timestamp*1000 <= now), None)
+        engaged = bool(mode and mode.flag_control_offboard_enabled and mode.flag_armed)
+        if self.previous_engaged and not engaged:
+            self.tracking.reset()
+            self.since = None
+        self.previous_engaged = engaged
         if mode and not mode.flag_control_offboard_enabled:
             self.locked = False
         if mode and not (mode.flag_control_offboard_enabled and mode.flag_armed):
@@ -233,6 +263,11 @@ class Guidance:
         self.diagnostic = self.acceleration_preview = None
         self.preview_attitude = None
         self.constraint_diagnostic = None
+        self.feedback_output = self.command_output = None
+        feedback_reason = self.tracking.update(now) if self.tracking_enabled else None
+        if self.tracking_enabled and feedback_reason is None:
+            self.feedback_output = vector(self.tracking.feedback_stamp, self.tracking.feedback)
+        self.feedback_reason = feedback_reason
         # Truth-only diagnostic, stamped at the snapshot time.
         if truth:
             self.diagnostic = LosRateNed()
@@ -257,6 +292,12 @@ class Guidance:
         status.reason = reason
         status.state = self.state
         if self.constraint_diagnostic is not None:
+            tracking_diagnostic = (self.tracking.diagnostic or {}) if self.tracking_enabled else {}
+            tracking_diagnostic.update(enabled=self.tracking_enabled,
+                feedback_reason=self.feedback_reason,
+                feedback_stamp_ns=self.tracking.feedback_stamp,
+                feedback_age_s=None if self.tracking.feedback_stamp is None else (now-self.tracking.feedback_stamp)/1e9)
+            self.constraint_diagnostic['acceleration_tracking'] = tracking_diagnostic
             self.constraint_diagnostic['state'] = status.state
             self.constraint_diagnostic['execution_reason'] = reason
             self.constraint_diagnostic['cycle_compute_ms'] = (time.perf_counter()-compute_start)*1000
@@ -351,11 +392,31 @@ class Guidance:
                 self.last_acceleration_time = None
                 dt = GUIDANCE_PERIOD_S
             if self.enable_fov_constraints:
-                sight = (tuple(v*inputs.distance for v in inputs.geo[0])
+                constraint_sight = (tuple(v*inputs.distance for v in inputs.geo[0])
                          if self.selector.position_input else inputs.geo[0])
-                selection = self.selector.select((*raw, heading), sight, inputs.own_velocity, dt if dt > 0 else GUIDANCE_PERIOD_S)
+                selection = self.selector.select((*raw, heading), constraint_sight, inputs.own_velocity, dt if dt > 0 else GUIDANCE_PERIOD_S)
             else:
                 selection = Selection((*raw, heading), 'constraints bypassed', None, False, 0., {})
+            guidance_reference = selection.command
+            if self.tracking_enabled and selection.command is not None and self.feedback_reason is None:
+                reference = selection.command[:3]
+                self.tracking.reference(now, reference)
+                command = self.tracking.propose(now, reference, selection.command[3], self.limits,
+                    bool(status.offboard_active and (not self.enable_fov_constraints or actual['visible'])))
+                final = (*command, selection.command[3])
+                if self.enable_fov_constraints:
+                    # Final execution uses its own acceleration envelope, with all
+                    # original FOV/speed/jerk/yaw checks retained.
+                    verifier = StaticSelector(self.camera,
+                        dict(self.limits, accel_max=self.tracking.config['command_accel_max']),
+                        'static_filter', position_input=self.selector.position_input)
+                    verifier.previous = self.selector.previous
+                    ok, checks = verifier.verify(final, constraint_sight, inputs.own_velocity, dt if dt > 0 else GUIDANCE_PERIOD_S)
+                    selection = Selection(final if ok else None,
+                        'tracking final verified' if ok else 'tracking final constraints failed',
+                        ok, True, selection.elapsed_ms, checks)
+                else:
+                    selection = Selection(final, 'tracking command limited', None, True, selection.elapsed_ms, {})
             self.preview_attitude = inputs.attitude
             self.acceleration_preview = vector(now, raw)
             desired = candidate_projection = None
@@ -366,7 +427,7 @@ class Guidance:
                     desired = self.project_input(inputs.geo[0], attitude_quaternion(matrix), inputs.distance)
                 except ValueError:
                     pass
-                self.acceleration_preview = vector(now, selection.command[:3])
+                self.acceleration_preview = vector(now, guidance_reference[:3])
             if selection.candidate is not None:
                 matrix, _, _ = acceleration_attitude(selection.candidate[:3], selection.candidate[3], self.limits)
                 candidate_projection = self.project_input(inputs.geo[0], attitude_quaternion(matrix), inputs.distance)
@@ -396,7 +457,7 @@ class Guidance:
                 actual_loss=not actual['visible'],
                 solver_failure=self.selector.mode!='off' and not selection.feasible)
         status.observation_age = (now-inputs.stamp)/1e9 if inputs else math.nan
-        reason = None
+        reason = self.feedback_reason
         if (not inputs and self.input_wait is None) or not mode or now-mode.timestamp*1000 > 600_000_000:
             reason = self.fault if self.method.endswith('_los') and not inputs and self.input_wait is None else 'missing or stale truth/control mode'
         elif self.last_publish_time is not None and now-self.last_publish_time > 100_000_000:
@@ -445,6 +506,7 @@ class Guidance:
                     self.hold = ((local.x, local.y, local.z), local.heading)
                 hb.acceleration = False
                 hb.position = True
+                self.tracking.clear_control()
                 self.state, reason = 'holding', holding_reason
             else:
                 self.hold = None
@@ -463,6 +525,7 @@ class Guidance:
                 # Publication is acknowledged by the ROS transport after publish() returns.
                 self.active = status.setpoint_published = True
         if self.constraint_diagnostic is not None:
+            self.constraint_diagnostic['acceleration_tracking'] = self.tracking.diagnostic if self.tracking_enabled else {'enabled': False}
             self.constraint_diagnostic.update(state=self.state, execution_reason=reason, executed=None)
         return hb, sp, sight, reason
 
@@ -477,6 +540,9 @@ class Guidance:
                 acceleration=list(map(float, setpoint.acceleration)) if self.state == 'tracking' else None,
                 yaw=float(setpoint.yaw))
         if self.state == 'tracking':
+            if self.tracking_enabled:
+                self.tracking.commit(setpoint.acceleration)
+            self.command_output = vector(now, setpoint.acceleration)
             self.selector.record_execution((*map(float, setpoint.acceleration), float(setpoint.yaw)))
             self.last_acceleration_time = now
 
@@ -505,7 +571,11 @@ class GuidanceNode(Node):
             (Vector3Stamped, '/sim/guidance/los_ned'))]
         self.preview_attitudes = deque(maxlen=100)
         self.create_subscription(VehicleAttitude, '/fmu/out/vehicle_attitude',
-                                 self.preview_attitudes.append, qos_profile_sensor_data)
+                                 self.on_attitude, qos_profile_sensor_data)
+        self.create_subscription(SensorCombined, '/fmu/out/sensor_combined', self.guidance.sensor, qos_profile_sensor_data)
+        self.feedback_publisher = self.create_publisher(Vector3Stamped, '/sim/guidance/acceleration_feedback_ned', 10)
+        self.command_publisher = self.create_publisher(Vector3Stamped, '/sim/guidance/acceleration_command_ned', 10)
+        self.command_body_publisher = self.create_publisher(Vector3Stamped, '/sim/guidance/acceleration_command_frd', 10)
         self.acceleration_body_output = self.create_publisher(
             Vector3Stamped, '/sim/guidance/acceleration_setpoint_frd', 10)
         self.acceleration_output = self.create_publisher(Vector3Stamped, '/sim/guidance/acceleration_setpoint', 10)
@@ -522,6 +592,10 @@ class GuidanceNode(Node):
         self.last_reason = None
         self.create_timer(GUIDANCE_PERIOD_S, self.cycle)
 
+    def on_attitude(self, msg):
+        self.preview_attitudes.append(msg)
+        self.guidance.attitude(msg)
+
     def cycle(self):
         """每个定时周期读取仿真时间、计算消息并发布；相同状态原因只记录一次。"""
         now = self.get_clock().now().nanoseconds
@@ -532,6 +606,24 @@ class GuidanceNode(Node):
                 output.publish(msg)
                 if output is self.outputs[2]:
                     self.guidance.published(msg)
+        feedback = self.guidance.feedback_output
+        if feedback is not None:
+            self.feedback_publisher.publish(feedback)
+        command = self.guidance.command_output
+        if command is not None:
+            self.command_publisher.publish(command)
+            attitude = next((a for a in reversed(self.preview_attitudes)
+                             if 0 <= now-a.timestamp_sample*1000 <= 100_000_000), None)
+            if attitude is not None:
+                try:
+                    q = attitude.q
+                    body = rotate((q[0], -q[1], -q[2], -q[3]),
+                        (command.vector.x, command.vector.y, command.vector.z))
+                    msg = vector(now, body)
+                    msg.header.frame_id = 'base_link_frd'
+                    self.command_body_publisher.publish(msg)
+                except ValueError:
+                    pass
         # 输入有效时，手动阶段也发布期望速度预览供 PlotJuggler 绘图。
         # 预览不是发给 PX4 的控制消息；实际轨迹仍受对应执行门控限制。
         if self.guidance.constraint_diagnostic is not None:
