@@ -16,3 +16,7 @@
 
 # Temporary simulation recordings; keep summaries and verification reports.
 /docs/verification/artifacts/**/rosbag/
+
+# Raw 2026-10-29 trial archives (generated models, PX4 rootfs, ULog, JSONL)
+# stay local; the dated verification report documents how to reproduce them.
+/docs/verification/artifacts/2026-10-29-offboard-feedback/
