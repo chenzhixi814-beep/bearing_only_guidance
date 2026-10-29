@@ -170,7 +170,7 @@ def _start_session(context):
         raise RuntimeError("qgc_display_backend must be 'auto', 'wayland', or 'xcb'")
     if not foxglove_port.isdecimal() or not 1 <= int(foxglove_port) <= 65535:
         raise RuntimeError('foxglove_port must be a TCP port from 1 to 65535')
-    camera_config = load_camera_config(package_share / 'config/camera_up.yaml')
+    camera_config = load_camera_config(LaunchConfiguration('camera_config').perform(context))
     camera_tilt = math.radians(camera_config['tilt_deg'])
     qw, qx, qy, qz = camera_optical_quaternion(camera_tilt)
     run_dir = Path(launch_config.log_dir)
@@ -427,9 +427,13 @@ def _start_session(context):
         output='both',
     )
     selected_target = target if tracked_target == 'target_point' else drone
+    release_gate = LaunchConfiguration('target_release_gate').perform(context)
+    if release_gate not in ('true', 'false'):
+        raise RuntimeError("target_release_gate must be 'true' or 'false'")
     world_system = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/load_world_system.py'),
-             world, target_config_path, '--world-timeout', world_timeout], output='both')
+             world, target_config_path, '--world-timeout', world_timeout]
+            + (['--release-gate'] if release_gate == 'true' else []), output='both')
     truth = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py'), target_config_path],
         output='both',
@@ -569,6 +573,12 @@ def generate_launch_description():
         DeclareLaunchArgument('target_path', default_value='', description='Drone path: straight or sine'),
         DeclareLaunchArgument('target_route_offset', default_value='',
                               description='Route centerline north of fixed takeoff origin: 0 or 400 m'),
+        DeclareLaunchArgument('target_release_gate', default_value='false',
+                              description='Hold target_drone at phase 0 until /sim/target/release'),
+        DeclareLaunchArgument('camera_config',
+                              default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim'))
+                                               / 'config/camera_up.yaml'),
+                              description='Camera YAML; use camera_forward_validation.yaml for FOV-on validation'),
         DeclareLaunchArgument('enable_qgc', default_value='true'),
         DeclareLaunchArgument('enable_bridge', default_value='true'),
         DeclareLaunchArgument('enable_gui', default_value='true'),

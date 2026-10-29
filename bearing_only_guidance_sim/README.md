@@ -463,6 +463,21 @@ MCAP 消息、解析 ULog，导出 CSV、曲线、结果及 SHA-256 清单；响
 `--response`，首次接近起点可用 `--active-start-ns` 指定或从记录器汇总自动读取。
 原始数据可读不等于飞行通过；工具不会自动标记性能或精度验收通过。
 
+### 调参 campaign（工具就绪，未执行飞行）
+
+PN 与加速度反馈的调参协议见 [PN 调参协议](../docs/design/pn_tuning_protocol.md)，冻结的工况/网格/门限见
+[campaign.json](../docs/verification/2026-10-29-pn-tuning/campaign.json)。`manual_los_flight.py`
+新增移动目标与固定接管参数：`--target target_drone --target-path straight|sine --target-speed 10|20
+--target-start-distance 200 --target-amplitude 50 --target-wavelength 200 --target-route-offset 0
+--release-gate --takeover-*`；`--release-gate` 需要 `target_release_gate:=true`，目标在
+`/sim/target/release` 前保持 phase 0。`--camera-config` 选择相机 YAML；constraint-on 验证使用
+`config/camera_forward_validation.yaml`（前视，验证专用），默认仍是 `camera_up.yaml`。
+
+损失为 `0.7*(脱靶量/d_ref)+0.3*(接近时间/t_ref)`，尺度在律 A/B 后由 3 次直线 baseline 中位数冻结；
+无 crossing 标记 invalid。`vehicle_bounds.py` 从质量/惯量/推力/阻力生成物理边界；`analyze_tuning_campaign.py`
+读取 manifest、拒绝哈希不一致/配对不足/无 crossing 的 trial，并输出 70/30 汇总与判决。原始 trial
+放在 `experiment_data/`，不提交。**当前只完成工具与协议，尚未执行调参飞行。**
+
 ## 日志与常见问题
 
 每次启动的 ROS 会话日志目录会显示在终端输出中，包含：

@@ -62,6 +62,19 @@ def analyze(directory):
     def slope(values):
         return np.polyfit(seconds,values,1)[0].tolist() if np.ptp(seconds)>0 else None
     crossing=approach.result().get('crossing_ns')
+    takeover_ns=paired[0][0]['control_stamp_ns']
+    first_approach_seconds=None if crossing is None else (crossing-takeover_ns)/1e9
+    approach_result=approach.result()
+    sampled=(approach_result.get('sampled_minimum') or {}).get('range_m')
+    interpolated=(approach_result.get('interpolated_minimum') or {}).get('range_m')
+    miss_estimator=('linear_relative_position_chord' if interpolated is not None else
+                    'sampled' if sampled is not None else None)
+    status_path=directory/'status.jsonl'
+    tracking_states=None
+    if status_path.exists():
+        states=[json.loads(line).get('state') for line in status_path.read_text().splitlines()
+                if line.strip()]
+        tracking_states={state: states.count(state) for state in sorted(set(states)) if state}
     first=np.array([r['control_stamp_ns'] for r,_ in paired]) <= (crossing or rows[-1]['control_stamp_ns'])
     first_window=dict(samples=int(first.sum()),
         rmse_ned=np.sqrt(np.mean(error[first]**2,axis=0)).tolist(),
@@ -71,11 +84,16 @@ def analyze(directory):
             for d,keep in zip(tracking,first) if keep])),
         actual_loss_fraction=float(np.mean([r['actual_loss'] for (r,_),keep in zip(paired,first) if keep])))
     return dict(directory=str(directory),algorithm=rows[0]['method'],sample_pairs=len(paired),
-        simulation_start_ns=rows[0]['control_stamp_ns'], simulation_end_ns=rows[-1]['control_stamp_ns'],
+        truth_pair_fraction=len(paired)/len(rows),
+        takeover_ns=takeover_ns, simulation_start_ns=rows[0]['control_stamp_ns'],
+        simulation_end_ns=rows[-1]['control_stamp_ns'],
         truth_match_max_ms=20, rmse_ned=np.sqrt(np.mean(error**2,axis=0)).tolist(),
         error_trend_ned_m_s3=slope(error),correction_trend_ned_m_s3=slope(sent-reference),
         feedback_truth_at_sample=feedback_report,
         first_approach_window=first_window,
+        first_approach_seconds=first_approach_seconds,
+        miss_sampled_m=sampled, miss_interpolated_m=interpolated,
+        miss_estimator=miss_estimator, tracking_states=tracking_states,
         limit_reason_fractions={reason:float(np.mean([reason in d.get('limit_reasons',[]) for d in tracking]))
             for reason in sorted({reason for d in tracking for reason in d.get('limit_reasons',[])})},
         final_2s_bias_ned=np.mean(error[tail],axis=0).tolist(),

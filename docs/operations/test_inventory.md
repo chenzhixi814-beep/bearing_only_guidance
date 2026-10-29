@@ -17,9 +17,9 @@
 
 | 测试文件 | 主要范围 | 函数数 | 参数化用例数 |
 |---|---|---:|---:|
-| [test_acceleration_tracking.py](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py) | 加速度反馈、PI 与执行环离线表征 | 25 | 52 |
+| [test_acceleration_tracking.py](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py) | 加速度反馈、PI 与执行环离线表征 | 27 | 54 |
 | [test_camera_fov_overlay.py](../../bearing_only_guidance_sim/test/test_camera_fov_overlay.py) | 视频叠框与双视场 | 10 | 20 |
-| [test_camera_up.py](../../bearing_only_guidance_sim/test/test_camera_up.py) | 相机模型、安装与光心 | 13 | 38 |
+| [test_camera_up.py](../../bearing_only_guidance_sim/test/test_camera_up.py) | 相机模型、安装与光心 | 14 | 39 |
 | [test_configuration_contract.py](../../bearing_only_guidance_sim/test/test_configuration_contract.py) | 用户配置生效及飞行参数快照 | 3 | 4 |
 | [test_execution_mapping.py](../../bearing_only_guidance_sim/test/test_execution_mapping.py) | PX4 执行映射与配置 | 15 | 42 |
 | [test_gazebo_integration.py](../../bearing_only_guidance_sim/test/test_gazebo_integration.py) | 真实 Gazebo 采样验收 | 1 | 14 |
@@ -40,9 +40,11 @@
 | [test_static_constraints.py](../../bearing_only_guidance_sim/test/test_static_constraints.py) | 视场约束、可行性筛选与位置保持 | 24 | 79 |
 | [test_target_config.py](../../bearing_only_guidance_sim/test/test_target_config.py) | 目标 YAML 配置 | 5 | 24 |
 | [test_target_drone_trajectory.py](../../bearing_only_guidance_sim/test/test_target_drone_trajectory.py) | 目标轨迹 | 10 | 26 |
+| [test_tuning_campaign.py](../../bearing_only_guidance_sim/test/test_tuning_campaign.py) | 调参损失、单变量与判决 | 7 | 7 |
 | [test_vehicle_performance.py](../../bearing_only_guidance_sim/test/test_vehicle_performance.py) | 机型、性能及首次接近评估 | 7 | 7 |
+| [test_vehicle_bounds.py](../../bearing_only_guidance_sim/test/test_vehicle_bounds.py) | 质量/惯量导出的物理边界 | 2 | 2 |
 | [test_velocity_guidance.py](../../bearing_only_guidance_sim/test/test_velocity_guidance.py) | 测角几何与姿态插值 | 3 | 23 |
-| [test_world_system_loader.py](../../bearing_only_guidance_sim/test/test_world_system_loader.py) | Gazebo 世界插件加载 | 3 | 4 |
+| [test_world_system_loader.py](../../bearing_only_guidance_sim/test/test_world_system_loader.py) | Gazebo 世界插件加载 | 4 | 5 |
 
 ## 运行层级与外部依赖
 
@@ -55,7 +57,7 @@
 
 ### 加速度反馈与执行环 · `test_acceleration_tracking.py`
 
-该文件覆盖重力/时间同步、PI、保护与执行环表征，共 52 项。本轮新增：
+该文件覆盖重力/时间同步、PI、保护与执行环表征，共 54 项。本轮新增：
 
 | 测试函数 | 检查内容 | 用例数 |
 |---|---|---:|
@@ -64,6 +66,8 @@
 | [`test_simulate_accepts_initial_velocity_and_schedule`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L443) | 初始速度、分段参考与 off 模式 | 1 |
 | [`test_profile_summary_step_metrics`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L458) | 阶跃上升/超调/调节/稳态指标 | 1 |
 | [`test_profile_summary_ramp_and_saturation_recovery`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L470) | 斜坡滞后、RMSE 与饱和恢复 | 1 |
+| [`test_analysis_reports_takeover_and_miss_fields`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L481) | 接管时刻、配对比例与采样/插值脱靶字段 | 1 |
+| [`test_analysis_reports_crossing_seconds_and_interpolated_miss`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L508) | 首次接近时间与弦插值脱靶 | 1 |
 
 ### 视频叠框与双视场 · `test_camera_fov_overlay.py`
 
@@ -387,6 +391,7 @@
 | [`test_wait_for_initialized_world_even_when_service_is_already_visible`](../../bearing_only_guidance_sim/test/test_world_system_loader.py#L12) | 服务已可见但世界尚未初始化时仍等待统计推进 | 1 |
 | [`test_uninitialized_world_times_out_without_submitting_plugin`](../../bearing_only_guidance_sim/test/test_world_system_loader.py#L43) | 世界未初始化时超时且不提交插件 | 1 |
 | [`test_attachment_failure_is_single_request`](../../bearing_only_guidance_sim/test/test_world_system_loader.py#L59) | 插件请求超时或被拒时只发送一次请求 | 2 |
+| [`test_plugin_xml_release_gate_is_explicit`](../../bearing_only_guidance_sim/test/test_world_system_loader.py#L77) | 世界插件 XML 显式写入 release gate | 1 |
 
 
 ### 用户配置生效与飞行快照 · `test_configuration_contract.py`
@@ -444,6 +449,15 @@ GUIDANCE_GZ_TEST=1 python3 -m pytest -q src/bearing_only_guidance/bearing_only_g
 GUIDANCE_SITL_TEST=1 python3 -m pytest -q -s src/bearing_only_guidance/bearing_only_guidance_sim/test/test_sitl_acceptance.py
 GUIDANCE_CAMERA_IMAGE_TEST=1 python3 -m pytest -q src/bearing_only_guidance/bearing_only_guidance_sim/test/test_camera_up.py -k rendered_marker
 ```
+
+### 调参 campaign 与前视验证 · 新增测试
+
+| 测试文件 | 检查内容 |
+|---|---|
+| `test_vehicle_bounds.py` | 质量/推力/阻力/倾角/角加速度边界与预检警告 |
+| `test_tuning_campaign.py` | manifest、70/30 损失、baseline 尺度、invalid/no-crossing、单变量 diff、CI 判决、工具哈希 |
+| `test_camera_up.py::test_forward_validation_camera_is_forward` | 前视验证相机 tilt=90、视场与默认一致 |
+| `test_world_system_loader.py::test_plugin_xml_release_gate_is_explicit` | release gate XML 显式 true/false |
 
 ## 覆盖边界与后续维护
 

@@ -66,3 +66,19 @@ python3 -m pytest -q src/bearing_only_guidance/bearing_only_guidance_sim/test/te
 ```
 
 本轮验证记录见[配置与算法测试分离验证](../verification/2026-10-28-configuration-testing.md)。未显式启用的 Gazebo、SITL 和图像渲染验收仍跳过。
+
+## 调参 campaign
+
+PN 与加速度反馈的调参协议见 [PN 调参协议](../design/pn_tuning_protocol.md)；冻结的工况、参数网格、损失尺度与判决门限见
+[campaign.json](../verification/2026-10-29-pn-tuning/campaign.json)。原则：
+
+- 调参前先冻结场景、接管状态、目标相位、损失口径与分析工具；每次飞行只改一个 YAML 字段。
+- `manual_los_flight.py` 写 `targets.requested.yaml`、`guidance.yaml`、`takeover.json`、`trial.json`、
+  `truth.jsonl`、`target.jsonl`、`status.jsonl`、`constraints.jsonl` 和结果；`trial.json` 记录 manifest SHA、
+  请求/解析配置 SHA、commit、scenario 与参数差。
+- `target_release_gate:=true` 时目标在 `/sim/target/release` 前保持 phase-0 位姿；释放后首个 `PreUpdate`
+  设置运动起点。无释放门时等待目标到达 phase-0 并记录实际相位。
+- 损失为 `0.7*(弦插值脱靶/d_ref)+0.3*(接近时间/t_ref)`；`d_ref/t_ref` 由律 A/B 胜者的 3 次直线重复中位数
+  冻结；无 crossing 标记 invalid。`analyze_tuning_campaign.py` 拒绝哈希不一致、配对不足或配置不是单变量的 trial。
+- constraint-on 验证使用前视验证相机 `config/camera_forward_validation.yaml`，默认相机保持 `camera_up.yaml`。
+- 原始 trial、ULog 和生成模型留在 `experiment_data/`，不提交；只提交 manifest、汇总和日期报告。

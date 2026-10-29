@@ -12,11 +12,12 @@ from gz.msgs.world_stats_pb2 import WorldStatistics
 from target_config import load_target_config
 
 
-def plugin_xml(config):
+def plugin_xml(config, release_gate=False):
     drone = config['targets']['target_drone']
     point = config['targets']['target_point']['position']
     motion = drone['motion']
     values = {'mode': motion['mode'], 'tracked_target': config['tracked_target'],
+              'release_gate': 'true' if release_gate else 'false',
               **motion['scenario'],
               **{'start_'+a: drone['position'][a] for a in 'xyz'},
               'center_x': point['x'], 'center_y': point['y'],
@@ -36,6 +37,8 @@ def main():
     parser.add_argument('world')
     parser.add_argument('target_config')
     parser.add_argument('--world-timeout', type=float, default=600)
+    parser.add_argument('--release-gate', action='store_true',
+                        help='hold target_drone at phase 0 until /sim/target/release')
     args = parser.parse_args()
     config = load_target_config(args.target_config)
     node = Node()
@@ -57,7 +60,7 @@ def main():
     msg.entity.name, msg.entity.type = args.world, Entity.WORLD
     plugin = msg.plugins.add()
     plugin.filename, plugin.name = 'guidance_truth_system', 'bearing_only_guidance::TruthSystem'
-    plugin.innerxml = plugin_xml(config)
+    plugin.innerxml = plugin_xml(config, args.release_gate)
     # GUI rendering/model initialization can delay the world-thread response.
     # Do not retry: a timeout may already have installed this unique producer.
     sent, reply = node.request(service, msg, EntityPlugin_V, Boolean, 30000)

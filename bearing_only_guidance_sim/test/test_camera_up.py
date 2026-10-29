@@ -8,7 +8,7 @@ import pytest
 from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from camera_up import prepare_camera, camera_stream_stale
+from camera_up import load_camera_config, prepare_camera, camera_stream_stale
 from guidance_math import rotate
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -378,3 +378,12 @@ def test_real_camera_intrinsics():
     assert math.degrees(camera.vertical_fov) == pytest.approx(7.4)
     assert camera.fx == pytest.approx(1920/(2*math.tan(math.radians(13.2)/2)))
     assert camera.fy == pytest.approx(1080/(2*math.tan(math.radians(7.4)/2)))
+
+
+def test_forward_validation_camera_is_forward():
+    base = load_camera_config(PACKAGE/'config/camera_up.yaml')
+    forward = load_camera_config(PACKAGE/'config/camera_forward_validation.yaml')
+    assert forward['tilt_deg'] == 90.
+    assert forward['frame_id'] == 'camera_forward_optical'
+    assert forward['seeker_fov'] == base['seeker_fov']
+    assert forward['video_fov'] == base['video_fov']

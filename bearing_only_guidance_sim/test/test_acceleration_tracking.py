@@ -448,3 +448,58 @@ def test_profile_summary_ramp_and_saturation_recovery():
     assert math.isfinite(report['ramp_rmse_norm'])
     assert 0. <= report['saturation_fraction'] <= 1.
     assert report['tracking_lag_s'] is not None and math.isfinite(report['tracking_lag_s'])
+
+
+def test_analysis_reports_takeover_and_miss_fields(tmp_path):
+    import json
+    from analyze_acceleration_tracking import analyze
+    rows=[]; truth=[]
+    for i in range(3):
+        t=10**9+i*20_000_000
+        truth.append(dict(stamp_ns=t, acceleration=[0.,0.,0.],
+            relative_position=[10.-i,0.,0.], relative_velocity=[-1.,0.,0.],
+            run_id='test', epoch=0))
+        if i:
+            rows.append(dict(control_stamp_ns=t, method='pn_truth',
+                guidance_reference=[0.,0.,0.,0.], nominal=[0.,0.,0.],
+                executed=dict(interface='tracking', acceleration=[0.,0.,0.]),
+                acceleration_tracking=dict(feedback_stamp_ns=t-20_000_000, feedback_ned=[0.,0.,0.]),
+                actual_loss=False, desired_tilt_rad=None, desired_thrust=None))
+    for name,data in [('constraints',rows),('truth',truth)]:
+        (tmp_path/(name+'.jsonl')).write_text(''.join(json.dumps(r)+'\n' for r in data))
+    report=analyze(tmp_path)
+    assert report['takeover_ns']==10**9+20_000_000
+    assert report['truth_pair_fraction']==1.0
+    assert report['first_approach_seconds'] is None
+    assert report['miss_sampled_m'] is not None
+    assert report['miss_interpolated_m'] is None
+    assert report['miss_estimator']=='sampled'
+    assert report['tracking_states'] is None
+
+
+def test_analysis_reports_crossing_seconds_and_interpolated_miss(tmp_path):
+    import json
+    from analyze_acceleration_tracking import analyze
+    truth=[
+        dict(stamp_ns=10**9, acceleration=[0.,0.,0.], relative_position=[10.,0.,0.],
+             relative_velocity=[-1.,0.,0.], run_id='test', epoch=0),
+        dict(stamp_ns=10**9+20_000_000, acceleration=[0.,0.,0.], relative_position=[5.,0.,0.],
+             relative_velocity=[-1.,0.,0.], run_id='test', epoch=0),
+        dict(stamp_ns=10**9+40_000_000, acceleration=[0.,0.,0.], relative_position=[1.,0.,0.],
+             relative_velocity=[1.,0.,0.], run_id='test', epoch=0),
+    ]
+    rows=[]
+    for t in (truth[1]['stamp_ns'], truth[2]['stamp_ns']):
+        rows.append(dict(control_stamp_ns=t, method='pn_truth',
+            guidance_reference=[0.,0.,0.,0.], nominal=[0.,0.,0.],
+            executed=dict(interface='tracking', acceleration=[0.,0.,0.]),
+            acceleration_tracking=dict(feedback_stamp_ns=t-20_000_000, feedback_ned=[0.,0.,0.]),
+            actual_loss=False, desired_tilt_rad=None, desired_thrust=None))
+    for name,data in [('constraints',rows),('truth',truth)]:
+        (tmp_path/(name+'.jsonl')).write_text(''.join(json.dumps(r)+'\n' for r in data))
+    report=analyze(tmp_path)
+    assert report['takeover_ns']==truth[1]['stamp_ns']
+    assert report['first_approach_seconds']==pytest.approx(0.02)
+    assert report['miss_interpolated_m']==pytest.approx(1.)
+    assert report['miss_sampled_m']==pytest.approx(1.)
+    assert report['miss_estimator']=='linear_relative_position_chord'

@@ -19,7 +19,9 @@
 #include <gz/sim/components/World.hh>
 #include <gz/sim/components/ParentEntity.hh>
 #include <rclcpp/rclcpp.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rosgraph_msgs/msg/clock.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <bearing_only_guidance_msgs/msg/truth_snapshot.hpp>
 
@@ -34,10 +36,13 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
   gz::sim::Entity target{}, world{};
   std::shared_ptr<rclcpp::Context> context;
   rclcpp::Node::SharedPtr node;
+  std::shared_ptr<rclcpp::executors::SingleThreadedExecutor> executor;
   rclcpp::Publisher<Snapshot>::SharedPtr publisher;
   rclcpp::Publisher<rosgraph_msgs::msg::Clock>::SharedPtr clock;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr diagnostic;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr release_subscription;
   std::string mode, run_id, last_reason, tracked_target;
+  bool release_gate{false}, released{false};
   double amplitude{}, wavelength{};
   std::vector<double> arc;
   Vec start, center, direction, velocity;
@@ -132,21 +137,30 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     context = std::make_shared<rclcpp::Context>(); context->init(0, nullptr);
     node = std::make_shared<rclcpp::Node>("gazebo_truth_system", rclcpp::NodeOptions().context(context)
         .parameter_overrides({rclcpp::Parameter("use_sim_time", true)}));
+    executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+    executor->add_node(node);
     auto qos = rclcpp::QoS(10).reliable().durability_volatile();
     publisher = node->create_publisher<Snapshot>("/sim/truth/snapshot", qos);
     clock = node->create_publisher<rosgraph_msgs::msg::Clock>("/clock", rclcpp::ClockQoS());
     diagnostic = node->create_publisher<std_msgs::msg::String>("/sim/truth/status", rclcpp::QoS(1).transient_local());
+    release_gate = sdf->HasElement("release_gate") && sdf->Get<bool>("release_gate");
+    if (release_gate) {
+      release_subscription = node->create_subscription<std_msgs::msg::Bool>(
+          "/sim/target/release", rclcpp::QoS(10).reliable(),
+          [this](const std_msgs::msg::Bool::SharedPtr msg) { if (msg->data) released = true; });
+    }
     std::random_device random;
     run_id = std::to_string(random()) + "-" + std::to_string(random());
     Report("INITIALIZED: motion and PostUpdate sampler");
   }
   void Reset(const gz::sim::UpdateInfo &, gz::sim::EntityComponentManager &) override {
     if (!node) return;
-    ++epoch; start_ns = previous_ns = next_ns = applied_ns = -1;
+    ++epoch; start_ns = previous_ns = next_ns = applied_ns = -1; released = false;
     Report("RESET: rediscovering entities");
   }
   void PreUpdate(const gz::sim::UpdateInfo &info, gz::sim::EntityComponentManager &ecm) override {
     if (!node) return;
+    executor->spin_some();
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
     if (previous_ns >= 0 && ns < previous_ns) Reset(info, ecm);
     previous_ns = ns;
@@ -163,6 +177,15 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     if (info.paused) return;
     target = tracked_target == "target_drone" ? Find(ecm, "target_drone") : gz::sim::kNullEntity;
     if (!target) { applied_ns = -1; return; }
+    if (release_gate && !released) {
+      // Hold phase 0 with zero velocity; start_ns is set on the first released step.
+      velocity = Vec::Zero;
+      applied = Pose(start, gz::math::Quaterniond(0, 0, 0));
+      gz::sim::Model(target).SetWorldPoseCmd(ecm, applied);
+      applied_ns = ns;
+      return;
+    }
+    if (release_gate && start_ns < 0) Report("RELEASED: target motion started at phase 0");
     if (start_ns < 0) start_ns = ns;
     const double elapsed = (ns - start_ns) * 1e-9;
     Vec position = start; double yaw = 0; velocity = Vec::Zero;

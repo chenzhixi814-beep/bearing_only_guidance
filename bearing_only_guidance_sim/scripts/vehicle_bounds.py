@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Derive physical acceleration/attitude bounds from the calibrated airframe.
+
+Read-only: consumes config/custom_drone.yaml, a vehicle_performance.resolved.json
+and optionally a guidance.yaml. It does not change the model or guidance limits.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+
+import yaml
+
+G = 9.80665
+DEFAULT_AIRFRAME = Path(__file__).resolve().parents[1]/'config/custom_drone.yaml'
+
+
+def _rotor_arms(allocation):
+    arms = []
+    index = 0
+    while 'CA_ROTOR%d_PX' % index in allocation:
+        arms.append((abs(allocation['CA_ROTOR%d_PX' % index]),
+                     abs(allocation['CA_ROTOR%d_PY' % index])))
+        index += 1
+    if not arms:
+        return 0., 0.
+    return max(pitch for pitch, _ in arms), max(roll for _, roll in arms)
+
+
+def _rotor_km(allocation):
+    values = [abs(allocation[key]) for key in allocation
+              if key.endswith('_KM') and 'CA_ROTOR' in key]
+    return max(values) if values else 0.
+
+
+def _diagonal(tensor):
+    if isinstance(tensor, list) and len(tensor) == 3:
+        return [float(tensor[i][i]) if isinstance(tensor[i], list) else float(tensor[i])
+                for i in range(3)]
+    raise ValueError('inertia tensor must be 3x3 or 3-vector')
+
+
+def _thrust_for_horizontal(accel, hover):
+    return hover*math.hypot(accel, G)/G
+
+
+def bounds(airframe, report, guidance=None):
+    frame = airframe.get('airframe', airframe)
+    config = report.get('config', {})
+    calibration = report.get('calibration', {})
+    mass = float(calibration.get('mass_kg', frame['mass_kg']))
+    t_max = float(report.get('maximum_thrust_n',
+                             4.*calibration['motor_constant']*calibration['max_rot_velocity']**2))
+    hover = float(calibration.get('hover_thrust', 1./config.get('thrust_to_weight', airframe['thrust_to_weight'])))
+    drag = float(report.get('theoretical_drag_coefficient',
+                            frame.get('drag_coefficient', airframe.get('drag_coefficient'))))
+    tilt = float(config.get('tilt_max_deg', airframe['tilt_max_deg']))
+    thrust_min = float(config.get('thrust_min', airframe['thrust_min']))
+    thrust_max = float(config.get('thrust_max', airframe['thrust_max']))
+    specific = t_max/mass
+    drag_per_mass = drag/mass
+    a_xy = G*math.sqrt(max(0., (1./hover)**2-1.))
+    a_up = specific-G
+    a_down = G*(1.-thrust_min/hover)
+    allocation = calibration.get('allocation_parameters', {})
+    pitch_arm, roll_arm = _rotor_arms(allocation)
+    km = _rotor_km(allocation)
+    rotor_max = t_max/4.
+    torque_roll = 2.*rotor_max*roll_arm
+    torque_pitch = 2.*rotor_max*pitch_arm
+    torque_yaw = 2.*rotor_max*km
+    inertia = _diagonal(calibration.get('airframe', {}).get(
+        'aggregate_central_inertia_flu_kg_m2', frame['inertia_cad_kg_m2']))
+    derived = dict(
+        mass_kg=mass, maximum_thrust_n=t_max, hover_thrust=hover,
+        thrust_to_weight=specific/G, specific_thrust_m_s2=specific,
+        horizontal_bound_m_s2=a_xy,
+        horizontal_bound_tilt_deg=math.degrees(math.atan2(a_xy, G)),
+        up_bound_m_s2=a_up, down_bound_thrust_min_m_s2=a_down,
+        drag_coefficient=drag, drag_per_mass_m_inv=drag_per_mass,
+        drag_m_s2_at={str(speed): drag_per_mass*speed**2 for speed in (10, 20, 30)},
+        zero_thrust_terminal_speed_m_s=math.sqrt(mass*G/drag),
+        accel_max_horizontal_tilt_deg=None,
+        accel_max_horizontal_thrust=None,
+        accel_max_up_thrust=None,
+        sustainable_speed_m_s={str(fmax): math.sqrt(fmax/drag_per_mass)
+                               for fmax in (8., 10., 12., 15., 20.)},
+        rotor_arm_pitch_m=pitch_arm, rotor_arm_roll_m=roll_arm, rotor_km_m=km,
+        torque_roll_n_m=torque_roll, torque_pitch_n_m=torque_pitch,
+        torque_yaw_n_m=torque_yaw,
+        angular_accel_roll_rad_s2=torque_roll/inertia[0],
+        angular_accel_pitch_rad_s2=torque_pitch/inertia[1],
+        angular_accel_yaw_rad_s2=torque_yaw/inertia[2],
+        inertia_diag_kg_m2=inertia,
+        tilt_max_deg=tilt, thrust_min=thrust_min, thrust_max=thrust_max,
+    )
+    if guidance is not None:
+        accel_max = float(guidance['accel_max'])
+        tracking = guidance['acceleration_tracking']
+        derived['accel_max_horizontal_tilt_deg'] = math.degrees(math.atan2(accel_max, G))
+        derived['accel_max_horizontal_thrust'] = _thrust_for_horizontal(accel_max, hover)
+        derived['accel_max_up_thrust'] = (G+accel_max)*hover/G
+        derived['accel_max_rad'] = accel_max
+        derived['command_accel_max_rad'] = tracking['command_accel_max']
+    warnings = []
+    if guidance is not None:
+        accel_max = float(guidance['accel_max'])
+        tracking = guidance['acceleration_tracking']
+        if accel_max > a_xy:
+            warnings.append('accel_max exceeds the horizontal thrust bound')
+        if accel_max > a_up:
+            warnings.append('accel_max exceeds the upward thrust bound')
+        if tracking['command_accel_max'] > a_xy:
+            warnings.append('command_accel_max exceeds the horizontal thrust bound')
+        if tracking['command_accel_max'] < accel_max:
+            warnings.append('command_accel_max is below accel_max')
+        if tracking['integral_max'] >= tracking['correction_max']:
+            warnings.append('integral_max is equal to or above correction_max')
+    return dict(model='calibrated airframe; static bounds ignore attitude/motor transients',
+                derived=derived, warnings=warnings)
+
+
+def load(airframe_path=DEFAULT_AIRFRAME, report_path=None, guidance_path=None):
+    airframe = yaml.safe_load(Path(airframe_path).read_text())
+    report = json.loads(Path(report_path).read_text()) if report_path else {}
+    guidance = yaml.safe_load(Path(guidance_path).read_text()) if guidance_path else None
+    return bounds(airframe, report, guidance)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--airframe', type=Path, default=DEFAULT_AIRFRAME)
+    parser.add_argument('--vehicle-report', type=Path, required=True)
+    parser.add_argument('--guidance-config', type=Path)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    result = load(args.airframe, args.vehicle_report, args.guidance_config)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2)+'\n')
+    print(json.dumps({'warnings': result['warnings'],
+                      'mass_kg': result['derived']['mass_kg'],
+                      'specific_thrust_m_s2': result['derived']['specific_thrust_m_s2']},
+                     indent=2))
+
+
+if __name__ == '__main__':
+    main()

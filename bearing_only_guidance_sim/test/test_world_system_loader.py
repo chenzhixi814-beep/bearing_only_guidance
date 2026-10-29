@@ -72,3 +72,13 @@ def test_attachment_failure_is_single_request(monkeypatch, sent, data, error):
     monkeypatch.setattr(sys, 'argv', ['load_world_system.py', 'test', str(config)])
     with pytest.raises(RuntimeError, match=error): loader.main()
     assert len(calls) == 1
+
+
+def test_plugin_xml_release_gate_is_explicit():
+    from target_config import load_target_config
+    config = load_target_config(Path(__file__).resolve().parents[1] / 'config/targets.yaml')
+    default = loader.plugin_xml(config)
+    enabled = loader.plugin_xml(config, release_gate=True)
+    assert '<release_gate>false</release_gate>' in default
+    assert '<release_gate>true</release_gate>' in enabled
+    assert '<mode>sine</mode>' in default
