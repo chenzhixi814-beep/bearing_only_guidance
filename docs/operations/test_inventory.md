@@ -17,6 +17,7 @@
 
 | 测试文件 | 主要范围 | 函数数 | 参数化用例数 |
 |---|---|---:|---:|
+| [test_acceleration_tracking.py](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py) | 加速度反馈、PI 与执行环离线表征 | 25 | 52 |
 | [test_camera_fov_overlay.py](../../bearing_only_guidance_sim/test/test_camera_fov_overlay.py) | 视频叠框与双视场 | 10 | 20 |
 | [test_camera_up.py](../../bearing_only_guidance_sim/test/test_camera_up.py) | 相机模型、安装与光心 | 13 | 38 |
 | [test_configuration_contract.py](../../bearing_only_guidance_sim/test/test_configuration_contract.py) | 用户配置生效及飞行参数快照 | 3 | 4 |
@@ -28,7 +29,8 @@
 | [test_plot_samples.py](../../bearing_only_guidance_sim/test/test_plot_samples.py) | 绘图采样转换 | 5 | 12 |
 | [test_plotting_probe.py](../../bearing_only_guidance_sim/test/test_plotting_probe.py) | Foxglove 绘图探针 | 3 | 6 |
 | [test_pn_guidance.py](../../bearing_only_guidance_sim/test/test_pn_guidance.py) | 真值 PN 几何与状态机 | 7 | 16 |
-| [test_pn_legacy.py](../../bearing_only_guidance_sim/test/test_pn_legacy.py) | 在线固定前向 PN | 4 | 15 |
+| [test_pn_legacy.py](../../bearing_only_guidance_sim/test/test_pn_legacy.py) | 默认旧版固定前向 PN（可选律分派） | 4 | 15 |
+| [test_pn_allocation.py](../../bearing_only_guidance_sim/test/test_pn_allocation.py) | 可选择 PN 律、分派、侧向优先与回放 | 13 | 13 |
 | [test_px4_terminal.py](../../bearing_only_guidance_sim/test/test_px4_terminal.py) | PX4 终端与退出 | 4 | 30 |
 | [test_runtime.py](../../bearing_only_guidance_sim/test/test_runtime.py) | 运行健康与进程清理 | 10 | 14 |
 | [test_sim_truth.py](../../bearing_only_guidance_sim/test/test_sim_truth.py) | 真值坐标、EKF 原点与公共目标接口 | 18 | 21 |
@@ -50,6 +52,18 @@
 - 相机渲染：`test_camera_up.py::test_rendered_marker_matches_optical_projection` 默认跳过，设置 `GUIDANCE_CAMERA_IMAGE_TEST=1` 才运行无界面 Gazebo 渲染；只验证无遮挡静态标记的投影，不验证导引头遮挡。
 
 ## 逐项清单
+
+### 加速度反馈与执行环 · `test_acceleration_tracking.py`
+
+该文件覆盖重力/时间同步、PI、保护与执行环表征，共 52 项。本轮新增：
+
+| 测试函数 | 检查内容 | 用例数 |
+|---|---|---:|
+| [`test_validate_config_accepts_zero_ki`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L410) | `ki=0` 合法，`kp=0` 被拒绝 | 1 |
+| [`test_zero_ki_is_pure_p_under_saturation`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L419) | 饱和下纯 P 积分恒零、反算不写入积分 | 1 |
+| [`test_simulate_accepts_initial_velocity_and_schedule`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L443) | 初始速度、分段参考与 off 模式 | 1 |
+| [`test_profile_summary_step_metrics`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L458) | 阶跃上升/超调/调节/稳态指标 | 1 |
+| [`test_profile_summary_ramp_and_saturation_recovery`](../../bearing_only_guidance_sim/test/test_acceleration_tracking.py#L470) | 斜坡滞后、RMSE 与饱和恢复 | 1 |
 
 ### 视频叠框与双视场 · `test_camera_fov_overlay.py`
 
@@ -192,6 +206,24 @@
 | [`test_active_paths_never_call_new_formula`](../../bearing_only_guidance_sim/test/test_pn_legacy.py#L32) | 开启或关闭视场约束时均不调用停用的新分配公式 | 2 |
 | [`test_legacy_yaml_validation`](../../bearing_only_guidance_sim/test/test_pn_legacy.py#L60) | 旧版 PN 参数拒绝零值、非法类型、非有限值和越界上限 | 6 |
 | [`test_online_diagnostics_and_first_offboard_cycle`](../../bearing_only_guidance_sim/test/test_pn_legacy.py#L69) | 第一个 Offboard 周期的诊断、加速度心跳与发布确认 | 2 |
+
+### 可选择 PN 律 · `test_pn_allocation.py`
+
+| 测试函数 | 检查内容 | 用例数 |
+|---|---|---:|
+| [`test_dispatch_matches_selected_law`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L26) | legacy/allocated 分派与非法律拒绝 | 1 |
+| [`test_lateral_priority_retains_lateral_and_fills_forward`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L40) | 侧向不被前向请求缩放，前向取剩余额度 | 1 |
+| [`test_startup_reserve_floors_forward`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L51) | 低速起步预留前向额度 | 1 |
+| [`test_nonpositive_closing_zeroes_lateral_and_keeps_forward`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L59) | `Vc<=0` 关闭侧向但保留正向需求 | 1 |
+| [`test_lateral_demand_can_consume_full_budget`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L67) | 侧向可占满球形容额度 | 1 |
+| [`test_small_radial_rate_is_projected_and_reported`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L75) | 小径向残差投影并记录 `rate_radial` | 1 |
+| [`test_gross_radial_rate_is_rejected`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L84) | 粗大非正交按输入故障拒绝 | 1 |
+| [`test_non_unit_los_is_rejected`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L91) | 非单位 LOS 拒绝 | 1 |
+| [`test_allocation_diagnostics_are_json_safe`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L98) | 诊断键与 JSON 序列化 | 1 |
+| [`test_nominal_dispatches_both_pn_methods`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L107) | pn_truth/pn_los 共用分派 | 1 |
+| [`test_guidance_node_reports_allocated_law`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L116) | 节点 `pn_law`、formula 与 null saturation_ratio | 1 |
+| [`test_load_limits_defaults_and_rejects_bad_law`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L133) | 默认 legacy、非法律拒绝、旧配置兼容 | 1 |
+| [`test_replay_reproduces_recorded_legacy_nominal`](../../bearing_only_guidance_sim/test/test_pn_allocation.py#L151) | 回放复现记录名义指令并区分两律 | 1 |
 
 ### PX4 终端与退出 · `test_px4_terminal.py`
 

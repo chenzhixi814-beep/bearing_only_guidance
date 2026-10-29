@@ -18,7 +18,8 @@ from bearing_only_guidance_msgs.msg import GuidanceStatus, TruthSnapshot, LosRat
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude, SensorCombined
 from target_config import load_target_config
-from pn_math import geometry, acceleration_legacy, validate_parameters, validate_legacy_parameters
+from pn_math import (geometry, LAW_LEGACY, pn_acceleration, validate_law,
+                     validate_parameters, validate_legacy_parameters)
 from camera_up import CameraModel, load_camera_config, default_camera
 from static_constraints import GUIDANCE_PERIOD_S, Selection, StaticSelector, load_limits, nominal, acceleration_attitude, attitude_quaternion
 from guidance_math import yaw, rotate
@@ -65,6 +66,11 @@ class Guidance:
         self.camera = camera or default_camera()
         self.limits = limits or load_limits()
         values = self.limits['methods'][method]
+        # Per-method PN law; non-PN methods have no selector and report null.
+        self.pn_law = (values.get('law', LAW_LEGACY)
+                       if method in ('pn_truth', 'pn_los') else None)
+        if self.pn_law is not None:
+            validate_law(self.pn_law)
         speed = values.get('speed', values.get('closing_speed', 1.)) if speed is None else speed
         validate_parameters(self.limits['methods']['pn_truth'], self.limits['accel_max'])
         validate_legacy_parameters(self.limits['methods']['pn_truth'], self.limits['accel_max'])
@@ -374,10 +380,15 @@ class Guidance:
             sight.header.frame_id = 'local_ned' if self.method.endswith('_los') else 'gazebo_world_ned'
             pn_diagnostic = None
             if self.method in ('pn_truth', 'pn_los'):
-                # 旧版固定前向对照；原始需求和名义指令由同一次计算给出。
+                # 原始需求和名义指令由同一次计算给出；失败按输入故障处理。
                 pn = self.limits['methods'][self.method]
-                raw, unsaturated, pn_diagnostic = acceleration_legacy(
-                    inputs.geo, pn['gain'], pn['legacy_forward_accel'], self.limits['accel_max'])
+                try:
+                    raw, unsaturated, pn_diagnostic = pn_acceleration(
+                        self.pn_law, inputs.geo, inputs.own_velocity, pn,
+                        self.limits['accel_max'])
+                except ValueError as exc:
+                    self.invalidate('PN acceleration: '+str(exc))
+                    return None, None, None, self.fault
             else:
                 raw = nominal(self.method, inputs.geo, inputs.own_velocity, inputs.target_velocity,
                               self.speed, self.velocity_gain, self.limits['accel_max'])
@@ -442,12 +453,13 @@ class Guidance:
                 source='los_estimate' if self.method.endswith('_los') else 'synchronous_gazebo_truth',
                 closing_speed_source='v_own_dot_u' if self.method.endswith('_los') else 'synchronous_truth', run_id=inputs.run_id, epoch=inputs.epoch,
                 method=self.method, method_parameters=dict(self.limits['methods'][self.method]),
+                pn_law=self.pn_law,
                 common_parameters={k: v for k, v in self.limits.items() if k not in ('methods', 'default_method')}, mode=self.selector.mode, stamp_ns=inputs.stamp,
                 enable_fov_constraints=self.enable_fov_constraints, constraints_checked=self.enable_fov_constraints,
                 source_stamp_ns=inputs.stamp, control_stamp_ns=now, command_dt_s=dt,
                 range_m=inputs.distance, speed_m_s=math.hypot(*inputs.own_velocity),
                 unsaturated=list(unsaturated),
-                saturation_ratio=pn_diagnostic['saturation_ratio'] if pn_diagnostic is not None else (1. if magnitude == 0 else min(1., self.limits['accel_max']/magnitude)),
+                saturation_ratio=pn_diagnostic.get('saturation_ratio') if pn_diagnostic is not None else (1. if magnitude == 0 else min(1., self.limits['accel_max']/magnitude)),
                 pn_allocation=pn_diagnostic,
                 allocation_limited=pn_diagnostic['allocation_limited'] if pn_diagnostic is not None else magnitude > self.limits['accel_max'],
                 nominal=list(raw), guidance_reference=guidance_reference,
@@ -458,7 +470,7 @@ class Guidance:
                 selected_feasible=selection.feasible if self.selector.mode=='static_filter' else selection.nominal_feasible,
                 corrected=selection.corrected, elapsed_ms=selection.elapsed_ms, residuals=selection.checks,
                 desired_tilt_rad=desired_tilt, desired_thrust=desired_thrust,
-                nominal_at_accel_limit=math.hypot(*raw)>=(pn_diagnostic['accel_max'] if pn_diagnostic is not None else self.limits['accel_max'])-1e-6,
+                nominal_at_accel_limit=math.hypot(*raw)>=(pn_diagnostic.get('accel_max', self.limits['accel_max']) if pn_diagnostic is not None else self.limits['accel_max'])-1e-6,
                 attitude_model='unsaturated PX4 mapping; requires matching parameters; no attitude transition model',
                 actual=actual, desired=desired, candidate_projection=candidate_projection,
                 nominal_desired=self.nominal_projection(raw, heading, inputs.geo[0], inputs.distance),

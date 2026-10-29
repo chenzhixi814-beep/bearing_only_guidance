@@ -6,14 +6,21 @@ methods:
     speed: 1.0
     velocity_gain: 1.0
   pn_los:
+    law: legacy_fixed_forward
     gain: 3.0
     legacy_forward_accel: 10.0
+    closing_speed: 30.0
+    closing_speed_gain: 1.0
+    forward_accel_min: 2.0
+    forward_accel_max: 15.0
+    startup_speed: 2.0
   pn_truth:
+    law: legacy_fixed_forward
     gain: 3.0
     legacy_forward_accel: 40.0
-    closing_speed: 10.0
+    closing_speed: 30.0
     closing_speed_gain: 1.0
-    forward_accel_max: 20.0
+    forward_accel_max: 15.0
     forward_accel_min: 2.0
     startup_speed: 2.0
   pursuit_truth:

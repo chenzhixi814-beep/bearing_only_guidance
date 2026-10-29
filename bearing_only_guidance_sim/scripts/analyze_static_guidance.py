@@ -15,7 +15,7 @@ import numpy as np
 from camera_up import default_camera
 from static_constraints import (StaticSelector, load_limits, nominal, acceleration_attitude,
                                 attitude_quaternion)
-from pn_math import geometry, acceleration_legacy
+from pn_math import LAW_LEGACY, geometry, pn_acceleration
 from target_drone_trajectory import trajectory, target_velocity
 
 
@@ -54,6 +54,7 @@ def compare(camera, limits, scenario, speed, method, mode):
     correction=loss=saturation=allocation_limited=0; times=[]; ranges=[]; desired_margins=[]
     last_heading=0.; stop='120s'; dt=.02
     start_enu=(200.,0.,50.)
+    pn_law=limits['methods'][method].get('law', LAW_LEGACY) if method in ('pn_truth','pn_los') else None
     for step in range(6001):
         t=step*dt
         if scenario=='point':
@@ -69,8 +70,8 @@ def compare(camera, limits, scenario, speed, method, mode):
         u=geo[0]
         if math.hypot(*u[:2])>1e-6: last_heading=math.atan2(u[1],u[0])
         values=limits['methods'][method]
-        if method=='pn_truth':
-            raw,_,pn_diagnostic=acceleration_legacy(geo,values['gain'],values['legacy_forward_accel'],limits['accel_max'])
+        if method in ('pn_truth','pn_los'):
+            raw,_,pn_diagnostic=pn_acceleration(pn_law,geo,velocity,values,limits['accel_max'])
             allocation_limited+=pn_diagnostic['allocation_limited']
         else:
             raw=nominal(method,geo,velocity,target_v,values.get('speed',values.get('closing_speed',1.)),
@@ -83,7 +84,12 @@ def compare(camera, limits, scenario, speed, method, mode):
             stop='infeasible';break
         command=result.command
         selector.record_execution(command)
-        matrix,_,_=acceleration_attitude(command[:3],command[3],limits)
+        try:
+            matrix,_,_=acceleration_attitude(command[:3],command[3],limits)
+        except ValueError:
+            # Larger accel_max can request a non-upright body-z; the real node
+            # leaves the desired attitude undefined and the static mapping rejects it.
+            stop='non-upright';break
         projection=camera.project(u,attitude_quaternion(matrix))
         loss+=not projection['visible']
         if projection['margin_px'] is not None:
@@ -91,10 +97,10 @@ def compare(camera, limits, scenario, speed, method, mode):
         # Ideal acceleration plant; actual attitude dynamics deliberately absent.
         p+=velocity*dt+.5*np.asarray(command[:3])*dt**2
         velocity+=np.asarray(command[:3])*dt
-    return dict(scenario=scenario,target_speed=speed,method=method,mode=mode,
+    return dict(scenario=scenario,target_speed=speed,method=method,mode=mode,pn_law=pn_law,
                 end=t,stop=stop,minimum_range_m=min(ranges),final_range_m=ranges[-1],
                 corrections=correction,desired_loss_steps=loss,nominal_saturation_steps=saturation,
-                pn_allocation_limited_steps=allocation_limited if method=="pn_truth" else None,
+                pn_allocation_limited_steps=allocation_limited if method in ('pn_truth','pn_los') else None,
                 minimum_desired_margin_px=min(desired_margins,default=None),
                 max_selector_ms=max(times,default=0),p99_selector_ms=float(np.percentile(times,99)) if times else 0,
                 over_20ms=sum(x>20 for x in times))
@@ -103,9 +109,10 @@ def compare(camera, limits, scenario, speed, method, mode):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',required=True)
+    parser.add_argument('--guidance-config',type=Path,default=None)
     args=parser.parse_args()
     output=Path(args.output);output.mkdir(parents=True,exist_ok=True)
-    camera,limits=default_camera(),load_limits()
+    camera,limits=default_camera(),load_limits(args.guidance_config)
     static=scan(output,camera,limits)
     results=[compare(camera,limits,scenario,speed,method,mode)
              for scenario,speed in [('point',0),('straight',10),('straight',20),('sine',10),('sine',20)]

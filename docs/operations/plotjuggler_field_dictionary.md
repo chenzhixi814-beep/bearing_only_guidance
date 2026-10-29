@@ -79,8 +79,8 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | JSON `mode,enable_fov_constraints,constraints_checked` | 选择器模式、筛选开关、是否检查 | 配置和执行路径 | 诊断 JSON |
 | JSON `stamp_ns,source_stamp_ns,control_stamp_ns,command_dt_s` | 输入时间 ns、控制时间 ns、距上次发布的间隔 s | 输入、仿真时钟、执行历史 | 诊断 JSON |
 | JSON `range_m,speed_m_s` | 距离 m（LOS 为 null）、本机速度模长 m/s | 导引输入 | 诊断 JSON |
-| JSON `saturation_ratio,allocation_limited,nominal_at_accel_limit` | 缩放系数、受限/到限标志 | 导引限幅 | 诊断 JSON |
-| JSON `pn_allocation` | PN 增益、接近速度、前向需求/分配、侧向原始/分配、加速度上限和缩放情况 | pn_math.acceleration_legacy | 诊断 JSON |
+| JSON `saturation_ratio,allocation_limited,nominal_at_accel_limit` | `saturation_ratio` 是 legacy 整体缩放比例，分配律为 null；`allocation_limited` 表示侧向/前向需求被额度削减；`nominal_at_accel_limit` 表示名义指令到达上限 | 导引限幅 | 诊断 JSON |
+| JSON `pn_allocation` | 所选律的公式名、增益、accel_max、接近速度、前向需求/分配、侧向原始/分配、rate_radial 和分配受限情况；同样来自分配律 | pn_math.pn_acceleration（legacy 或分配律） | 诊断 JSON |
 | JSON `reason,feasible,nominal_feasible,selected_feasible,corrected` | 筛选原因、可行性、是否修正；未检查为 null | StaticSelector | 诊断 JSON |
 | JSON `residuals` | 深度/视场、加速度、倾角、推力、速度、jerk、航向约束余量，非负表示满足 | static_constraints.constraints | 诊断 JSON |
 | JSON `desired_tilt_rad,desired_thrust,attitude_model` | 指令映射期望倾角 rad、归一化推力及模型说明 | PX4 加速度到姿态/推力的数学映射 | 诊断 JSON |

@@ -371,3 +371,80 @@ def test_analysis_uses_filtered_reference_and_feedback_sample_time(tmp_path):
     report=analyze(tmp_path)
     assert report['rmse_ned']==[0.,0.,0.]
     assert report['feedback_truth_at_sample']['rmse_ned']==[0.,0.,0.]
+
+
+def test_validate_config_accepts_zero_ki():
+    config = copy.deepcopy(fixed_limits()['acceleration_tracking'])
+    config['enabled'] = True
+    config['ki'] = 0.
+    AccelerationTracking(config)
+    config['kp'] = 0.
+    with pytest.raises(ValueError):
+        AccelerationTracking(config)
+
+
+def test_zero_ki_is_pure_p_under_saturation():
+    config = copy.deepcopy(fixed_limits()['acceleration_tracking'])
+    config['enabled'] = True
+    config['ki'] = 0.
+    c = AccelerationTracking(config)
+    t0 = 10**9
+    c.attitude(attitude(t0, (1., 0., 0., 0.)))
+    c.sensor(sensor(t0, specific=(0., 0., -G)))
+    assert c.update(t0) is None
+    for i in range(5):
+        t = t0+i*20_000_000
+        if i:
+            c.attitude(attitude(t))
+            c.sensor(sensor(t))
+            assert c.update(t) is None
+        c.reference(t, (100., 0., 0.))
+        c.propose(t, (100., 0., 0.), 0., fixed_limits(), True)
+        c.commit((30., 0., 0.))
+    assert np.all(c.integral == 0)
+    assert c.diagnostic['proposed_integral'] == [0., 0., 0.]
+    assert c.diagnostic['limited']
+
+
+def test_simulate_accepts_initial_velocity_and_schedule():
+    from audit_acceleration_drag import simulate
+    limits = fixed_limits()
+    base = simulate(limits, .02, seconds=1.)
+    assert base[0]['velocity_ned'] == [0., 0., 0.]
+    moved = simulate(limits, .02, seconds=1., initial_velocity=(10., 0., 0.))
+    assert moved[0]['velocity_ned'] == pytest.approx([10., 0., 0.])
+    assert moved[0]['initial_velocity_ned'] == pytest.approx([10., 0., 0.])
+    schedule = [(0., (0., 0., 0.)), (1., (5., 0., 0.))]
+    stepped = simulate(limits, .02, seconds=2., reference=(0., 0., 0.),
+                       schedule=schedule, mode='off')
+    assert stepped[0]['command_ned'] == pytest.approx([0., 0., 0.])
+    assert stepped[-1]['command_ned'] == pytest.approx([5., 0., 0.])
+
+
+def test_profile_summary_step_metrics():
+    from audit_acceleration_drag import simulate, summarize_profile
+    limits = fixed_limits()
+    schedule = [(0., (0., 0., 0.)), (1., (5., 0., 0.))]
+    rows = simulate(limits, 0., seconds=3., reference=(0., 0., 0.),
+                    schedule=schedule, mode='off')
+    report = summarize_profile(rows, dict(kind='step', at=1.))
+    assert report['kind'] == 'step'
+    assert report['rise_time_s'] == pytest.approx(0., abs=.03)
+    assert report['overshoot_fraction'] == pytest.approx(0., abs=1e-9)
+    assert report['settling_time_s'] == pytest.approx(0., abs=.03)
+    assert report['saturation_fraction'] == 0.
+    assert report['steady_error_norm'] == pytest.approx(0., abs=1e-9)
+
+
+def test_profile_summary_ramp_and_saturation_recovery():
+    from audit_acceleration_drag import simulate, summarize_profile
+    limits = fixed_limits()
+    def schedule(t):
+        return (0., 0., 0.) if t < 1. else (min(30., (t-1.)*10.), 0., 0.)
+    rows = simulate(limits, .02, seconds=5., reference=(0., 0., 0.),
+                    schedule=schedule, mode='pi')
+    report = summarize_profile(rows, dict(kind='ramp', start=1., seconds=3., rate=10.))
+    assert report['kind'] == 'ramp'
+    assert math.isfinite(report['ramp_rmse_norm'])
+    assert 0. <= report['saturation_fraction'] <= 1.
+    assert report['tracking_lag_s'] is not None and math.isfinite(report['tracking_lag_s'])

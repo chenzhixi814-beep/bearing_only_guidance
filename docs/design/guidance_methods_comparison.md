@@ -279,7 +279,7 @@ PN 会向目标横向运动的一侧产生修正，逐步建立横向速度，�
 
 ### 7.2 pn_truth 与 pn_los
 
-当前执行旧版固定前向 PN：a_raw=gain×max(Vc,0)×u_dot+legacy_forward_accel×u，合成后按公共 accel_max 整体限幅。Vc≤0 时横向项为零，前向项仍存在。pn_truth 使用同步真值相对速度；pn_los 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离。暂时停用的侧向优先公式见 [PN 分配说明](pn_allocation.md)。
+PN 由 `methods.<method>.law` 选择。默认 `legacy_fixed_forward`：a_raw=gain×max(Vc,0)×u_dot+legacy_forward_accel×u，合成后按公共 accel_max 整体限幅；Vc≤0 时横向项为零，前向项仍存在。`priority_allocation` 改用接近速度误差与侧向优先分配，见 [PN 分配说明](pn_allocation.md)；其参数在默认律下不生效，需显式切换。pn_truth 使用同步真值相对速度；pn_los 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离，Vc 是代理量而非真实距离变化率。
 
 ### 7.3 parallel_truth
 
@@ -332,4 +332,4 @@ $$
 
 ## 当前实现的五种方法
 
-默认 pn_truth。pursuit_truth 与 pursuit_los 共用速度误差加速度律；pn_truth 与 pn_los 共用旧版固定前向 PN 合成与整体限幅。parallel_truth 依赖目标速度前馈，仅保留真值版本。LOS 方法共用独立估计器的滤波视线，pn_los 用观测时刻本机速度点乘视线近似接近速度，不估计距离或目标速度。pursuit_los 阻尼及约束筛选使用当前估计速度。各方法配置独立，比较时须记录解析参数和公共限制。velocity_los 已删除；所有方法均使用加速度执行链路。
+默认 pn_truth。pursuit_truth 与 pursuit_los 共用速度误差加速度律；pn_truth 与 pn_los 共用可选的 PN 公式：默认旧版固定前向合成与整体限幅，`law=priority_allocation` 时使用侧向优先与接近速度分配。parallel_truth 依赖目标速度前馈，仅保留真值版本。LOS 方法共用独立估计器的滤波视线，pn_los 用观测时刻本机速度点乘视线近似接近速度，不估计距离或目标速度。pursuit_los 阻尼及约束筛选使用当前估计速度。各方法配置独立，比较时须记录解析参数和公共限制。velocity_los 已删除；所有方法均使用加速度执行链路。

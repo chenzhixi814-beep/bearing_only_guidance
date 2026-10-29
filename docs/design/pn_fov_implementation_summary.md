@@ -237,4 +237,4 @@ $$
 5. `static_constraints.py::select()`：直接通过、优化修正和后备复核。
 6. `guidance_node.py::truth_tick()` 的执行分支及 `published()`：保持、恢复和历史更新。
 
-配置见 [guidance.yaml](../../bearing_only_guidance_sim/config/guidance.yaml)。更多执行细节见 [即时视场设计说明](static_fov_guidance.md)。该既有说明中 PN“侧向优先分配”的段落与当前运行调用不一致，当前应以 `acceleration_legacy()` 的固定前向、合成后整体缩放为准。
+配置见 [guidance.yaml](../../bearing_only_guidance_sim/config/guidance.yaml)。更多执行细节见 [即时视场设计说明](static_fov_guidance.md)。PN 公式现由 `methods.<method>.law` 选择：默认仍为 `acceleration_legacy()` 的固定前向、合成后整体缩放；`law=priority_allocation` 时使用本页的侧向优先分配，两者由 `pn_acceleration()` 分派。

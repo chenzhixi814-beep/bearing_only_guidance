@@ -190,12 +190,15 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                 if method=='pn_truth':
                     for d in diagnostics:
                         pn=d['pn_allocation']
-                        assert pn['formula']=='legacy_fixed_forward'
+                        assert pn['formula'] in ('legacy_fixed_forward','priority_allocation')
                         assert pn['accel_max']==config['accel_max']
-                        assert d['saturation_ratio']==pn['saturation_ratio']
                         assert d['allocation_limited']==pn['allocation_limited']
                         assert math.hypot(*d['nominal'])<=pn['accel_max']+1e-7
-                        assert d['nominal']==pytest.approx([x*d['saturation_ratio'] for x in d['unsaturated']])
+                        if pn['formula']=='legacy_fixed_forward':
+                            assert d['saturation_ratio']==pn['saturation_ratio']
+                            assert d['nominal']==pytest.approx([x*d['saturation_ratio'] for x in d['unsaturated']])
+                        else:
+                            assert d['saturation_ratio'] is None
                 resolved=next((tmp_path/'ros').rglob('guidance.resolved.yaml'))
                 assert yaml.safe_load(resolved.read_text())['enable_fov_constraints']==enable_fov_constraints
                 assert 'enable_fov_constraints' in log_path.read_text()

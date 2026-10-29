@@ -185,7 +185,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 | `vehicle_performance_config` | 包内 `config/custom_drone.yaml` | 自定义机体及性能初值；可指定其他 YAML，空值恢复原 X500 |
 | `guidance_method` | YAML 的 `default_method`（`pn_truth`） | 可选算法选择：`pursuit_los` / `pn_los` / `pursuit_truth` / `pn_truth` / `parallel_truth` |
 
-旧数值参数 `guidance_speed`、`pn_gain`、`pn_forward_accel`、`pn_accel_max` 和 `constraint_mode` 一旦传入即报错，错误给出对应 YAML 字段。复制 YAML 后通过 `guidance_config:=/绝对路径/guidance.yaml` 选择实验配置；修改需重启。全局 `enable_fov_constraints: false` 默认关闭 PN、纯追踪和平行接近的视场与能力筛选；设为 `true` 后三者统一启用 `static_filter`。启动日志打印并在会话 `guidance.resolved.yaml` 保存最终值。当前真值 PN 使用固定前向 40 m/s²、增益 3；LOS PN 保持前向 10 m/s²；两者统一使用公共 `accel_max`；新版接近速度反馈参数保留但不参与当前指令。公共 `accel_max` 以当前 YAML 为准。各方法当前参数见下表；LOS 与真值方法独立配置。纯追踪速率低于目标速率时不保证追上目标。
+旧数值参数 `guidance_speed`、`pn_gain`、`pn_forward_accel`、`pn_accel_max` 和 `constraint_mode` 一旦传入即报错，错误给出对应 YAML 字段。复制 YAML 后通过 `guidance_config:=/绝对路径/guidance.yaml` 选择实验配置；修改需重启。全局 `enable_fov_constraints: false` 默认关闭 PN、纯追踪和平行接近的视场与能力筛选；设为 `true` 后三者统一启用 `static_filter`。启动日志打印并在会话 `guidance.resolved.yaml` 保存最终值。当前真值/LOS PN 默认使用固定前向 20 m/s²、增益 6，公共 `accel_max=30`；`methods.<method>.law` 可选择侧向优先分配，其接近速度参数在默认律下不生效。各方法当前参数见下表；LOS 与真值方法独立配置。纯追踪速率低于目标速率时不保证追上目标。
 
 ### 当前方法参数与最终公共限制
 
@@ -194,12 +194,14 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 | 方法 | 速度 / 接近速度 | 速度误差增益 | PN 增益 / 固定前向 / 合成上限 |
 |---|---|---|---|
 | `pursuit_los` | 1 | 1 | — |
-| `pn_los` | — | — | 3 / 10 / 20 |
+| `pn_los` | — | — | 6 / 20 / 30 |
 | `pursuit_truth` | 20 | 3 | — |
-| `pn_truth` | — | — | 3 / 20 / 40 |
+| `pn_truth` | — | — | 6 / 20 / 30 |
 | `parallel_truth` | 10（相对接近） | 3 | — |
 
-制导配置仅保存公共指令上限 `accel_max=60` 和算法/筛选参数。速度、倾角、推力上下限统一来自 `custom_drone.yaml`：`speed_max=60`、`speed_max_up/down=40` m/s、`tilt_max_deg=82`、`thrust_min/max=0.03/1`。悬停推力由最终 SDF 标定，当前约为 1/6。真值与 LOS PN 合成上限均使用公共 `accel_max`，当前为 60 m/s²。
+PN 公式由 `methods.<method>.law` 选择，默认 `legacy_fixed_forward`。`priority_allocation` 的当前参数为 `closing_speed=30`、`closing_speed_gain=1`、`forward_accel_max=15`、`forward_accel_min=2`、`startup_speed=2`；这些字段在默认律下不生效。
+
+制导配置仅保存公共指令上限 `accel_max=30` 和算法/筛选参数。速度、倾角、推力上下限统一来自 `custom_drone.yaml`：`speed_max=60`、`speed_max_up/down=40` m/s、`tilt_max_deg=82`、`thrust_min/max=0.03/1`。悬停推力由最终 SDF 标定，当前约为 1/6。真值与 LOS PN 合成上限均使用公共 `accel_max`，当前为 30 m/s²。
 
 ### 界面、相机与连接
 
@@ -293,14 +295,14 @@ KM 保持 ±0.016，避免本地 PX4 的弱效能阈值将偏航控制轴清零�
 | 方式 | 控制输入 | 发给 PX4 的指令 |
 |---|---|---|
 | `pursuit_los` | LOS 估计器的滤波视线 + 当前 PX4 估计速度 | a = velocity_gain × (speed × u − v_own) |
-| `pn_los` | 滤波视线及其导数 + 观测时刻匹配的 PX4 估计速度 | gain × max(v_own_at_obs · u, 0) × u_dot + legacy_forward_accel × u，再整体限幅 |
+| `pn_los` | 滤波视线及其导数 + 观测时刻匹配的 PX4 估计速度 | 默认 legacy：gain × max(v_own_at_obs · u, 0) × u_dot + legacy_forward_accel × u；`law=priority_allocation` 时按接近速度误差分配 |
 | `pursuit_truth` | 同步真值 LOS 与本机速度 | v_des = speed × LOS，a = velocity_gain × (v_des − v_own) |
 | `pn_truth` | 同一真值快照的相对位置和速度 | 保留 PN 横向项 + 沿 LOS 加速 |
 | `parallel_truth` | 同步真值 LOS、本机与目标速度 | v_des = v_target + closing_speed × LOS，再由速度误差生成加速度 |
 
-当前 PN 已切回旧版固定前向：`gain*max(Vc,0)*u_dot + legacy_forward_accel*u`，合成后按 `accel_max` 整体缩放。在线和离线名义计算均调用 `acceleration_legacy()`；[新版侧向优先分配](../docs/design/pn_allocation.md)函数保留供公式研究。新版固定点试飞的近圆绕行证据见[采样记录](../docs/verification/artifacts/2026-10-26-pn-fixedpoint-new-live/README.md)。
+当前 PN 默认使用旧版固定前向：`gain*max(Vc,0)*u_dot + legacy_forward_accel*u`，合成后按 `accel_max` 整体缩放。`methods.<method>.law=priority_allocation` 时改用 [侧向优先分配](../docs/design/pn_allocation.md)；两种律共用 `pn_acceleration()` 分派，默认值不变。新版固定点试飞的近圆绕行证据见[采样记录](../docs/verification/artifacts/2026-10-26-pn-fixedpoint-new-live/README.md)。
 
-诊断 `/sim/guidance/constraints` 保留 `unsaturated`、`nominal`、`selected`、`executed`；当前 PN 的 `pn_allocation.formula=legacy_fixed_forward`，顶层 `saturation_ratio` 表示合成后的整体缩放比例。发布确认中的 float32 数组逐项转换为 Python float；轨迹数据与门控语义不变。
+诊断 `/sim/guidance/constraints` 保留 `unsaturated`、`nominal`、`selected`、`executed`；PN 的 `pn_allocation.formula` 为 `legacy_fixed_forward` 或 `priority_allocation`，后者顶层 `saturation_ratio` 为 null。发布确认中的 float32 数组逐项转换为 Python float；轨迹数据与门控语义不变。
 
 pn_truth 使用同一真值快照中选中目标减主机的位置与完整速度（包含运动目标速度），不使用 seeker 测角作为控制输入。LOS 方法不订阅真值；观测仍由 SITL 真值系统模拟，/clock 也继续由真值系统生成。选中目标无效时不回退到另一目标；未选目标无效不阻塞制导。
 

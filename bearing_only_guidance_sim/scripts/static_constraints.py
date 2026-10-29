@@ -119,15 +119,34 @@ def load_limits(path=None, vehicle=None):
         if not isinstance(fields, dict):
             raise ValueError(f'methods.{method} must be a mapping')
         if method == 'pn_truth':
-            from pn_math import validate_parameters, validate_legacy_parameters
+            from pn_math import (LAW_LEGACY, validate_law, validate_parameters,
+                                 validate_legacy_parameters)
+            validate_law(fields.get('law', LAW_LEGACY))
             validate_parameters(fields, config['accel_max'])
             validate_legacy_parameters(fields, config['accel_max'])
             continue
         if method == 'pn_los':
-            from pn_math import validate_legacy_parameters
+            from pn_math import (LAW_ALLOCATED, LAW_LEGACY, validate_law,
+                                 validate_parameters, validate_legacy_parameters)
+            law = validate_law(fields.get('law', LAW_LEGACY))
+            allowed = {'gain', 'legacy_forward_accel', 'closing_speed',
+                       'closing_speed_gain', 'forward_accel_min',
+                       'forward_accel_max', 'startup_speed', 'law'}
+            if set(fields) - allowed:
+                raise ValueError('unknown fields in methods.pn_los')
+            if not {'gain', 'legacy_forward_accel'} <= set(fields):
+                raise ValueError('methods.pn_los requires gain and legacy_forward_accel')
             validate_legacy_parameters(fields, config['accel_max'])
-            if set(fields) != {'gain', 'legacy_forward_accel'}:
-                raise ValueError('unknown or missing fields in methods.pn_los')
+            allocation = {'closing_speed', 'closing_speed_gain', 'forward_accel_min',
+                          'forward_accel_max', 'startup_speed'}
+            present = allocation & set(fields)
+            if present != allocation:
+                # Allocation fields are optional under the legacy law but must be
+                # complete when present, so one file remains valid under both laws.
+                if present or law == LAW_ALLOCATED:
+                    raise ValueError('methods.pn_los allocation fields must be complete')
+            else:
+                validate_parameters(fields, config['accel_max'])
             continue
         required = {
                     'pursuit_truth': ('speed', 'velocity_gain'),
@@ -153,16 +172,16 @@ def wrap(angle):
 
 
 def nominal(method, geo, own_velocity, target_velocity, speed, gain, maximum, pn_config=None):
-    """生成 NED 名义加速度；PN 当前采用旧版固定前向与整体缩放。
+    """生成 NED 名义加速度；PN 由 methods.<method>.law 选择公式。
 
-    maximum 为公共 accel_max；pn_config 为 methods.pn_truth 字典。
-    几何和两机速度须来自同一快照。PN 诊断调用方直接使用 acceleration_legacy()
-    的一次计算结果，不使用无限额度重算 PN。
+    maximum 为公共 accel_max；pn_config 为对应方法的字典。
+    几何和两机速度须来自同一快照。PN 诊断调用方直接使用
+    pn_acceleration() 的一次计算结果，不使用无限额度重算 PN。
     """
-    from pn_math import acceleration_legacy
+    from pn_math import LAW_LEGACY, pn_acceleration
     if method in ('pn_truth', 'pn_los'):
-        return acceleration_legacy(geo, pn_config['gain'], pn_config['legacy_forward_accel'],
-                                   maximum)[0]
+        return pn_acceleration(pn_config.get('law', LAW_LEGACY), geo, own_velocity,
+                               pn_config, maximum)[0]
     desired = np.asarray(geo[0])*speed
     if method == 'parallel_truth':
         desired = desired+target_velocity

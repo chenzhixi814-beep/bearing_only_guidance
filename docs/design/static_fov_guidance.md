@@ -15,7 +15,7 @@ C 轴在 FRD 中为 `(sin t,0,-cos t)`、`(-cos t,0,-sin t)`、`(0,1,0)`。C 坐
 设 `u` 为同步真值相对位置的单位向量，`v` 为本机速度，`vt` 为目标速度，`s` 为 YAML 中分别配置的 speed / closing_speed，`kv` 为 velocity_gain。
 
 - 纯追踪 `pursuit_truth`：`a=kv*(s*u-v)`。
-- PN pn_truth：保持 N*max(Vc,0)*u_dot 侧向需求，按[侧向优先分配](pn_allocation.md)提供接近速度正误差所需前向余量。
+- PN pn_truth：默认旧版固定前向；`law=priority_allocation` 时保持 N*max(Vc,0)*u_dot 侧向需求，按[侧向优先分配](pn_allocation.md)提供接近速度正误差所需前向余量。
 - 平行接近 `parallel_truth`：`a=kv*(vt+s*u-v)`。
 
 三者合加速度模长均按 `guidance.yaml:accel_max` 限幅。加速度与航向接口交给 PX4 姿态/推力内环；所有有效速度设定值均置 NaN，避免叠加速度环。航向取 LOS 水平投影，竖直 LOS 保持航向；首次竖直时取该快照机体航向。`pursuit_los` 与 `pn_los` 也使用公共加速度筛选；实际可见性取自估计器状态，筛选使用滤波视线和当前估计速度。

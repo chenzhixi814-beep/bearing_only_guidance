@@ -211,7 +211,19 @@ def test_independent_los_schema_and_initial_comparison_parameters(tmp_path):
     p = tmp_path/'guidance.yaml'
     p.write_text(yaml.safe_dump(config))
     assert load_limits(p)['methods']['pn_los'] == config['methods']['pn_los']
-    config['methods']['pn_los']['closing_speed'] = 10.
+    # Allocation fields are a complete set, not a partial patch.
+    partial = dict(config['methods']['pn_los'])
+    partial.pop('startup_speed')
+    config['methods']['pn_los'] = partial
+    p.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError, match='methods.pn_los'): load_limits(p)
+    # The complete set is accepted and selectable per method.
+    partial['startup_speed'] = 2.
+    partial['law'] = 'priority_allocation'
+    p.write_text(yaml.safe_dump(config))
+    assert load_limits(p)['methods']['pn_los']['law'] == 'priority_allocation'
+    # Unknown fields are still rejected.
+    partial['forward_accel'] = 5.
     p.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match='methods.pn_los'): load_limits(p)
 

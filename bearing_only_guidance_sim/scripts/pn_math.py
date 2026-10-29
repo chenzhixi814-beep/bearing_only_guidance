@@ -5,6 +5,19 @@
 """
 import math
 
+# Per-method selector in methods.<method>.law. The legacy law stays the default
+# so archived trial configs keep their original behavior.
+LAW_LEGACY = 'legacy_fixed_forward'
+LAW_ALLOCATED = 'priority_allocation'
+PN_LAWS = (LAW_LEGACY, LAW_ALLOCATED)
+
+
+def validate_law(law):
+    """Validate the per-method PN law selector."""
+    if law not in PN_LAWS:
+        raise ValueError('PN law must be one of: ' + ', '.join(PN_LAWS))
+    return law
+
 
 def geometry(r, v):
     """从目标相对无人机的位置和速度，计算视线（LOS）方向及其变化。
@@ -76,9 +89,11 @@ def validate_parameters(config, maximum):
     positive = ('gain', 'closing_speed', 'closing_speed_gain', 'startup_speed')
     bounds = ('forward_accel_min', 'forward_accel_max')
     required = set(positive + bounds)
-    allowed = required | {'legacy_forward_accel'}
+    allowed = required | {'legacy_forward_accel', 'law'}
     if not required <= set(config) or set(config) - allowed:
         raise ValueError('unknown or missing fields in methods.pn_truth')
+    if 'law' in config:
+        validate_law(config['law'])
     for name in positive + bounds:
         value = config[name]
         if type(value) not in (int, float) or not math.isfinite(value) or (
@@ -102,7 +117,7 @@ def validate_legacy_parameters(config, maximum):
 
 
 def acceleration_legacy(geo, gain, forward, maximum):
-    """当前启用：23e6e4e 旧版 PN，固定前向项，合成后整体缩放。
+    """默认律：23e6e4e 旧版 PN，固定前向项，合成后整体缩放。
 
     geo 来自 geometry()，NED 分量与同步要求和新版相同。
     gain 为无量纲 PN 增益；forward 为沿 LOS 的固定加速度，m/s²；
@@ -121,25 +136,46 @@ def acceleration_legacy(geo, gain, forward, maximum):
     if (len(u) != 3 or len(rate) != 3
             or not all(math.isfinite(x) for x in (*u, *rate, closing))):
         raise ValueError('invalid legacy PN geometry')
-    lateral = tuple(gain * max(closing, 0.) * du for du in rate)
+    lateral = tuple(float(gain * max(closing, 0.) * du) for du in rate)
     # 保留历史计算的运算次序，便于逐点与旧版本比对。
-    raw = tuple(gain*max(closing, 0.)*du+forward*x for x, du in zip(u, rate))
+    raw = tuple(float(gain*max(closing, 0.)*du+forward*x) for x, du in zip(u, rate))
     if not all(math.isfinite(x) for x in raw):
         raise ValueError('non-finite legacy PN acceleration')
     norm = math.hypot(*raw)
     scale = min(1., maximum/norm) if norm else 1.
-    command = tuple(x*scale for x in raw)
-    diagnostic = dict(formula='legacy_fixed_forward', gain=gain, closing_speed=closing,
-                      forward_desired=forward, forward_allocated=forward*scale,
-                      lateral_raw=lateral, lateral_allocated=tuple(x*scale for x in lateral),
-                      accel_max=maximum, saturation_ratio=scale, allocation_limited=scale < 1.)
+    command = tuple(float(x*scale) for x in raw)
+    diagnostic = dict(formula='legacy_fixed_forward', gain=float(gain),
+                      closing_speed=float(closing), forward_desired=float(forward),
+                      forward_allocated=float(forward*scale),
+                      lateral_raw=lateral,
+                      lateral_allocated=tuple(float(x*scale) for x in lateral),
+                      accel_max=float(maximum), saturation_ratio=float(scale),
+                      allocation_limited=bool(scale < 1.))
     return command, raw, diagnostic
 
 
-def acceleration(geo, own_velocity, config, maximum):
-    """暂时停用：按“侧向优先、前向使用余量”生成一次名义 NED 加速度。
+def pn_acceleration(law, geo, own_velocity, config, maximum):
+    """Dispatch the selected PN law for pn_truth and pn_los alike.
 
-    保留用于公式回归和历史试验对照；当前在线/离线 PN 调用 acceleration_legacy。
+    Returns (command, unsaturated, diagnostic). The legacy law ignores
+    own_velocity; the allocated law needs the same-snapshot host velocity.
+    """
+    validate_law(law)
+    if law == LAW_LEGACY:
+        return acceleration_legacy(geo, config['gain'],
+                                   config['legacy_forward_accel'], maximum)
+    # acceleration() validates its own exact field set; law is a selector, not
+    # an allocation parameter.
+    return acceleration(geo, own_velocity,
+                        {key: value for key, value in config.items() if key != 'law'},
+                        maximum)
+
+
+def acceleration(geo, own_velocity, config, maximum):
+    """按“侧向优先、前向使用余量”生成一次名义 NED 加速度。
+
+    由 methods.<method>.law='priority_allocation' 选择；默认仍是
+    acceleration_legacy()。
 
     输入：
         geo：geometry(r, v) 返回的 (u, rate, closing, angles)。
@@ -202,6 +238,15 @@ def acceleration(geo, own_velocity, config, maximum):
     if (any(len(v) != 3 for v in (u, rate, own_velocity))
             or not all(math.isfinite(x) for x in (*u, *rate, closing, *own_velocity))):
         raise ValueError('non-finite or invalid PN allocation vectors')
+    if abs(math.hypot(*u)-1.) > 1e-6:
+        raise ValueError('PN LOS must be a unit vector')
+    # 估计器的方向与角速率在解析上正交；投影消除浮点残差，粗差按输入故障拒绝。
+    rate_radial = sum(a*b for a, b in zip(u, rate))
+    rate_norm = math.hypot(*rate)
+    if abs(rate_radial) > 1e-3*max(1., rate_norm):
+        raise ValueError('PN rate is not orthogonal to the LOS')
+    if rate_radial:
+        rate = tuple(x-rate_radial*y for x, y in zip(rate, u))
 
     # e>0 表示接近不足；own_speed 是主机三维速度模长，不是 Vc 或相对速率。
     own_speed = math.hypot(*own_velocity)
@@ -229,9 +274,9 @@ def acceleration(geo, own_velocity, config, maximum):
     # max(0,...) 防止浮点舍入使根号内出现很小的负数。
     available = math.sqrt(max(0., maximum**2 - math.hypot(*lateral)**2))
     forward = min(desired, available)
-    command = tuple(a + forward*x for a, x in zip(lateral, u))
+    command = tuple(float(a + forward*x) for a, x in zip(lateral, u))
     # 保存分配前的可比较需求；不使用无限 A 重算，以免改变预留与分配语义。
-    unsaturated = tuple(a + desired*x for a, x in zip(lateral_raw, u))
+    unsaturated = tuple(float(a + desired*x) for a, x in zip(lateral_raw, u))
 
     # NaN 与上限比较会返回 False，必须先独立检查有限性，不能只检查超限。
     if not all(math.isfinite(x) for x in (
@@ -243,10 +288,15 @@ def acceleration(geo, own_velocity, config, maximum):
 
     # 保留原始需求与各级额度，使在线/离线诊断能够逐步还原本次分配。
     diagnostic = dict(
-        closing_speed=closing, desired_closing_speed=config['closing_speed'],
-        closing_speed_error=error, own_speed=own_speed, startup_reserve_enabled=startup,
-        lateral_raw=lateral_raw, lateral_allocated=lateral, lateral_limit=lateral_limit,
-        forward_desired=desired, forward_reserve=reserve, forward_available=available,
-        forward_allocated=forward,
-        allocation_limited=raw_norm > lateral_limit or desired > available)
+        formula='priority_allocation', gain=float(config['gain']),
+        accel_max=float(maximum), saturation_ratio=None, rate_radial=float(rate_radial),
+        closing_speed=float(closing), desired_closing_speed=config['closing_speed'],
+        closing_speed_error=float(error), own_speed=float(own_speed),
+        startup_reserve_enabled=bool(startup),
+        lateral_raw=tuple(map(float, lateral_raw)),
+        lateral_allocated=tuple(map(float, lateral)),
+        lateral_limit=float(lateral_limit),
+        forward_desired=float(desired), forward_reserve=float(reserve),
+        forward_available=float(available), forward_allocated=float(forward),
+        allocation_limited=bool(raw_norm > lateral_limit or desired > available))
     return command, unsaturated, diagnostic

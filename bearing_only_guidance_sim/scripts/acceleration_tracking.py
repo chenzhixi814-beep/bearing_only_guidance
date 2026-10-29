@@ -15,8 +15,12 @@ def validate_config(config):
         raise ValueError('invalid acceleration_tracking fields')
     for key in fields-{'enabled'}:
         value = config[key]
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
-            raise ValueError('acceleration_tracking.'+key+' must be finite and positive')
+        invalid = type(value) not in (int, float) or not math.isfinite(value)
+        # ki=0 is a true P controller: no integration and no back calculation.
+        invalid = invalid or (value < 0 if key == 'ki' else value <= 0)
+        if invalid:
+            raise ValueError('acceleration_tracking.'+key+' must be finite and '+
+                             ('non-negative' if key == 'ki' else 'positive'))
 
 
 def bounded(value, maximum):
@@ -149,7 +153,8 @@ class AccelerationTracking:
         dt = (0. if self.consumed is None else (self.feedback_stamp-self.consumed)/1e9)
         # A new takeover starts with zero I. No stale interval is integrated.
         dt = min(.1, max(0., dt)) if integrate and new and sampled_reference is not None else 0.
-        integral_raw = self.integral+self.config['ki']*error*dt
+        ki = self.config['ki']
+        integral_raw = self.integral+ki*error*dt if ki > 0 else np.zeros(3)
         trial = bounded(integral_raw, self.config['integral_max'])
         pi = self.config['kp']*error+trial
         correction = bounded(pi, self.config['correction_max'])
@@ -172,7 +177,8 @@ class AccelerationTracking:
         except ValueError:
             reasons.append('mapping_invalid')
         antiwindup = command-raw
-        trial = bounded(trial+antiwindup*dt, self.config['integral_max'])  # back calculation: 1/s
+        if ki > 0:
+            trial = bounded(trial+antiwindup*dt, self.config['integral_max'])  # back calculation: 1/s
         if integrate and new:
             self.pending = (self.feedback_stamp, trial, command.copy(), dt)
         self.diagnostic = dict(feedback_stamp_ns=self.feedback_stamp,
@@ -191,7 +197,7 @@ class AccelerationTracking:
     def commit(self, actual=None):
         if self.pending is not None:
             self.consumed, trial, command, dt = self.pending
-            if actual is not None:
+            if self.config['ki'] > 0 and actual is not None:
                 trial = bounded(trial+(np.asarray(actual)-command)*dt, self.config['integral_max'])
             self.integral = trial
             if self.diagnostic is not None:
