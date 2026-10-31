@@ -40,6 +40,7 @@ PJ 分类变量的意义、源头与流向统一查阅 [PlotJuggler 字段词典
 
 | 日期 | 记录 |
 |---|---|
+| 2026-10-30 | [Gazebo GPS 时间戳回拨与 EKF 紧急航向重置修复](verification/2026-10-30-gps-delay-ekf-reset.md) |
 | 2026-10-28 | [配置与算法测试分离验证](verification/2026-10-28-configuration-testing.md) |
 | 2026-10-28 | [配置合并与加载验证](verification/2026-10-28-config-consolidation.md) |
 | 2026-10-27 | [默认自定义机体参数与无解锁启动复核](verification/2026-10-27-default-airframe.md) |

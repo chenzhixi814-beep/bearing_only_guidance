@@ -57,6 +57,8 @@ def load_limits(path=None, vehicle=None):
             a_D，False 时包含；对应 PX4 的水平/竖直加速度解耦选项。
         jerk_max：相邻指令加速度变化率的模长上限，m/s³。
         yaw_rate_max：相邻航向指令最短角差的变化率上限，rad/s。
+        align_yaw_to_target：是否将航向目标对准 LOS 水平投影；False 时由
+            制导节点锁存接管时的 PX4 局部 NED 航向。
         solver_budget_ratio：名义制导周期的预算比例，(0, 1]；预算按墙钟计时。
         solver_maxiter：SLSQP 最大迭代次数，正整数。
 
@@ -94,12 +96,13 @@ def load_limits(path=None, vehicle=None):
         raise ValueError('invalid tilt/thrust bounds')
     if config['solver_budget_ratio'] > 1:
         raise ValueError('solver_budget_ratio must be in (0, 1]')
-    for name in ('acceleration_decoupled', 'enable_fov_constraints'):
+    config.setdefault('align_yaw_to_target', True)  # Old experiment YAMLs keep their original behavior.
+    for name in ('acceleration_decoupled', 'enable_fov_constraints', 'align_yaw_to_target'):
         if type(config.get(name)) is not bool:
             raise ValueError(f'{name} must be boolean')
     if type(config.get('solver_maxiter')) is not int or config['solver_maxiter'] <= 0:
         raise ValueError('solver_maxiter must be a positive integer')
-    allowed = {*positive, 'solver_maxiter', 'acceleration_decoupled', 'methods', 'default_method', 'thrust_calibration', 'enable_fov_constraints', 'acceleration_tracking'}
+    allowed = {*positive, 'solver_maxiter', 'acceleration_decoupled', 'methods', 'default_method', 'thrust_calibration', 'enable_fov_constraints', 'align_yaw_to_target', 'acceleration_tracking'}
     if set(config) - allowed:
         raise ValueError(f'unknown guidance fields: {sorted(set(config)-allowed)}')
     from acceleration_tracking import validate_config
@@ -385,7 +388,7 @@ class StaticSelector:
         except (ValueError, FloatingPointError, OverflowError):
             return False, {'invalid': -1.}
 
-    def select(self, nominal_command, sight, velocity, dt=GUIDANCE_PERIOD_S):
+    def select(self, nominal_command, sight, velocity, dt=GUIDANCE_PERIOD_S, fixed_heading=False):
         """检查名义指令，必要时求解，并返回 Selection 结果。
 
         参数：
@@ -396,6 +399,7 @@ class StaticSelector:
                 <= 1e-6；它与 velocity 应来自同一同步状态。
             velocity：当前本机 NED 速度，m/s，长度 3、有限。
             dt：指令时间间隔，s，默认 .02（50 Hz），须有限且 > 0。
+            fixed_heading：True 时仅优化三轴加速度，航向保持 nominal_command[3]。
 
         返回：Selection；各字段见该数据类的注释。
             off：直接返回名义指令，candidate=None，可行性为 None（未检查）。
@@ -442,12 +446,14 @@ class StaticSelector:
         candidate = command if valid else None
         if not valid:
             reason = 'no feasible candidate'
+            def full_command(x):
+                return np.r_[x, command[3]] if fixed_heading else x
             def residual(x):
                 """SLSQP 不等式回调：x 为四维指令，返回有序余量数组，要求 >=0。"""
                 if time.perf_counter()-start >= budget:
                     raise TimeoutError('solver deadline')
                 try:
-                    return np.array(list(self.constraints(x, sight, velocity, dt).values()))
+                    return np.array(list(self.constraints(full_command(x), sight, velocity, dt).values()))
                 except ValueError:
                     # 单轴边界避免正常迭代靠近不支持的姿态；退化候选仍按失败处理。
                     raise
@@ -455,6 +461,7 @@ class StaticSelector:
                 """返回标量代价：名义偏差 + 0.1 倍上一指令偏差；没有居中项。"""
                 # 加速度平方差与航向角平方差直接加权相加，没有做无量纲化；
                 # 这里的权重是当前实现的数值选择，不代表能量等物理量。
+                x = full_command(x)
                 delta = x-command
                 value = float(delta[:3]@delta[:3])+wrap(delta[3])**2
                 if self.previous is not None:
@@ -471,15 +478,18 @@ class StaticSelector:
                 seed[2] = min(seed[2], down_max)
                 # yaw 在名义航向左右各 π 内搜索；代价/变化约束使用最短角差。
                 # ftol 是优化收敛容差，不是 verify() 的约束余量容差。
-                result = minimize(objective, seed, method='SLSQP',
-                                  bounds=[(-amax, amax), (-amax, amax), (-amax, down_max),
-                                          (command[3]-math.pi, command[3]+math.pi)],
+                bounds = [(-amax, amax), (-amax, amax), (-amax, down_max)]
+                if not fixed_heading:
+                    bounds.append((command[3]-math.pi, command[3]+math.pi))
+                result = minimize(objective, seed[:3] if fixed_heading else seed, method='SLSQP',
+                                  bounds=bounds,
                                   constraints=[dict(type='ineq', fun=residual)],
                                   options=dict(maxiter=self.limits['solver_maxiter'], ftol=1e-9))
                 # 求解器 success 不是可用性证明：重新计算约束，并检查是否按时返回。
-                ok, independent = self.verify(result.x, sight, velocity, dt)
+                result_command = full_command(result.x)
+                ok, independent = self.verify(result_command, sight, velocity, dt)
                 if result.success and ok and time.perf_counter()-start < budget:
-                    candidate, checks, reason = result.x, independent, 'filtered'
+                    candidate, checks, reason = result_command, independent, 'filtered'
                 elif time.perf_counter()-start >= budget:
                     reason = 'solver deadline'
             except Exception as exc:
@@ -487,9 +497,12 @@ class StaticSelector:
             if candidate is None and self.previous is not None and time.perf_counter()-start < budget:
                 # previous 的加速度/航向虽未变化，当前 LOS 和速度已可能变化，
                 # 所以必须重算全部余量；本轮没有额外的飞行降级指令。
-                ok, independent = self.verify(self.previous, sight, velocity, dt)
+                previous = self.previous.copy()
+                if fixed_heading:
+                    previous[3] = command[3]
+                ok, independent = self.verify(previous, sight, velocity, dt)
                 if ok and time.perf_counter()-start < budget:
-                    candidate, checks, reason = self.previous.copy(), independent, 'revalidated previous'
+                    candidate, checks, reason = previous, independent, 'revalidated previous'
         if time.perf_counter()-start >= budget:
             candidate, reason = None, 'solver deadline'
         feasible = candidate is not None

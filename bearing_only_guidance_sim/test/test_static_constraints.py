@@ -112,6 +112,15 @@ def test_feasible_passthrough_and_filter_without_centering():
     assert abs(projection['pixel'][1]-camera.height/2)>10  # no forced centering
 
 
+def test_filter_can_correct_acceleration_without_changing_fixed_heading():
+    selector = StaticSelector(wide_camera(), load_limits(), 'static_filter')
+    sight = np.array([.1, 0., -1.]); sight /= np.linalg.norm(sight)
+    result = selector.select((0., 0., 0., .4), sight, (0., 0., 0.), fixed_heading=True)
+    assert result.feasible and result.corrected, result
+    assert result.command[3] == pytest.approx(.4)
+    assert selector.verify(result.command, sight, (0., 0., 0.), .02)[0]
+
+
 def test_infeasible_speed_and_solver_exception_revalidate(monkeypatch):
     import static_constraints as module
     camera=wide_camera(); sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
@@ -392,7 +401,7 @@ def test_hold_local_age_limit_and_disarm_history():
     assert g.selector.previous is None and g.hold is None
 
 
-def test_truth_freshness_100_ms_without_publication_gap():
+def test_truth_freshness_100_ms_enters_bounded_position_hold():
     from px4_msgs.msg import VehicleControlMode
     g=Guidance(camera=wide_camera(), method='pn_truth')
     feed(g,10**9,True,r=(10.,0.,-10.));tick(g, 10**9)
@@ -400,9 +409,10 @@ def test_truth_freshness_100_ms_without_publication_gap():
         mode=VehicleControlMode();mode.timestamp=t//1000
         mode.flag_armed=mode.flag_control_offboard_enabled=True;g.control_mode(mode)
         assert tick(g, t)[0].state=='tracking'
+    g.local_history[-1].timestamp_sample = 1_100_001
     status,hb,sp,_=tick(g, 1_100_001_000)
-    assert status.state=='fault' and 'truth' in status.reason
-    assert hb is sp is None and g.locked
+    assert status.state=='holding' and 'truth' in status.reason
+    assert hb.position and sp is not None and not g.locked
 
 
 @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
@@ -445,16 +455,22 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
             raw=target+u-own
         maximum=g.limits['accel_max']
         expected=raw*min(1.,maximum/max(np.linalg.norm(raw),1e-12))
+        previous=None if g.selector.previous is None else g.selector.previous.copy()
         status,hb,sp,_=tick(g,t)
         assert status.state=='tracking' and hb.acceleration and not hb.position
-        assert sp.acceleration==pytest.approx(expected)
+        if previous is None:
+            assert sp.acceleration==pytest.approx(expected)
+        else:
+            assert np.linalg.norm(np.asarray(sp.acceleration)-previous[:3])<=g.limits['jerk_max']*.02+1e-5
+            yaw_delta=math.atan2(math.sin(sp.yaw-previous[3]),math.cos(sp.yaw-previous[3]))
+            assert abs(yaw_delta)<=g.limits['yaw_rate_max']*.02+1e-5
         assert math.hypot(*sp.acceleration)<=20+2e-6
         assert g.last_acceleration_time==t and g.last_publish_time==t
-        assert g.selector.previous[:3]==pytest.approx(expected)
+        assert g.selector.previous[:3]==pytest.approx(sp.acceleration)
         diag=g.constraint_diagnostic
         assert diag['unsaturated']==pytest.approx(raw)
         assert diag['nominal']==pytest.approx(expected)
-        assert diag['executed']['acceleration']==pytest.approx(expected)
+        assert diag['executed']['acceleration']==pytest.approx(sp.acceleration)
         assert diag['feasible'] is diag['nominal_feasible'] is diag['selected_feasible'] is None
         assert not diag['constraints_checked'] and not diag['solver_failure']
         assert diag['residuals']=={} and diag['elapsed_ms']==0

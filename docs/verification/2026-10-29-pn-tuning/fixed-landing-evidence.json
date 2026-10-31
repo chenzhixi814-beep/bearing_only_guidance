@@ -1,0 +1,77 @@
+[
+  {
+    "source": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/decoupled_landing/20261029T135915.611990Z_hover_step_r01/result.json",
+    "sha256": "5ff124dc8125c2ee34a73307d64374ed0bbfe30d838ee4219110968df8a20881",
+    "passed": true,
+    "decouple": 1.0,
+    "land_command_sim_ns": 30112000000,
+    "disarm_sim_ns": 44608000000,
+    "landings": [
+      {
+        "contact_sim_ns": 41856000000,
+        "max_tilt_deg": 0.09747034784424558,
+        "max_horizontal_drift_m": 0.00028551045657296406,
+        "max_horizontal_speed_m_s": 0.0048244164574699384,
+        "acceptance_passed": true
+      }
+    ]
+  },
+  {
+    "source": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/default_fixed_r2/20261029T140114.422584Z_hover_step_r01/result.json",
+    "sha256": "0fe459f265d4308d1b18da8695f3b6ad74db60ac1a3dff27a934283a99ddb5df",
+    "passed": true,
+    "decouple": 1.0,
+    "land_command_sim_ns": 28712000000,
+    "disarm_sim_ns": 42380000000,
+    "landings": [
+      {
+        "contact_sim_ns": 39656000000,
+        "max_tilt_deg": 0.06473619491567786,
+        "max_horizontal_drift_m": 0.00018833998186337705,
+        "max_horizontal_speed_m_s": 0.0023769271238930825,
+        "acceptance_passed": true
+      }
+    ]
+  },
+  {
+    "source": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/default_fixed_r3/20261029T140217.417816Z_hover_step_r01/result.json",
+    "sha256": "647056b6622782a778c951553d753ca0e86dcc8541c0160fa6820cc0aa2351c6",
+    "passed": true,
+    "decouple": 1.0,
+    "land_command_sim_ns": 27436000000,
+    "disarm_sim_ns": 41428000000,
+    "landings": [
+      {
+        "contact_sim_ns": 38644000000,
+        "max_tilt_deg": 0.1535028273186609,
+        "max_horizontal_drift_m": 0.0004463625863709179,
+        "max_horizontal_speed_m_s": 0.008457774365427715,
+        "acceptance_passed": true
+      }
+    ]
+  },
+  {
+    "source": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/baylands_repeat/20261029T140326.419726Z_hover_step_r01/result.json",
+    "sha256": "aca3e0408072cfdc68102adebd013f1aeb0062d155ef0b9a5321d90d1ca0b68f",
+    "passed": true,
+    "decouple": 1.0,
+    "land_command_sim_ns": 67280000000,
+    "disarm_sim_ns": 81668000000,
+    "landings": [
+      {
+        "contact_sim_ns": 38608000000,
+        "max_tilt_deg": 1.9232048834972388,
+        "max_horizontal_drift_m": 5.6661858126540114e-05,
+        "max_horizontal_speed_m_s": 0.0007657343374966622,
+        "acceptance_passed": true
+      },
+      {
+        "contact_sim_ns": 78920000000,
+        "max_tilt_deg": 1.92222983906588,
+        "max_horizontal_drift_m": 1.0671903457227358e-05,
+        "max_horizontal_speed_m_s": 7.274142203810244e-05,
+        "acceptance_passed": true
+      }
+    ]
+  }
+]

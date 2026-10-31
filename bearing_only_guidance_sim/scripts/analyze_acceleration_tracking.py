@@ -17,6 +17,10 @@ def analyze(directory):
     if not rows:
         return dict(directory=str(directory), error='no published tracking samples')
     stamps = [t['stamp_ns'] for t in truth]
+    if any(b <= a for a, b in zip(stamps, stamps[1:])):
+        return dict(directory=str(directory), error='non-monotonic truth timestamps')
+    if len({(t['run_id'], t['epoch']) for t in truth}) != 1:
+        return dict(directory=str(directory), error='truth run/epoch changed')
     paired=[]
     for row in rows:
         stamp=row['control_stamp_ns']
@@ -62,7 +66,7 @@ def analyze(directory):
     def slope(values):
         return np.polyfit(seconds,values,1)[0].tolist() if np.ptp(seconds)>0 else None
     crossing=approach.result().get('crossing_ns')
-    takeover_ns=paired[0][0]['control_stamp_ns']
+    takeover_ns=rows[0]['control_stamp_ns']
     first_approach_seconds=None if crossing is None else (crossing-takeover_ns)/1e9
     approach_result=approach.result()
     sampled=(approach_result.get('sampled_minimum') or {}).get('range_m')

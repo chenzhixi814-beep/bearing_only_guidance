@@ -13,9 +13,9 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Vector3Stamped
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from bearing_only_guidance_msgs.msg import GuidanceStatus, TruthSnapshot, LosRateNed, LosEstimate
-from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode
+from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode, VehicleStatus
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude, SensorCombined
 from target_config import load_target_config
 from pn_math import (geometry, LAW_LEGACY, pn_acceleration, validate_law,
@@ -38,6 +38,22 @@ def vector(stamp, values):
     msg.header.frame_id = 'local_ned'
     msg.vector.x, msg.vector.y, msg.vector.z = map(float, values)
     return msg
+
+
+def limit_command_change(command, previous, dt, jerk_max, yaw_rate_max):
+    """Limit change from the last published NED acceleration and heading."""
+    acceleration = tuple(command[:3])
+    delta = tuple(a-b for a, b in zip(acceleration, previous[:3]))
+    change = math.hypot(*delta)
+    max_change = jerk_max*dt
+    if change > max_change:
+        acceleration = tuple(b+d*max_change/change for b, d in zip(previous[:3], delta))
+    yaw_change = math.atan2(math.sin(command[3]-previous[3]),
+                            math.cos(command[3]-previous[3]))
+    yaw_step = max(-yaw_rate_max*dt, min(yaw_rate_max*dt, yaw_change))
+    heading = math.atan2(math.sin(previous[3]+yaw_step),
+                         math.cos(previous[3]+yaw_step))
+    return (*acceleration, heading)
 
 
 @dataclass(frozen=True)
@@ -75,6 +91,7 @@ class Guidance:
         validate_parameters(self.limits['methods']['pn_truth'], self.limits['accel_max'])
         validate_legacy_parameters(self.limits['methods']['pn_truth'], self.limits['accel_max'])
         self.enable_fov_constraints = self.limits['enable_fov_constraints']
+        self.align_yaw_to_target = self.limits.get('align_yaw_to_target', True)
         self.selector = StaticSelector(self.camera, self.limits,
                                        'static_filter' if self.enable_fov_constraints else 'off',
                                        position_input=not method.endswith('_los'))
@@ -102,6 +119,7 @@ class Guidance:
         self.locked = False
         self.active = False
         self.heading = None
+        self.fixed_heading = None
         self.fault = 'waiting for inputs'
         self.hold = None
         self.seen_visible = False
@@ -115,10 +133,13 @@ class Guidance:
         self.tracking_enabled = self.tracking.config['enabled']
         self.feedback_output = self.command_output = None
         self.previous_engaged = False
+        self.nav_state_user_intention = None
+        self.truth_gap_since = None
 
     def invalidate(self, reason):
         """清空输入与准备状态；Offboard 中故障需人工切出后才允许重新接管。"""
-        self.locked |= self.active or bool(self.method.endswith('_truth') and self.mode and self.mode.flag_control_offboard_enabled)
+        self.locked |= self.active or bool(self.method.endswith('_truth') and self.mode
+            and self.mode.flag_control_offboard_enabled and self.mode.flag_armed)
         self.truth_history.clear()
         self.estimates.clear()
         self.tracking.reset(reason)
@@ -129,8 +150,10 @@ class Guidance:
         self.mode_history.clear()
         self.local = self.mode = None
         self.since = self.heading = self.nominal_heading = None
+        self.fixed_heading = None
         self.active = False
         self.fault = reason
+        self.truth_gap_since = None
 
     def estimate(self, msg):
         segment = (msg.run_id, msg.epoch)
@@ -229,6 +252,9 @@ class Guidance:
         self.mode = msg
         self.mode_history.append(msg)
 
+    def vehicle_status(self, msg):
+        self.nav_state_user_intention = msg.nav_state_user_intention
+
     def tick(self, now):
         """计算一次制导，now 为当前仿真时间（ns）。
 
@@ -253,11 +279,13 @@ class Guidance:
         elif not engaged:
             self.tracking.clear_control('open-loop preview')
         self.previous_engaged = engaged
-        if mode and not mode.flag_control_offboard_enabled:
+        if (mode and not mode.flag_control_offboard_enabled
+                and self.nav_state_user_intention != VehicleStatus.NAVIGATION_STATE_OFFBOARD):
             self.locked = False
         if mode and not (mode.flag_control_offboard_enabled and mode.flag_armed):
             self.active = False
             self.heading = None
+            self.fixed_heading = None
             self.clear_execution()
             self.seen_visible = False
         status = GuidanceStatus()
@@ -265,6 +293,10 @@ class Guidance:
         status.header.frame_id = 'local_ned'
         status.observation_age = math.nan
         status.offboard_active = bool(mode and mode.flag_control_offboard_enabled and mode.flag_armed)
+        if status.offboard_active and not self.align_yaw_to_target and self.fixed_heading is None:
+            if (local is not None and 0 <= now-local.timestamp_sample*1000 <= 100_000_000
+                    and local.xy_valid and local.z_valid and math.isfinite(local.heading)):
+                self.fixed_heading = local.heading
         # DDS 可能比 /clock 先到：只选采样时间≤now 的最新几何；加速度方法年龄≤100 ms。
         truth = next((state for state in reversed(self.truth_history)
                       if 0 <= now-state.stamp <= 100_000_000), None)
@@ -287,6 +319,15 @@ class Guidance:
         heartbeat = setpoint = sight = None
         reason = self.fault
         self.input_wait = None
+        if self.method.endswith('_truth'):
+            if truth is not None:
+                self.truth_gap_since = None
+            elif self.active:
+                if self.truth_gap_since is None:
+                    self.truth_gap_since = (self.truth_history[-1].stamp
+                        if self.truth_history else now)
+                if now-self.truth_gap_since <= 500_000_000:
+                    self.input_wait = 'waiting for fresh truth snapshot'
         if self.method.endswith('_los'):
             truth = self.los_input(now, local)
         heartbeat, setpoint, sight, reason = self.acceleration_tick(now, truth, mode, local, status)
@@ -396,9 +437,13 @@ class Guidance:
                                       self.speed, self.velocity_gain, math.inf)
             magnitude = math.hypot(*unsaturated)
             north, east = inputs.geo[0][:2]
-            heading = self.nominal_heading if self.nominal_heading is not None else inputs.heading
-            if math.hypot(north, east) > 1e-6:
-                heading = math.atan2(east, north)
+            if self.align_yaw_to_target:
+                heading = self.nominal_heading if self.nominal_heading is not None else inputs.heading
+                if math.hypot(north, east) > 1e-6:
+                    heading = math.atan2(east, north)
+            else:
+                heading = self.fixed_heading if self.fixed_heading is not None else (
+                    local.heading if local is not None and math.isfinite(local.heading) else inputs.heading)
             self.nominal_heading = heading
             actual = ({'visible': self.input_wait is None} if self.method.endswith('_los') else self.project_input(inputs.geo[0], inputs.attitude, inputs.distance))
             # Loss clears the execution reference before selection; resumption is direct.
@@ -409,7 +454,9 @@ class Guidance:
             if self.enable_fov_constraints:
                 constraint_sight = (tuple(v*inputs.distance for v in inputs.geo[0])
                          if self.selector.position_input else inputs.geo[0])
-                selection = self.selector.select((*raw, heading), constraint_sight, inputs.own_velocity, dt if dt > 0 else GUIDANCE_PERIOD_S)
+                selection = self.selector.select((*raw, heading), constraint_sight, inputs.own_velocity,
+                                                 dt if dt > 0 else GUIDANCE_PERIOD_S,
+                                                 **({} if self.align_yaw_to_target else {'fixed_heading': True}))
             else:
                 selection = Selection((*raw, heading), 'constraints bypassed', None, False, 0., {})
             guidance_reference = selection.command
@@ -435,6 +482,17 @@ class Guidance:
                         ok, True, selection.elapsed_ms, checks)
                 else:
                     selection = Selection(final, 'tracking command limited', None, True, selection.elapsed_ms, {})
+            if (status.offboard_active and not self.enable_fov_constraints
+                    and selection.command is not None and self.selector.previous is not None):
+                limited = limit_command_change(selection.command, self.selector.previous, dt,
+                                               self.limits['jerk_max'], self.limits['yaw_rate_max'])
+                changed = (math.dist(limited[:3], selection.command[:3]) > 1e-6
+                    or abs(math.atan2(math.sin(limited[3]-selection.command[3]),
+                                      math.cos(limited[3]-selection.command[3]))) > 1e-6)
+                if changed:
+                    selection = Selection(limited, selection.reason+'; command change limited',
+                        selection.feasible, True, selection.elapsed_ms, selection.checks,
+                        nominal_feasible=selection.nominal_feasible)
             self.preview_attitude = inputs.attitude
             self.acceleration_preview = vector(now, raw)
             desired = candidate_projection = None
@@ -478,8 +536,18 @@ class Guidance:
                 solver_failure=self.selector.mode!='off' and not selection.feasible)
         status.observation_age = (now-inputs.stamp)/1e9 if inputs else math.nan
         reason = self.feedback_reason
-        if (not inputs and self.input_wait is None) or not mode or now-mode.timestamp*1000 > 600_000_000:
-            reason = self.fault if self.method.endswith('_los') and not inputs and self.input_wait is None else 'missing or stale truth/control mode'
+        if status.offboard_active and not self.align_yaw_to_target and self.fixed_heading is None:
+            reason = 'missing or stale local heading for yaw hold'
+        elif (not inputs and self.input_wait is None) or not mode or now-mode.timestamp*1000 > 1_200_000_000:
+            self.last_input_failure = dict(
+                sim_ns=now,
+                truth_age_ms=(now-self.truth_history[-1].stamp)/1e6 if self.truth_history else None,
+                control_mode_age_ms=(now-mode.timestamp*1000)/1e6 if mode else None,
+                feedback_age_ms=(now-self.tracking.feedback_stamp)/1e6
+                    if self.tracking.feedback_stamp is not None else None)
+            reason = (self.fault if self.locked or
+                (self.method.endswith('_los') and not inputs and self.input_wait is None)
+                else 'missing or stale truth/control mode')
         elif self.last_publish_time is not None and now-self.last_publish_time > 100_000_000:
             reason = 'trajectory publication gap exceeded 100 ms'
         if reason:
@@ -537,7 +605,8 @@ class Guidance:
                 sp.timestamp = now//1000
                 sp.position = sp.velocity = sp.acceleration = sp.jerk = [math.nan]*3
                 if self.state == 'holding':
-                    sp.position, sp.yaw = list(self.hold[0]), self.hold[1]
+                    sp.position = list(self.hold[0])
+                    sp.yaw = self.fixed_heading if not self.align_yaw_to_target else self.hold[1]
                 else:
                     sp.acceleration = list(selection.command[:3])
                     sp.yaw = self.heading = selection.command[3]
@@ -580,12 +649,20 @@ class GuidanceNode(Node):
     输出：/fmu/in 下的心跳与轨迹，以及 /sim/guidance 下的监视数据。
     使用 /clock 驱动的仿真时间，以 0.02 s 周期（仿真 50 Hz）计算。
     """
-    def __init__(self, speed, method="pn_truth", tracked_target="target_point", **pn):
+    def __init__(self, speed, method="pn_truth", tracked_target="target_point", require_mapping_ready=False, **pn):
         super().__init__('guidance_node',
                          parameter_overrides=[
                              rclpy.parameter.Parameter('use_sim_time', value=True)
                              ]
         )
+        self.require_mapping_ready = require_mapping_ready
+        self.mapping_ready = False
+        self.mapping_received = 0.
+        def mapping_status(msg):
+            self.mapping_ready = msg.data
+            self.mapping_received = self.get_clock().now().nanoseconds
+        if require_mapping_ready:
+            self.create_subscription(Bool, '/sim/px4/offboard_mapping_ready', mapping_status, 10)
         self.guidance = Guidance(speed, method, tracked_target=tracked_target, **pn)
         self.get_logger().info(f'guidance target={tracked_target} method={method}')
         # 发布器顺序必须与 Guidance.tick() 返回元组一致。
@@ -612,7 +689,8 @@ class GuidanceNode(Node):
             self.create_subscription(LosEstimate, '/sim/guidance/los_estimate', self.guidance.estimate, 10)
         for kind, topic, callback in (
             (VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1', self.guidance.position),
-            (VehicleControlMode, '/fmu/out/vehicle_control_mode', self.guidance.control_mode)):
+            (VehicleControlMode, '/fmu/out/vehicle_control_mode', self.guidance.control_mode),
+            (VehicleStatus, '/fmu/out/vehicle_status_v4', self.guidance.vehicle_status)):
             self.create_subscription(kind, topic, callback, qos_profile_sensor_data)
         self.last_reason = None
         self.create_timer(GUIDANCE_PERIOD_S, self.cycle)
@@ -624,7 +702,26 @@ class GuidanceNode(Node):
     def cycle(self):
         """每个定时周期读取仿真时间、计算消息并发布；相同状态原因只记录一次。"""
         now = self.get_clock().now().nanoseconds
-        messages = self.guidance.tick(now)
+        messages = list(self.guidance.tick(now))
+        mapping_blocked = getattr(self, 'require_mapping_ready', False) and (
+            not self.mapping_ready or not 0 <= now-self.mapping_received <= 500_000_000)
+        if mapping_blocked:
+            status = messages[0]
+            status.setpoint_published = False
+            if status.offboard_active:
+                status.ready = False
+                status.state = 'mapping_wait'
+                status.reason = 'waiting for verified coupled mapping after landing/return or startup'
+            self.guidance.tracking.pending = None
+            if messages[2] is not None:
+                # Keep a neutral, mapping-independent hover setpoint during handover.
+                hold = TrajectorySetpoint()
+                hold.timestamp = now//1000
+                hold.position = hold.velocity = [math.nan]*3
+                hold.acceleration = [0.]*3
+                hold.yaw = yaw(self.preview_attitudes[-1].q) if self.preview_attitudes else math.nan
+                hold.yawspeed = math.nan
+                messages[2] = hold
         # 按 outputs 顺序先发布 Offboard 心跳，再发布轨迹指令。
         for index, (output, msg) in enumerate(zip(self.outputs, messages)):
             if msg is not None:
@@ -636,7 +733,7 @@ class GuidanceNode(Node):
                         if self.guidance.tracking.diagnostic is not None:
                             self.guidance.tracking.diagnostic['commit_reason'] = 'publication failed'
                     raise
-                if output is self.outputs[2]:
+                if output is self.outputs[2] and not mapping_blocked:
                     self.guidance.published(msg)
         feedback = self.guidance.feedback_output
         if feedback is not None:
@@ -687,7 +784,10 @@ class GuidanceNode(Node):
                 except ValueError:
                     pass
         if messages[0].reason != self.last_reason:
-            self.get_logger().info(messages[0].reason)
+            detail = (f' {json.dumps(self.guidance.last_input_failure)}'
+                if messages[0].reason == 'missing or stale truth/control mode'
+                   and hasattr(self.guidance, 'last_input_failure') else '')
+            self.get_logger().info(messages[0].reason+detail)
             self.last_reason = messages[0].reason
 
 
@@ -707,6 +807,7 @@ def main():
     parser.add_argument('--method', type=method_name, choices=['pursuit_los', 'pn_los', 'pn_truth', 'pursuit_truth', 'parallel_truth'], default=None)
     parser.add_argument('--camera-config', required=True)
     parser.add_argument('--guidance-config', required=True)
+    parser.add_argument('--require-mapping-ready', action='store_true')
     parser.add_argument('--constraint-mode', default=None)
     parser.add_argument('--pn-gain', type=float)
     parser.add_argument('--pn-forward-accel', type=float)
@@ -733,7 +834,8 @@ def main():
     camera = CameraModel(load_camera_config(args.camera_config), view='seeker')
     node = GuidanceNode(speed, method,
                             camera=camera, limits=limits,
-                            tracked_target=config['tracked_target'])
+                            tracked_target=config['tracked_target'],
+                            require_mapping_ready=args.require_mapping_ready)
     node.get_logger().info('resolved guidance config: ' + json.dumps(limits, sort_keys=True))
     executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
     executor.add_node(node)

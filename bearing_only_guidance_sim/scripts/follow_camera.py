@@ -40,10 +40,15 @@ def main():
         gui_ready = 'tcp://' in subscriber_lines
         model_ready = imu_topic in topics.stdout.splitlines()
         if gui_ready and model_ready:
+            # Mirror Gazebo's Entity Tree "Follow" action: offset -3,0,2 m in
+            # the target frame with the CameraTracking plugin's default gain
+            # 0.01 (and explicit gains below, since PX4's own request is
+            # disabled). In FOLLOW mode CameraTracking swaps the gains:
+            # follow_pgain drives look-at, track_pgain drives position follow.
             command = (
                 f"track_mode: FOLLOW, follow_target: {{name: '{args.model}'}}, "
-                'follow_offset: {x: -2, y: -2, z: 2}, '
-                'follow_pgain: 1, track_pgain: 1'
+                'follow_offset: {x: -3, y: 0, z: 2}, '
+                'follow_pgain: 0.01, track_pgain: 0.01'
             )
             # The GUI may still be initializing when its subscriber appears.
             for attempt in range(3):

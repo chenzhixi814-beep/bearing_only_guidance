@@ -65,7 +65,7 @@ $$
 
 相机固定在机体上。四旋翼执行加速度指令时需要倾斜，机体倾斜又会改变相机朝向。因此，当前能看到目标，并不表示执行名义 PN 指令后仍能看到目标。
 
-程序对每个候选加速度和 yaw，先按 PX4 饱和前的映射计算期望姿态与推力。当前 `acceleration_decoupled: false`，期望机体下轴为：
+程序对每个候选加速度和 yaw，先按 PX4 饱和前的映射计算期望姿态与推力。默认 `acceleration_decoupled: false`（保留制导耦合映射），期望机体下轴为：
 
 $$
 \boldsymbol b_{3d}
@@ -79,7 +79,7 @@ $$
 T=\frac{(g-a_D)T_{\mathrm{hover}}}{g\,b_{3d,D}}.
 $$
 
-加速度指令本身不额外叠加重力；重力在上述姿态与推力映射中处理。映射使用的参数必须与 PX4 实际参数一致。
+加速度指令本身不额外叠加重力；重力在上述姿态与推力映射中处理。映射使用的参数必须与 PX4 实际参数一致。解耦模式 `true` 则将上述方向中的 g-a_D 替换为 g。解耦模式下，理想未限幅水平加速度为输入的 (1-a_D/g) 倍；现有反馈控制可减小误差，但并非解析逆映射，必须重新验证同时进行水平/垂直机动时的制导效果。
 
 代码位置：[static_constraints.py](../../bearing_only_guidance_sim/scripts/static_constraints.py) 的 `acceleration_attitude()`（第 140 行）。
 

@@ -235,3 +235,34 @@ def test_guidance_uses_vehicle_limits_and_preserves_resolved_file(tmp_path):
     resolved = tmp_path/'guidance.resolved.yaml'
     resolved.write_text(yaml.safe_dump(limits))
     assert load_limits(resolved) == limits
+
+
+def test_support_configuration_only_adds_contact_geometry(tmp_path):
+    import yaml
+    source = Path(__file__).resolve().parents[1]/'config'
+    original = yaml.safe_load((Path(__file__).resolve().parents[2]/'docs/verification/2026-10-29-pn-tuning/config-baseline/custom_drone.yaml').read_text())
+    supported = yaml.safe_load((source/'custom_drone.yaml').read_text())
+    size = supported['airframe'].pop('contact_support_size_m')
+    assert supported == original
+    assert size == [.24, .24, .01]
+    supported['airframe']['contact_support_size_m'] = size
+    base = model_fixture(tmp_path)
+    tree = ET.parse(base)
+    for inertial in tree.findall('.//inertial'):
+        if inertial.find('inertia') is None:
+            tensor = ET.SubElement(inertial, 'inertia')
+            for tag in ('ixx', 'iyy', 'izz'):
+                ET.SubElement(tensor, tag).text = '0.000001'
+    tree.write(base)
+    model = base.parent.parent/'x500/model.sdf'
+    tree = ET.parse(model)
+    for motor in tree.findall('.//plugin'):
+        ET.SubElement(motor, 'momentConstant').text = '.016'
+    tree.write(model)
+    overlay = tmp_path/'support_overlay'
+    result = prepare_performance(tmp_path, overlay,
+        load_performance(source/'custom_drone.yaml'), '/tmp/plugin.so')
+    support = ET.parse(overlay/'x500_base/model.sdf').find(".//collision[@name='sitl_landing_support']")
+    assert support is not None
+    pose = list(map(float, support.findtext('pose').split()))
+    assert pose[2]-size[2]/2 == pytest.approx(-original['airframe']['contact_length_m'])

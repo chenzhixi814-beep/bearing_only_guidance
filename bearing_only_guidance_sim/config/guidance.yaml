@@ -38,8 +38,9 @@ methods:
     velocity_gain: 3.0
 accel_max: 30.0
 acceleration_decoupled: false
-jerk_max: 50.0
-yaw_rate_max: 1.5
+align_yaw_to_target: true  # true: face LOS horizontal projection; false: hold PX4 NED heading latched on armed Offboard entry
+jerk_max: 50.0  # m/s^3, actual published NED acceleration change per second
+yaw_rate_max: 1.5  # rad/s, published yaw-command change; not body angular-rate limit
 # Fraction of nominal guidance period; 0.9 * 20 ms = 18 ms wall-clock acceptance budget.
 solver_budget_ratio: 0.9
 solver_maxiter: 40

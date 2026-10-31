@@ -1,174 +1,51 @@
-# PN 与加速度反馈调参协议
+# PN 调参与验证协议
 
-状态：**工具与协议已就绪，尚未执行调参飞行。** 冻结的战役清单见
-[2026-10-29-pn-tuning/campaign.json](../verification/2026-10-29-pn-tuning/campaign.json)。
-本页定义场景、接管、损失、参数网格与判决门限；历史飞行结果不混用。
+本协议取代 2026-10-29 work-report 中的待评审门限。manifest 是唯一可执行配置来源；仓库中的 campaign.json 是模板，不能直接开飞。冻结清单必须包括工具哈希、基线 YAML 快照及 SHA、健康证据、试验队列与比较身份。
 
-## 1. 场景矩阵（ENU）
+## 范围与参数
 
-| ID | 目标 | 运动 | 速度 | 起始位姿 | 用途 |
-|---|---|---|---:|---|---|
-| P0 | `target_point` | 静止 | 0 | (200,0,50) | 健康检查/接管调试，不计分 |
-| S10 | `target_drone` | straight | 10 m/s | (200,0,50) | 调参集 + 律 A/B |
-| S20 | `target_drone` | straight | 20 m/s | (200,0,50) | 调参集 + 律 A/B |
-| N10 | `target_drone` | sine | 10 m/s | (200,0,50) | 验证集，不调参 |
-| N20 | `target_drone` | sine | 20 m/s | (200,0,50) | 验证集，不调参 |
+只优化 pn_truth；机体质量、质心、惯量保持 CAD 理论值，不重新辨识。分别报告参数来源与 SITL 动态健康验证状态。保留当前默认值，全部验收通过后才考虑更新。
 
-固定档：`amplitude=50 m`、`wavelength=200 m`、`route_offset=0`、
-`start_distance=200 m`；直线/正弦 phase 0 从 (200,0,50) 向 −x 运动。
-飞行 20 s，P0 12 s；核心调参 `enable_fov_constraints=false`。
-正弦验证不参与律选择或调参；一旦用于调参，holdout 作废。
+| 参数 | 语义 / 单位 | 来源与生效 |
+|---|---|---|
+| law / gain | 控制律 / 无量纲 PN 增益 | trial guidance.yaml，新会话加载 |
+| closing_speed | 相对 LOS 接近速度，m/s | 同上 |
+| closing_speed_gain / ki | s⁻¹ | 同上 |
+| kp | 无量纲 | 同上 |
+| 加速度额度 | NED 向量模长或沿 LOS 分量，m/s² | 同上 |
+| feedback_cutoff_hz | 反馈滤波，Hz | 同上 |
+| 目标轨迹 | ENU 位置和 m/s 速度；真值转换 NED | trial targets.yaml |
+| 相机 | 观测及约束几何 | trial camera.yaml |
 
-## 2. 接管状态与目标释放门
+固定 accel_max=30、距离200 m、目标高度50 m、起飞高度10 m。核心试验关闭FOV；前视约束验证单独进行。位置和加速度参考沿用质心约定。
 
-| 量 | 名义 | 容差 |
-|---|---:|---:|
-| 自身位置 NED | (0,0,−10) m | ±0.5 m/轴 |
-| 自身速度 | 0 | ≤0.5 m/s |
-| 自身航向 | 0 rad | ±5° |
-| 目标相位（沿航迹） | 0 | ≤1.0 m |
-| 目标速度 | 10/20 m/s | ±2% |
-| 目标高度 | 50 m ENU | ±0.1 m |
-| 真值 segment | 不变 | 无 run_id/epoch 变化 |
+## 实施与健康检查
 
-`manual_los_flight.py` 在起飞后等待自身状态与目标相位，满足后才进入 Offboard。
-目标释放门（`target_release_gate:=true`）让 `truth_system.cpp` 在释放前保持
-phase-0 位姿和零速度；收到 `/sim/target/release` 后的第一个 `PreUpdate` 设置
-`start_ns`，因此释放时相位精确为 0。runner 在目标仍被保持时进入 Offboard 并
-记录接管，然后释放。无释放门时等待目标到达 phase-0 位姿（容差可放宽到 3 m），
-记录实际相位；超时或超差标记 invalid。
+1. 修工具、针对性测试、构建、colcon；核对源码/安装/会话解析配置。
+2. `test/check_target_release.py <唯一输出目录>`：无制导、不解锁，检查保持、释放、重复释放、时间和正常退出。
+3. `scripts/measure_performance_response.py --axis pitch --root <健康目录>` 三次。每次3 s悬停漂移≤2 m、末垂直速度≤0.5 m/s；1 m/s²阶跃2 s；响应幅度≥0.03 rad、拟合成功、RMS<0.15、参数距边界超过区间0.1%；降落退出成功。
+4. P0/S10/S20冒烟各一次。P0为12 s，其余20 s，均从首个实际tracking指令计时。
 
-## 3. 损失函数
+CAD参数不变；τ/delay只作健康诊断，不直接导出PN或PI稳定性上界。健康失败先诊断；修复后重新完成三次，不选择性丢弃失败结果。
 
-```text
-takeover_ns = 首个 executed.interface=="tracking" 的 control_stamp_ns
-d_miss      = FirstApproach.interpolated_minimum.range_m   # 弦插值
-t_app       = (first_approach.crossing_ns - takeover_ns) / 1e9
-d_ref       = max(median(d_miss baseline repeats), 0.02 m)
-t_ref       = max(median(t_app  baseline repeats), 1.0 s)
-J           = 0.70 * (d_miss/d_ref) + 0.30 * (t_app/t_ref)
-```
+## 评分和搜索
 
-- baseline 是律 A/B 胜者的 3 次直线重复（未分胜负时用 legacy@30）；尺度在
-  Phase 2 后冻结，Phase 3/4 不重算；正弦验证复用同一组尺度。
-- 同时报告原始脱靶/接近时间、采样最小值、横向相对速度、首次接近向量 RMSE、
-  全窗口 RMSE、失视、限幅、tilt/thrust 边界、fault 与 clean shutdown。
-- 无 crossing 的 trial 标记 invalid，不参与通过判定；候选的 no-crossing 次数
-  多于 incumbent 时直接拒绝。
-- 只用首次接近（closing 首次正→非正），不用反复追逐后的历史最小距离；20 ms
-  采样在 20 m/s 闭合时弦分辨率约 0.4 m，低于该量不判优。
+正式评分仅接受插值脱靶；sampled仅诊断。run/epoch变化、时间非单调、插值缺失均明确拒绝。S10/S20用于调参；P0不计分；N10/N20保留验证。
 
-## 4. 机体参数与物理边界
+原始legacy每直线场景三次，冻结 d_ref=max(脱靶中位数,0.02 m)、t_ref=max(时间中位数,1 s)。J=0.7 d/d_ref+0.3 t/t_ref。
 
-调参使用当前 `config/custom_drone.yaml` 的质量、质心、惯量；不主动修改。
-`vehicle_bounds.py` 从 `vehicle_performance.resolved.json` 生成：
+每轴三配置×两场景筛选；有改善的挑战者与incumbent分别每场景五次独立确认。配对键为comparison_id/scenario_id/repeat；同侧重复有效样本拒绝，attempt不改变配对身份。
 
-| 量 | 当前值 |
-|---|---:|
-| 质量 | 1.2309012 kg |
-| T_max / 比推力 | 72.426 N / 58.84 m/s² |
-| 水平推力边界 | 58.02 m/s² @80.41° |
-| 向上 / 向下边界 | 49.03 / 8.04 m/s² |
-| c/m | 0.0187975 m⁻¹ |
-| 10/20/30 m/s 阻力 | 1.88 / 7.52 / 16.92 m/s² |
-| fmax=15 的平飞平衡速度 | 28.25 m/s |
-| 静态力矩 (roll/pitch/yaw) | 3.00 / 3.01 / 0.579 N·m |
-| 角加速度（忽略电机/rate loop） | 301 / 300 / 101 rad/s² |
+R为两个场景的中位数损失比等权平均；场景内配对bootstrap 2000次，固定种子。R≤0.95、各场景≤1.05、95%区间上界<1、限幅增加≤10个百分点且无性能或收尾失败才采纳。不再设置额外的相对或绝对接近时间淘汰门限；移动试验20 s超时仍为失败。
 
-- 质心是 IMU、真值加速度和相机杆臂的参考点；`verify_sensor_origin()` 要求
-  IMU = base_link 惯性质心。改 mass/COM/inertia 必须重新生成 SDF、标定 hover、
-  重跑 origin 检查、重测姿态响应，并作废此前调参。
-- 惯量只通过实测姿态 τ/delay 间接进入；`measure_performance_response.py` 的
-  `K(τ+delay)≤0.2` 是外环增益上限，`kp_max=min(1.0, 0.1/(τ+delay))` 为调参余量。
-- `jerk_max/yaw_rate_max` 只在 constraint-on 时生效；核心调参报告实际指令变化率。
+一轮搜索：legacy gain→固定前向；allocated gain→closing_speed→forward_accel_max。具体网格见manifest。反馈保持现状。之后独立20次比较最佳两律，再独立20次比较ki=0与0.5；不搜索其他反馈参数。
 
-## 5. 参数网格与顺序
+Holdout：候选与原始legacy在N10/N20各三次，复用对应速度直线尺度；每场景比≤1.05、均值≤1.03、脱靶≤5 m、接近≤12 s，无性能/收尾失败。失败不改默认，也不使用该批holdout继续搜索。前视FOV开启的P0/S10/S20各一次，不代表默认相机或operational seeker效果。
 
-| 顺序 | 参数 | 网格 | 适用 |
-|---:|---|---|---|
-| 2.0 | `law` | legacy / allocated | A/B |
-| 3.1 | `gain` | 3, 4.5, 6, 8, 10 | 两律 |
-| 3.2 | `closing_speed` | 15, 20, 25, 30, 40 | allocated |
-| 3.3 | `closing_speed_gain` | 0.5, 0.75, 1, 1.5, 2 | allocated |
-| 3.4 | `forward_accel_max` | 8, 10, 12, 15, 20 | allocated |
-| 3.5 | `forward_accel_min` | 0, 1, 2, 4 | allocated |
-| 3.6 | `startup_speed` | 1, 2, 4, 6 | allocated |
-| 3.7 | `legacy_forward_accel` | 8, 12, 16, 20, 24 | legacy |
-| 4.1 | `command_accel_max` | 30, 35, 40 | 反馈 |
-| 4.2 | P vs PI (`ki`) | 0, 0.25, 0.5, 1.0 | 反馈 |
-| 4.3 | `feedback_cutoff_hz` | 1, 2, 3, 5 | 反馈 |
-| 4.4 | `kp` | 0.15, 0.25, 0.4, 0.6, 0.8（≤kp_max） | 反馈 |
-| 4.5 | `correction_max` | 10, 15, 20 | 反馈 |
-| 4.6 | `integral_max` | 5, 10, 20（≤correction_max） | 反馈 |
+## 失败、预算和归档
 
-`accel_max=30` 本轮固定；改它需同步 `command_accel_max` 并重建 baseline。
-每次飞行只改一个 YAML 字段；离线预筛（`replay_pn_laws.py`、
-`analyze_static_guidance.py`、`audit_acceleration_drag.py`）只用于排除粗差，
-不用于精细排名。
+基础设施/接管前/指标无效最多补跑一次；再失败停止。接管后fault、holding、无crossing属于性能失败，不能过滤后通过。收尾失败停止。有效负结果保留incumbent。
 
-## 6. 判决门限
+最多198次计划启动，总上限300；启动失败、补跑均计数。不能反复加样本直到显著。改变控制实现、场景或规则后相关比较作废。
 
-- **律 A/B**：`J_alloc ≤ 0.95 J_legacy`、每场景 ≤1.05×、paired bootstrap 95% CI
-  不含 0、no-crossing 不增加、平均脱靶/接近时间不劣化 >1 m/1 s、限幅不增
-  >10 个百分点、无 fault/clean shutdown。否则保留 legacy。
-- **单参数**：`J ≤ 0.95 J_incumbent` 或 CI 不含 0；S20 不劣化 >5%；饱和不增
-  >10 个百分点；无 fault/no-crossing 增加。否则保留 incumbent。
-- **反馈**：`command_accel_max` 只在 J 不劣化 >2% 且限幅降 ≥5 pp 或 RMSE 改善
-  ≥5% 时采纳；P 仅在 J 与 PI 差 ≤1% 且限幅低 ≥10 pp 时采纳。
-- **Holdout**：每个正弦场景 `J_tuned ≤ 1.05 J_baseline`，平均 ≤1.03；绝对脱靶
-  ≤5 m、接近 ≤12 s；无 fault/hold。任一失败保持当前默认。
-
-## 7. 飞行阶段与目录
-
-| 阶段 | 次数 |
-|---|---:|
-| Phase 1 姿态响应（非制导） | 3 |
-| Phase 2 P0 2 + 直线 A/B 12 | 14 |
-| Phase 3 PN（legacy ~8 / allocated ~12） | 8–12 |
-| Phase 4 反馈 | 6–8 |
-| Phase 5 holdout 6 + constraint-on 3 | 9 |
-| **合计** | **约 40–46（+4–6 应急）** |
-
-原始 trial 放在 `experiment_data/pn_tuning_<date>/`（不入库）；入库的只有
-`campaign.json`、`campaign-summary.json/md`、选定图和报告。每个 trial 记录
-`trial.json`（campaign/config SHA、commit、scenario、parameter_delta、takeover）。
-
-## 8. 入口
-
-```bash
-# 机体边界
-python3 bearing_only_guidance_sim/scripts/vehicle_bounds.py \
-  --vehicle-report <session>/vehicle_performance.resolved.json \
-  --guidance-config bearing_only_guidance_sim/config/guidance.yaml \
-  --output experiment_data/pn_tuning_<date>/vehicle_bounds.json
-
-# 隔离试验（示例：S10、release gate）
-python3 bearing_only_guidance_sim/test/manual_los_flight.py pn_truth \
-  experiment_data/pn_tuning_<date>/phase2_law_ab/S10_legacy_r01 \
-  --target target_drone --target-path straight --target-speed 10 \
-  --target-start-distance 200 --target-amplitude 50 --target-wavelength 200 \
-  --target-route-offset 0 --release-gate --command-heading \
-  --takeoff-altitude-m 10 --takeover-hold-seconds 1 \
-  --takeover-max-position-error 0.5 --takeover-max-speed 0.5 \
-  --takeover-max-heading-deg 5 --takeover-max-target-phase-m 1.0 \
-  --flight-seconds 20 --tracking on --guidance-config <candidate.yaml> \
-  --scenario-id S10 --trial-id S10_legacy_r01 --config-tag legacy30 \
-  --campaign-manifest docs/verification/2026-10-29-pn-tuning/campaign.json
-
-# 战役汇总
-python3 bearing_only_guidance_sim/scripts/analyze_tuning_campaign.py \
-  --campaign docs/verification/2026-10-29-pn-tuning/campaign.json \
-  --root experiment_data/pn_tuning_<date> \
-  --output docs/verification/2026-10-29-pn-tuning/campaign-summary.json \
-  --markdown docs/verification/2026-10-29-pn-tuning/campaign-summary.md
-```
-
-## 9. 边界
-
-- 离线模型无姿态/电机/分配动态；惯量只通过实测 τ/delay 间接进入。
-- 历史闭环飞行全是静态点 (60,0,60) 且 legacy@20；本协议用 (200,0,50) 和
-  legacy@30，旧数据不混用。
-- 当前相机朝上；constraint-on 验证必须用
-  `config/camera_forward_validation.yaml` 前视相机，且不代表 operational seeker。
-- SITL seeker/IMU 无噪声；调参可能对理想观测过拟合，实机需噪声/延迟注入后重调。
-- 2–3 次重复的 bootstrap CI 仍宽；OFAT 忽略交互，采用保守门限与 status-quo bias。
+`run_tuning_campaign.py --campaign <冻结清单> --root <目录>` 默认dry-run；显式 `--execute` 串行执行并记录ledger、拒绝覆盖。各阶段必须使用独立确认数据。保留原始日志、配置快照及所有attempt；不提交、不推送、不清理用户数据。

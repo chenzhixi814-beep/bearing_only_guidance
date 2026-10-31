@@ -8,11 +8,13 @@ The session launch must select this tool instead of the guidance controller.
 import argparse
 import json
 import math
+import time
 from pathlib import Path
 
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Vector3
+from std_msgs.msg import Bool
 from px4_msgs.msg import VehicleControlMode, VehicleLocalPosition, OffboardControlMode, TrajectorySetpoint
 from bearing_only_guidance_msgs.msg import TruthSnapshot
 
@@ -25,11 +27,19 @@ def validate_step(values):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True)
+    parser.add_argument('--require-mapping-ready', action='store_true')
     args = parser.parse_args()
     rclpy.init()
     node = rclpy.create_node('acceleration_interface_test', parameter_overrides=[
         rclpy.parameter.Parameter('use_sim_time', value=True)])
     command = mode = local = previous = None
+    mapping_ready = False
+    mapping_received = 0.
+    def mapping(msg):
+        nonlocal mapping_ready, mapping_received
+        mapping_ready, mapping_received = msg.data, node.get_clock().now().nanoseconds
+    if args.require_mapping_ready:
+        node.create_subscription(Bool, '/sim/px4/offboard_mapping_ready', mapping, 10)
     heading = None
     last_publication = None
     hb_pub = node.create_publisher(OffboardControlMode, '/fmu/in/offboard_control_mode', 10)
@@ -86,7 +96,9 @@ def main():
                 heading = local.heading
             sp = TrajectorySetpoint(); sp.timestamp = now
             sp.position = sp.velocity = sp.jerk = [math.nan]*3
-            sp.acceleration = list(command); sp.yaw = heading; sp.yawspeed = math.nan
+            blocked = args.require_mapping_ready and (not mapping_ready or not 0 <= now*1000-mapping_received <= 500_000_000)
+            sp.acceleration = [0.]*3 if blocked else list(command)
+            sp.yaw = heading; sp.yawspeed = math.nan
             sp_pub.publish(sp)
             last_publication = dict(timestamp_us=now, acceleration=list(command))
         node.create_timer(.02, cycle)

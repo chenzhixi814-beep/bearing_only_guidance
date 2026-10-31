@@ -196,7 +196,8 @@ def test_removed_per_method_mode_and_preview_are_rejected(tmp_path):
 
 @pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
 @pytest.mark.parametrize('state', ['tracking', 'holding'])
-def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state):
+@pytest.mark.parametrize('mapping_ready', [True, False])
+def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, state, mapping_ready):
     import json
     limits = load_limits()
     limits['enable_fov_constraints'] = state == 'holding'
@@ -211,6 +212,7 @@ def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, s
     outputs = [Output() for _ in range(4)]
     node = SimpleNamespace(
         guidance=g, outputs=outputs, last_reason=None,
+        require_mapping_ready=True, mapping_ready=mapping_ready, mapping_received=10**9,
         get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
         get_logger=lambda: SimpleNamespace(warning=warnings.append, info=lambda _: None),
         preview_attitudes=[], feedback_publisher=Output(), command_publisher=Output(), command_body_publisher=Output(),
@@ -221,6 +223,13 @@ def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, s
     assert not warnings
     assert len(node.constraint_output.messages) == 1
     diagnostic = json.loads(node.constraint_output.messages[0].data)
+    if not mapping_ready:
+        assert outputs[0].messages[-1].state == 'mapping_wait'
+        assert not outputs[0].messages[-1].setpoint_published
+        assert list(outputs[2].messages[-1].acceleration) == [0., 0., 0.]
+        assert g.last_publish_time is None
+        assert diagnostic['executed'] is None
+        return
     field = 'acceleration' if state == 'tracking' else 'position'
     assert diagnostic['executed'][field] == pytest.approx(
         list(getattr(outputs[2].messages[0], field)))

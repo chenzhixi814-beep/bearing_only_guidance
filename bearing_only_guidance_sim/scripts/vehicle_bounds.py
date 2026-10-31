@@ -59,8 +59,10 @@ def bounds(airframe, report, guidance=None):
     thrust_max = float(config.get('thrust_max', airframe['thrust_max']))
     specific = t_max/mass
     drag_per_mass = drag/mass
-    a_xy = G*math.sqrt(max(0., (1./hover)**2-1.))
-    a_up = specific-G
+    physical_xy = math.sqrt(max(0., specific**2-G**2))
+    a_xy = min(physical_xy, G*math.sqrt(max(0., (thrust_max/hover)**2-1.)),
+               G*math.tan(math.radians(tilt)) if tilt < 90 else math.inf)
+    a_up = min(specific, G*thrust_max/hover)-G
     a_down = G*(1.-thrust_min/hover)
     allocation = calibration.get('allocation_parameters', {})
     pitch_arm, roll_arm = _rotor_arms(allocation)
@@ -74,7 +76,8 @@ def bounds(airframe, report, guidance=None):
     derived = dict(
         mass_kg=mass, maximum_thrust_n=t_max, hover_thrust=hover,
         thrust_to_weight=specific/G, specific_thrust_m_s2=specific,
-        horizontal_bound_m_s2=a_xy,
+        physical_horizontal_bound_m_s2=physical_xy,
+        physical_up_bound_m_s2=specific-G, horizontal_bound_m_s2=a_xy,
         horizontal_bound_tilt_deg=math.degrees(math.atan2(a_xy, G)),
         up_bound_m_s2=a_up, down_bound_thrust_min_m_s2=a_down,
         drag_coefficient=drag, drag_per_mass_m_inv=drag_per_mass,
@@ -100,8 +103,8 @@ def bounds(airframe, report, guidance=None):
         derived['accel_max_horizontal_tilt_deg'] = math.degrees(math.atan2(accel_max, G))
         derived['accel_max_horizontal_thrust'] = _thrust_for_horizontal(accel_max, hover)
         derived['accel_max_up_thrust'] = (G+accel_max)*hover/G
-        derived['accel_max_rad'] = accel_max
-        derived['command_accel_max_rad'] = tracking['command_accel_max']
+        derived['accel_max_m_s2'] = accel_max
+        derived['command_accel_max_m_s2'] = tracking['command_accel_max']
     warnings = []
     if guidance is not None:
         accel_max = float(guidance['accel_max'])

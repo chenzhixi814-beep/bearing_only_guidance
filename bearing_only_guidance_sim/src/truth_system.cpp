@@ -95,7 +95,17 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     return state;
   }
  public:
-  ~TruthSystem() override { if (context) context->shutdown("Gazebo system destroyed"); }
+  ~TruthSystem() override {
+    // Configure can fail partway through; never propagate an exception from cleanup.
+    try { if (executor && node) executor->remove_node(node); } catch (...) {}
+    executor.reset();
+    release_subscription.reset();
+    publisher.reset(); clock.reset(); diagnostic.reset();
+    node.reset();
+    try {
+      if (context && context->is_valid()) context->shutdown("Gazebo system destroyed");
+    } catch (...) {}
+  }
   void Configure(const gz::sim::Entity &entity, const std::shared_ptr<const sdf::Element> &sdf,
                  gz::sim::EntityComponentManager &ecm, gz::sim::EventManager &) override {
     if (!ecm.Component<gz::sim::components::World>(entity)) {
@@ -137,7 +147,9 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     context = std::make_shared<rclcpp::Context>(); context->init(0, nullptr);
     node = std::make_shared<rclcpp::Node>("gazebo_truth_system", rclcpp::NodeOptions().context(context)
         .parameter_overrides({rclcpp::Parameter("use_sim_time", true)}));
-    executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+    rclcpp::ExecutorOptions options;
+    options.context = context;
+    executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>(options);
     executor->add_node(node);
     auto qos = rclcpp::QoS(10).reliable().durability_volatile();
     publisher = node->create_publisher<Snapshot>("/sim/truth/snapshot", qos);

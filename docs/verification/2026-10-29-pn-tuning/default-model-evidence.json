@@ -1,0 +1,18 @@
+{
+  "new_sdf": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/default-release-a1/ros/2026-10-29-08-48-18-475609-lazzy-4091421/calibrated_models/x500_base/model.sdf",
+  "sha256": "8d40c9d2bff179ce45c883a775badd550b8e8d5439a91c4e8f73330cf8ae9de4",
+  "health_mapping": [
+    {
+      "health": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/support_health/20261029T133118.804417Z_hover_step_r01/result.json",
+      "base_sdf_identical": true
+    },
+    {
+      "health": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/support_health/20261029T133256.087783Z_hover_step_r01/result.json",
+      "base_sdf_identical": true
+    },
+    {
+      "health": "/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/support_health/20261029T133354.930332Z_hover_step_r01/result.json",
+      "base_sdf_identical": true
+    }
+  ]
+}

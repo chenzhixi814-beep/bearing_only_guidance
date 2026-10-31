@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read live PX4 parameters after valid joystick input; never change parameters."""
+"""Keep flight acceleration coupled; decouple for accepted Land/Return modes."""
 import argparse
 import json
 import math
@@ -9,7 +9,8 @@ import time
 
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
-from px4_msgs.msg import ManualControlSetpoint
+from px4_msgs.msg import ManualControlSetpoint, VehicleStatus
+from std_msgs.msg import Bool
 
 
 # Controller tuning gains are initial values, not fixed actuator mappings.
@@ -29,6 +30,17 @@ def read_parameters(binary, requested):
     return actual
 
 
+def decoupling_for_mode(nav_state):
+    return int(nav_state in (
+        VehicleStatus.NAVIGATION_STATE_AUTO_LAND,
+        VehicleStatus.NAVIGATION_STATE_AUTO_RTL,
+        VehicleStatus.NAVIGATION_STATE_AUTO_PRECLAND))
+
+
+def coupled_mapping_ready(desired, readback, elapsed_ns):
+    return desired == 0 and readback == 0 and elapsed_ns >= 1_200_000_000
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--px4-param', required=True)
@@ -37,7 +49,21 @@ def main():
     directory = Path(args.log_dir)
     requested = json.loads((directory / 'px4_parameters.requested.json').read_text())
     rclpy.init()
-    node = rclpy.create_node('px4_mapping_monitor')
+    node = rclpy.create_node('px4_mapping_monitor', parameter_overrides=[
+        rclpy.parameter.Parameter('use_sim_time', value=True)])
+    publisher = node.create_publisher(Bool, '/sim/px4/offboard_mapping_ready', 10)
+    status = None
+    status_ns = 0
+    desired = None
+    verified = None
+    changed_ns = None
+    next_read_ns = 0
+    def vehicle_status(msg):
+        nonlocal status, status_ns
+        status = msg
+        status_ns = node.get_clock().now().nanoseconds
+    node.create_subscription(VehicleStatus, '/fmu/out/vehicle_status_v4', vehicle_status,
+                             qos_profile_sensor_data)
     joystick_seen = False
     def manual(msg):
         nonlocal joystick_seen
@@ -45,9 +71,38 @@ def main():
             joystick_seen = True
     node.create_subscription(ManualControlSetpoint, '/fmu/out/manual_control_setpoint', manual,
                              qos_profile_sensor_data)
+    def mapping():
+        nonlocal desired, verified, changed_ns, next_read_ns
+        now = node.get_clock().now().nanoseconds
+        if status is None:
+            publisher.publish(Bool(data=False))
+            return
+        status_fresh = 0 <= now-status_ns <= 2_000_000_000
+        # Missing mode evidence must not invent a Land/Return transition.
+        target = decoupling_for_mode(status.nav_state) if status_fresh else desired
+        if target is None:
+            publisher.publish(Bool(data=False))
+            return
+        if target != desired:
+            publisher.publish(Bool(data=False))
+            subprocess.run([args.px4_param, 'set', 'MPC_ACC_DECOUPLE', str(target)],
+                           check=True, capture_output=True, timeout=2)
+            desired, verified, changed_ns, next_read_ns = target, None, now, now
+        if now >= next_read_ns:
+            verified = read_parameters(args.px4_param, {'MPC_ACC_DECOUPLE': desired})['MPC_ACC_DECOUPLE']
+            next_read_ns = now+500_000_000
+            with (directory/'px4_acceleration_mapping.jsonl').open('a') as stream:
+                stream.write(json.dumps(dict(sim_ns=now, nav_state=status.nav_state,
+                    requested=desired, readback=verified, status_fresh=status_fresh))+'\n')
+        # mc_pos_control consumes parameter_update with a 1 s simulation-time interval.
+        # Prepare during manual/Hold flight, rather than after Offboard entry.
+        ready = status_fresh and coupled_mapping_ready(desired, verified, now-changed_ns)
+        publisher.publish(Bool(data=ready))
+    node.create_timer(.1, mapping)
     def check():
-        if joystick_seen:
-            actual = read_parameters(args.px4_param, requested)
+        if joystick_seen and desired is not None:
+            expected = dict(requested, MPC_ACC_DECOUPLE=desired)
+            actual = read_parameters(args.px4_param, expected)
             (directory / 'px4_parameters.after_joystick.json').write_text(json.dumps(
                 dict(wall_time=time.time(), actual=actual, joystick_seen=True,
                      tuning_changes={name: dict(initial=float(requested[name]), actual=actual[name])

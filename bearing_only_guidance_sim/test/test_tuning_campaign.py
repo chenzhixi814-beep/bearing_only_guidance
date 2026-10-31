@@ -56,7 +56,7 @@ def test_config_diff_reports_one_leaf():
     assert config_diff({'a': 1}, {'a': 1}) == []
 
 
-def test_score_uses_frozen_scales_and_sampled_fallback():
+def test_score_requires_interpolation():
     scales = {'S10': dict(d_ref=2., t_ref=4., source='manifest')}
     scored = score(trial(), 'S10', scales, manifest())
     assert scored['loss'] == pytest.approx(.5)
@@ -65,8 +65,7 @@ def test_score_uses_frozen_scales_and_sampled_fallback():
     assert scored['miss_estimator'] == 'interpolated'
     sampled = score(trial(dict(miss_interpolated_m=None, miss_sampled_m=.5)),
                     'S10', scales, manifest())
-    assert sampled['miss_estimator'] == 'sampled'
-    assert sampled['loss'] == pytest.approx(.7*.25+.3*.5)
+    assert sampled is None
     assert score(trial(dict(miss_interpolated_m=None, miss_sampled_m=None)),
                  'S10', scales, manifest()) is None
 
@@ -109,20 +108,38 @@ def _item(scenario, tag, loss):
                 loss_fraction=0., miss_estimator='interpolated')
 
 
-def test_decide_requires_improvement_ci_and_no_regression():
-    items = [_item('S10', 'base', 1.), _item('S10', 'cand', .8),
-             _item('S20', 'base', 1.), _item('S20', 'cand', .9)]
-    aggregation = aggregate(items)
-    decision = decide('base', 'cand', manifest(), items, aggregation)
+def confirmation_items():
+    return [dict(_item(s, tag, loss), repeat=r, comparison_id='law')
+            for s in ('S10', 'S20') for r in range(1, 6)
+            for tag, loss in (('base', 1.), ('cand', .8))]
+
+
+def test_decide_paired_ratio_and_failures():
+    items = confirmation_items()
+    data = manifest()
+    data['scenarios']['P0'] = dict(role='commissioning')
+    data['scenarios']['N10'] = dict(role='validation')
+    decision = decide('base', 'cand', data, items, comparison_id='law')
     assert decision['accept']
-    worse = [_item('S10', 'base', 1.), _item('S10', 'cand', 1.1),
-             _item('S20', 'base', 1.), _item('S20', 'cand', 1.)]
-    decision = decide('base', 'cand', manifest(), worse, aggregate(worse))
-    assert not decision['accept']
-    more_missing = [dict(directory='x', config_tag='cand', reasons=['no_crossing'])]
-    decision = decide('base', 'cand', manifest(), items, aggregation, more_missing)
-    assert not decision['accept']
-    assert 'more no-crossing trials' in decision['reasons']
+    assert decision['mean_ratio'] == pytest.approx(.8)
+    assert decision['improvement_ci'] == pytest.approx([.8, .8])
+    for bad in (items[:-1], items+[items[0]]):
+        assert not decide('base', 'cand', data, bad, comparison_id='law')['accept']
+    failures = [dict(config_tag='cand', comparison_id='law', failure_kind='performance')]
+    assert not decide('base', 'cand', data, items, invalid=failures, comparison_id='law')['accept']
+    unresolved = [dict(config_tag='cand', comparison_id='law', failure_kind='observation_timeout')]
+    verdict = decide('base', 'cand', data, items, invalid=unresolved, comparison_id='law')
+    assert not verdict['accept']
+    assert any('unresolved' in reason for reason in verdict['reasons'])
+    assert not any('performance or cleanup failure' in reason for reason in verdict['reasons'])
+
+
+def test_missing_campaign_sha_rejected():
+    assert not validate(trial(campaign_sha=None), manifest(), 'sha', {})['valid']
+
+
+def test_nonfinite_score_rejected():
+    assert score(trial(dict(miss_interpolated_m=float('nan'))), 'S10', {}, manifest()) is None
 
 
 def test_verify_tool_hashes(tmp_path):
@@ -132,3 +149,26 @@ def test_verify_tool_hashes(tmp_path):
     assert verify_tool_hashes(data, tmp_path) == []
     data['tool_hashes']['tool.py'] = '0'*64
     assert verify_tool_hashes(data, tmp_path) == ['tool.py']
+
+
+def test_empty_tool_hashes_rejected(tmp_path):
+    assert verify_tool_hashes({}, tmp_path) == ['missing tool_hashes']
+
+
+def test_cleanup_failure_cannot_be_valid():
+    verdict = validate(trial(failure_kind='cleanup'), manifest(), 'sha', {})
+    assert not verdict['valid']
+    assert verdict['failure_kind'] == 'cleanup'
+
+
+def test_missing_interpolation_is_invalid_not_performance():
+    verdict = validate(trial(dict(miss_interpolated_m=None)), manifest(), 'sha', {})
+    assert not verdict['valid']
+    assert verdict['failure_kind'] == 'infrastructure'
+
+
+def test_holdout_reuses_corresponding_speed_scale():
+    data = manifest()
+    data['scenarios']['N10'] = dict(role='validation', scale_from='S10')
+    scales = baseline_scales([], {}, data)
+    assert scales['N10'] == scales['S10']

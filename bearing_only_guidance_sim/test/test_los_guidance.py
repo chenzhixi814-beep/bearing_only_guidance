@@ -99,12 +99,13 @@ def test_fault_latches_until_manual_exit(status):
 def test_freshness_and_hold_safety(kind):
     g = Guidance(method='pn_los')
     feed(g, T); tick(g, T)
-    t = T+120_000_000
+    t = T+(1_320_000_000 if kind == 'mode' else 120_000_000)
+    if kind == 'mode': g.last_now = t-20_000_000
     r = feed(g, t)
     if kind == 'publish': r.publish_stamp.sec, r.publish_stamp.nanosec = divmod(T, 10**9)
     if kind == 'observation': r.header.stamp.sec, r.header.stamp.nanosec = divmod(T, 10**9)
     if kind == 'local': g.local_history[-1].timestamp_sample = T//1000
-    if kind == 'mode': g.mode_history[-1].timestamp = (t-601_000_000)//1000
+    if kind == 'mode': g.mode_history[-1].timestamp = (t-1_201_000_000)//1000
     if kind == 'hold':
         r.status = LosEstimate.TARGET_LOST
         g.local_history[-1].timestamp_sample = T//1000
@@ -122,7 +123,8 @@ def test_pn_nonclosing_keeps_forward_and_whole_vector_limit():
     r = feed(g, T+20_000_000)
     r.los_rate_ned = [0., 100., 0.]
     sp = tick(g, T+20_000_000)[2]
-    assert math.hypot(*sp.acceleration) == pytest.approx(g.limits['accel_max'])
+    assert math.hypot(*g.constraint_diagnostic['nominal']) == pytest.approx(g.limits['accel_max'])
+    assert math.dist(sp.acceleration, (10.,0.,0.)) <= g.limits['jerk_max']*.02+1e-5
     assert sp.acceleration[1] > 0
 
 

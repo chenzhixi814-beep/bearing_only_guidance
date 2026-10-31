@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pn_math import geometry, acceleration
 from algorithm_inputs import make_guidance as Guidance
 from bearing_only_guidance_msgs.msg import TruthSnapshot
-from px4_msgs.msg import VehicleControlMode, VehicleLocalPosition
+from px4_msgs.msg import VehicleControlMode, VehicleLocalPosition, VehicleStatus
 from camera_up import CameraModel
 from algorithm_inputs import fixed_camera as default_camera
 from functools import partial
@@ -104,10 +104,64 @@ def test_manual_gate_nan_preview_and_crossing():
     assert g.diagnostic.header.stamp.nanosec==40_000_000
     feed(g,2_080_000_000,True,r=(-1.,0.,0.),v=(-2.,0.,0.))
     sp=tick(g, 2_080_000_000)[2]
-    assert tuple(sp.acceleration)==pytest.approx((-2,0,0))
+    assert tuple(sp.acceleration)==pytest.approx((1,0,0))
     assert g.state=='tracking' and g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi)
+    assert abs(sp.yaw)<=g.limits['yaw_rate_max']*.02+1e-6
     from rclpy.serialization import serialize_message
     for msg in (sp,g.diagnostic,g.acceleration_preview): assert serialize_message(msg)
+
+
+def test_short_truth_gap_holds_position_then_resumes_guidance():
+    g=Guidance(method='pn_truth'); prime(g)
+    feed(g,2_040_000_000,True); tick(g,2_040_000_000)
+    for t in range(2_060_000_000,2_160_000_000,20_000_000):
+        feed(g,t,True,r=(0.,0.,0.)); tick(g,t)
+    feed(g,2_160_000_000,True,r=(0.,0.,0.))
+    status,hb,sp,_=tick(g,2_160_000_000)
+    assert status.state=='holding' and hb.position and not hb.acceleration
+    assert list(sp.position)==pytest.approx([1.,2.,-3.])
+    assert not g.locked
+    feed(g,2_180_000_000,True)
+    status,hb,sp,_=tick(g,2_180_000_000)
+    assert status.state=='tracking' and hb.acceleration
+    assert all(math.isfinite(x) for x in sp.acceleration)
+
+
+def test_failsafe_mode_change_does_not_unlock_offboard_fault():
+    g=Guidance(method='pn_truth'); prime(g)
+    feed(g,2_040_000_000,True); tick(g,2_040_000_000)
+    g.invalidate('injected input fault')
+    status=VehicleStatus(); status.nav_state_user_intention=VehicleStatus.NAVIGATION_STATE_OFFBOARD
+    g.vehicle_status(status)
+    feed(g,2_060_000_000,False)
+    tick(g,2_060_000_000)
+    assert g.locked
+    status.nav_state_user_intention=VehicleStatus.NAVIGATION_STATE_POSCTL
+    g.vehicle_status(status)
+    feed(g,2_080_000_000,False)
+    tick(g,2_080_000_000)
+    assert not g.locked
+
+
+def test_disarmed_offboard_mode_does_not_latch_input_fault():
+    g=Guidance(method='pn_truth'); prime(g)
+    mode=VehicleControlMode(); mode.timestamp=2_040_000
+    mode.flag_control_offboard_enabled=True; mode.flag_armed=False
+    g.control_mode(mode)
+    g.invalidate('post-disarm feedback stale')
+    assert not g.locked
+
+
+def test_estimator_reset_reports_its_cause_without_stale_mode_masking():
+    g=Guidance(method='pn_truth'); prime(g)
+    feed(g,2_040_000_000,True); tick(g,2_040_000_000)
+    feed(g,2_060_000_000,True)
+    local=VehicleLocalPosition(); local.timestamp_sample=2_060_000
+    local.xy_valid=local.z_valid=True; local.heading_reset_counter=1
+    g.position(local)
+    status,hb,sp,_=tick(g,2_060_000_000)
+    assert status.state=='fault' and status.reason=='local estimator reset'
+    assert hb is sp is None and g.locked
 
 
 @pytest.mark.parametrize('fault',['stale','clock','epoch','run','sample_time','invalid'])
@@ -149,6 +203,43 @@ def test_vertical_holds_heading():
     assert tick(g, 2_060_000_000)[2] is not None
     assert g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi/2)
     assert not g.diagnostic.angle_rates_valid
+
+
+def test_disabled_target_yaw_latches_px4_heading_until_next_takeover():
+    from algorithm_inputs import fixed_limits
+    limits = fixed_limits()
+    limits['align_yaw_to_target'] = False
+    g = Guidance(method='pn_truth', limits=limits)
+    prime(g)
+    feed(g, 2_040_000_000, True, r=(0., 10., 0.))
+    g.local_history[-1].heading = .4
+    sp = tick(g, 2_040_000_000)[2]
+    assert sp.yaw == pytest.approx(.4)
+    assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
+
+    feed(g, 2_060_000_000, True, r=(-10., 0., 0.))
+    g.local_history[-1].heading = -.7
+    sp = tick(g, 2_060_000_000)[2]
+    assert sp.yaw == pytest.approx(.4)
+    assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
+
+    for t in range(2_080_000_000, 2_200_000_000, 20_000_000):
+        feed(g, t, True, r=(0., 0., 0.))
+        g.local_history[-1].heading = -.7
+        status, _, sp, _ = tick(g, t)
+    assert status.state == 'holding' and sp.yaw == pytest.approx(.4)
+    feed(g, 2_200_000_000, True, r=(0., -10., 0.))
+    g.local_history[-1].heading = -.7
+    status, _, sp, _ = tick(g, 2_200_000_000)
+    assert status.state == 'tracking' and sp.yaw == pytest.approx(.4)
+
+    feed(g, 2_220_000_000, False)
+    tick(g, 2_220_000_000)
+    assert g.fixed_heading is None
+    feed(g, 2_240_000_000, True)
+    g.local_history[-1].heading = -.7
+    sp = tick(g, 2_240_000_000)[2]
+    assert sp.yaw == pytest.approx(-.7)
 
 
 def test_integrated_pn_layout():

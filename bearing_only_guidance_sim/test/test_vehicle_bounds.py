@@ -59,3 +59,14 @@ def test_bound_warnings():
                     guidance(accel=60., command=60.))
     assert any('horizontal' in warning for warning in result['warnings'])
     assert any('upward' in warning for warning in result['warnings'])
+
+
+def test_configuration_limits_bind_before_physical_limits():
+    data = report()
+    data['config']['tilt_max_deg'] = 45.
+    result = bounds(yaml.safe_load(AIRFRAME.read_text()), data)['derived']
+    assert result['horizontal_bound_m_s2'] == pytest.approx(9.80665)
+    assert result['physical_horizontal_bound_m_s2'] > 50
+    data['config']['thrust_max'] = .2
+    result = bounds(yaml.safe_load(AIRFRAME.read_text()), data)['derived']
+    assert result['horizontal_bound_m_s2'] < 9.80665

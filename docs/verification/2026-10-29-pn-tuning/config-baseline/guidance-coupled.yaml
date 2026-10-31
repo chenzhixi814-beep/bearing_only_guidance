@@ -1,0 +1,55 @@
+# Default guidance parameters. Loaded once at startup; rebuild after source edits.
+# enable_guidance defaults to true in sitl.launch.py; no automatic arming/takeoff.
+# Vehicle speed/tilt/thrust limits come exclusively from custom_drone.yaml; hover is calibrated from SDF.
+# PN law is selected per method by methods.<method>.law; legacy_fixed_forward
+# remains the default. allocation fields are inactive under the legacy law.
+# accel_max is 30: the legacy@30 baseline replaces the historical 20 m/s^2 runs.
+default_method: pn_truth
+enable_fov_constraints: false
+methods:
+  pursuit_los:
+    speed: 1.0
+    velocity_gain: 1.0
+  pn_los:
+    law: legacy_fixed_forward
+    gain: 6.0
+    legacy_forward_accel: 20.0
+    closing_speed: 30.0
+    closing_speed_gain: 1.0
+    forward_accel_min: 2.0
+    forward_accel_max: 15.0
+    startup_speed: 2.0
+  pn_truth:
+    law: legacy_fixed_forward
+    gain: 6.0
+    # Fixed forward acceleration along LOS, m/s^2; combined PN limit uses the shared accel_max.
+    legacy_forward_accel: 20.0
+
+    closing_speed: 30.0
+    closing_speed_gain: 1.0
+    forward_accel_max: 15.0
+    forward_accel_min: 2.0
+    startup_speed: 2.0
+  pursuit_truth:
+    speed: 20.0
+    velocity_gain: 3.0
+  parallel_truth:
+    closing_speed: 10.0
+    velocity_gain: 3.0
+accel_max: 30.0
+acceleration_decoupled: false
+jerk_max: 50.0
+yaw_rate_max: 1.5
+# Fraction of nominal guidance period; 0.9 * 20 ms = 18 ms wall-clock acceptance budget.
+solver_budget_ratio: 0.9
+solver_maxiter: 40
+
+# PI tracking: NED motion acceleration at base_link COM. Restart to apply.
+acceleration_tracking:
+  enabled: true
+  kp: 0.15                 # dimensionless, same gain on all axes
+  ki: 0.5                  # 1/s, integral error gain
+  feedback_cutoff_hz: 2.0   # Hz, first order IMU motion-acceleration low pass
+  correction_max: 20.0     # m/s^2, total PI correction norm
+  integral_max: 20.0       # m/s^2, integral correction norm
+  command_accel_max: 30.0  # m/s^2, sent command norm; equals accel_max, so PI has no headroom above the guidance budget

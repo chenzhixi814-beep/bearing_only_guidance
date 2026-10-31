@@ -39,3 +39,7 @@ airframe:
   visual_scale: 0.001
   # FLU translation and roll/pitch/yaw (rad): (x,-z,y)*.001 + (0,0,-.162).
   visual_pose: [0.0, 0.0, -0.162, 1.5707963267948966, 0.0, 0.0]
+
+  # SITL contact approximation, not CAD landing gear; no added mass or inertia.
+  # FLU box bottom aligns with the original cylinder bottom. Dimensions in metres.
+  contact_support_size_m: [0.24, 0.24, 0.01]

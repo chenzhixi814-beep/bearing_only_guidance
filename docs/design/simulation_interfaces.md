@@ -66,7 +66,7 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 
 LOS 制导仅订阅 LosEstimate、PX4 当前局部位置/速度和控制模式；真值方法仅订阅 TruthSnapshot、局部位置及控制模式。两者接入公共 acceleration_tick，复用名义公式、约束选择、位置保持和发布确认。LOS 的实际可见性来自估计器状态，约束预测采用滤波视线和当前估计速度。pursuit_los 的阻尼使用当前速度；pn_los 的接近速度近似为观测时刻速度点乘滤波视线，诊断来源 v_own_dot_u，距离为 null。
 
-普通失视和等待速率保持并自动恢复。输入或节点发布超过 100 ms、RESET 和无效数据在接管中锁定；人工切出 Offboard 后可重入。保持位置/航向需当前有效且≤100 ms。控制模式≤600 ms，轨迹发布间隔≤100 ms。SITL 真值继续生成模拟测角和时钟；这不等于 LOS 节点读取真值。local_ned 与 gazebo_world_ned 曲线在显式时间和旋转标定前不能直接作误差相减。
+普通失视和等待速率保持并自动恢复。LOS输入超时、RESET、无效数据或轨迹发布超过100 ms在接管中锁定；真值方法的短暂快照空窗先位置保持，超过最后有效快照0.5秒后锁定。人工真正切出 Offboard 后可重入；PX4 failsafe 的临时切模不清锁。保持位置/航向需当前有效且≤100 ms。控制模式≤1.2 s，轨迹发布间隔≤100 ms。SITL 真值继续生成模拟测角和时钟；这不等于 LOS 节点读取真值。local_ned 与 gazebo_world_ned 曲线在显式时间和旋转标定前不能直接作误差相减。
 
 完整字段、启动参数与五种方法说明见[包 README](../../bearing_only_guidance_sim/README.md)。
 

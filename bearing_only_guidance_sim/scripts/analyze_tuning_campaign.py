@@ -27,6 +27,8 @@ def sha256(path):
 
 def verify_tool_hashes(manifest, base):
     mismatches = []
+    if not manifest.get('tool_hashes'):
+        return ['missing tool_hashes']
     for path, expected in manifest.get('tool_hashes', {}).items():
         candidate = Path(path)
         if not candidate.is_absolute():
@@ -70,6 +72,22 @@ def config_diff(a, b, prefix=''):
     return paths
 
 
+def safe_analyze(directory):
+    try:
+        return analyze(directory)
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+        return dict(error=str(exc))
+
+
+def verify_campaign(manifest, base):
+    errors = verify_tool_hashes(manifest, base)
+    baseline = manifest.get('baseline', {})
+    path = Path(base)/baseline.get('config', '')
+    if not path.is_file() or not baseline.get('sha256') or sha256(path) != baseline['sha256']:
+        errors.append('missing or changed baseline snapshot')
+    return errors
+
+
 def load_trial(directory):
     directory = Path(directory)
     result = json.loads((directory/'result.json').read_text())
@@ -81,7 +99,7 @@ def load_trial(directory):
         takeover=json.loads(takeover_path.read_text()) if takeover_path.exists() else {},
         trial=json.loads(trial_path.read_text()) if trial_path.exists() else {},
         config=yaml.safe_load(config_path.read_text()) if config_path.exists() else {},
-        report=analyze(directory))
+        report=safe_analyze(directory))
 
 
 def validate(trial, manifest, manifest_sha, baseline_config):
@@ -91,8 +109,12 @@ def validate(trial, manifest, manifest_sha, baseline_config):
         reasons.append('analysis: '+str(report['error']))
     if not result.get('closed_loop'):
         reasons.append('not closed_loop')
-    if result.get('faults'):
-        reasons.append('faults')
+    failure_kind = result.get('failure_kind')
+    if result.get('faults') or result.get('holding_samples', 0):
+        reasons.append('faults or holding')
+        failure_kind = 'performance'
+    if failure_kind:
+        reasons.append('trial failure: '+failure_kind)
     if result.get('launch_returncode') not in (0, None):
         reasons.append('launch_returncode')
     if not takeover.get('valid'):
@@ -106,17 +128,63 @@ def validate(trial, manifest, manifest_sha, baseline_config):
         allowed.add(manifest_sha)
     if expected:
         allowed.add(expected)
-    if actual is not None and actual not in allowed:
+    if actual is None or actual not in allowed:
         reasons.append('campaign hash mismatch')
     if report.get('truth_pair_fraction', 1.) < .95 or report.get('sample_pairs', 0) < 50:
         reasons.append('truth pairing <95% or <50 samples')
     crossing = report.get('first_approach_seconds') is not None
     if not crossing:
         reasons.append('no_crossing')
-    diff = config_diff(baseline_config, trial['config']) if baseline_config else []
-    if manifest.get('decisions', {}).get('require_single_variable') and len(diff) != 1:
+        if result.get('closed_loop'):
+            failure_kind = 'performance'
+    comparison = next((c for c in manifest.get('comparisons', [])
+                       if c.get('id') == trial['trial'].get('comparison_id')), None)
+    reference = baseline_config
+    if comparison and comparison.get('incumbent_config'):
+        reference = comparison['incumbent_config']
+    diff = config_diff(reference, trial['config']) if reference else []
+    if comparison:
+        expected = comparison.get('allowed_changes', []) if trial['trial'].get('side') == 'candidate' else []
+        if sorted(diff) != sorted(expected):
+            reasons.append('unexpected config changes: '+','.join(diff))
+    if manifest.get('decisions', {}).get('require_single_variable') and len(diff) > 1:
         reasons.append('config diff is not one field: '+','.join(diff))
+    scenario = manifest['scenarios'].get(result.get('scenario_id'))
+    metadata = trial['trial']
+    if manifest.get('formal'):
+        checks = metadata.get('configuration_checks', {})
+        if not checks or not all(checks.values()):
+            reasons.append('resolved scene/camera evidence missing')
+        snapshots = metadata.get('snapshot_hashes', {})
+        for name in ('guidance.yaml', 'targets.yaml', 'camera.yaml', 'vehicle.yaml'):
+            path = Path(trial['directory'])/name
+            if not path.is_file() or sha256(path) != snapshots.get(name):
+                reasons.append('snapshot hash mismatch: '+name)
+        if not scenario:
+            reasons.append('unknown scenario')
+        else:
+            if metadata.get('method') != manifest.get('method', 'pn_truth'):
+                reasons.append('method mismatch')
+            if metadata.get('flight_seconds') != scenario['seconds']:
+                reasons.append('duration mismatch')
+            target_config = metadata.get('target_config', {})
+            if target_config.get('tracked_target') != scenario['target']:
+                reasons.append('target mismatch')
+            target = target_config.get('targets', {}).get(scenario['target'], {})
+            if scenario['target'] == 'target_drone':
+                motion = target.get('motion', {})
+                if not metadata.get('release_gate'):
+                    reasons.append('release gate required')
+                if motion.get('mode') != scenario['motion'] or motion.get('speed') != scenario['speed']:
+                    reasons.append('motion mismatch')
+                if motion.get('scenario') != scenario.get('geometry'):
+                    reasons.append('geometry mismatch')
+        if not metadata.get('comparison_id') or type(metadata.get('repeat')) is not int:
+            reasons.append('missing comparison/repeat identity')
+    if crossing and report.get('miss_interpolated_m') is None:
+        reasons.append('missing interpolated miss')
     return dict(valid=not reasons, reasons=reasons, crossing=crossing,
+                failure_kind=failure_kind or ('infrastructure' if reasons else None),
                 diff=diff, single_variable=len(diff) == 1)
 
 
@@ -125,8 +193,11 @@ def baseline_scales(trials, validated, manifest):
     loss = manifest['loss']
     scales = {}
     for scenario in manifest['scenarios']:
-        d_ref = loss.get('d_ref', {}).get(scenario)
-        t_ref = loss.get('t_ref', {}).get(scenario)
+        if manifest['scenarios'][scenario].get('role') == 'commissioning':
+            continue
+        source = manifest['scenarios'][scenario].get('scale_from', scenario)
+        d_ref = loss.get('d_ref', {}).get(source)
+        t_ref = loss.get('t_ref', {}).get(source)
         if d_ref is not None and t_ref is not None:
             scales[scenario] = dict(d_ref=float(d_ref), t_ref=float(t_ref), source='manifest')
             continue
@@ -154,10 +225,9 @@ def score(trial, scenario, scales, manifest):
     report = trial['report']
     miss = report.get('miss_interpolated_m')
     estimator = 'interpolated'
-    if miss is None:
-        miss = report.get('miss_sampled_m')
-        estimator = 'sampled'
-    if miss is None or report.get('first_approach_seconds') is None:
+    seconds = report.get('first_approach_seconds')
+    if (miss is None or seconds is None or not math.isfinite(miss)
+            or not math.isfinite(seconds) or miss < 0 or seconds <= 0):
         return None
     scale = scales[scenario]
     loss = manifest['loss']
@@ -165,12 +235,14 @@ def score(trial, scenario, scales, manifest):
     time_norm = report['first_approach_seconds']/scale['t_ref']
     return dict(scenario=scenario, config_tag=trial['result'].get('config_tag'),
         trial_id=trial['result'].get('trial_id'), directory=trial['directory'],
+        comparison_id=trial['trial'].get('comparison_id'), repeat=trial['trial'].get('repeat'),
+        side=trial['trial'].get('side'),
         miss_m=float(miss), miss_estimator=estimator,
         approach_seconds=float(report['first_approach_seconds']),
         d_ref=scale['d_ref'], t_ref=scale['t_ref'], scales_source=scale['source'],
         loss=loss['miss_weight']*miss_norm+loss['time_weight']*time_norm,
         miss_term=loss['miss_weight']*miss_norm, time_term=loss['time_weight']*time_norm,
-        limited_fraction=float(report.get('limited_fraction', 0.)),
+        limited_fraction=float(report.get('first_approach_window', {}).get('limited_fraction', report.get('limited_fraction', 0.))),
         vector_rmse=float(report.get('first_approach_window', {}).get('vector_rmse', 0.)),
         loss_fraction=float(report.get('actual_loss_fraction', 0.)))
 
@@ -210,67 +282,63 @@ def _by_config(scored, scenario, tag):
     return [item for item in scored if item['scenario'] == scenario and item['config_tag'] == tag]
 
 
-def decide(incumbent, candidate, manifest, scored, aggregation, invalid=()):
-    rules = manifest.get('decisions', {})
-    improvement = float(rules.get('improvement', .95))
-    tolerance = float(rules.get('scenario_tolerance', 1.05))
-    miss_tol = float(rules.get('miss_tolerance_m', 1.))
-    time_tol = float(rules.get('time_tolerance_s', 1.))
-    sat_tol = float(rules.get('saturation_tolerance_pp', 10.))/100.
-    result = dict(incumbent=incumbent, candidate=candidate, scenarios={}, reasons=[])
-    no_crossing = {tag: sum(1 for item in invalid if item.get('config_tag') == tag and
-                            'no_crossing' in item.get('reasons', []))
-                   for tag in (incumbent, candidate)}
-    result['no_crossing'] = no_crossing
-    if no_crossing[candidate] > no_crossing[incumbent]:
-        result['reasons'].append('more no-crossing trials')
-    ratios = []
-    for scenario in manifest['scenarios']:
-        inc = [item for item in aggregation if item['scenario'] == scenario and
-               item['config_tag'] == incumbent]
-        cand = [item for item in aggregation if item['scenario'] == scenario and
-                item['config_tag'] == candidate]
-        if not inc or not cand:
-            result['reasons'].append('missing scenario '+scenario)
+def decide(incumbent, candidate, manifest, scored, aggregation=None, invalid=(), comparison_id=None):
+    """Independent confirmation only: stratified, matched-repeat ratio bootstrap."""
+    rules = manifest['decisions']
+    scenarios = [key for key, value in manifest['scenarios'].items()
+                 if value.get('role', 'tuning') == 'tuning']
+    required = int(rules.get('confirmation_repeats', 5))
+    result = dict(incumbent=incumbent, candidate=candidate, comparison_id=comparison_id,
+                  scenarios={}, reasons=[], accept=False, mean_ratio=None, improvement_ci=None)
+    relevant = [r for r in scored if r['config_tag'] in (incumbent, candidate)
+                and (comparison_id is None or r.get('comparison_id') == comparison_id)]
+    failures = [r for r in invalid if r.get('config_tag') in (incumbent, candidate)
+                and (comparison_id is None or r.get('comparison_id') == comparison_id)
+                and r.get('failure_kind') in ('performance', 'cleanup')]
+    if failures:
+        result['reasons'].append('performance or cleanup failure in comparison')
+    if any(r.get('config_tag') in (incumbent, candidate)
+           and (comparison_id is None or r.get('comparison_id') == comparison_id)
+           and r.get('failure_kind') == 'observation_timeout' for r in invalid):
+        result['reasons'].append('landing observation unresolved; no physical failure inferred')
+    pairs = {}
+    for scenario in scenarios:
+        sides = []
+        for tag in (incumbent, candidate):
+            items = [r for r in relevant if r['scenario'] == scenario and r['config_tag'] == tag]
+            ids = [r.get('repeat') for r in items]
+            if len(ids) != required or set(ids) != set(range(1, required+1)):
+                result['reasons'].append('incomplete or duplicate repeats: '+scenario+'/'+tag)
+            sides.append({r.get('repeat'): r for r in items})
+        if any(set(side) != set(range(1, required+1)) for side in sides):
             continue
-        inc, cand = inc[0], cand[0]
-        ratio = cand['loss_median']/inc['loss_median'] if inc['loss_median'] else math.inf
-        ratios.append(ratio)
-        ok = (ratio <= tolerance and
-              cand['miss_mean'] <= inc['miss_mean']+miss_tol and
-              cand['approach_mean'] <= inc['approach_mean']+time_tol and
-              cand['limited_mean'] <= inc['limited_mean']+sat_tol)
-        result['scenarios'][scenario] = dict(incumbent=inc, candidate=cand, ratio=ratio, ok=ok)
+        pairs[scenario] = [(sides[0][i], sides[1][i]) for i in range(1, required+1)]
+    if result['reasons'] or len(pairs) != len(scenarios) or not scenarios:
+        return result
+
+    def ratio(items):
+        denominator = statistics.median(a['loss'] for a, _ in items)
+        return statistics.median(b['loss'] for _, b in items)/denominator if denominator > 0 else math.inf
+
+    ratios = []
+    for scenario, items in pairs.items():
+        value = ratio(items)
+        saturation_delta = statistics.mean(b['limited_fraction']-a['limited_fraction'] for a, b in items)
+        ok = value <= rules.get('scenario_tolerance', 1.05) and saturation_delta <= rules.get('saturation_tolerance_pp', 10)/100
+        result['scenarios'][scenario] = dict(ratio=value, saturation_delta=saturation_delta, ok=ok)
+        ratios.append(value)
         if not ok:
             result['reasons'].append('regression in '+scenario)
-    if ratios:
-        result['mean_ratio'] = statistics.mean(ratios)
-        result['improved'] = result['mean_ratio'] <= improvement
-    else:
-        result['mean_ratio'] = None
-        result['improved'] = False
-    inc_items = [item for item in scored if item['config_tag'] == incumbent]
-    cand_items = [item for item in scored if item['config_tag'] == candidate]
-    inc_values = [item['loss'] for item in inc_items]
-    cand_values = [item['loss'] for item in cand_items]
-    if inc_values and cand_values:
-        rng = random.Random(rules.get('bootstrap_seed', 1234))
-        diffs = []
-        for _ in range(int(rules.get('bootstrap_samples', 2000))):
-            inc_draw = [rng.choice(inc_values) for _ in inc_values]
-            cand_draw = [rng.choice(cand_values) for _ in cand_values]
-            diffs.append(statistics.median(inc_draw)-statistics.median(cand_draw))
-        diffs.sort()
-        result['improvement_ci'] = [diffs[int(.025*len(diffs))],
-                                    diffs[int(.975*len(diffs))-1]]
-        ci_excludes_zero = result['improvement_ci'][0] > 0
-    else:
-        result['improvement_ci'] = None
-        ci_excludes_zero = False
-    result['accept'] = bool(result.get('improved') and ci_excludes_zero and
-                            not result['reasons'])
+    result['mean_ratio'] = statistics.mean(ratios)
+    rng = random.Random(rules.get('bootstrap_seed', 1234))
+    draws = sorted(statistics.mean(ratio([rng.choice(items) for _ in items])
+                                   for items in pairs.values())
+                   for _ in range(int(rules.get('bootstrap_samples', 2000))))
+    result['improvement_ci'] = [draws[int(.025*len(draws))], draws[int(.975*len(draws))-1]]
+    result['accept'] = (not result['reasons'] and result['mean_ratio'] <= rules.get('improvement', .95)
+                        and result['improvement_ci'][1] < 1)
     if not result['accept']:
-        result['reasons'].append('composite improvement or CI gate failed')
+        result['reasons'].append('ratio or confidence gate failed')
     return result
 
 
@@ -283,7 +351,7 @@ def main():
     parser.add_argument('--markdown', type=Path)
     args = parser.parse_args()
     manifest = load_manifest(args.campaign)
-    mismatches = verify_tool_hashes(manifest, args.campaign.parent)
+    mismatches = verify_campaign(manifest, args.campaign.parent)
     if mismatches:
         raise SystemExit('tool hash mismatch: '+', '.join(mismatches))
     manifest_sha = sha256(args.campaign)
@@ -308,7 +376,8 @@ def main():
             invalid.append(dict(directory=trial['directory'],
                                 scenario=trial['result'].get('scenario_id'),
                                 config_tag=trial['result'].get('config_tag'),
-                                reasons=verdict['reasons']))
+                                reasons=verdict['reasons'], failure_kind=verdict['failure_kind'],
+                                comparison_id=trial['trial'].get('comparison_id')))
             continue
         scenario = trial['result'].get('scenario_id')
         if scenario not in manifest['scenarios']:
@@ -332,7 +401,7 @@ def main():
             scored.append(item)
     aggregation = aggregate(scored)
     decisions = [decide(comparison['incumbent'], comparison['candidate'], manifest, scored,
-                        aggregation, invalid)
+                        aggregation, invalid, comparison.get('id'))
                  for comparison in manifest.get('comparisons', [])]
     report = dict(campaign=manifest['campaign'], manifest_sha=manifest_sha,
                   scales=scales, scored=scored, invalid=invalid, aggregation=aggregation,

@@ -212,7 +212,7 @@ PN 公式由 `methods.<method>.law` 选择，默认 `legacy_fixed_forward`。`pr
 | `enable_bridge` | `true` | 启动 Foxglove Bridge，供 PlotJuggler/Foxglove 连接 |
 | `enable_camera` | `true` | 启动机载相机图像、ROS 图像桥接、静态 TF 与图像健康检查；与理想测角独立 |
 | `foxglove_port` | `8765` | Foxglove WebSocket 端口，默认地址 `ws://localhost:8765` |
-| `camera_follow` | `false` | 启用 Gazebo GUI 相机跟随；需要 GUI，跟随失败仅报告降级 |
+| `camera_follow` | `true` | Gazebo GUI 启动后自动跟随机体 `x500_0`，平滑跟随，偏移与 Entity Tree 右键 Follow 相同；需要 GUI，跟随失败仅报告降级；设为 `false` 使用固定视角 |
 | `qgc_display_backend` | `auto` | QGC 显示后端：`auto`、`wayland`、`xcb` |
 | `joystick_mapping` | 内置 TX16S SDL 映射 | 显式覆盖手柄映射字符串，一般保持默认 |
 
@@ -338,7 +338,7 @@ pn_truth 使用同一真值快照中选中目标减主机的位置与完整速�
 
 NED 方位角为 atan2(u_E,u_N)，高低角为 atan2(-u_D,hypot(u_N,u_E))。第一帧初始化角度，第二帧用实际间隔初始化角速率；之后 alpha=0.85、beta≈0.182144335206（50 Hz 连续有效观测下，角速率相对真实连续导数的 −3 dB 带宽约 2 Hz），速率修正为 beta×残差/dt。方位角环绕 ±π，高低角不环绕。间隔超过 100 ms 重新初始化。水平分量≤1e-3 时仅保留解耦视线，速率无效；离开后重新初始化。无效浮点字段为 NaN，JSON 记录为 null；必须检查 los_valid、rate_valid、velocity_valid。
 
-目标失视、等待姿态、PN 初始化或近竖直时保持位置，不锁定；有效输入恢复后自动继续。输入超时、估计器发布超时、时间回退、段变化或 PX4 reset counter 改变属于故障，已接管时锁定，需人工退出 Offboard 后重新进入。位置保持也要求当前 PX4 位置/航向有效且年龄≤100 ms。控制模式年龄上限为 600 ms，轨迹发布间隔上限为 100 ms。启动缺输入时等待，不锁定。
+目标失视、等待姿态、PN 初始化或近竖直时保持位置，不锁定；有效输入恢复后自动继续。真值方法短暂缺快照时，最多以最后有效快照起算 0.5 秒使用当前 PX4 位置保持，恢复后直接继续；超过该窗口、估计器发布超时、时间回退、段变化或 PX4 reset counter 改变属于故障，已接管时锁定，需人工退出 Offboard 后重新进入。PX4 failsafe 临时切出 Offboard 不视为人工退出，锁定依据 `nav_state_user_intention`。位置保持也要求当前 PX4 位置/航向有效且年龄≤100 ms。控制模式年龄上限为 1.2 秒，轨迹发布间隔上限为 100 ms。启动缺输入时等待，不锁定。
 
 LOS 方法的处理节点退出会使会话失败；单独 `enable_los_estimator:=true` 配合真值方法时退出报告降级。`los_estimator.resolved.yaml` 与方法配置一同归档。PlotJuggler 两个布局均增加 `los_estimator` 页；真值曲线仅作观察，不给出未标定的定量精度结论。首版不保证对真实测角噪声或异常值的鲁棒性。
 
@@ -366,15 +366,15 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
   guidance_config:=/绝对路径/guidance.yaml
 ```
 
-五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN，航向朝向目标水平投影，竖直视线保持航向。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 合成后按此上限整体限幅。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
+五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。关闭时视场筛选只优化加速度，不优化航向；`yaw_rate_max` 仍为航向指令变化上限。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 合成后按此上限整体限幅。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
 
-关闭 `enable_fov_constraints` 时，真值方法链路为同步真值 → 名义加速度/航向 → `accel_max` 合模长限幅 → 人工 Offboard 门控。目标出画面、深度非正或速度超筛选包络均不触发保持，不调用选择器、约束复核或优化器；实际视场仅作诊断，不清空发布历史。保留 NED 公式、航向计算与已标定推力映射，加速度不额外叠加重力。
+关闭 `enable_fov_constraints` 时，真值方法链路为同步真值 → 名义加速度/航向 → `accel_max` 合模长限幅 → 已发布指令之间的 `jerk_max` 加速度变化和 `yaw_rate_max` 航向变化限制 → 人工 Offboard 门控。目标出画面、深度非正或速度超筛选包络均不触发保持，不调用视场选择器、约束复核或优化器；实际视场仅作诊断。两项变化限制只作用于实际轨迹，名义 PN 及预览保持原值；首条指令和位置保持后的首条指令仍无历史变化限制。保留 NED 公式与已标定推力映射，加速度不额外叠加重力。
 
 LOS 方法即使关闭筛选也会在失视/等待必需字段时保持。
 
 开启时链路为同步状态 → 名义加速度/航向 → 即时筛选 → 人工 Offboard 门控。检查目标正深度、带裕量矩形视场、加速度/倾角/推力、当前速度及指令变化。可行名义指令原样通过；否则以三轴加速度和 yaw 为四维变量执行 SLSQP，目标仅为偏离名义指令与上一指令的代价，没有居中代价。上一指令只在 PX4 轨迹发布成功后记录；预览与位置保持不进入加速度历史，保持时清空该历史；首次恢复无变化约束。速度已越限则本周期无解；到达边界时禁止继续向外加速，同时检查 v+a×dt 的速度包络；这不保证整个未来轨迹可行。
 
-加载性能配置（包括默认自定义机体）或启用制导时，先从最终 SDF 的质量、四个相同电机常数和最大转速计算悬停推力（默认为 1/6；未加载性能配置的原 X500 约为 0.296013），模型不满足四旋翼标定假设则拒绝启动。设置 THR_MDL_FAC=1、SIM_GZ_EC_MIN1…4=0，SIM_GZ_EC_MAX1…4 保持模型值 1000，使稳态推力与指令线性对应。再固定 PX4 的 MPC_ACC_DECOUPLE、MPC_THR_HOVER、MPC_THR_MIN/MAX、MPC_TILTMAX_AIR；会话脚本在完成这组标定后于 rcS 后停止本机 PX4 的 mc_hover_thrust_estimator，以保持固定映射。这类会话直接运行已经构建的 PX4 二进制，人工飞行同样采用标定后的 Acro 油门曲线；仅显式传空性能配置且关闭制导时保留原 make 入口与 HTE。MC_AIRMODE=2 与 MAN_ARM_GESTURE=0 配套使用，请设置独立解锁/上锁按钮。接收到有效 joystick 输入后，独立只读监视器每 2 秒读取实际映射参数，保存 px4_parameters.after_joystick.json；固定映射失配使会话失败，不静默改回。三轴 `MC_*RATE_K` 为可调控制器初值，允许通过 PX4 控制台或 QGC 在运行中修改，实际值及与启动值的差异记录到该 JSON 的 `actual` / `tuning_changes`；不会因此关闭会话。重启仍采用性能配置中的 `rate_gain_initial`，需要长期保留时应写回该配置。未接入 joystick 时不会生成此文件。源 PX4 文件不修改；标定会话复制已有配置到会话 px4_rootfs，参数写入留在会话内。
+加载性能配置（包括默认自定义机体）或启用制导时，先从最终 SDF 的质量、四个相同电机常数和最大转速计算悬停推力（默认为 1/6；未加载性能配置的原 X500 约为 0.296013），模型不满足四旋翼标定假设则拒绝启动。设置 THR_MDL_FAC=1、SIM_GZ_EC_MIN1…4=0，SIM_GZ_EC_MAX1…4 保持模型值 1000，使稳态推力与指令线性对应。MPC_ACC_DECOUPLE 按实际模式管理（Land/Return/精确降落=1，其余飞行模式=0；启动前暂为1）；其余 MPC_THR_HOVER、MPC_THR_MIN/MAX、MPC_TILTMAX_AIR 保持固定；会话脚本在完成这组标定后于 rcS 后停止本机 PX4 的 mc_hover_thrust_estimator，以保持固定映射。这类会话直接运行已经构建的 PX4 二进制，人工飞行同样采用标定后的 Acro 油门曲线；仅显式传空性能配置且关闭制导时保留原 make 入口与 HTE。MC_AIRMODE=2 与 MAN_ARM_GESTURE=0 配套使用，请设置独立解锁/上锁按钮。接收到有效 joystick 输入后，独立只读监视器每 2 秒读取实际映射参数，保存 px4_parameters.after_joystick.json；固定映射失配使会话失败，不静默改回。三轴 `MC_*RATE_K` 为可调控制器初值，允许通过 PX4 控制台或 QGC 在运行中修改，实际值及与启动值的差异记录到该 JSON 的 `actual` / `tuning_changes`；不会因此关闭会话。重启仍采用性能配置中的 `rate_gain_initial`，需要长期保留时应写回该配置。未接入 joystick 时不会生成此文件。源 PX4 文件不修改；标定会话复制已有配置到会话 px4_rootfs，参数写入留在会话内。
 
 开启筛选时，求解结果须独立复核；18 ms 预算超时或无解时，仅能沿用当前状态复核通过的上一指令，否则在 Offboard 内捕获并持续发布固定 PX4 局部位置与航向保持，心跳切换到 position，继续计算和重试；不锁存。**即时可行只表示候选期望姿态在当前几何下可行，不保证姿态过渡持续可见。** 接管仍须手工完成；评估终止不向飞控发送停止/降落指令。
 
@@ -396,7 +396,7 @@ LOS 方法即使关闭筛选也会在失视/等待必需字段时保持。
 
 真值加速度方法在手动阶段持续计算且不发布 PX4 轨迹；armed+Offboard 后直接接入当周期指令，不增加等待、低速、倾角、持续可见或起步斜坡条件。开启筛选时还要求实际目标可见且候选可用；实际失视（包括尚未首次可见）时进入固定位置保持。保持目标只在进入时捕获，要求 PX4 局部位置 xy_valid/z_valid、位置与航向有限且年龄≤100 ms；不使用世界真值位置。开启筛选时，重新可见且指令可用就直接恢复；两种设置下退出/解除 armed 均清除执行历史，无效或过期真值及现有输入故障处理均继续生效。不会自动搜索目标。保持是减速后定点，不是瞬停。
 
-变化限制只参考实际发布的加速度及实际时间间隔；首次/恢复首条允许阶跃。重复时间不推进轨迹，发布间隔>100 ms 或加速度真值年龄>100 ms 按输入故障处理。位置保持与加速度轨迹的其他控制向量均为 NaN，心跳标志随接口切换。状态为 preview/tracking/holding/fault，原因区分等待首次可见、实际失视、筛选无候选。诊断含未限幅公式输出 `unsaturated`、限幅后指令 `nominal`、实际发布 `executed`、名义航向及源/控制时间。旁路时 `constraints_checked=false`、三项可行性为 null、余量为空、选择器耗时为零，避免将未检查误记为约束可行；序列化失败只跳过诊断。
+变化限制只参考实际发布的加速度及实际时间间隔；首次/恢复首条允许阶跃。`yaw_rate_max` 限的是相邻航向**指令**变化，不是 PX4 机体角速度上限。重复时间不推进轨迹；发布间隔>100 ms 按故障处理。真值年龄>100 ms 时不再计算 PN，先用当前 PX4 局部位置保持，超过最后有效快照0.5秒仍未恢复则锁定。位置保持与加速度轨迹的其他控制向量均为 NaN，心跳标志随接口切换。状态为 preview/tracking/holding/fault，原因区分等待首次可见、实际失视、筛选无候选。诊断含未限幅公式输出 `unsaturated`、限幅后指令 `nominal`、实际发布 `executed`、名义航向及源/控制时间。旁路时 `constraints_checked=false`、三项静态可行性为 null、余量为空、选择器耗时为零；`reason` 会标记指令变化限制，避免将未检查的视场/速度/推力约束误记为可行。序列化失败只跳过诊断。
 
 启动只读核验值保存在会话 px4_parameters.actual.tsv 与 px4_hte.actual.txt，请求值另存 px4_parameters.requested.json。不能按参数元数据推断速度 30 被裁剪为 20/8/4。详见 [控制与保持设计](../docs/design/static_fov_guidance.md)。
 
@@ -589,3 +589,20 @@ PI 前的导引期望仍受 `accel_max` 限制，发送指令使用独立上限�
 PJ 在未接管和接管后均使用两份完整布局，见 [布局加载说明](../plotjuggler/README.md)。通过 JSON `command_source` 区分预览与执行；代码修改需构建后重启新会话生效。
 
 本轮门控、反馈时间配对及单变量调参结果见 [Offboard 反馈复查](../docs/verification/2026-10-29-offboard-feedback.md)。其中提供前向加速度 10 m/s² 的独立试验配置与启动命令；项目默认 20 m/s² 基线保留。
+
+### Frozen PN campaigns
+
+See [the tuning protocol](../docs/design/pn_tuning_protocol.md). The checked-in campaign is a template, not executable evidence. `test/check_target_release.py <output>` is an unarmed release check. The flight runner accepts `--comparison-id`, `--repeat`, `--side`, and `--attempt`; output directories must not already exist. Ordinary runs preserve the guidance YAML FOV switch.
+
+`scripts/run_tuning_campaign.py --campaign <frozen.json> --root <archive>` prints the serial queue; add `--execute` only after the release and three health checks pass. Formal campaigns require configuration and tool hashes; sampled miss distances cannot replace interpolation in formal scoring.
+
+### SITL 接触支撑与落地验收（2026-10-29）
+
+普通默认 `config/custom_drone.yaml` 已包含 0.24×0.24×0.01 m 接触支撑盒，
+底面与主体圆柱齐平。它是仿真接触近似，不代表真实起落架，不增加质量或惯量。
+`acceleration_decoupled` 保持false用于Offboard制导计算。参数监视器在 Land/Return/精确降落模式设 `MPC_ACC_DECOUPLE=1`，其他实际飞行模式设0；因此人工起飞期间已为 Offboard 预热。若从降落/返航直接切回 Offboard，仍会等控制器参数更新，期间只发中立悬停指令。详见 [模式切换流程](../docs/design/offboard_acceleration_mapping.md)。QGC原生按钮实操仍需单独验收。
+参数对制导执行的影响见 [加速度解耦说明](../docs/design/px4_acceleration_decoupling.md)。
+详见 [落地证据](../docs/verification/2026-10-29-pn-tuning/default-landing-status.md)、[模式切换复查](../docs/verification/2026-10-29-pn-tuning/offboard-continuity-review.md)和 [EKF航向重置与指令变化验证](../docs/verification/2026-10-29-pn-tuning/offboard-ekf-reset-review.md)。
+
+飞行 runner 和释放检查可传 `--vehicle-config PATH`；串行 runner 同时接受
+`--vehicle-config PATH --camera-config PATH`。普通默认使用同一机体配置。

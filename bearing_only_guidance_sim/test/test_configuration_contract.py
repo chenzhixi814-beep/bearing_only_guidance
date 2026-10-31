@@ -69,6 +69,24 @@ def test_alternative_tuning_is_consumed(tmp_path, gain, angle):
     assert node.enable_fov_constraints
 
 
+@pytest.mark.parametrize('value', [0, 1, 'false', None])
+def test_yaw_alignment_switch_requires_boolean(tmp_path, value):
+    raw = yaml.safe_load((PACKAGE/'config/guidance.yaml').read_text())
+    raw['align_yaw_to_target'] = value
+    path = tmp_path/'guidance.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    with pytest.raises(ValueError, match='align_yaw_to_target must be boolean'):
+        load_limits(path)
+
+
+def test_legacy_guidance_config_defaults_to_target_yaw(tmp_path):
+    raw = yaml.safe_load((PACKAGE/'config/guidance.yaml').read_text())
+    del raw['align_yaw_to_target']
+    path = tmp_path/'guidance.yaml'
+    path.write_text(yaml.safe_dump(raw))
+    assert load_limits(path)['align_yaw_to_target'] is True
+
+
 def test_trial_snapshot_preserves_actual_session_parameters(tmp_path):
     session = tmp_path/'session'; session.mkdir()
     documents = {

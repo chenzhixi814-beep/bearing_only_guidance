@@ -24,7 +24,7 @@ def apply_airframe(base_path, model_path, config_path):
         config = config['airframe']
     expected = {'mass_kg', 'com_cad_m', 'inertia_cad_kg_m2', 'rotor_plane_cad_z_m',
                 'opposite_rotor_distance_m', 'contact_radius_m', 'contact_length_m'}
-    optional = {'visual_mesh', 'visual_scale', 'visual_pose'}
+    optional = {'visual_mesh', 'visual_scale', 'visual_pose', 'contact_support_size_m'}
     if not isinstance(config, dict) or not expected <= set(config) or set(config)-expected-optional:
         raise ValueError('invalid custom airframe fields')
     mass = config['mass_kg']
@@ -102,6 +102,15 @@ def apply_airframe(base_path, model_path, config_path):
     cylinder = ET.SubElement(ET.SubElement(collision, 'geometry'), 'cylinder')
     put(cylinder, 'radius', config['contact_radius_m'])
     put(cylinder, 'length', config['contact_length_m'])
+    if 'contact_support_size_m' in config:
+        size = config['contact_support_size_m']
+        if (not isinstance(size, list) or len(size) != 3 or
+                any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for v in size)):
+            raise ValueError('contact_support_size_m must contain three positive lengths')
+        support = ET.SubElement(body, 'collision', name='sitl_landing_support')
+        put(support, 'pose', f"0 0 {-config['contact_length_m']+size[2]/2} 0 0 0")
+        box = ET.SubElement(ET.SubElement(support, 'geometry'), 'box')
+        put(box, 'size', ' '.join(map(str, size)))
     visual_record = None
     if 'visual_mesh' in config:
         if not isinstance(config['visual_mesh'], str) or not config['visual_mesh']:

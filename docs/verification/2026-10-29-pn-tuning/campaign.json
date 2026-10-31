@@ -16,17 +16,16 @@
       "S20": null
     },
     "miss_metric": "interpolated",
-    "no_crossing": "invalid"
+    "no_crossing": "performance_failure"
   },
   "decisions": {
     "improvement": 0.95,
     "scenario_tolerance": 1.05,
-    "miss_tolerance_m": 1.0,
-    "time_tolerance_s": 1.0,
     "saturation_tolerance_pp": 10.0,
     "bootstrap_samples": 2000,
     "bootstrap_seed": 1234,
-    "require_single_variable": false
+    "require_single_variable": false,
+    "confirmation_repeats": 5
   },
   "scenarios": {
     "P0": {
@@ -34,35 +33,66 @@
       "motion": "static",
       "speed": 0.0,
       "seconds": 12.0,
-      "role": "commissioning"
+      "role": "commissioning",
+      "position_enu": [
+        200,
+        0,
+        50
+      ]
     },
     "S10": {
       "target": "target_drone",
       "motion": "straight",
       "speed": 10.0,
       "seconds": 20.0,
-      "role": "tuning"
+      "role": "tuning",
+      "geometry": {
+        "start_distance": 200,
+        "route_offset": 0,
+        "amplitude": 50,
+        "wavelength": 200
+      }
     },
     "S20": {
       "target": "target_drone",
       "motion": "straight",
       "speed": 20.0,
       "seconds": 20.0,
-      "role": "tuning"
+      "role": "tuning",
+      "geometry": {
+        "start_distance": 200,
+        "route_offset": 0,
+        "amplitude": 50,
+        "wavelength": 200
+      }
     },
     "N10": {
       "target": "target_drone",
       "motion": "sine",
       "speed": 10.0,
       "seconds": 20.0,
-      "role": "validation"
+      "role": "validation",
+      "geometry": {
+        "start_distance": 200,
+        "route_offset": 0,
+        "amplitude": 50,
+        "wavelength": 200
+      },
+      "scale_from": "S10"
     },
     "N20": {
       "target": "target_drone",
       "motion": "sine",
       "speed": 20.0,
       "seconds": 20.0,
-      "role": "validation"
+      "role": "validation",
+      "geometry": {
+        "start_distance": 200,
+        "route_offset": 0,
+        "amplitude": 50,
+        "wavelength": 200
+      },
+      "scale_from": "S20"
     }
   },
   "takeover": {
@@ -76,85 +106,28 @@
   },
   "grids": {
     "gain": [
-      3.0,
       4.5,
-      6.0,
-      8.0,
-      10.0
+      6,
+      8
     ],
     "legacy_forward_accel": [
-      8.0,
-      12.0,
-      16.0,
-      20.0,
-      24.0
+      12,
+      16,
+      20
     ],
     "closing_speed": [
-      15.0,
-      20.0,
-      25.0,
-      30.0,
-      40.0
-    ],
-    "closing_speed_gain": [
-      0.5,
-      0.75,
-      1.0,
-      1.5,
-      2.0
+      20,
+      30,
+      40
     ],
     "forward_accel_max": [
-      8.0,
-      10.0,
-      12.0,
-      15.0,
-      20.0
-    ],
-    "forward_accel_min": [
-      0.0,
-      1.0,
-      2.0,
-      4.0
-    ],
-    "startup_speed": [
-      1.0,
-      2.0,
-      4.0,
-      6.0
-    ],
-    "command_accel_max": [
-      30.0,
-      35.0,
-      40.0
-    ],
-    "kp": [
-      0.15,
-      0.25,
-      0.4,
-      0.6,
-      0.8
+      10,
+      15,
+      20
     ],
     "ki": [
-      0.0,
-      0.25,
-      0.5,
-      1.0
-    ],
-    "feedback_cutoff_hz": [
-      1.0,
-      2.0,
-      3.0,
-      5.0
-    ],
-    "correction_max": [
-      10.0,
-      15.0,
-      20.0
-    ],
-    "integral_max": [
-      5.0,
-      10.0,
-      20.0
+      0,
+      0.5
     ]
   },
   "comparisons": [
@@ -165,6 +138,11 @@
     }
   ],
   "tool_hashes": {},
-  "notes": "Baseline flights may use this manifest with null d_ref/t_ref; after baseline, write a frozen manifest with d_ref/t_ref and add the baseline manifest SHA to allowed_campaign_shas. Add parameter-stage comparisons after the law is fixed. tool_hashes must be filled after the frozen commit; the analyzer refuses a mismatch.",
-  "allowed_campaign_shas": []
+  "notes": "Template only. Freeze baseline snapshot/hash, tool hashes, health evidence and trial queue before formal execution.",
+  "allowed_campaign_shas": [],
+  "formal": false,
+  "method": "pn_truth",
+  "launch_budget": 300,
+  "health_checks": [],
+  "trials": []
 }

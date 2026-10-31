@@ -131,6 +131,8 @@ def _start_session(context):
         context.launch_configurations['vehicle_performance_config'] = ''
     performance = load_performance(performance_path) if performance_path else None
     limits = load_limits(LaunchConfiguration('guidance_config').perform(context), vehicle=performance or False)
+    if limits['acceleration_decoupled']:
+        raise RuntimeError('Offboard guidance requires acceleration_decoupled=false; non-Offboard mapping is managed automatically')
     guidance_method = LaunchConfiguration('guidance_method').perform(context) or limits['default_method']
     if guidance_method == 'velocity_los':
         raise RuntimeError('velocity_los 已移除，pursuit_los 使用加速度接口及对应 PX4 标定路径。')
@@ -267,6 +269,10 @@ def _start_session(context):
     print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_UXRCE_DDS_SYNCT': '0',
+        # Gazebo GPS is sampled at publish time. Without this, PX4 back-dates
+        # timestamp_sample by SENS_GPS0_DELAY (default 110 ms), which biases
+        # GNSS velocity fusion during high-acceleration flight.
+        'PX4_PARAM_SENS_GPS0_DELAY': '0',
         # FPV-style low-throttle authority on roll, pitch and yaw.
         'PX4_PARAM_MC_AIRMODE': '2',
         'PX4_PARAM_MAN_ARM_GESTURE': '0',
@@ -296,7 +302,7 @@ def _start_session(context):
             px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MIN{i}'] = '0'
             px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MAX{i}'] = str(calibration['max_rot_velocity'])
         px4_parameter_overrides.update({
-            'PX4_PARAM_MPC_ACC_DECOUPLE': str(int(limits['acceleration_decoupled'])),
+            'PX4_PARAM_MPC_ACC_DECOUPLE': '1',
             'PX4_PARAM_MPC_THR_HOVER': str(limits['hover_thrust']),
             'PX4_PARAM_MPC_THR_MIN': str(limits['thrust_min']),
             'PX4_PARAM_MPC_THR_MAX': str(limits['thrust_max']),
@@ -389,7 +395,9 @@ def _start_session(context):
         additional_env={
             'PX4_SIM_MODEL': 'gz_x500',
             'GZ_IP': '127.0.0.1',
-            'PX4_GZ_NO_FOLLOW': '1' if camera_follow == 'false' else '',
+            # follow_camera.py owns the follow request. PX4's built-in request
+            # would otherwise set a rigid (-2,-2,2) offset with unity gains.
+            'PX4_GZ_NO_FOLLOW': '1',
             'PX4_GZ_WORLD': world,
             'PX4_GZ_MODEL_POSE': '0,0,0.2,0,0,0',
             **px4_parameter_overrides,
@@ -509,11 +517,12 @@ def _start_session(context):
                                    '--target-config', target_config_path,
                                    '--method', guidance_method,
                                    '--camera-config', camera_path, '--guidance-config', guidance_path,
+                                   '--require-mapping-ready',
                                    ], output='both')
 
     if interface_test:
         guidance = ExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/acceleration_interface_test.py'),
-                                      '--output', str(run_dir / 'interface-test.jsonl')], output='both')
+                                      '--output', str(run_dir / 'interface-test.jsonl'), '--require-mapping-ready'], output='both')
 
     mapping_monitor = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/px4_mapping_monitor.py'),
@@ -605,7 +614,7 @@ def generate_launch_description():
         DeclareLaunchArgument('imu_timeout', default_value='2',
                               description='Maximum wall-clock interval without advancing PX4 IMU time'),
         DeclareLaunchArgument('joystick_mapping', default_value=_TX16S_SDL_MAPPING),
-        DeclareLaunchArgument('camera_follow', default_value='false'),
+        DeclareLaunchArgument('camera_follow', default_value='true'),
         DeclareLaunchArgument('world', default_value='baylands'),
         DeclareLaunchArgument('qgc_display_backend', default_value='auto'),
         DeclareLaunchArgument('foxglove_port', default_value='8765'),
