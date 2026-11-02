@@ -32,7 +32,9 @@ def observation(snapshot, tracked_target="target_point", camera=None):
         relative = camera.relative_from_com(relative, (q.w, q.x, q.y, q.z))
         projection = camera.project(relative, (q.w, q.x, q.y, q.z))
         if not projection['visible']:
-            raise ValueError('BEHIND_CAMERA' if projection['depth'] <= 0 else 'OUTSIDE_IMAGE')
+            msg.status = BearingObservation.TARGET_LOST
+            msg.reason = 'BEHIND_CAMERA' if projection['depth'] <= 0 else 'OUTSIDE_IMAGE'
+            return msg
         msg.q_beta, msg.q_alpha = bearing(relative, (q.w, q.x, q.y, q.z), camera.tilt)
         msg.valid, msg.status, msg.reason = True, BearingObservation.VALID, ('VALID' if projection['margin_ok'] else 'MARGIN_VIOLATION')
     except ValueError as exc:

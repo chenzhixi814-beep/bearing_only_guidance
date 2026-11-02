@@ -55,12 +55,12 @@ def test_calibration_refuses_unsupported(tmp_path,before,after):
 
 def test_per_method_config_and_validation(tmp_path):
     c=load_limits()
-    assert c['default_method']=='pn_truth'
+    assert c['default_method']=='pn'
     assert c['enable_fov_constraints'] is False
     assert all('constraint_mode' not in fields for fields in c['methods'].values())
-    assert c['methods']['pn_truth']['forward_accel_min'] <= c['methods']['pn_truth']['forward_accel_max'] <= c['accel_max']
+    assert c['methods']['pn']['forward_accel_min'] <= c['methods']['pn']['forward_accel_max'] <= c['accel_max']
     for key in ('speed', 'velocity_gain'):
-        broken=copy.deepcopy(c);broken['methods']['pursuit_truth'][key]=math.nan
+        broken=copy.deepcopy(c);broken['methods']['pursuit'][key]=math.nan
         path=tmp_path/'bad.yaml';path.write_text(yaml.safe_dump(broken))
         with pytest.raises(ValueError): load_limits(path)
 
@@ -71,16 +71,16 @@ def test_independent_signs_and_rotations(axis):
     own=4*u;target=2*other
     geo=geometry(r,target-own)
     expected=3*4*(target/20)+2*u
-    assert nominal('pn_truth',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2))==pytest.approx(expected)
-    assert nominal('pursuit_truth',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2))==pytest.approx(-3*u)
+    assert nominal('pn',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2))==pytest.approx(expected)
+    assert nominal('pursuit',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2))==pytest.approx(-3*u)
     zero=np.zeros(3)
-    assert nominal('parallel_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2))==pytest.approx(
-        nominal('pursuit_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2, legacy_forward_accel=2)))
+    assert nominal('parallel_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2))==pytest.approx(
+        nominal('pursuit',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2)))
 
 
-def test_explicit_legacy_pn_limit_and_publish_acknowledgement():
+def test_explicit_pn_limit_and_publish_acknowledgement():
     limits=load_limits();limits['accel_max']=20
-    limits['methods']['pn_truth'].update(legacy_forward_accel=12.)
+    limits['methods']['pn']['forward_accel_max']=12.
     g=Guidance(method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(10.,0.,-10.))
     status,hb,sp,_=g.tick(10**9)
@@ -131,9 +131,9 @@ def test_rotation_equivariance():
     from scipy.spatial.transform import Rotation
     rotation=Rotation.from_euler('xyz', [.6,-.4,1.2]).as_matrix()
     r=np.array([15.,-20.,-30.]);own=np.array([5.,2.,-1.]);target=np.array([-3.,4.,2.])
-    for method in ('pn_truth','pursuit_truth','parallel_truth'):
-        original=nominal(method,geometry(r,target-own),own,target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2, legacy_forward_accel=2))
-        rotated=nominal(method,geometry(rotation@r,rotation@(target-own)),rotation@own,rotation@target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2, legacy_forward_accel=2))
+    for method in ('pn','pursuit','parallel_truth'):
+        original=nominal(method,geometry(r,target-own),own,target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2))
+        rotated=nominal(method,geometry(rotation@r,rotation@(target-own)),rotation@own,rotation@target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2))
         assert rotated==pytest.approx(rotation@original)
 
 
@@ -186,9 +186,9 @@ def test_global_fov_switch_requires_boolean(tmp_path,value):
 def test_removed_per_method_mode_and_preview_are_rejected(tmp_path):
     from static_constraints import StaticSelector
     from algorithm_inputs import fixed_camera as default_camera
-    config=load_limits();config['methods']['pn_truth']['constraint_mode']='static_filter'
+    config=load_limits();config['methods']['pn']['constraint_mode']='static_filter'
     path=tmp_path/'guidance.yaml';path.write_text(yaml.safe_dump(config))
-    with pytest.raises(ValueError,match='methods.pn_truth'):
+    with pytest.raises(ValueError,match='methods.pn'):
         load_limits(path)
     with pytest.raises(ValueError,match='unknown constraint mode'):
         StaticSelector(default_camera(),load_limits(),'static_preview')
@@ -225,11 +225,100 @@ def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, s
     diagnostic = json.loads(node.constraint_output.messages[0].data)
     if not mapping_ready:
         assert outputs[0].messages[-1].state == 'mapping_wait'
-        assert not outputs[0].messages[-1].setpoint_published
+        assert outputs[0].messages[-1].setpoint_published
         assert list(outputs[2].messages[-1].acceleration) == [0., 0., 0.]
-        assert g.last_publish_time is None
-        assert diagnostic['executed'] is None
+        assert g.last_publish_time == 10**9
+        assert diagnostic['executed']['interface'] == 'mapping_wait'
+        assert diagnostic['executed']['acceleration'] == [0., 0., 0.]
+        assert diagnostic['executed']['neutral_handover'] is True
+        assert diagnostic['state'] == 'mapping_wait'
+        assert outputs[1].messages[-1].acceleration
+        assert not outputs[1].messages[-1].position
         return
     field = 'acceleration' if state == 'tracking' else 'position'
     assert diagnostic['executed'][field] == pytest.approx(
         list(getattr(outputs[2].messages[0], field)))
+
+
+def test_mapping_wait_keeps_publish_liveness_and_recovers():
+    limits = load_limits()
+    g = Guidance(method='pn_truth', limits=limits)
+    feed(g, 10**9, True)
+
+    class Output:
+        def __init__(self): self.messages = []
+        def publish(self, msg): self.messages.append(msg)
+
+    now = [10**9]
+    outputs = [Output() for _ in range(4)]
+    node = SimpleNamespace(
+        guidance=g, outputs=outputs, last_reason=None,
+        require_mapping_ready=True, mapping_ready=False, mapping_received=10**9,
+        get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=now[0])),
+        get_logger=lambda: SimpleNamespace(warning=lambda _: None, info=lambda _: None),
+        preview_attitudes=[], feedback_publisher=Output(), command_publisher=Output(),
+        command_body_publisher=Output(), constraint_output=Output(), rate_output=Output(),
+        acceleration_output=Output(), acceleration_body_output=Output())
+    GuidanceNode.cycle(node)
+    assert g.last_publish_time == 10**9
+    assert outputs[0].messages[-1].state == 'mapping_wait'
+    assert not g.locked
+    for t in range(10**9+20_000_000, 10**9+520_000_000, 20_000_000):
+        now[0] = t
+        feed(g, t, True)
+        GuidanceNode.cycle(node)
+        assert outputs[0].messages[-1].state == 'mapping_wait'
+        assert outputs[1].messages[-1].acceleration
+        assert not outputs[1].messages[-1].position
+        assert g.last_publish_time == t
+        assert g.tracking.pending is None
+        assert g.tracking.consumed is None
+        assert not g.locked
+    now[0] += 20_000_000
+    feed(g, now[0], True)
+    node.mapping_ready = True
+    node.mapping_received = now[0]
+    GuidanceNode.cycle(node)
+    assert outputs[0].messages[-1].state == 'tracking'
+    recovery = outputs[2].messages[-1]
+    assert recovery.acceleration == pytest.approx(g.constraint_diagnostic['nominal'])
+    assert g.last_acceleration_time == now[0]
+    assert g.selector.previous is not None
+
+
+def test_open_loop_bypass_preserves_nominal_even_outside_mapping_domain():
+    limits = load_limits()
+    limits['acceleration_tracking']['enabled'] = False
+    limits['enable_fov_constraints'] = False
+    g = Guidance(method='pn_truth', limits=limits)
+    # Target 45 degrees below the UAV: NED r_D is positive (down).
+    feed(g, 10**9, True, r=(10., 0., 10.))
+    _, _, setpoint, _ = g.tick(10**9)
+    assert setpoint is not None
+    assert setpoint.acceleration == pytest.approx(g.constraint_diagnostic['nominal'])
+    assert setpoint.acceleration[2] > G
+    assert math.hypot(*setpoint.acceleration) <= limits['accel_max'] + 1e-6
+
+
+def test_mapping_wait_does_not_mask_latched_fault():
+    g = Guidance(method='pn_truth', limits=load_limits())
+    feed(g, 10**9, True)
+    g.locked = True
+
+    class Output:
+        def __init__(self): self.messages = []
+        def publish(self, msg): self.messages.append(msg)
+
+    outputs = [Output() for _ in range(4)]
+    node = SimpleNamespace(
+        guidance=g, outputs=outputs, last_reason=None,
+        require_mapping_ready=True, mapping_ready=False, mapping_received=10**9,
+        get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=10**9)),
+        get_logger=lambda: SimpleNamespace(warning=lambda _: None, info=lambda _: None),
+        preview_attitudes=[], feedback_publisher=Output(), command_publisher=Output(),
+        command_body_publisher=Output(), constraint_output=Output(), rate_output=Output(),
+        acceleration_output=Output(), acceleration_body_output=Output())
+    GuidanceNode.cycle(node)
+    assert outputs[0].messages[-1].state == 'fault'
+    assert not outputs[2].messages
+    assert g.locked

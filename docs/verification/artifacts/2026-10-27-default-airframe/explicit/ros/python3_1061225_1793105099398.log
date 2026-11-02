@@ -1,2 +1,0 @@
-[INFO] [1793105107.444985331] [sim_truth]: Waiting for EKF local reference and matching Gazebo truth
-[INFO] [1793105109.297411389] [sim_truth]: X500 comparison origin from Gazebo truth: (1.7734291966863677e-18, -1.0572315851959378e-18, -0.22505432074213924) m NED; EKF reference sim_time=3.308000 s; run_id=2893018537-1617526455, epoch=0

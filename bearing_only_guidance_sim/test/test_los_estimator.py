@@ -184,3 +184,12 @@ def test_configured_rate_bandwidth_with_sinusoidal_observations(frequency, expec
         assert measured_gain > 2**-.5
     else:
         assert measured_gain < 2**-.5
+
+
+@pytest.mark.parametrize('status,reason,expected', [(3, 'OUTSIDE_IMAGE', TARGET_LOST),
+    (2, 'OUTSIDE_IMAGE', TARGET_LOST), (3, 'BEHIND_CAMERA', TARGET_LOST),
+    (2, 'missing truth', INVALID_INPUT), (2, 'invalid geometry', INVALID_INPUT)])
+def test_explicit_observation_loss_vs_fault(status, reason, expected):
+    e = LosEstimator()
+    e.observe(T, math.nan, math.nan, False, 'test', 1, status, reason)
+    assert e.tick(T).status == expected

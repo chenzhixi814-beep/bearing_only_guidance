@@ -1,7 +1,7 @@
-tracked_target: target_drone
+tracked_target: target_point
 targets:
   target_point:
-    position: {x: 0, y: 0, z: 50}
+    position: {x: 0, y: 0, z: 200}
   target_drone:
     position: {x: 200, y: 0, z: 50}
     motion:

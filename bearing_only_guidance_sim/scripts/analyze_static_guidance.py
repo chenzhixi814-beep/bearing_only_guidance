@@ -15,7 +15,7 @@ import numpy as np
 from camera_up import default_camera
 from static_constraints import (StaticSelector, load_limits, nominal, acceleration_attitude,
                                 attitude_quaternion)
-from pn_math import LAW_LEGACY, geometry, pn_acceleration
+from pn_math import geometry, acceleration
 from target_drone_trajectory import trajectory, target_velocity
 
 
@@ -48,13 +48,15 @@ def scan(output, camera, limits):
 
 
 def compare(camera, limits, scenario, speed, method, mode):
+    if method in ('pn', 'pursuit') and not limits['methods'][method]['truth']:
+        raise ValueError(f'Offline ideal truth comparison requires methods.{method}.truth=true; no LOS estimator is simulated')
     # Same NED initial own state and target profile across every method/mode.
     p=np.array([0.,0.,-10.]); velocity=np.zeros(3)
     selector=StaticSelector(camera,limits,mode)
     correction=loss=saturation=allocation_limited=0; times=[]; ranges=[]; desired_margins=[]
     last_heading=0.; stop='120s'; dt=.02
     start_enu=(200.,0.,50.)
-    pn_law=limits['methods'][method].get('law', LAW_LEGACY) if method in ('pn_truth','pn_los') else None
+    pn_law='priority_allocation' if method in ('pn',) else None
     for step in range(6001):
         t=step*dt
         if scenario=='point':
@@ -69,9 +71,9 @@ def compare(camera, limits, scenario, speed, method, mode):
         geo=geometry(r,target_v-velocity)
         u=geo[0]
         if math.hypot(*u[:2])>1e-6: last_heading=math.atan2(u[1],u[0])
-        values=limits['methods'][method]
-        if method in ('pn_truth','pn_los'):
-            raw,_,pn_diagnostic=pn_acceleration(pn_law,geo,velocity,values,limits['accel_max'])
+        values={k:v for k,v in limits['methods'][method].items() if k != 'truth'}
+        if method in ('pn',):
+            raw,_,pn_diagnostic=acceleration(geo,velocity,values,limits['accel_max'])
             allocation_limited+=pn_diagnostic['allocation_limited']
         else:
             raw=nominal(method,geo,velocity,target_v,values.get('speed',values.get('closing_speed',1.)),
@@ -100,7 +102,7 @@ def compare(camera, limits, scenario, speed, method, mode):
     return dict(scenario=scenario,target_speed=speed,method=method,mode=mode,pn_law=pn_law,
                 end=t,stop=stop,minimum_range_m=min(ranges),final_range_m=ranges[-1],
                 corrections=correction,desired_loss_steps=loss,nominal_saturation_steps=saturation,
-                pn_allocation_limited_steps=allocation_limited if method in ('pn_truth','pn_los') else None,
+                pn_allocation_limited_steps=allocation_limited if method in ('pn',) else None,
                 minimum_desired_margin_px=min(desired_margins,default=None),
                 max_selector_ms=max(times,default=0),p99_selector_ms=float(np.percentile(times,99)) if times else 0,
                 over_20ms=sum(x>20 for x in times))
@@ -116,7 +118,7 @@ def main():
     static=scan(output,camera,limits)
     results=[compare(camera,limits,scenario,speed,method,mode)
              for scenario,speed in [('point',0),('straight',10),('straight',20),('sine',10),('sine',20)]
-             for method in ('pursuit_truth','pn_truth','parallel_truth')
+             for method in ('pursuit','pn','parallel_truth')
              for mode in ('off','static_filter')]
     data=dict(model='ideal acceleration and instantaneous desired attitude; NOT PX4 closed loop',
               camera=camera.config,limits=limits,dt_s=.02,

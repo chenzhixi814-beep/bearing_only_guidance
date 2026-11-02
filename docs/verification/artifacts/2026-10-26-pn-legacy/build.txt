@@ -1,8 +1,0 @@
-Starting >>> bearing_only_guidance_msgs
-Starting >>> px4_msgs
-Finished <<< bearing_only_guidance_msgs [0.39s]
-Finished <<< px4_msgs [1.35s]
-Starting >>> bearing_only_guidance_sim
-Finished <<< bearing_only_guidance_sim [2.87s]
-
-Summary: 3 packages finished [4.30s]

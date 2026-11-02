@@ -1,4 +1,0 @@
-Starting >>> bearing_only_guidance_sim
-Finished <<< bearing_only_guidance_sim [31.7s]
-
-Summary: 1 package finished [31.7s]

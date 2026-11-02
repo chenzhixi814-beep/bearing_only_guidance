@@ -34,7 +34,7 @@ v_G = R_GL v_L
 
 所以 `/sim/truth/x500_0/state` 的位置、速度对应 **base_link 惯性参数指定的质心**。当前该偏移为零，模型与 base_link 之间也没有额外固定旋转；但这不等于显式求出了包含旋翼等所有刚体的整机总质心。
 
-依据：[X500 模型](/home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/models/x500/model.sdf)、[base_link 与惯性定义](/home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/models/x500_base/model.sdf)、[项目真值采样](../../bearing_only_guidance_sim/src/truth_system.cpp)。本文 PX4 文件链接指向仓库外的本机源码绝对路径。
+依据：[X500 模型](../../../../../PX4-Autopilot/Tools/simulation/gz/models/x500/model.sdf)、[base_link 与惯性定义](../../../../../PX4-Autopilot/Tools/simulation/gz/models/x500_base/model.sdf)、[项目真值采样](../../bearing_only_guidance_sim/src/truth_system.cpp)。本文 PX4 文件链接指向仓库外的本机源码绝对路径。
 
 ## 2. 两种姿态真值是否在定义上相同？
 
@@ -60,7 +60,7 @@ R_WB = R_WG · R_GL · R_LB
 
 仓库保存的 PJ 布局使用前表第一路作为姿态真值，并从它和 `vehicle_attitude.q` 分别计算姿态角。
 
-依据：[PJ 绑定](../../plotjuggler/IMU_Data.pj4.xml)、[PX4 poseInfoCallback / rotateQuaternion](/home/lazzzy/Projects/PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)、[项目 Convert](../../bearing_only_guidance_sim/src/truth_system.cpp)。
+依据：[PJ 绑定](../../plotjuggler/IMU_Data.pj4.xml)、[PX4 poseInfoCallback / rotateQuaternion](../../../../../PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)、[项目 Convert](../../bearing_only_guidance_sim/src/truth_system.cpp)。
 
 ## 3. 姿态与速度是否与坐标原点无关？
 
@@ -87,7 +87,7 @@ v_N = R_NW · v_W
 
 当前 EKF 输出定义是机体原点的位置、速度；输出预测器会修正 `EKF2_IMU_POS_X/Y/Z` 指定的 IMU 杆臂。项目真值使用 base_link 惯性质心。当前模型惯性偏移为零、IMU 传感器无额外 pose、上述参数默认均为零，因此默认配置下参考点对应。实际会话如果改过参数，应再检查该次参数。
 
-依据：[EKF2::PublishLocalPosition](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF2.cpp)、[输出预测器参考点修正](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/output_predictor/output_predictor.h)、[IMU 杆臂参数](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/module.yaml)。
+依据：[EKF2::PublishLocalPosition](../../../../../PX4-Autopilot/src/modules/ekf2/EKF2.cpp)、[输出预测器参考点修正](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/output_predictor/output_predictor.h)、[IMU 杆臂参数](../../../../../PX4-Autopilot/src/modules/ekf2/module.yaml)。
 
 ## 4. Gazebo 换轴后的 FRD 是否与 PX4 的 FRD 一致？
 
@@ -105,7 +105,7 @@ X500 的 `imu_sensor` 位于 `base_link`，没有额外安装旋转。`GZBridge:
 
 如果修改了传感器 pose、板级安装旋转 `SENS_BOARD_ROT` 或安装角参数，需要重新检查传感器系 → PX4 机体系的完整转换。
 
-依据：[GZBridge::imuCallback / magnetometerCallback](/home/lazzzy/Projects/PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)、[X500 传感器安装](/home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/models/x500_base/model.sdf)、[PX4 板级旋转读取](/home/lazzzy/Projects/PX4-Autopilot/src/lib/sensor_calibration/Utilities.cpp)。
+依据：[GZBridge::imuCallback / magnetometerCallback](../../../../../PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)、[X500 传感器安装](../../../../../PX4-Autopilot/Tools/simulation/gz/models/x500_base/model.sdf)、[PX4 板级旋转读取](../../../../../PX4-Autopilot/src/lib/sensor_calibration/Utilities.cpp)。
 
 ## 5. 两侧 NED 是否一致，是否由 PX4 初始化决定？
 
@@ -147,7 +147,7 @@ EKF 原点实际可由 `VehicleLocalPosition.ref_lat/ref_lon/ref_alt` 查看。�
 
 你的假设“用同一物理参考点的正确初始世界坐标，并保持同一导航轴和后续状态定义，两路位置可采用同一原点”在数学上成立。但当前实现走的是传感器观测初始化路径，并未实施这种直接真值初始化。
 
-依据：[world 地理参考](/home/lazzzy/Projects/PX4-Autopilot/Tools/simulation/gz/worlds/baylands.sdf)、[NavSat 桥接与噪声](/home/lazzzy/Projects/PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)、[GNSS 状态重置](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/aid_sources/gnss/gps_control.cpp)、[EKF 原点建立](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/ekf_helper.cpp)、[局部位置计算](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/estimator_interface.cpp)。
+依据：[world 地理参考](../../../../../PX4-Autopilot/Tools/simulation/gz/worlds/baylands.sdf)、[NavSat 桥接与噪声](../../../../../PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)、[GNSS 状态重置](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/aid_sources/gnss/gps_control.cpp)、[EKF 原点建立](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/ekf_helper.cpp)、[局部位置计算](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/estimator_interface.cpp)。
 
 ### 5.2 姿态：是否用 Gazebo 初始真值四元数初始化？
 
@@ -167,7 +167,7 @@ EKF 原点实际可由 `VehicleLocalPosition.ref_lat/ref_lon/ref_alt` 查看。�
 
 你的假设“若按同一约定用真值初始四元数初始化，则初始姿态可完全对齐”成立，但它只保证初始时刻；后续递推、观测、重置和模型误差仍会影响结果。若研究目标是评价 EKF 自身，常规传感器初始化产生的对准误差也是结果的一部分；直接注入真值会改变所评价的问题。
 
-依据：[initialiseFilter / initialiseTilt](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/ekf.cpp)、[resetMagHeading / getMagDeclination](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/aid_sources/magnetometer/mag_control.cpp)、[NavSat 航向字段](/home/lazzzy/Projects/PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)。
+依据：[initialiseFilter / initialiseTilt](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/ekf.cpp)、[resetMagHeading / getMagDeclination](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/aid_sources/magnetometer/mag_control.cpp)、[NavSat 航向字段](../../../../../PX4-Autopilot/src/modules/simulation/gz_bridge/GZBridge.cpp)。
 
 ## 6. 当前是否考虑地球自转、曲率和移动地方 NED？
 
@@ -196,7 +196,7 @@ NavSat 使用 WGS84 地理参考将世界位置转为经纬高，所以“存在
 
 这说明“PX4 当前惯导解算完全忽略地球项”不成立。但这里也没有据此断言它实现了与你熟悉的某套远程导航算法逐项完全相同的机制；例如姿态预测和输出预测器的具体实现仍应分别以源码为准。
 
-依据：[EKF 状态预测](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/ekf.cpp)、[地球自转计算](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/ekf_helper.cpp)、[曲率与运输角速度](/home/lazzzy/Projects/PX4-Autopilot/src/lib/lat_lon_alt/lat_lon_alt.cpp)、[输出预测器](/home/lazzzy/Projects/PX4-Autopilot/src/modules/ekf2/EKF/output_predictor/output_predictor.cpp)、[局部投影](/home/lazzzy/Projects/PX4-Autopilot/src/lib/geo/geo.cpp)。
+依据：[EKF 状态预测](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/ekf.cpp)、[地球自转计算](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/ekf_helper.cpp)、[曲率与运输角速度](../../../../../PX4-Autopilot/src/lib/lat_lon_alt/lat_lon_alt.cpp)、[输出预测器](../../../../../PX4-Autopilot/src/modules/ekf2/EKF/output_predictor/output_predictor.cpp)、[局部投影](../../../../../PX4-Autopilot/src/lib/geo/geo.cpp)。
 
 ### 6.3 对当前对比意味着什么？
 

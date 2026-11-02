@@ -77,4 +77,4 @@ I_next = norm_limit(I_trial + (command - unlimited) dt_sample, integral_max)
 
 `guidance_reference` 是筛选后、PI 前的参考；`reference_at_sample` 是闭环误差实际使用的历史参考，`current_reference` 是本周期前馈。`limit_reasons` 分别记录积分模长、总补偿模长、发送模长、倾角、最小/最大推力或映射失效；这些是各级请求超限原因，并不等于 PX4 执行器饱和。`integration_reason`、`commit_reason`、`reset_reason` 解释积分时间与生命周期。`actual_command` 记录成功提交的 float32 指令。
 
-平方阻力增长审计见 [本轮验证](../verification/2026-10-29-offboard-feedback.md)。简化模型中的恒定加速度要求速度持续增长，阻力随速度平方增加，不能用恒定扰动收敛测试证明这种工况无稳态误差。不得把 5 m/s² 基线结果用于当前 20 m/s² 工况。
+平方阻力增长审计见 [本轮验证](../verification/vehicle-control/2026-10-29-offboard-feedback.md)。简化模型中的恒定加速度要求速度持续增长，阻力随速度平方增加，不能用恒定扰动收敛测试证明这种工况无稳态误差。不得把 5 m/s² 基线结果用于当前 20 m/s² 工况。

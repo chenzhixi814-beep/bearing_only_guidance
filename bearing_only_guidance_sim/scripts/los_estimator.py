@@ -26,7 +26,7 @@ class LosEstimatorNode(Node):
 
     def observe(self, m):
         self.estimator.observe(m.header.stamp.sec*10**9+m.header.stamp.nanosec,
-            m.q_alpha, m.q_beta, m.valid and m.status == BearingObservation.VALID, m.run_id, m.epoch)
+            m.q_alpha, m.q_beta, m.valid and m.status == BearingObservation.VALID, m.run_id, m.epoch, m.status, m.reason)
 
     def cycle(self):
         r = self.estimator.tick(self.get_clock().now().nanoseconds)

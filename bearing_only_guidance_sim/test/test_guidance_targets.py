@@ -3,7 +3,7 @@ import math
 
 import pytest
 from algorithm_inputs import make_guidance as Guidance
-from pn_math import geometry, acceleration_legacy
+from pn_math import geometry, acceleration
 
 
 def feed(g, t, offboard=False, armed=True):
@@ -103,9 +103,8 @@ def test_moving_target_relative_velocity_and_common_translation():
         expected = geometry((100., 20., -10.), tuple(v-u for v, u in zip(target_velocity, (10., 0., 0.))))
         g.tick(10**9)
         assert (g.acceleration_preview.vector.x, g.acceleration_preview.vector.y,
-                g.acceleration_preview.vector.z) == pytest.approx(acceleration_legacy(
-                    expected, g.limits['methods']['pn_truth']['gain'],
-                    g.limits['methods']['pn_truth']['legacy_forward_accel'],
+                g.acceleration_preview.vector.z) == pytest.approx(acceleration(
+                    expected, (10.,0.,0.), {k:v for k,v in g.limits['methods']['pn'].items() if k != 'truth'},
                     g.limits['accel_max'])[0])
         rates = (g.diagnostic.azimuth_rate, g.diagnostic.elevation_rate)
         if target_velocity == (0., 0., 0.):

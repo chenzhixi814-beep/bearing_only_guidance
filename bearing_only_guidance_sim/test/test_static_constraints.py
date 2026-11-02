@@ -90,10 +90,10 @@ def test_mapping_matches_px4_unsaturated_analytic():
 
 def test_nominal_formulas_and_vertical():
     geo=geometry((0,0,-20),(0,0,0))
-    own=np.array([1,2,3]); target=np.array([2,1,0]); params=dict(gain=3, closing_speed=2, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2,legacy_forward_accel=2)
-    assert nominal('pursuit_truth',geo,own,target,10,2,100,params)==pytest.approx((-2,-4,-26))
+    own=np.array([1,2,3]); target=np.array([2,1,0]); params=dict(gain=3, closing_speed=2, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2)
+    assert nominal('pursuit',geo,own,target,10,2,100,params)==pytest.approx((-2,-4,-26))
     assert nominal('parallel_truth',geo,own,target,10,2,100,params)==pytest.approx((2,-2,-26))
-    assert nominal('pn_truth',geo,own,target,10,2,100,params)==pytest.approx((0,0,-2))
+    assert nominal('pn',geo,own,target,10,2,100,params)==pytest.approx((0,0,-2))
 
 
 def test_feasible_passthrough_and_filter_without_centering():
@@ -115,28 +115,22 @@ def test_feasible_passthrough_and_filter_without_centering():
 def test_filter_can_correct_acceleration_without_changing_fixed_heading():
     selector = StaticSelector(wide_camera(), load_limits(), 'static_filter')
     sight = np.array([.1, 0., -1.]); sight /= np.linalg.norm(sight)
-    result = selector.select((0., 0., 0., .4), sight, (0., 0., 0.), fixed_heading=True)
+    result = selector.select((0., 0., 0., .4), sight, (0., 0., 0.))
     assert result.feasible and result.corrected, result
     assert result.command[3] == pytest.approx(.4)
     assert selector.verify(result.command, sight, (0., 0., 0.), .02)[0]
 
 
-def test_infeasible_speed_and_solver_exception_revalidate(monkeypatch):
+def test_speed_ignored_and_solver_failure_has_no_history_fallback(monkeypatch):
     import static_constraints as module
-    camera=wide_camera(); sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
-    limits=load_limits(); limits['speed_max']=30
-    selector=StaticSelector(camera,limits,'static_filter')
-    assert selector.select((0,0,0,0),sight,(31,0,0)).command is None
-    selector.reset(); assert selector.select((0,0,0,0),sight,(0,0,0)).feasible
+    sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
+    selector=StaticSelector(wide_camera(),load_limits(),'static_filter')
+    assert selector.select((0,0,0,0),sight,(310,0,0)).feasible
     selector.record_execution((0,0,0,0))
     def fail(*args,**kwargs): raise RuntimeError('solver failed')
     monkeypatch.setattr(module,'minimize',fail)
-    result=selector.select((5,0,0,0),sight,(0,0,0))
-    assert result.reason=='revalidated previous' and result.command==(0,0,0,0)
-    # Old command must not survive a changed LOS or overspeed state.
-    assert selector.select((5,0,0,0),-sight,(31,0,0)).command is None
-    selector.reset()
-    assert selector.select((5,0,0,0),-sight,(0,0,0)).command is None
+    result=selector.select((0,0,0,0),-sight,(0,0,0))
+    assert result.command is None and 'no feasible candidate' in result.reason
 
 
 def test_late_or_false_solver_success_rejected(monkeypatch):
@@ -171,8 +165,8 @@ def test_unarmed_preview_and_acceleration_only_gate(method,mode):
     if mode=='static_filter':
         feed(g,2_060_000_000,True,r=(-10.,0.,10.))
         status,hb,sp,_=tick(g, 2_060_000_000)
-        assert hb.position and not hb.acceleration and sp is not None and not g.locked
-        assert status.state=='holding' and g.constraint_diagnostic is not None
+        assert hb.position and sp is not None and not g.locked
+        assert status.state=='holding' and g.constraint_diagnostic['fov_applied']
 
 
 def test_seeker_reports_margin_and_backside():
@@ -200,16 +194,16 @@ def test_exact_image_boundaries_and_margins():
     assert not project(camera.mx-.01,camera.my)['margin_ok']
 
 
-def test_current_speed_boundary_and_change_limits():
-    limits=load_limits(); limits['speed_max']=30
-    selector=StaticSelector(wide_camera(),limits,'static_filter')
+def test_only_fov_residuals_and_history_independence():
+    selector=StaticSelector(wide_camera(),load_limits(),'static_filter')
     sight=np.array([1.,0,-1]);sight/=np.linalg.norm(sight)
-    assert not selector.verify((1,0,0,0),sight,(30,0,0),.02)[0]
-    assert selector.verify((-1,0,0,0),sight,(30,0,0),.02)[0]
-    selector.previous=np.array([0.,0,0,0])
-    assert selector.constraints((2,0,0,0),sight,(0,0,0),.02)['jerk']<0
-    assert selector.constraints((0,0,0,.1),sight,(0,0,0),.02)['yaw_rate']<0
-    assert selector.select((0,0,0,0),sight,(0,0,0),0).command is None
+    baseline=selector.select((1,0,0,.1),sight,(300,0,0))
+    selector.previous=np.array([100.,-100,50,3.])
+    for key in ('accel_max','speed_max','tilt_max_deg','thrust_max','jerk_max','yaw_rate_max'):
+        selector.limits[key]=1e-9
+    result=selector.select((1,0,0,.1),sight,(-300,0,0))
+    assert result.command == baseline.command
+    assert set(result.checks)=={'depth','left','right','top','bottom'}
 
 
 def test_truth_state_future_deferral_is_synchronous_and_unarmed_offboard():
@@ -265,24 +259,14 @@ def test_tracking_hold_resume_fixed_px4_position(method):
     assert sp and math.hypot(*sp.acceleration)>0
     assert g.selector.previous is not None
     assert g.constraint_diagnostic['executed']['acceleration']==list(sp.acceleration)
-    for pos in ((12.,34.,-5.), (99.,98.,-4.), (90.,80.,-3.)):
-        status, hb, sp, _ = cycle(r=(-10.,0.,10.), position=pos)
-        assert status.state=='holding' and hb.position and not hb.acceleration
-        assert tuple(sp.position)==(12.,34.,-5.) and sp.yaw==pytest.approx(.4)
-        assert all(math.isnan(x) for values in (sp.velocity,sp.acceleration,sp.jerk) for x in values)
-        assert not g.locked and g.selector.previous is None
-        assert g.acceleration_preview is not None
-        assert g.constraint_diagnostic['source_stamp_ns']==t
-        assert g.constraint_diagnostic['actual_loss']
-    status, hb, sp, _ = cycle()
-    assert status.state=='tracking' and hb.acceleration and not hb.position
-    assert all(math.isnan(x) for values in (sp.position,sp.velocity,sp.jerk) for x in values)
-    assert 'jerk' not in g.constraint_diagnostic['residuals']
-    status, hb, sp, _ = cycle(r=(-10.,0.,10.), position=(20.,30.,-8.))
-    assert tuple(sp.position)==(20.,30.,-8.)
-    status, hb, sp, _ = cycle(offboard=False)
-    assert sp is None and g.selector.previous is None and g.hold is None
-    assert cycle()[0].state=='tracking'
+    for r in [(-10.,0.,10.), (-10.,0.,10.), (10.,0.,-10.)]:
+        status, hb, sp, _ = cycle(r=r)
+        assert status.state == ('tracking' if r[0]>0 else 'holding')
+        assert not g.locked
+        assert 'jerk' not in g.constraint_diagnostic['residuals']
+        assert g.constraint_diagnostic['fov_applied']
+    cycle(offboard=False)
+    assert g.selector.previous is None and g.hold is None
 
 
 def test_waiting_first_visibility_and_failed_filter_retry(monkeypatch):
@@ -291,9 +275,10 @@ def test_waiting_first_visibility_and_failed_filter_retry(monkeypatch):
     g=Guidance(camera=wide_camera(), method='pn_truth', limits=limits)
     feed(g,10**9,True,r=(-10.,0.,10.))
     status,hb,sp,_=tick(g, 10**9)
-    assert hb.position and sp and status.reason=='waiting for first visibility'
+    assert hb.position and sp and status.state=='holding'
+    assert g.constraint_diagnostic['fov_applied']
     original=g.selector.select
-    monkeypatch.setattr(g.selector,'select', lambda *args: Selection(None,'solver deadline',False,False,19.,{}))
+    monkeypatch.setattr(g.selector,'select', lambda *args, **kwargs: Selection(None,'solver deadline',False,False,19.,{}))
     feed(g,1_020_000_000,True,r=(10.,0.,-10.))
     status,hb,sp,_=tick(g, 1_020_000_000)
     assert hb.position and sp and not g.locked and 'no candidate' in status.reason
@@ -329,6 +314,8 @@ def test_hold_input_faults(fault):
         t=1_101_000_000
     else:
         feed(g,t,True,r=(-10.,0.,10.))
+        from static_constraints import Selection
+        g.selector.select = lambda *a, **k: Selection(None, 'physical infeasible', False, False, 0., {})
         if fault=='position_age': g.local_history.clear()
         elif fault=='position_invalid': g.local_history[-1].xy_valid=False
         else: g.local_history[-1].heading=math.nan
@@ -341,7 +328,7 @@ def test_next_speed_envelope_and_preview_not_execution():
     selector=StaticSelector(wide_camera(),limits,'off')
     sight=np.array([1.,0,-1.]);sight/=np.linalg.norm(sight)
     checks=selector.constraints((0,1,0,0),sight,(30,0,0),.1)
-    assert checks['speed_tangent']==0 and checks['speed_next']<0
+    assert set(checks)=={'depth','left','right','top','bottom'}
     selector.select((0,0,0,0),sight,(0,0,0))
     assert selector.previous is None
 
@@ -387,12 +374,16 @@ def test_visible_image_edge_does_not_require_margin_or_hover():
 def test_hold_local_age_limit_and_disarm_history():
     limits=load_limits(); limits['enable_fov_constraints']=True
     g=Guidance(camera=wide_camera(), method='pn_truth',limits=limits)
+    original = g.selector.select
+    from static_constraints import Selection
+    g.selector.select = lambda *a, **k: Selection(None, 'physical infeasible', False, False, 0., {})
     feed(g,10**9,True,r=(-10.,0.,10.))
     g.local_history[-1].timestamp_sample-=100_000
     assert tick(g, 10**9)[0].state=='holding'
     feed(g,1_020_000_000,True,r=(-10.,0.,10.))
     g.local_history[-1].timestamp_sample-=100_001
     assert tick(g, 1_020_000_000)[0].state=='fault'
+    g.selector.select = original
     feed(g,1_040_000_000,False,r=(10.,0.,-10.));tick(g, 1_040_000_000)
     feed(g,1_060_000_000,True,r=(10.,0.,-10.));tick(g, 1_060_000_000)
     assert g.selector.previous is not None
@@ -419,10 +410,9 @@ def test_truth_freshness_100_ms_enters_bounded_position_hold():
 def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, monkeypatch):
     import static_constraints as module
     limits=load_limits(); limits['accel_max']=20.
-    limits['methods']['pn_truth']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
-        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.,
-        legacy_forward_accel=2.)
-    limits['methods']['pursuit_truth'] = dict(speed=1., velocity_gain=1.)
+    limits['methods']['pn']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
+        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.)
+    limits['methods']['pursuit'] = dict(truth=True, speed=1., velocity_gain=1.)
     limits['methods']['parallel_truth'] = dict(closing_speed=1., velocity_gain=1.)
     g=Guidance(camera=wide_camera(), method=method,limits=limits)
     def forbidden(*args, **kwargs):
@@ -447,23 +437,25 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
         u=r/np.linalg.norm(r);relative=target-own
         if method=='pn_truth':
             du=(relative-u*np.dot(relative,u))/np.linalg.norm(r)
-            cfg=g.limits['methods']['pn_truth']
-            raw=cfg['gain']*max(0.,-np.dot(u,relative))*du+cfg['legacy_forward_accel']*u
+            cfg=g.limits['methods']['pn']
+            vc=-np.dot(u,relative)
+            lateral=cfg['gain']*max(0.,vc)*du
+            reserve=cfg['forward_accel_min'] if np.linalg.norm(own)<cfg['startup_speed'] and vc<cfg['closing_speed'] else 0.
+            forward=min(cfg['forward_accel_max'],max(reserve,cfg['closing_speed_gain']*max(cfg['closing_speed']-vc,0.)))
+            raw=lateral+forward*u
+            lateral=lateral*min(1.,math.sqrt(limits['accel_max']**2-reserve**2)/max(np.linalg.norm(lateral),1e-12))
+            allocated=lateral+min(forward,math.sqrt(max(0.,limits['accel_max']**2-np.linalg.norm(lateral)**2)))*u
         elif method=='pursuit_truth':
             raw=u-own
         else:
             raw=target+u-own
         maximum=g.limits['accel_max']
         expected=raw*min(1.,maximum/max(np.linalg.norm(raw),1e-12))
+        if method=='pn_truth': expected=allocated
         previous=None if g.selector.previous is None else g.selector.previous.copy()
         status,hb,sp,_=tick(g,t)
         assert status.state=='tracking' and hb.acceleration and not hb.position
-        if previous is None:
-            assert sp.acceleration==pytest.approx(expected)
-        else:
-            assert np.linalg.norm(np.asarray(sp.acceleration)-previous[:3])<=g.limits['jerk_max']*.02+1e-5
-            yaw_delta=math.atan2(math.sin(sp.yaw-previous[3]),math.cos(sp.yaw-previous[3]))
-            assert abs(yaw_delta)<=g.limits['yaw_rate_max']*.02+1e-5
+        assert sp.acceleration==pytest.approx(expected)
         assert math.hypot(*sp.acceleration)<=20+2e-6
         assert g.last_acceleration_time==t and g.last_publish_time==t
         assert g.selector.previous[:3]==pytest.approx(sp.acceleration)
@@ -521,7 +513,7 @@ def test_solver_budget_uses_nominal_period_not_publish_gap(monkeypatch, ratio, e
     limits = load_limits()
     limits['solver_budget_ratio'] = ratio
     selector = StaticSelector(wide_camera(), limits, 'static_filter')
-    monkeypatch.setattr(selector, 'verify', lambda *args: (True, {}))
+    monkeypatch.setattr(selector, 'verify', lambda *args, **kwargs: (True, {}))
     times = iter([0.])
     monkeypatch.setattr(module.time, 'perf_counter', lambda: next(times, elapsed))
     # A delayed publication must not enlarge the nominal 20 ms budget.
@@ -540,3 +532,84 @@ def test_solver_budget_ratio_bounds(tmp_path, value):
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match='solver_budget_ratio'):
         load_limits(path)
+
+
+def test_shared_deadline_rejects_even_nominal_candidate():
+    selector=StaticSelector(wide_camera(),load_limits(),'static_filter')
+    sight=np.array([1.,0,-1]);sight/=np.linalg.norm(sight)
+    result=selector.select((0.,0.,0.,0.), sight, deadline=0.)
+    assert result.command is None and result.reason == 'solver deadline'
+
+
+@pytest.mark.parametrize('decoupled', [False, True])
+def test_analytic_nearest_acceleration_and_known_candidate(decoupled):
+    config=wide_camera().config; config['tilt_deg']=90.
+    camera=CameraModel(config)
+    limits=load_limits(); limits.update(acceleration_decoupled=decoupled, solver_budget_ratio=1.)
+    selector=StaticSelector(camera,limits,'static_filter')
+    half=math.atan((camera.height/2-camera.my)/camera.fy)
+    angle=half+.2
+    sight=(math.cos(angle),0.,-math.sin(angle))
+    k=math.tan(.2); g=9.80665
+    analytic=(-g*k,0.,0.) if decoupled else (-g*k/(1+k*k),0.,g*k*k/(1+k*k))
+    known=(*analytic,0.)
+    assert selector.verify(known,sight)[0]
+    result=selector.select((0.,0.,0.,0.),sight)
+    assert result.feasible, result
+    assert result.command[:3]==pytest.approx(analytic,abs=2e-5)
+    assert np.dot(result.command[:3],result.command[:3]) <= np.dot(analytic,analytic)+1e-5
+    assert result.command[3]==0.
+    selector.record_execution((1e5,-1e5,1e5,2.))
+    for key in ('accel_max','speed_max','tilt_max_deg','thrust_min','thrust_max','jerk_max','yaw_rate_max'):
+        selector.limits[key]=1e-9
+    repeated=selector.select((0.,0.,0.,0.),sight,(1e5,0.,0.))
+    assert repeated.feasible, repeated
+    assert repeated.command==pytest.approx(result.command,abs=2e-5)
+
+
+def test_timely_feasible_unconverged_and_domain_status(monkeypatch):
+    import static_constraints as module
+    selector=StaticSelector(wide_camera(),load_limits(),'static_filter')
+    sight=np.array([1.,0.,-1.]); sight/=np.linalg.norm(sight)
+    monkeypatch.setattr(module,'minimize',lambda *a, **k: SimpleNamespace(success=False,x=np.zeros(3)))
+    result=selector.select((0.,0.,0.,0.),sight)
+    assert result.reason=='nominal'
+    # Deliberately infeasible nominal, known feasible solver candidate.
+    result=selector.select((50.,0.,0.,0.),sight)
+    assert result.feasible and result.reason=='feasible but unconverged'
+    assert result.solver_converged is False
+    invalid=selector.select((0.,0.,9.80665,0.),sight)
+    assert invalid.command is None and 'mapping domain' in invalid.reason
+
+
+@pytest.mark.parametrize('side', ['left','right','top','bottom'])
+def test_fov_margin_boundaries(side):
+    camera=wide_camera(); selector=StaticSelector(camera,load_limits(),'static_filter')
+    hx=(camera.width/2-camera.mx)/camera.fx
+    hy=(camera.height/2-camera.my)/camera.fy
+    c=np.array([1., hy if side=='top' else -hy if side=='bottom' else 0.,
+                hx if side=='right' else -hx if side=='left' else 0.])
+    c/=np.linalg.norm(c)
+    sight=selector.axes.T@c
+    assert selector.verify((0.,0.,0.,0.),sight)[0]
+    assert abs(selector.constraints((0.,0.,0.,0.),sight)[side]) < 1e-12
+    c[1 if side in ('top','bottom') else 2]*=1.01
+    sight=selector.axes.T@(c/np.linalg.norm(c))
+    assert not selector.verify((0.,0.,0.,0.),sight)[0]
+
+
+@pytest.mark.parametrize('method', ['pn_truth','pursuit_truth','parallel_truth'])
+def test_truth_actual_loss_can_publish_fov_feasible_command(method):
+    limits=load_limits(); limits['enable_fov_constraints']=True
+    g=Guidance(camera=wide_camera(),method=method,limits=limits)
+    snapshot=feed(g,10**9,True,r=(10.,0.,-10.))
+    # Actual camera points away; desired attitude can still see the same target.
+    snapshot.x500.pose.orientation.w=0.
+    snapshot.x500.pose.orientation.y=1.
+    g.truth(snapshot)
+    status,hb,sp,_=tick(g,10**9)
+    assert g.constraint_diagnostic['actual_loss']
+    assert g.constraint_diagnostic['fov_applied']
+    assert status.state=='tracking' and hb.acceleration and sp is not None
+    assert g.constraint_diagnostic['final_validation']
+    assert all(v>=-1e-7 for v in g.constraint_diagnostic['residuals'].values())

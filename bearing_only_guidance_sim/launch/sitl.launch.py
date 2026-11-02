@@ -95,6 +95,11 @@ def _start(context):
 
 
 def _start_session(context):
+    from session_recording import relocate_session
+    run_dir = relocate_session(launch_config.log_dir, LaunchConfiguration('data_dir').perform(context))
+    # Child rclpy logs belong to this session too; launch retains its alias.
+    os.environ['ROS_LOG_DIR'] = str(run_dir / 'node_logs')
+    print(f'[SESSION DATA] {run_dir}', flush=True)
     px4_dir = Path(LaunchConfiguration('px4_dir').perform(context)).expanduser()
     qgc_appimage = Path(LaunchConfiguration('qgc_appimage').perform(context)).expanduser()
     camera_follow = LaunchConfiguration('camera_follow').perform(context).lower()
@@ -111,6 +116,7 @@ def _start_session(context):
         if value not in ('true', 'false'):
             raise RuntimeError(f'{name} must be true or false')
         return value == 'true'
+    record_data = enabled('record_data')
     enable_qgc = enabled('enable_qgc')
     enable_bridge = enabled('enable_bridge')
     enable_gui = enabled('enable_gui')
@@ -119,8 +125,8 @@ def _start_session(context):
     interface_test = enabled('guidance_interface_test')
     enable_seeker = enabled('enable_seeker')
     legacy = {'guidance_speed': 'methods.<method>.speed / closing_speed',
-              'constraint_mode': 'enable_fov_constraints', 'pn_gain': 'methods.pn_truth.gain',
-              'pn_forward_accel': 'methods.pn_truth.legacy_forward_accel', 'pn_accel_max': 'accel_max'}
+              'constraint_mode': 'enable_fov_constraints', 'pn_gain': 'methods.pn.gain',
+              'pn_forward_accel': 'methods.pn.forward_accel_max', 'pn_accel_max': 'accel_max'}
     for name, field in legacy.items():
         if LaunchConfiguration(name).perform(context):
             raise RuntimeError(f'{name} is retired; set {field} in guidance_config YAML')
@@ -134,13 +140,15 @@ def _start_session(context):
     if limits['acceleration_decoupled']:
         raise RuntimeError('Offboard guidance requires acceleration_decoupled=false; non-Offboard mapping is managed automatically')
     guidance_method = LaunchConfiguration('guidance_method').perform(context) or limits['default_method']
+    if guidance_method in ('pursuit_los', 'pursuit_truth'):
+        raise RuntimeError('pursuit_los/pursuit_truth removed; use guidance_method:=pursuit and methods.pursuit.truth')
     if guidance_method == 'velocity_los':
-        raise RuntimeError('velocity_los 已移除，pursuit_los 使用加速度接口及对应 PX4 标定路径。')
+        raise RuntimeError('velocity_los 已移除，pursuit 使用加速度接口及对应 PX4 标定路径。')
     if guidance_method not in limits['methods']:
         raise RuntimeError('unknown guidance_method')
     limits['default_method'] = guidance_method
     acceleration_experiment = enable_guidance or performance is not None
-    los_required = enable_guidance and guidance_method.endswith('_los')
+    los_required = enable_guidance and (guidance_method in ('pn', 'pursuit') and not limits['methods'][guidance_method]['truth'])
     enable_los_estimator = enabled('enable_los_estimator') or los_required
     enable_seeker = enable_seeker or enable_los_estimator
     los_config = LaunchConfiguration('los_estimator_config').perform(context)
@@ -175,7 +183,6 @@ def _start_session(context):
     camera_config = load_camera_config(LaunchConfiguration('camera_config').perform(context))
     camera_tilt = math.radians(camera_config['tilt_deg'])
     qw, qx, qy, qz = camera_optical_quaternion(camera_tilt)
-    run_dir = Path(launch_config.log_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     camera_path = str(run_dir / 'camera.resolved.yaml')
     if enable_los_estimator:
@@ -225,7 +232,7 @@ def _start_session(context):
     if enable_camera:
         camera_processes.append(ExecuteProcess(
             cmd=[sys.executable, str(package_share / 'scripts/camera_fov_overlay.py'),
-                 '--camera-config', camera_path],
+                 '--camera-config', camera_path, '--target', tracked_target],
             additional_env=camera_dds_env, output='both'))
 
     target_config_path = str(run_dir / 'targets.resolved.yaml')
@@ -310,7 +317,7 @@ def _start_session(context):
         })
     (run_dir / 'launch.resolved.json').write_text(json.dumps({
         name: LaunchConfiguration(name).perform(context) for name in (
-            'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
+            'record_data', 'data_dir', 'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
             'enable_los_estimator', 'los_estimator_config', 'enable_guidance', 'guidance_interface_test', 'vehicle_performance_config', 'guidance_config', 'guidance_speed', 'guidance_method', 'constraint_mode',
@@ -532,9 +539,17 @@ def _start_session(context):
     motors = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/motor_monitor.py')], output='both')
 
+    from session_recording import recorder_command
+    recorder = ExecuteProcess(cmd=recorder_command(run_dir), output='both',
+                              sigterm_timeout='30', sigkill_timeout='10') if record_data else None
+    (run_dir / 'recording.json').write_text(json.dumps(dict(
+        enabled=record_data, format='mcap', scope='all discoverable ROS topics including hidden topics, excluding image payloads',
+        excluded_topic_types=['sensor_msgs/msg/Image', 'sensor_msgs/msg/CompressedImage'],
+        output=str(run_dir / 'rosbag')), indent=2))
     process_handlers = [
         RegisterEventHandler(OnProcessExit(target_action=action, on_exit=process_exit(name, one_shot=one_shot)))
         for action, name, one_shot in (
+            *(([(recorder, 'ROS data recorder', False)]) if record_data else []),
             (selected_target, tracked_target + ' creation', True),
             (world_system, 'world system attachment', True),
             *((action, name, False) for name, action in zip(
@@ -562,6 +577,7 @@ def _start_session(context):
         RegisterEventHandler(OnProcessStart(target_action=qgc, on_start=report_started('QGC'))),
         RegisterEventHandler(OnProcessIO(target_action=px4, on_stdout=show_px4_output)),
         RegisterEventHandler(OnShutdown(on_shutdown=stop_console)),
+        *([recorder] if record_data else []),
         agent,
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
         TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, selected_target, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
@@ -573,7 +589,10 @@ def _start_session(context):
 
 
 def generate_launch_description():
+    from session_recording import default_data_dir
     return LaunchDescription([
+        DeclareLaunchArgument('record_data', default_value='false', description='Record ROS topics excluding Image and CompressedImage to MCAP'),
+        DeclareLaunchArgument('data_dir', default_value=default_data_dir(get_package_share_directory('bearing_only_guidance_sim')), description='Root for per-session logs, PX4 ULog and optional MCAP'),
         DeclareLaunchArgument('px4_dir', default_value='/home/lazzzy/Projects/PX4-Autopilot'),
         DeclareLaunchArgument('qgc_appimage', default_value='/home/lazzzy/Projects/QGC/QGroundControl-x86_64.AppImage'),
         DeclareLaunchArgument('target', default_value='',
@@ -587,7 +606,7 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_config',
                               default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim'))
                                                / 'config/camera_up.yaml'),
-                              description='Camera YAML; use camera_forward_validation.yaml for FOV-on validation'),
+                              description='Camera geometry YAML; default camera_up.yaml'),
         DeclareLaunchArgument('enable_qgc', default_value='true'),
         DeclareLaunchArgument('enable_bridge', default_value='true'),
         DeclareLaunchArgument('enable_gui', default_value='true'),

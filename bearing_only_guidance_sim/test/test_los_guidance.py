@@ -10,7 +10,7 @@ from algorithm_inputs import make_guidance as Guidance
 from bearing_only_guidance_msgs.msg import LosEstimate
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode
 from static_constraints import nominal
-from pn_math import acceleration_legacy
+from pn_math import acceleration
 
 T = 1_000_000_000
 
@@ -57,7 +57,7 @@ def test_common_acceleration_formula_current_vs_observation_velocity(method):
     feed(g, T+20_000_000)
     status, hb, sp, sight = tick(g, T+20_000_000)
     assert status.state == 'tracking' and hb.acceleration and not hb.velocity
-    expected = (-1., 0., 0.) if method == 'pursuit_los' else (10., 1.5, 0.)
+    expected = (54., 0., 0.) if method == 'pursuit_los' else (15., 1.5, 0.)
     assert list(sp.acceleration) == pytest.approx(expected)
     assert all(math.isnan(v) for field in (sp.position, sp.velocity, sp.jerk) for v in field)
     assert sight.header.frame_id == 'local_ned'
@@ -119,16 +119,18 @@ def test_pn_nonclosing_keeps_forward_and_whole_vector_limit():
     g = Guidance(method='pn_los')
     r = feed(g, T)
     r.velocity_at_observation = [-10., 0., 0.]
-    assert list(tick(g, T)[2].acceleration) == pytest.approx([10., 0., 0.])
+    assert list(tick(g, T)[2].acceleration) == pytest.approx([15., 0., 0.])
     r = feed(g, T+20_000_000)
     r.los_rate_ned = [0., 100., 0.]
     sp = tick(g, T+20_000_000)[2]
     assert math.hypot(*g.constraint_diagnostic['nominal']) == pytest.approx(g.limits['accel_max'])
-    assert math.dist(sp.acceleration, (10.,0.,0.)) <= g.limits['jerk_max']*.02+1e-5
+    assert sp.acceleration == pytest.approx(g.constraint_diagnostic['nominal'])
     assert sp.acceleration[1] > 0
 
 
-def test_node_subscription_isolation(monkeypatch):
+@pytest.mark.parametrize('method', ['pn', 'pursuit'])
+@pytest.mark.parametrize('truth', [True, False])
+def test_node_subscription_isolation(monkeypatch, method, truth):
     subscriptions = []
     monkeypatch.setattr(GuidanceNode.__bases__[0], '__init__', lambda *a, **k: None)
     monkeypatch.setattr(GuidanceNode, 'create_publisher', lambda *a, **k: None)
@@ -136,10 +138,13 @@ def test_node_subscription_isolation(monkeypatch):
     monkeypatch.setattr(GuidanceNode, 'create_timer', lambda *a: None)
     monkeypatch.setattr(GuidanceNode, 'get_logger', lambda self: SimpleNamespace(info=lambda _: None))
     from algorithm_inputs import fixed_camera, fixed_limits
-    GuidanceNode(None, method='pn_los', camera=fixed_camera(), limits=fixed_limits())
-    assert '/sim/truth/snapshot' not in subscriptions
+    limits = fixed_limits()
+    limits['methods'][method]['truth'] = truth
+    GuidanceNode(None, method=method, camera=fixed_camera(), limits=limits)
+    assert ('/sim/truth/snapshot' in subscriptions) is truth
     assert '/seeker/observation' not in subscriptions
-    assert '/sim/guidance/los_estimate' in subscriptions
+    assert ('/sim/guidance/los_estimate' in subscriptions) is (not truth)
+
 
 
 def test_retired_method_message():
@@ -203,32 +208,6 @@ def test_estimator_transport_serializes_invalid_and_valid_results():
     assert serialize_message(messages[-1])
 
 
-def test_independent_los_schema_and_initial_comparison_parameters(tmp_path):
-    import yaml
-    from algorithm_inputs import fixed_limits as load_limits
-    config = load_limits()
-    truth = dict(config['methods']['pn_truth'])
-    config['methods']['pn_los']['gain'] = 4.
-    assert config['methods']['pn_truth'] == truth
-    p = tmp_path/'guidance.yaml'
-    p.write_text(yaml.safe_dump(config))
-    assert load_limits(p)['methods']['pn_los'] == config['methods']['pn_los']
-    # Allocation fields are a complete set, not a partial patch.
-    partial = dict(config['methods']['pn_los'])
-    partial.pop('startup_speed')
-    config['methods']['pn_los'] = partial
-    p.write_text(yaml.safe_dump(config))
-    with pytest.raises(ValueError, match='methods.pn_los'): load_limits(p)
-    # The complete set is accepted and selectable per method.
-    partial['startup_speed'] = 2.
-    partial['law'] = 'priority_allocation'
-    p.write_text(yaml.safe_dump(config))
-    assert load_limits(p)['methods']['pn_los']['law'] == 'priority_allocation'
-    # Unknown fields are still rejected.
-    partial['forward_accel'] = 5.
-    p.write_text(yaml.safe_dump(config))
-    with pytest.raises(ValueError, match='methods.pn_los'): load_limits(p)
-
 
 def test_heading_reset_latches_active_los_guidance():
     g = Guidance(method='pursuit_los')
@@ -238,3 +217,30 @@ def test_heading_reset_latches_active_los_guidance():
     p.heading_reset_counter = 1
     g.position(p)
     assert tick(g, T+20_000_000)[2] is None and g.locked
+
+
+@pytest.mark.parametrize('method', ['pn', 'pursuit'])
+@pytest.mark.parametrize('truth', [False, True])
+@pytest.mark.parametrize('fov', [False, True])
+def test_input_source_controls_loss_independently_of_fov(method, truth, fov):
+    from algorithm_inputs import fixed_limits
+    from test_static_constraints import wide_camera
+    from test_pn_guidance import feed as truth_feed
+    limits = fixed_limits()
+    limits['enable_fov_constraints'] = fov
+    limits['methods'][method]['truth'] = truth
+    g = Guidance(method=method, limits=limits, camera=wide_camera())
+    if truth:
+        truth_feed(g, T, True, r=(-10.,0.,10.))
+    else:
+        feed(g, T, status=LosEstimate.TARGET_LOST, rate=False)
+    status, hb, sp, _ = tick(g, T)
+    assert sp is not None
+    if truth:
+        assert status.state == ('holding' if fov else 'tracking')
+        assert g.constraint_diagnostic['actual_loss']
+        assert g.constraint_diagnostic['fov_applied'] == fov
+    else:
+        assert status.state == 'holding' and hb.position
+        feed(g, T+20_000_000)
+        assert tick(g, T+20_000_000)[0].state == 'tracking'

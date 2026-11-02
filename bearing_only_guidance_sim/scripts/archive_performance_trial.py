@@ -20,7 +20,7 @@ TOPICS = ['/clock', '/sim/truth/snapshot', '/sim/guidance/status',
           '/sim/guidance/constraints', '/fmu/in/offboard_control_mode',
           '/fmu/in/trajectory_setpoint', '/fmu/out/vehicle_local_position_v1',
           '/fmu/out/vehicle_attitude', '/fmu/out/vehicle_attitude_setpoint_v1',
-          '/fmu/out/vehicle_status', '/fmu/out/failsafe_flags']
+          '/fmu/out/vehicle_status_v4', '/fmu/out/failsafe_flags']
 
 
 def snapshot_parameters(session_dir, destination):

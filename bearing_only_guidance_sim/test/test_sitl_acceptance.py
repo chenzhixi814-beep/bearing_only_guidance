@@ -39,7 +39,7 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', samples.append, 10)
     log_path = tmp_path / 'launch.log'
     log = log_path.open('w')
-    process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+    process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
         'world:=default', f'target:={target}', 'enable_qgc:=false', 'enable_bridge:=false',
         'enable_gui:=false', 'enable_camera:=true', 'enable_seeker:=true'],
         stdout=log, stderr=log, start_new_session=True)
@@ -118,6 +118,9 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
 @pytest.mark.parametrize('method,enable_fov_constraints', [(m,c) for m in ('pursuit_los','pn_los','pursuit_truth','pn_truth','parallel_truth') for c in (False,True)])
 def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fov_constraints):
     """Independent unarmed sessions; finite seeker may reject the initial target."""
+    wire_method = 'pn' if method in ('pn_truth', 'pn_los') else method
+    if method in ('pursuit_truth', 'pursuit_los'):
+        wire_method = 'pursuit'
     import math
     import rclpy
     from rclpy.context import Context
@@ -147,10 +150,12 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
         import yaml
         config = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config/guidance.yaml').read_text())
         config['enable_fov_constraints'] = enable_fov_constraints
+        if wire_method == 'pn': config['methods']['pn']['truth'] = method == 'pn_truth'
+        if wire_method == 'pursuit': config['methods']['pursuit']['truth'] = method == 'pursuit_truth'
         (tmp_path / 'guidance.yaml').write_text(yaml.safe_dump(config))
-        args = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+        args = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
                 'world:=default', f'target:={target}', 'enable_guidance:=true',
-                f'guidance_method:={method}', f'guidance_config:={tmp_path / "guidance.yaml"}', 'enable_qgc:=false', 'enable_bridge:=false',
+                f'guidance_method:={wire_method}', f'guidance_config:={tmp_path / "guidance.yaml"}', 'enable_qgc:=false', 'enable_bridge:=false',
                 'enable_gui:=false', 'enable_camera:=true']
         if path:
             args.append(f'target_path:={path}')
@@ -163,7 +168,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                 if '[READY]' in log_path.read_text() and ((any(s.ready for s in statuses) and len(previews) >= 20) or (method.endswith('_los') and len(statuses) >= 100)):
                     break
             assert '[READY]' in log_path.read_text(), log_path.read_text()
-            assert f'guidance target={target} method={method}' in log_path.read_text()
+            assert f'guidance target={target} method={wire_method}' in log_path.read_text()
             if method.endswith('_truth'):
                 assert any(s.ready for s in statuses), log_path.read_text()
                 assert heartbeats and previews
@@ -174,9 +179,14 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                 assert not any((heartbeat.position, heartbeat.attitude, heartbeat.body_rate,
                                 heartbeat.thrust_and_torque, heartbeat.direct_actuator))
             diagnostics=[json.loads(msg.data) for msg in constraints]
+            resolved=next((tmp_path/'ros').rglob('guidance.resolved.yaml'))
+            resolved_config=yaml.safe_load(resolved.read_text())
+            assert resolved_config['enable_fov_constraints']==enable_fov_constraints
+            if wire_method == 'pursuit':
+                assert resolved_config['methods']['pursuit']['truth'] is (method == 'pursuit_truth')
             if method.endswith('_truth'):
                 assert diagnostics
-                assert all(d['source']=='synchronous_gazebo_truth' and d['method']==method for d in diagnostics)
+                assert all(d['source']=='synchronous_gazebo_truth' and d['method']==wire_method for d in diagnostics)
                 assert all(d['enable_fov_constraints']==enable_fov_constraints and 'run_id' in d for d in diagnostics)
                 # Truth computation can precede the first PX4 mode sample at startup.
                 assert all(d['state'] in ('preview','fault') and d['executed'] is None for d in diagnostics)
@@ -190,17 +200,11 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                 if method=='pn_truth':
                     for d in diagnostics:
                         pn=d['pn_allocation']
-                        assert pn['formula'] in ('legacy_fixed_forward','priority_allocation')
+                        assert pn['formula'] == 'priority_allocation'
                         assert pn['accel_max']==config['accel_max']
                         assert d['allocation_limited']==pn['allocation_limited']
                         assert math.hypot(*d['nominal'])<=pn['accel_max']+1e-7
-                        if pn['formula']=='legacy_fixed_forward':
-                            assert d['saturation_ratio']==pn['saturation_ratio']
-                            assert d['nominal']==pytest.approx([x*d['saturation_ratio'] for x in d['unsaturated']])
-                        else:
-                            assert d['saturation_ratio'] is None
-                resolved=next((tmp_path/'ros').rglob('guidance.resolved.yaml'))
-                assert yaml.safe_load(resolved.read_text())['enable_fov_constraints']==enable_fov_constraints
+                        assert d['saturation_ratio'] is None
                 assert 'enable_fov_constraints' in log_path.read_text()
                 parameter_file=next((tmp_path/'ros').rglob('px4_parameters.requested.json'))
                 requested=json.loads(parameter_file.read_text())
@@ -270,7 +274,7 @@ def test_terminal_shutdown(tmp_path, monkeypatch, camera, stage):
     def control():
         os.setsid()
         fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-    process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+    process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
         'world:=default', 'enable_qgc:=false', 'enable_bridge:=false', 'enable_gui:=false',
         f'enable_camera:={str(camera).lower()}'], stdin=slave, stdout=slave, stderr=slave,
         preexec_fn=control)
@@ -361,7 +365,7 @@ def test_interface_tool_unarmed_and_mapping_monitor(tmp_path, monkeypatch):
     synthetic=node.create_publisher(ManualControlSetpoint,'/fmu/out/manual_control_setpoint',10)
     log_path=tmp_path/'launch.log'
     with log_path.open('w') as log:
-        process=subprocess.Popen(['ros2','launch','bearing_only_guidance_sim','sitl.launch.py',
+        process=subprocess.Popen(['ros2','launch','bearing_only_guidance_sim','sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
             'world:=default','enable_guidance:=true','guidance_interface_test:=true',
             'enable_qgc:=false','enable_bridge:=false','enable_gui:=false','enable_camera:=false'],
             stdout=log,stderr=log,start_new_session=True)
@@ -421,11 +425,15 @@ def test_los_estimator_exit_policy(tmp_path, monkeypatch, required):
     samples = []
     node.create_subscription(LosEstimate, '/sim/guidance/los_estimate', samples.append, 10)
     log_path = tmp_path/'launch.log'
+    import yaml
+    config=yaml.safe_load((Path(__file__).resolve().parents[1]/'config/guidance.yaml').read_text())
+    config['methods']['pn']['truth']=not required
+    config_path=tmp_path/'guidance.yaml';config_path.write_text(yaml.safe_dump(config))
     with log_path.open('w') as log:
-        process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+        process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
             'world:=default', 'target:=target_point', 'enable_gui:=false', 'enable_qgc:=false',
             'enable_bridge:=false', 'enable_camera:=false', 'enable_guidance:=true',
-            'enable_los_estimator:=true', 'guidance_method:='+('pn_los' if required else 'pn_truth')],
+            'enable_los_estimator:=true', 'guidance_method:=pn', 'guidance_config:='+str(config_path)],
             stdout=log, stderr=log, start_new_session=True)
         try:
             deadline = time.monotonic()+100

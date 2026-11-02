@@ -160,22 +160,30 @@ def test_ready_fault_and_successful_publication():
 def test_final_constraints_hold_and_reset():
     limits=fixed_limits();limits['acceleration_tracking']['enabled']=True
     limits['enable_fov_constraints']=True
+    limits['methods']['pn'].update(closing_speed=.01, startup_speed=.01, forward_accel_min=0.)
     from camera_up import CameraModel
     from algorithm_inputs import fixed_camera
     config=fixed_camera().config;config['tilt_deg']=90.
+    config['seeker_fov']={'horizontal_fov_deg':1., 'vertical_fov_deg':1.}
     g=make_guidance(limits=limits,camera=CameraModel(config))
     for i in range(55): integrated(g,10**9+i*20_000_000)
-    # Force a large lateral feedback error. Final FOV/jerk checks must reject
+    limits['jerk_max']=100000.
+    g.limits['jerk_max']=100000.
+    g.selector.limits['jerk_max']=100000.
+    # Force a large forward feedback error. Final FOV checks must reject
     # even if the original guidance was feasible.
-    g.tracking.integral=np.array([0.,20.,0.])
-    g.selector.record_execution((2.,0.,0.,0.))
+    g.tracking.integral=np.array([20.,0.,0.])
+    g.selector.record_execution((.01,0.,0.,0.))
     g.last_acceleration_time=2_080_000_000
     _,hb,sp,_=integrated(g,2_100_000_000,True)
-    assert g.state=='holding' and hb.position and sp is not None
-    assert not np.any(g.tracking.integral)
-    assert g.tracking.pending is None
-    assert g.command_output is None
-    assert g.constraint_diagnostic['command_source']=='unavailable'
+    assert g.state == 'holding' and hb.position and sp is not None
+    assert g.constraint_diagnostic['reason'] == 'tracking final FOV validation failed'
+    assert g.constraint_diagnostic['fov_applied']
+    assert not g.constraint_diagnostic['final_validation']
+    assert g.tracking.integral == pytest.approx((0.,0.,0.))
+    assert g.tracking.consumed is None
+    g.published(sp)
+    assert g.tracking.consumed is None
 
 
 def test_origin_guard(tmp_path):
@@ -503,3 +511,69 @@ def test_analysis_reports_crossing_seconds_and_interpolated_miss(tmp_path):
     assert report['miss_interpolated_m']==pytest.approx(1.)
     assert report['miss_sampled_m']==pytest.approx(1.)
     assert report['miss_estimator']=='linear_relative_position_chord'
+
+
+def test_pi_command_has_final_fov_verification():
+    limits=fixed_limits();limits['acceleration_tracking']['enabled']=True
+    limits['enable_fov_constraints']=True
+    g=make_guidance(limits=limits)
+    from test_pn_guidance import feed as truth_feed
+    previous=None
+    for i in range(12):
+        t=10**9+i*20_000_000
+        truth_feed(g,t,True,r=(0.,0.,-50.))
+        g.tracking.feedback=np.zeros(3);g.tracking.feedback_stamp=t
+        g.tracking.update=lambda now: None
+        status,hb,sp,_=g.tick(t)
+        assert g.state=='tracking' and hb.acceleration
+        assert sp is not None
+        if previous is not None:
+            assert all(v>=-1e-7 for v in g.constraint_diagnostic['residuals'].values())
+        g.published(sp)
+        previous=np.asarray(sp.acceleration).copy()
+
+
+@pytest.mark.parametrize('method', ['pn_truth', 'pursuit_truth', 'parallel_truth'])
+@pytest.mark.parametrize('decoupled', [False, True])
+@pytest.mark.parametrize('align', [False, True])
+@pytest.mark.parametrize('tracking', [False, True])
+def test_independent_switches_through_truth_fov_loss(method, decoupled, align, tracking):
+    from algorithm_inputs import fixed_camera
+    from camera_up import CameraModel
+    from test_pn_guidance import tick
+    limits = fixed_limits()
+    limits.update(enable_fov_constraints=True, acceleration_decoupled=decoupled,
+                  align_yaw_to_target=align)
+    limits['acceleration_tracking']['enabled'] = tracking
+    limits['methods']['pursuit'].update(speed=.1, velocity_gain=1.)
+    limits['methods']['parallel_truth'].update(closing_speed=.1, velocity_gain=1.)
+    limits['methods']['pn'].update(closing_speed=.1, startup_speed=.1, forward_accel_min=0.)
+    config = fixed_camera().config
+    config['tilt_deg'] = 90.
+    g = make_guidance(method=method, limits=limits, camera=CameraModel(config))
+    for i, relative in enumerate([(10.,0.,0.), (-10.,0.,0.), (10.,0.,0.)]):
+        t = 10**9+i*20_000_000
+        feed(g, t, True, r=relative)
+        a = VehicleAttitude(); a.timestamp_sample=t//1000; a.q=[1.,0.,0.,0.]; g.attitude(a)
+        m = SensorCombined(); m.timestamp=t//1000; m.accelerometer_m_s2=[0.,0.,-G]; g.sensor(m)
+        status, hb, sp, _ = g.tick(t)
+        assert status.state in ('tracking', 'holding') and sp is not None
+        assert g.constraint_diagnostic['actual_visible'] == (i != 1)
+        assert g.constraint_diagnostic['fov_applied']
+        if status.state == 'tracking':
+            assert all(v >= -1e-7 for v in g.constraint_diagnostic['residuals'].values())
+        else:
+            assert not g.constraint_diagnostic['final_validation'] and hb.position
+        assert g.selector.limits['acceleration_decoupled'] == decoupled
+        if not align: assert sp.yaw == pytest.approx(g.fixed_heading)
+        assert 'jerk' not in g.constraint_diagnostic['residuals']
+        if tracking:
+            before = g.tracking.integral.copy()
+            assert g.tracking.consumed != t
+            g.published(sp)
+            after = g.tracking.integral.copy()
+            g.published(sp)
+            assert g.tracking.integral == pytest.approx(after)
+        else:
+            assert g.tracking.pending is None
+            g.published(sp)

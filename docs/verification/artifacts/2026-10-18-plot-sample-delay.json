@@ -1,7 +1,0 @@
-{
-  "injected_delay_s": 0.25,
-  "elapsed_s": 0.2511940849944949,
-  "input_sample_us": 1234567,
-  "output_stamp_ns": 1234567000,
-  "values_preserved": true
-}

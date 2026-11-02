@@ -82,7 +82,7 @@ class LosEstimator:
             self.reset('velocity time moved backward')
         self.velocities.append((stamp, tuple(values), valid and all(math.isfinite(x) for x in values)))
 
-    def observe(self, stamp, alpha, beta, valid, run_id='', epoch=0):
+    def observe(self, stamp, alpha, beta, valid, run_id='', epoch=0, status=None, reason=''):
         segment = (run_id, epoch)
         if segment == self.segment and stamp in self.seen:
             return
@@ -95,10 +95,10 @@ class LosEstimator:
             return
         self.observation_time = stamp
         self.seen.append(stamp)
-        self.pending.append((stamp, alpha, beta, valid, run_id, epoch))
+        self.pending.append((stamp, alpha, beta, valid, run_id, epoch, status, reason))
 
     def update(self, obs, q):
-        stamp, alpha, beta, _, run, epoch = obs
+        stamp, alpha, beta, _, run, epoch = obs[:6]
         u = los_ned(alpha, beta, q, self.tilt)
         a, e = math.atan2(u[1], u[0]), math.atan2(-u[2], math.hypot(*u[:2]))
         r = Estimate(stamp=stamp, run_id=run, epoch=epoch, los_ned=u,
@@ -140,7 +140,7 @@ class LosEstimator:
         waiting = expired = False
         while self.pending and self.pending[0][0] <= now:
             obs = self.pending[0]
-            stamp, a, b, valid, run, epoch = obs
+            stamp, a, b, valid, run, epoch, status, reason = obs
             self.last_due = stamp
             if self.first_due is None:
                 self.first_due = stamp
@@ -152,8 +152,8 @@ class LosEstimator:
                 self.pending.popleft()
                 self.filter = None
                 self.result = Estimate(stamp=stamp, run_id=run, epoch=epoch,
-                    status=TARGET_LOST if not valid else INVALID_INPUT,
-                    reason='target lost' if not valid else 'non-finite observation')
+                    status=TARGET_LOST if not valid and (status == 3 or reason in ('OUTSIDE_IMAGE', 'BEHIND_CAMERA') or status is None) else INVALID_INPUT,
+                    reason=reason or ('target lost' if not valid else 'non-finite observation'))
                 continue
             q = (self.attitudes.at(stamp) if any(stamp <= t <= now for t, _ in self.attitudes.samples) else None)
             if q is None:

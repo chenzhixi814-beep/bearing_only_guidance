@@ -51,7 +51,7 @@ def test_annotate_preserves_source_padding_and_center():
     x0, y0, x1, y1 = map(round, rectangle(c))
     assert tuple(pixels[y0, c.width//2]) == (255, 255, 0)
     assert tuple(pixels[c.height//2, x1]) == (255, 255, 0)
-    assert tuple(pixels[c.height//2, c.width//2]) == (80, 80, 80)
+    assert tuple(pixels[c.height//4, c.width//4]) == (80, 80, 80)
     msg.encoding = 'bgr8'
     with pytest.raises(ValueError, match='RGB8'):
         annotate(msg, c)
@@ -92,7 +92,21 @@ def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
     node = rclpy.create_node('overlay_test', context=context)
     executor = rclpy.executors.SingleThreadedExecutor(context=context)
     executor.add_node(node)
-    publisher = node.create_publisher(Image, '/sim/camera/up/image_raw', qos_profile_sensor_data)
+    from gz.transport import Node as GzNode
+    from gz.msgs.image_pb2 import Image as GzImage, RGB_INT8
+    monkeypatch.setenv('GZ_PARTITION', 'overlay_test_' + str(os.getpid()))
+    transport = GzNode()
+    c.config['gz_image_topic'] = '/overlay_test/image'
+    path.write_text(yaml.safe_dump(c.config))
+    publisher = transport.advertise(c.config['gz_image_topic'], GzImage)
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
+    truth_publisher = node.create_publisher(TruthSnapshot, '/sim/truth/snapshot', 10)
+    truth = TruthSnapshot()
+    truth.header.stamp.sec, truth.header.stamp.nanosec = 12, 345
+    truth.run_id = 'overlay-test'
+    truth.x500_valid = truth.target_point_valid = True
+    truth.x500.pose.orientation.w = 1.
+    truth.target_point.pose.position.z = -10.
     received = []
     node.create_subscription(Image, '/sim/camera/up/image_fov', received.append, qos_profile_sensor_data)
     image = Image()
@@ -107,14 +121,21 @@ def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
         try:
             deadline = time.monotonic()+15
             while not received and process.poll() is None and time.monotonic() < deadline:
-                publisher.publish(image)
+                source = GzImage()
+                source.header.stamp.sec, source.header.stamp.nsec = 12, 345
+                source.width, source.height, source.step = image.width, image.height, image.step
+                source.pixel_format_type, source.data = RGB_INT8, bytes(image.data)
+                truth_publisher.publish(truth)
+                publisher.publish(source)
                 executor.spin_once(timeout_sec=.1)
             assert received, (tmp_path/'overlay.log').read_text()
             result = received[-1]
             assert result.header == image.header
             assert (result.width, result.height, result.encoding, result.step, result.is_bigendian) == (
                 image.width, image.height, image.encoding, image.step, image.is_bigendian)
-            assert bytes(result.data) == annotate(image, c)
+            from camera_fov_overlay import target_marker
+            assert bytes(result.data) == annotate(image, c, target_marker(truth, c, 'target_point'))
+            assert not any(name == '/sim/camera/up/image_raw' for name, _ in node.get_topic_names_and_types())
             assert bytes(image.data) == bytes([80])*(image.step*image.height)
         finally:
             process.send_signal(signal.SIGINT) if process.poll() is None else None
@@ -217,3 +238,119 @@ def test_both_fovs_are_required(field):
     del config[field]
     with pytest.raises(ValueError, match=field):
         CameraModel(config)
+
+
+def test_marker_optical_origin_and_video_gate():
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
+    from camera_fov_overlay import target_marker
+    from guidance_math import camera_axes, rotate
+    for tilt in (0., 30.):
+        c = CameraModel(dict(camera().config, tilt_deg=tilt, position_flu_m=[.3, -.2, .4]), view='video')
+        snapshot = TruthSnapshot()
+        snapshot.x500_valid = snapshot.target_point_valid = True
+        snapshot.x500.pose.orientation.w = 1.
+        axis = camera_axes(c.tilt)[0]
+        for a, value, offset in zip('xyz', axis, c.lever_frd):
+            setattr(snapshot.target_point.pose.position, a, value*10+offset)
+        pixel, angles = target_marker(snapshot, c, 'target_point')
+        assert pixel == pytest.approx((c.width/2, c.height/2))
+        assert angles == pytest.approx((0., 0.), abs=1e-10)
+    c = camera()
+    snapshot.target_point.pose.position.x = 0.
+    snapshot.target_point.pose.position.y = .5
+    snapshot.target_point.pose.position.z = -1.
+    marker = target_marker(snapshot, c, 'target_point')
+    assert marker is not None and marker[1][0] < 0
+    assert marker[0][0] > rectangle(c)[2]
+    msg = SimpleNamespace(encoding='rgb8', width=c.width, height=c.height,
+                          step=c.width*3, data=bytes(c.width*c.height*3))
+    output = np.frombuffer(annotate(msg, c, marker), np.uint8).reshape(c.height, c.width, 3)
+    x, y = map(round, marker[0])
+    assert tuple(output[y, x]) == (255, 0, 0)
+    snapshot.target_point_valid = False
+    assert target_marker(snapshot, c, 'target_point') is None
+
+
+def test_matching_deadlines_reset_and_overload():
+    from camera_fov_overlay import Matcher
+    def sample(ns, run='a', epoch=0):
+        return SimpleNamespace(header=SimpleNamespace(stamp=SimpleNamespace(sec=0, nanosec=ns)),
+                               run_id=run, epoch=epoch)
+    m = Matcher()
+    image, truth = sample(50_000_000), sample(55_000_000)
+    m.add_image(image, 0.)
+    m.add_truth(truth)
+    assert m.ready(.01) == [(image, truth)]
+    m.add_image(sample(100_000_000), 1.)
+    assert not m.ready(1.09)
+    assert m.ready(1.101)[0][1] is None
+    for i in range(3):
+        m.add_image(sample(200_000_000+i), 2.)
+    assert len(m.images) == 2 and m.images[0][0].header.stamp.nanosec == 200_000_001
+    m.add_truth(sample(300_000_000, epoch=1))
+    assert not m.images and len(m.truth) == 1
+    m.add_image(sample(400_000_000), 3.)
+    m.add_image(sample(1), 3.1)
+    assert not m.truth and len(m.images) == 1
+
+
+@pytest.mark.parametrize('changes', [dict(step=1), dict(data=b''), dict(width=1), dict(encoding='bgr8')])
+def test_reject_malformed_images(changes):
+    c = camera()
+    args = dict(encoding='rgb8', width=c.width, height=c.height, step=c.width*3,
+                data=bytes(c.width*c.height*3))
+    args.update(changes)
+    with pytest.raises(ValueError):
+        annotate(SimpleNamespace(**args), c)
+
+
+@pytest.mark.parametrize('relative,edge', [((0., 2., -1.), 'right'),
+    ((0., -2., -1.), 'left'), ((-2., 0., -1.), 'top'),
+    ((2., 0., -1.), 'bottom'), ((0., 1., 1.), 'right')])
+def test_offscreen_angles_at_edge_without_cross(relative, edge, monkeypatch):
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
+    from camera_fov_overlay import target_marker
+    import camera_fov_overlay as overlay
+    c = camera()
+    snapshot = TruthSnapshot()
+    snapshot.x500_valid = snapshot.target_point_valid = True
+    snapshot.x500.pose.orientation.w = 1.
+    for axis, value in zip('xyz', relative):
+        setattr(snapshot.target_point.pose.position, axis, value)
+    marker = target_marker(snapshot, c, 'target_point')
+    assert marker is not None
+    calls = []
+    original = overlay.cv2.putText
+    def capture(image, label, position, font, scale, color, thickness, kind):
+        if label.startswith(('Az:', 'El:')):
+            calls.append((label, position, scale))
+        return original(image, label, position, font, scale, color, thickness, kind)
+    monkeypatch.setattr(overlay.cv2, 'putText', capture)
+    monkeypatch.setattr(overlay.cv2, 'drawMarker', lambda *args: pytest.fail('offscreen cross'))
+    msg = SimpleNamespace(encoding='rgb8', width=c.width, height=c.height,
+                          step=c.width*3, data=bytes(c.width*c.height*3))
+    annotate(msg, c, marker)
+    assert len(calls) == 4
+    az, el = calls[0], calls[2]
+    assert el[1][1] > az[1][1]+20
+    for label, (x, y), scale in calls:
+        (w, h), baseline = overlay.cv2.getTextSize(label, overlay.cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+        assert x >= 3 and y-h >= 3 and x+w < c.width and y+baseline < c.height
+        assert scale == 1.
+    x, y = az[1]
+    assert {'right': x > c.width*.7, 'left': x < c.width*.1,
+            'top': y < c.height*.1, 'bottom': y > c.height*.8}[edge]
+
+
+@pytest.mark.parametrize('side,expected', [('inside',(0,255,0)), ('outside',(255,0,0))])
+def test_target_color_uses_exact_seeker_boundary(side, expected, monkeypatch):
+    import camera_fov_overlay as overlay
+    c = camera()
+    sx0, sy0, sx1, sy1 = rectangle(c)
+    x = sx1-.001 if side == 'inside' else sx1
+    msg = SimpleNamespace(encoding='rgb8', width=c.width, height=c.height,
+                          step=c.width*3, data=bytes(c.width*c.height*3))
+    colors = []
+    monkeypatch.setattr(overlay.cv2, 'drawMarker', lambda image, point, color, *a: colors.append(color))
+    annotate(msg, c, ((x,c.height/2), (0.,0.)))
+    assert colors == [expected]

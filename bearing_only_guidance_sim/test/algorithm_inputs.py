@@ -26,4 +26,12 @@ def fixed_limits(path=None, vehicle=None):
 def make_guidance(*args, **kwargs):
     kwargs.setdefault('limits', fixed_limits())
     kwargs.setdefault('camera', fixed_camera())
+    # Test scenarios retain descriptive truth/LOS names, but production has one method per algorithm.
+    import copy
+    method = kwargs.get('method')
+    if method in ('pn_truth', 'pn_los', 'pursuit_truth', 'pursuit_los'):
+        base = 'pn' if method.startswith('pn') else 'pursuit'
+        kwargs['method'] = base
+        kwargs['limits'] = copy.deepcopy(kwargs['limits'])
+        kwargs['limits']['methods'][base]['truth'] = method.endswith('_truth')
     return Guidance(*args, **kwargs)

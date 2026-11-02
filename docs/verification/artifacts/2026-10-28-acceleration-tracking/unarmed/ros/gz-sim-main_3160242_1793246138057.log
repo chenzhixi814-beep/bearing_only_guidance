@@ -1,3 +1,0 @@
-[INFO] [1793246138.420373912] [gazebo_truth_system]: INITIALIZED: motion and PostUpdate sampler
-[INFO] [1793246138.442984932] [gazebo_truth_system]: PARTIAL: x500=0 target_point=0 target_drone=1 x500: missing x500
-[INFO] [1793246141.514059729] [gazebo_truth_system]: VALID: complete synchronous snapshot

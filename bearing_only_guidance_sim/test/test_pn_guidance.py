@@ -88,14 +88,13 @@ def prime(g):
 def test_manual_gate_nan_preview_and_crossing():
     from algorithm_inputs import fixed_limits as load_limits
     limits=load_limits()
-    limits['methods']['pn_truth']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
-        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.,
-        legacy_forward_accel=2.)
+    limits['methods']['pn']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
+        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.)
     g=Guidance(method='pn_truth',limits=limits); prime(g)
     feed(g,2_040_000_000,True)
     status,hb,sp,sight=tick(g, 2_040_000_000)
     assert status.setpoint_published
-    assert tuple(sp.acceleration)==pytest.approx((2,0,0))
+    assert tuple(sp.acceleration)==pytest.approx((10,0,0))
     assert all(math.isnan(x) for a in (sp.position,sp.velocity,sp.jerk) for x in a)
     assert sight.header.frame_id=='gazebo_world_ned'
     assert g.diagnostic.header.stamp==sight.header.stamp
@@ -104,9 +103,9 @@ def test_manual_gate_nan_preview_and_crossing():
     assert g.diagnostic.header.stamp.nanosec==40_000_000
     feed(g,2_080_000_000,True,r=(-1.,0.,0.),v=(-2.,0.,0.))
     sp=tick(g, 2_080_000_000)[2]
-    assert tuple(sp.acceleration)==pytest.approx((1,0,0))
+    assert tuple(sp.acceleration)==pytest.approx((-12,0,0))
     assert g.state=='tracking' and g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi)
-    assert abs(sp.yaw)<=g.limits['yaw_rate_max']*.02+1e-6
+    assert sp.yaw == pytest.approx(math.pi)
     from rclpy.serialization import serialize_message
     for msg in (sp,g.diagnostic,g.acceleration_preview): assert serialize_message(msg)
 

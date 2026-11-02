@@ -36,7 +36,7 @@ def main():
     def info(msg):
         if not info_valid(msg): errors.append('invalid calibration')
         info_stamps.add(msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec)
-    node.create_subscription(Image, '/sim/camera/up/image_raw', image, qos_profile_sensor_data)
+    node.create_subscription(Image, '/sim/camera/up/image_fov', image, qos_profile_sensor_data)
     node.create_subscription(CameraInfo, '/sim/camera/up/camera_info', info, qos_profile_sensor_data)
     start = time.monotonic()
     while time.monotonic() - start < args.seconds:

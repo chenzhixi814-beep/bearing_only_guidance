@@ -163,7 +163,7 @@ def validate(trial, manifest, manifest_sha, baseline_config):
         if not scenario:
             reasons.append('unknown scenario')
         else:
-            if metadata.get('method') != manifest.get('method', 'pn_truth'):
+            if metadata.get('method') != manifest.get('method', 'pn'):
                 reasons.append('method mismatch')
             if metadata.get('flight_seconds') != scenario['seconds']:
                 reasons.append('duration mismatch')

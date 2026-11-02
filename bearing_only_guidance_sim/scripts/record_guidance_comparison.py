@@ -106,7 +106,7 @@ def main():
             value=json.loads(msg.data)
             summary['source'] = value['source']
             value['gate']=latest_status
-            value['los_estimate']=latest_los if value['method'].endswith('_los') else None
+            value['los_estimate']=latest_los if (value['method'].endswith('_los') or value['source']=='los_estimate') else None
             stream.write(json.dumps(value,allow_nan=False)+'\n');stream.flush()
             if not latest_status or not latest_status['offboard_active']:
                 return

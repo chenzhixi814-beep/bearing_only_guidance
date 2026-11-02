@@ -5,20 +5,6 @@
 """
 import math
 
-# Per-method selector in methods.<method>.law. The legacy law stays the default
-# so archived trial configs keep their original behavior.
-LAW_LEGACY = 'legacy_fixed_forward'
-LAW_ALLOCATED = 'priority_allocation'
-PN_LAWS = (LAW_LEGACY, LAW_ALLOCATED)
-
-
-def validate_law(law):
-    """Validate the per-method PN law selector."""
-    if law not in PN_LAWS:
-        raise ValueError('PN law must be one of: ' + ', '.join(PN_LAWS))
-    return law
-
-
 def geometry(r, v):
     """从目标相对无人机的位置和速度，计算视线（LOS）方向及其变化。
 
@@ -80,102 +66,26 @@ def geometry(r, v):
 
 def validate_parameters(config, maximum):
     """校验 PN 参数：正增益/速度，0 <= 前向预留 <= 需求上限 <= 合额度。"""
-    if 'legacy_accel_max' in config:
-        raise ValueError('legacy_accel_max was removed; use shared accel_max')
-    if 'forward_accel' in config:
-        raise ValueError('methods.pn_truth.forward_accel is retired; replace with '
-                         'closing_speed, closing_speed_gain, forward_accel_max, '
-                         'forward_accel_min and startup_speed')
     positive = ('gain', 'closing_speed', 'closing_speed_gain', 'startup_speed')
     bounds = ('forward_accel_min', 'forward_accel_max')
     required = set(positive + bounds)
-    allowed = required | {'legacy_forward_accel', 'law'}
+    allowed = required
     if not required <= set(config) or set(config) - allowed:
-        raise ValueError('unknown or missing fields in methods.pn_truth')
-    if 'law' in config:
-        validate_law(config['law'])
+        raise ValueError('unknown or missing fields in methods.pn')
     for name in positive + bounds:
         value = config[name]
         if type(value) not in (int, float) or not math.isfinite(value) or (
                 value <= 0 if name in positive else value < 0):
-            raise ValueError(f'methods.pn_truth.{name} has invalid finite bound')
+            raise ValueError(f'methods.pn.{name} has invalid finite bound')
     if not math.isfinite(maximum) or maximum <= 0 or not (
             config['forward_accel_min'] <= config['forward_accel_max'] <= maximum):
         raise ValueError('PN requires 0 <= forward_accel_min <= forward_accel_max <= accel_max')
 
 
-def validate_legacy_parameters(config, maximum):
-    """旧公式的显式试验参数；PN 使用公共加速度上限。"""
-    if 'legacy_accel_max' in config:
-        raise ValueError('legacy_accel_max was removed; use shared accel_max')
-    for name in ('gain', 'legacy_forward_accel'):
-        value = config.get(name)
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f'methods.pn_truth.{name} must be finite and positive')
-    if not math.isfinite(maximum) or maximum <= 0:
-        raise ValueError('PN requires finite positive accel_max')
-
-
-def acceleration_legacy(geo, gain, forward, maximum):
-    """默认律：23e6e4e 旧版 PN，固定前向项，合成后整体缩放。
-
-    geo 来自 geometry()，NED 分量与同步要求和新版相同。
-    gain 为无量纲 PN 增益；forward 为沿 LOS 的固定加速度，m/s²；
-    maximum 为本次旧版 PN 试验的合模长上限，m/s²。
-    旧版默认分别为 3、2、5。Vc<=0 时 PN 项为零，但固定前向项始终存在。
-    只恢复旧计算公式，不恢复旧 PX4 参数、推力映射或整个历史执行链路。
-
-    返回 (command, unsaturated, diagnostic)，供现有执行/诊断链路使用。
-    command 与历史公式一致；unsaturated 是缩放前两项之和。
-    saturation_ratio 同时缩放侧向与前向，没有起步预留或接近速度反馈。
-    """
-    if not all(type(x) in (int, float) and math.isfinite(x) and x > 0
-               for x in (gain, forward, maximum)):
-        raise ValueError('legacy PN parameters must be finite and positive')
-    u, rate, closing, _ = geo
-    if (len(u) != 3 or len(rate) != 3
-            or not all(math.isfinite(x) for x in (*u, *rate, closing))):
-        raise ValueError('invalid legacy PN geometry')
-    lateral = tuple(float(gain * max(closing, 0.) * du) for du in rate)
-    # 保留历史计算的运算次序，便于逐点与旧版本比对。
-    raw = tuple(float(gain*max(closing, 0.)*du+forward*x) for x, du in zip(u, rate))
-    if not all(math.isfinite(x) for x in raw):
-        raise ValueError('non-finite legacy PN acceleration')
-    norm = math.hypot(*raw)
-    scale = min(1., maximum/norm) if norm else 1.
-    command = tuple(float(x*scale) for x in raw)
-    diagnostic = dict(formula='legacy_fixed_forward', gain=float(gain),
-                      closing_speed=float(closing), forward_desired=float(forward),
-                      forward_allocated=float(forward*scale),
-                      lateral_raw=lateral,
-                      lateral_allocated=tuple(float(x*scale) for x in lateral),
-                      accel_max=float(maximum), saturation_ratio=float(scale),
-                      allocation_limited=bool(scale < 1.))
-    return command, raw, diagnostic
-
-
-def pn_acceleration(law, geo, own_velocity, config, maximum):
-    """Dispatch the selected PN law for pn_truth and pn_los alike.
-
-    Returns (command, unsaturated, diagnostic). The legacy law ignores
-    own_velocity; the allocated law needs the same-snapshot host velocity.
-    """
-    validate_law(law)
-    if law == LAW_LEGACY:
-        return acceleration_legacy(geo, config['gain'],
-                                   config['legacy_forward_accel'], maximum)
-    # acceleration() validates its own exact field set; law is a selector, not
-    # an allocation parameter.
-    return acceleration(geo, own_velocity,
-                        {key: value for key, value in config.items() if key != 'law'},
-                        maximum)
-
-
 def acceleration(geo, own_velocity, config, maximum):
     """按“侧向优先、前向使用余量”生成一次名义 NED 加速度。
 
-    由 methods.<method>.law='priority_allocation' 选择；默认仍是
-    acceleration_legacy()。
+    唯一在线 PN 公式：侧向优先，前向使用剩余加速度额度。
 
     输入：
         geo：geometry(r, v) 返回的 (u, rate, closing, angles)。
@@ -186,7 +96,7 @@ def acceleration(geo, own_velocity, config, maximum):
             因此竖直 LOS 的无效角速率 NaN 不会妨碍向量 PN。
         own_velocity：同一快照的主机 NED 速度三元组，单位 m/s。
             此处需要主机绝对速度模长判断低速，不能用相对速度代替。
-        config：guidance.yaml 中 methods.pn_truth 的完整参数字典：
+        config：guidance.yaml 中 methods.pn 的完整参数字典：
             gain：PN 导航系数 N，无量纲，有限正数。
             closing_speed：期望接近速度，m/s，有限正数。
             closing_speed_gain：接近速度误差增益 k，1/s，有限正数。

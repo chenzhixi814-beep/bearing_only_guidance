@@ -54,7 +54,7 @@ def test_overlay_preserves_original_model(tmp_path):
     assert (source / 'model.sdf').read_text() == original
     assert (overlay / 'x500_base/meshes').resolve() == source / 'meshes'
     bridge = yaml.safe_load(bridge_path.read_text())
-    assert {b['ros_topic_name'] for b in bridge} == {'/sim/camera/up/image_raw', '/sim/camera/up/camera_info'}
+    assert {b['ros_topic_name'] for b in bridge} == {'/sim/camera/up/camera_info'}
     assert all(b['direction'] == 'GZ_TO_ROS' and b['qos_profile'] == 'SENSOR_DATA' for b in bridge)
 
 
@@ -378,12 +378,3 @@ def test_real_camera_intrinsics():
     assert math.degrees(camera.vertical_fov) == pytest.approx(7.4)
     assert camera.fx == pytest.approx(1920/(2*math.tan(math.radians(13.2)/2)))
     assert camera.fy == pytest.approx(1080/(2*math.tan(math.radians(7.4)/2)))
-
-
-def test_forward_validation_camera_is_forward():
-    base = load_camera_config(PACKAGE/'config/camera_up.yaml')
-    forward = load_camera_config(PACKAGE/'config/camera_forward_validation.yaml')
-    assert forward['tilt_deg'] == 90.
-    assert forward['frame_id'] == 'camera_forward_optical'
-    assert forward['seeker_fov'] == base['seeker_fov']
-    assert forward['video_fov'] == base['video_fov']

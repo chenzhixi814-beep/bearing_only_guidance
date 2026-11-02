@@ -1,5 +1,0 @@
-[INFO] [1793246569.243949546] [static_transform_publisher_seakctocYDFNyn3J]: Spinning until stopped - publishing transform
-translation: ('0.000000', '0.000000', '0.000000')
-rotation: ('-0.000000', '0.000000', '-0.707107', '0.707107')
-from 'base_link' to 'camera_up_optical'
-[INFO] [1793246600.996674662] [rclcpp]: signal_handler(signum=2)

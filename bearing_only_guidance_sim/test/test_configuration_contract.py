@@ -33,7 +33,7 @@ def test_current_user_configuration_propagates(tmp_path):
     assert limits['hover_thrust'] == pytest.approx(1/vehicle['thrust_to_weight'])
     for method, values in raw['methods'].items():
         node = Guidance(method=method, camera=camera, limits=limits)
-        assert node.limits['methods'][method] == values
+        assert node.limits['methods'][method.split('_')[0] if method in ('pn_truth', 'pn_los', 'pursuit_truth', 'pursuit_los') else method] == values
         assert node.speed == values.get('speed', values.get('closing_speed', 1.))
         assert node.velocity_gain == values.get('velocity_gain', 1.)
         assert node.camera.config == camera_config
@@ -56,15 +56,15 @@ def test_current_user_configuration_propagates(tmp_path):
 @pytest.mark.parametrize('gain,angle', [(1.7, -20.), (4.2, 75.)])
 def test_alternative_tuning_is_consumed(tmp_path, gain, angle):
     raw = yaml.safe_load((PACKAGE/'config/guidance.yaml').read_text())
-    raw['methods']['pn_truth']['gain'] = gain
+    raw['methods']['pn']['gain'] = gain
     raw['enable_fov_constraints'] = True
     path = tmp_path/'guidance.yaml'
     path.write_text(yaml.safe_dump(raw))
     limits = load_limits(path)
     camera_config = load_camera_config(PACKAGE/'config/camera_up.yaml')
     camera_config['tilt_deg'] = angle
-    node = Guidance(method='pn_truth', limits=limits, camera=CameraModel(camera_config))
-    assert node.limits['methods']['pn_truth']['gain'] == gain
+    node = Guidance(method='pn', limits=limits, camera=CameraModel(camera_config))
+    assert node.limits['methods']['pn']['gain'] == gain
     assert node.camera.tilt == pytest.approx(math.radians(angle))
     assert node.enable_fov_constraints
 

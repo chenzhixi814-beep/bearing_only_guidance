@@ -130,6 +130,8 @@ def main():
     camera_resume_grace_until = 0
     camera_received = None
     camera_stamp = None
+    from collections import deque
+    camera_info_stamps = deque(maxlen=128)
     camera_info_stamp = None
     camera_matched = False
     sample = None
@@ -215,17 +217,18 @@ def main():
             raise RuntimeError('camera timestamp did not advance')
         camera_stamp = stamp
         camera_received = time.monotonic()
-        camera_matched |= camera_info_stamp == stamp
+        camera_matched |= stamp in camera_info_stamps
 
     def on_camera_info(msg):
         nonlocal camera_info_stamp, camera_matched
         if not info_valid(msg, camera):
             raise RuntimeError('invalid camera calibration or optical frame')
         camera_info_stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
+        camera_info_stamps.append(camera_info_stamp)
         camera_matched |= camera_stamp == camera_info_stamp
 
     if args.enable_camera:
-        node.create_subscription(Image, '/sim/camera/up/image_raw', on_image, qos_profile_sensor_data)
+        node.create_subscription(Image, '/sim/camera/up/image_fov', on_image, qos_profile_sensor_data)
         node.create_subscription(CameraInfo, '/sim/camera/up/camera_info', on_camera_info, qos_profile_sensor_data)
     node.create_subscription(SensorCombined, '/fmu/out/sensor_combined', on_imu, qos_profile_sensor_data)
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', on_sample, 10)

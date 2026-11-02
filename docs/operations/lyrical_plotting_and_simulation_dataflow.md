@@ -1,5 +1,7 @@
 # 当前仿真数据流
 
+> 2026-10-31 注：`velocity_los`/`velocity_guidance` 已移除，当前制导入口为 `guidance_node.py`，输出为加速度/位置保持；下文“人工速度 Offboard”章节仅作历史记录。
+
 当前 PJ 监视字段及操作以 [PlotJuggler 字段词典](plotjuggler_field_dictionary.md) 为集中入口。下文保留数据流及历史变更背景。
 
 ```mermaid
@@ -13,9 +15,9 @@ flowchart LR
   SPLIT --> REL[X500 state 初始化参考点相对真值]
   SNAP --> SEEK[可选 sim_seeker 理想测角]
   SEEK --> OBS[C 系两角 rad]
-  OBS --> GUIDE[velocity_guidance]
+  OBS --> GUIDE[guidance_node]
   ROS --> GUIDE
-  GUIDE --> CMD[心跳与人工速度 Offboard]
+  GUIDE --> CMD[心跳与加速度 Offboard]
   GUIDE --> BRIDGE
   SPLIT --> EVAL[独立目标相对位置评估]
   EVAL --> BRIDGE

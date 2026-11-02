@@ -106,6 +106,9 @@ spec = importlib.util.spec_from_file_location('sitl_launch_under_test', {str(lau
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 service = LaunchService()
+from launch.actions import SetLaunchConfiguration
+from launch import LaunchDescription
+service.include_launch_description(LaunchDescription([SetLaunchConfiguration('data_dir', {str(tmp_path / 'session_data')!r})]))
 service.include_launch_description(module.generate_launch_description())
 raise SystemExit(service.run())
 ''')
@@ -117,10 +120,10 @@ raise SystemExit(service.run())
     assert result.returncode != 0, output
     assert 'source install/setup.bash' in output
     assert 'process started with pid' not in output
-    reports = list((tmp_path / 'ros_logs').rglob('preflight.json'))
+    reports = list((tmp_path / 'session_data').rglob('preflight.json'))
     assert len(reports) == 1
     assert not json.loads(reports[0].read_text())['ok']
-    assert list((tmp_path / 'ros_logs').rglob('startup-error.log'))
+    assert list((tmp_path / 'session_data').rglob('startup-error.log'))
 
 
 def test_shutdown_records_crashes_and_all_exits():

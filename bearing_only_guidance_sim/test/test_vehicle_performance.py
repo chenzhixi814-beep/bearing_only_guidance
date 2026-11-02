@@ -240,7 +240,7 @@ def test_guidance_uses_vehicle_limits_and_preserves_resolved_file(tmp_path):
 def test_support_configuration_only_adds_contact_geometry(tmp_path):
     import yaml
     source = Path(__file__).resolve().parents[1]/'config'
-    original = yaml.safe_load((Path(__file__).resolve().parents[2]/'docs/verification/2026-10-29-pn-tuning/config-baseline/custom_drone.yaml').read_text())
+    original = yaml.safe_load((Path(__file__).resolve().parent/'fixtures/vehicle-performance/2026-10-29-custom-drone.yaml').read_text())
     supported = yaml.safe_load((source/'custom_drone.yaml').read_text())
     size = supported['airframe'].pop('contact_support_size_m')
     assert supported == original

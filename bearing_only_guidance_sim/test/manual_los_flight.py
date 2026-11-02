@@ -85,7 +85,7 @@ def resolved_config(out, requested):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('method', choices=['pursuit_los', 'pn_los', 'pn_truth'])
+    parser.add_argument('method', choices=['pursuit', 'pn'])
     parser.add_argument('output', type=Path)
     parser.add_argument('--loss-recovery', action='store_true')
     parser.add_argument('--tracking', choices=['on', 'off'])
@@ -163,6 +163,7 @@ def main():
     (out/'targets.yaml').write_text(yaml.safe_dump(config))
     (out/'targets.requested.yaml').write_text(yaml.safe_dump(config))
     limits = yaml.safe_load((args.guidance_config or base/'config/guidance.yaml').read_text())
+    uses_truth = limits['methods'][method]['truth']
     if args.loss_recovery:
         limits['enable_fov_constraints'] = True
     if args.tracking is not None:
@@ -350,7 +351,7 @@ def main():
                     release_gate=args.release_gate, valid=False)
     try:
         assert wait(lambda: samples['status'] and samples['status'][-1].ready and
-                    (method.endswith('_truth') or (samples['estimate'] and samples['estimate'][-1].rate_valid)),
+                    (uses_truth or (samples['estimate'] and (method == 'pursuit' or samples['estimate'][-1].rate_valid))),
                     100), 'no ready estimator'
         print('READY', method, flush=True)
         report.update(ready=True, valid_estimates=sum(m.rate_valid for m in samples['estimate']))

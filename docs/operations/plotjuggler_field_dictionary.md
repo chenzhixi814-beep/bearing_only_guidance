@@ -73,7 +73,7 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | `/sim/guidance/constraints` → `data` | JSON 文本，下面各行为 JSON 键，普通 String 不自动形成 ROS 子字段 | 制导计算、筛选和发布确认 | guidance_node → Bridge / record_guidance_comparison；JSON 需解析后绘图 |
 | JSON `unsaturated,nominal,nominal_yaw` | 限幅前/后 NED 加速度 m/s²、名义航向 rad | 导引公式和模长限幅 | 诊断 JSON |
 | JSON `selected,candidate,preview_source` | 选用解、诊断候选、预览来源；解为 N/E/D 加速度加航向 | StaticSelector | 诊断 JSON |
-| JSON `executed.{interface,position,acceleration,yaw}` | 成功发布的控制接口、保持位置 m、加速度指令 m/s²、航向 rad；不是实际运动 | PX4 轨迹 ROS 发布确认 | 诊断 JSON |
+| JSON `executed.{interface,position,acceleration,yaw,jerk_bypass}` | 成功发布的控制接口（tracking/holding/mapping_wait）、保持位置 m、加速度指令 m/s²、航向 rad、是否绕过正常 jerk 限制；不是实际运动，也不代表 PX4 已接收/执行 | PX4 轨迹 ROS 发布确认 | 诊断 JSON |
 | JSON `source,closing_speed_source,run_id,epoch,method` | 输入来源、接近速度来源、时间段和方法 | 导引输入 | 诊断 JSON |
 | JSON `method_parameters,common_parameters` | 实际算法与公共配置快照 | guidance.yaml、机体标定和会话配置合并 | 诊断 JSON |
 | JSON `mode,enable_fov_constraints,constraints_checked` | 选择器模式、筛选开关、是否检查 | 配置和执行路径 | 诊断 JSON |
@@ -89,11 +89,13 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | JSON `actual_loss,solver_failure,state,execution_reason` | 实际失视、筛选失败、执行状态和原因 | 筛选及门控 | 诊断 JSON |
 | JSON `elapsed_ms,cycle_compute_ms` | 选择器、周期计算的墙钟耗时 ms | perf_counter | 诊断 JSON |
 
+`mapping_wait` 的 `executed.acceleration` 为零加速度，不是制动或位置保持；恢复后的第一条 tracking 指令以该实际发送值为变化限制参考。
+
 ## 图像和电机
 
 | 话题 / 变量 | 意义 | 数据源头 | 数据流向 |
 |---|---|---|---|
-| `/sim/camera/up/image_raw` → `data,height,width,encoding,step,is_bigendian` | 原始图像字节、尺寸 px、编码、行步长和字节序 | Gazebo 相机 | ros_gz_bridge → Bridge → PJ 图像面板 |
+| `/sim/camera/up/image_fov` → `data,height,width,encoding,step,is_bigendian` | 原始图像字节、尺寸 px、编码、行步长和字节序 | Gazebo 相机 | camera_fov_overlay → Bridge → PJ 图像面板 |
 | `/sim/camera/up/image_fov` → 同上 | 带黄色导引头视场框的图像 | 原图 + camera_up.yaml 的 seeker_fov | camera_fov_overlay → Bridge → PJ |
 | `/sim/camera/up/camera_info` → `height,width,distortion_model,d,k,r,p,binning_x,binning_y,roi` | 图像尺寸、畸变、内参/校正/投影矩阵及裁剪元数据 | Gazebo 相机及共享相机配置 | ros_gz_bridge → Bridge → 客户端 |
 | `/sim/motors/speed_command` → `name[0..3],velocity[0..3]` | 四电机名称和转速命令 rad/s，不是实测转速或功率 | Gazebo `/x500_0/command/motor_speed` | motor_monitor → Bridge → PJ |

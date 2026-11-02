@@ -50,7 +50,7 @@ def probe(prefix):
             details['modules'][module_name] = module.__file__
             message = getattr(module, class_name)()
             details['serialized_bytes'][class_name] = len(serialize_message(message))
-        for module_name in ('gz.transport', 'gz.msgs.boolean_pb2',
+        for module_name in ('cv2', 'gz.msgs.image_pb2', 'gz.transport', 'gz.msgs.boolean_pb2',
                             'gz.msgs.entity_factory_pb2', 'gz.msgs.empty_pb2',
                             'gz.msgs.scene_pb2'):
             details['stage'] = f'import {module_name}'

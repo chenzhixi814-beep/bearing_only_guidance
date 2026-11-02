@@ -2,9 +2,9 @@
 
 本仓库是 PX4/Gazebo 纯方位制导仿真的 ROS 2 工作区源码，包含仿真包、设计文档、绘图布局与 `px4_msgs` 消息定义。构建、启动和运行说明见 [bearing_only_guidance_sim/README.md](bearing_only_guidance_sim/README.md)。
 
-设计与接口、运行环境、验收记录和参考资料见[文档索引](docs/README.md)；后续手动调整见[待办清单](docs/todo_list.md)。
+设计与接口、运行环境、验收记录和参考资料见[文档索引](docs/README.md)。
 
-目录说明：`bearing_only_guidance_sim/` 为仿真包（含配置、模型、脚本与测试），`bearing_only_guidance_msgs/` 为项目自定义消息，`px4_msgs/` 为 PX4 消息定义，`docs/` 按设计、运行、验证和参考资料分类，`environment/` 保存环境补丁，`plotjuggler/` 保存绘图布局，`structure/` 保存结构设计文件。验证报告统一位于 `docs/verification/`，配套原始证据位于其 `artifacts/` 子目录。
+目录说明：`bearing_only_guidance_sim/` 为仿真包（含配置、模型、脚本与测试），`bearing_only_guidance_msgs/` 为项目自定义消息，`px4_msgs/` 为 PX4 消息定义，`docs/` 按设计、运行、验证和参考资料分类，`environment/` 保存环境补丁，`plotjuggler/` 保存绘图布局，`structure/` 保存结构设计文件。验证报告统一位于 `docs/verification/`，运行原始产物放在忽略的 `data/` 目录；历史原始证据已清理，仅保留报告。
 
 `px4_msgs/` 作为普通目录纳入本仓库，来源为 [PX4/px4_msgs](https://github.com/PX4/px4_msgs) 的 `64775a2815731ce13e20c47eddbc5569f5df9d9b` 版本，不是 Git 子模块。更新消息定义时，需确认它与实际使用的 PX4 固件版本匹配。
 

@@ -1,6 +1,8 @@
+> 2026-11-01 归档说明：原始产物已清理，仅保留报告。下文日志片段、命令及产物路径保留为历史记录；所依赖的本地产物已删除，不能据此直接重放或复算。原有结论、数值及验收边界不变。
+
 # PX4 / Gazebo 仿真使用指南
 
-本包将 PX4 SITL、Gazebo、单个目标及 ROS 2 数据链路组成一个会话。**默认使用自定义机体和运动靶机，导引头、LOS 估计器与制导均开启，制导方法为 `pn_truth`。** PlotJuggler 手动启动；制导接管仍需人工解锁、起飞和切入 Offboard。
+本包将 PX4 SITL、Gazebo、单个目标及 ROS 2 数据链路组成一个会话。**默认使用自定义机体和运动靶机，导引头、LOS 估计器与制导均开启，制导方法为 `pn`（`methods.pn.truth: true`）。** PlotJuggler 手动启动；制导接管仍需人工解锁、起飞和切入 Offboard。
 
 首次使用先完成[依赖准备与构建](#依赖准备与构建)，已有安装可直接看[日常启动与关闭](#日常启动与关闭)。以下默认值以当前源码配置为准；安装副本只有重新构建后才更新。
 
@@ -74,7 +76,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 | 主机 | 自定义机体（Gazebo 实体名仍为 `x500_0`）在 ENU 原点附近地面出生，机头向东，需人工起飞 |
 | 靶机 | 从东侧 200 m、高度 50 m 出发，沿正弦路径往返 |
 | 桌面与图像 | 启用 Gazebo GUI、QGC、Foxglove Bridge 和相机 |
-| 导引头、LOS 估计器与制导 | 均开启，默认 `pn_truth`；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
+| 导引头、LOS 估计器与制导 | 均开启，默认 `pn`（truth=true）；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
 
 看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。制导另有自己的 ready 状态，见[接管步骤](#测角与制导如何工作)。
 
@@ -120,7 +122,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py target:=target_point enable
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
   target:=target_point enable_guidance:=true \
-  guidance_method:=pursuit_los
+  guidance_method:=pursuit
 ```
 
 ### 5. 静止红球，真值比例导航 PN
@@ -128,7 +130,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
   target:=target_point enable_guidance:=true \
-  guidance_method:=pn_truth
+  guidance_method:=pn
 ```
 
 **两种目标均支持五种制导方式，可独立选择。** 目标生成、真值、测角与真值制导共用同一份 `targets.resolved.yaml`；LOS 控制只使用估计数据，目标在启动时确定，切换需重启。`enable_guidance` 是总开关，`guidance_method` 只负责选算法。
@@ -137,9 +139,9 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
 
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
-  target:=target_drone target_path:=straight enable_guidance:=true guidance_method:=pursuit_los
+  target:=target_drone target_path:=straight enable_guidance:=true guidance_method:=pursuit
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
-  target:=target_drone target_path:=sine enable_guidance:=true guidance_method:=pn_truth
+  target:=target_drone target_path:=sine enable_guidance:=true guidance_method:=pn
 ```
 
 ### 6. 简化运行：使用 default 世界，关闭 QGC 与 Gazebo 窗口
@@ -176,30 +178,28 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 
 | 参数 | 默认值 | 含义与生效条件 |
 |---|---|---|
-| `enable_los_estimator` | `true` | 默认运行并发布 `/sim/guidance/los_estimate`；在 `pn_truth` 下仅作观测，不参与控制。LOS 方法强制开启，并自动开启 seeker |
+| `enable_los_estimator` | `true` | 默认运行并发布 `/sim/guidance/los_estimate`；在 `pn` 的 truth=true 下仅作观测，不参与控制。LOS 方法强制开启，并自动开启 seeker |
 | `los_estimator_config` | 包内 `config/los_estimator.yaml` | 独立 α–β 滤波配置，仅接受 alpha/beta |
 | `enable_seeker` | `true` | 启动理想导引头，输出视线角度；可用于任一目标。开启 LOS 方法或 LOS 估计器时自动启用 |
 | `guidance_interface_test` | `false` | 将制导节点替换为独立加速度阶跃工具；配合 `enable_guidance:=true` 使用，见[接口验收](#空中加速度接口验收) |
 | `enable_guidance` | `true` | 启动制导节点，使用选中目标；开启后仍需人工解锁、起飞和切入 Offboard；真值方法不会自动开启 seeker |
 | `guidance_config` | 包内 `config/guidance.yaml` | 方法与筛选配置；公共机体映射可由性能配置覆盖，最终值保存到会话目录 |
 | `vehicle_performance_config` | 包内 `config/custom_drone.yaml` | 自定义机体及性能初值；可指定其他 YAML，空值恢复原 X500 |
-| `guidance_method` | YAML 的 `default_method`（`pn_truth`） | 可选算法选择：`pursuit_los` / `pn_los` / `pursuit_truth` / `pn_truth` / `parallel_truth` |
+| `guidance_method` | YAML 的 `default_method`（`pn`） | 可选算法选择：`pursuit` / `pn` / `parallel_truth` |
 
-旧数值参数 `guidance_speed`、`pn_gain`、`pn_forward_accel`、`pn_accel_max` 和 `constraint_mode` 一旦传入即报错，错误给出对应 YAML 字段。复制 YAML 后通过 `guidance_config:=/绝对路径/guidance.yaml` 选择实验配置；修改需重启。全局 `enable_fov_constraints: false` 默认关闭 PN、纯追踪和平行接近的视场与能力筛选；设为 `true` 后三者统一启用 `static_filter`。启动日志打印并在会话 `guidance.resolved.yaml` 保存最终值。当前真值/LOS PN 默认使用固定前向 20 m/s²、增益 6，公共 `accel_max=30`；`methods.<method>.law` 可选择侧向优先分配，其接近速度参数在默认律下不生效。各方法当前参数见下表；LOS 与真值方法独立配置。纯追踪速率低于目标速率时不保证追上目标。
+旧数值参数 `guidance_speed`、`pn_gain`、`pn_forward_accel`、`pn_accel_max` 和 `constraint_mode` 一旦传入即报错，错误给出对应 YAML 字段。复制 YAML 后通过 `guidance_config:=/绝对路径/guidance.yaml` 选择实验配置；修改需重启。全局 `enable_fov_constraints: false` 默认关闭 PN、纯追踪和平行接近的视场与能力筛选；设为 `true` 后三者统一启用 `static_filter`。启动日志打印并在会话 `guidance.resolved.yaml` 保存最终值。PN 统一使用侧向优先分配，真值或观测输入由 `methods.pn.truth` 选择，参数只有一份。
 
 ### 当前方法参数与最终公共限制
 
 以下数值来自基础 `guidance.yaml`；选择其他 YAML 时随之改变。单位分别为 m/s、s⁻¹ 和 m/s²。
 
-| 方法 | 速度 / 接近速度 | 速度误差增益 | PN 增益 / 固定前向 / 合成上限 |
+| 方法 | 速度 / 接近速度 | 速度误差增益 | PN 增益 / 公共上限 |
 |---|---|---|---|
-| `pursuit_los` | 1 | 1 | — |
-| `pn_los` | — | — | 6 / 20 / 30 |
-| `pursuit_truth` | 20 | 3 | — |
-| `pn_truth` | — | — | 6 / 20 / 30 |
+| `pursuit` | 20 | 3 | — |
+| `pn` | 30（期望接近速度） | 1 | gain=6，公共上限=30 |
 | `parallel_truth` | 10（相对接近） | 3 | — |
 
-PN 公式由 `methods.<method>.law` 选择，默认 `legacy_fixed_forward`。`priority_allocation` 的当前参数为 `closing_speed=30`、`closing_speed_gain=1`、`forward_accel_max=15`、`forward_accel_min=2`、`startup_speed=2`；这些字段在默认律下不生效。
+PN 参数为 `gain=6`、`closing_speed=30`、`closing_speed_gain=1`、`forward_accel_max=15`、`forward_accel_min=2`、`startup_speed=2`；全部参与当前唯一制导律。
 
 制导配置仅保存公共指令上限 `accel_max=30` 和算法/筛选参数。速度、倾角、推力上下限统一来自 `custom_drone.yaml`：`speed_max=60`、`speed_max_up/down=40` m/s、`tilt_max_deg=82`、`thrust_min/max=0.03/1`。悬停推力由最终 SDF 标定，当前约为 1/6。真值与 LOS PN 合成上限均使用公共 `accel_max`，当前为 30 m/s²。
 
@@ -266,17 +266,17 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py vehicle_performance_config:
 的竖直偏差，不能把这两个参考点混为一谈。
 
 构建、启动和参数读回记录见
-[自定义机体接入验证](../docs/verification/2026-10-27-custom-airframe.md)。
+[自定义机体接入验证](../docs/verification/vehicle-control/2026-10-27-custom-airframe.md)。
 
 自定义机体偏航分配已修复：四个 `CA_ROTOR*_CT` 使用共同尺度 6.5，
 KM 保持 ±0.016，避免本地 PX4 的弱效能阈值将偏航控制轴清零。
-更新后须重建并重启；详见[偏航失效诊断](../docs/verification/2026-10-27-yaw-allocation.md)。
+更新后须重建并重启；详见[偏航失效诊断](../docs/verification/vehicle-control/2026-10-27-yaw-allocation.md)。
 响应工具支持 `--performance-config <配置路径> --axis yaw`，用于独立的 ±10° 偏航试验；
 该工具会解锁、起飞、请求降落，原始日志永久保存在指定的 `--root` 目录。
 
-网格接入、实际 Gazebo 渲染预览与质心对齐检查见[网格验证报告](../docs/verification/2026-10-27-mesh.md)。
+网格接入、实际 Gazebo 渲染预览与质心对齐检查见[网格验证报告](../docs/verification/vehicle-control/2026-10-27-mesh.md)。
 
-当前默认参数与独立复核、无解锁验证见[默认机体复核报告](../docs/verification/2026-10-27-default-airframe.md)。已验证配置加载、参数读回和有限工况的小幅偏航响应；降落阶段滚转故障、期望姿态 ROS 输出缺流、相机桥退出异常仍有记录，极速与制导精度尚未完成验收。具体范围见各报告，不能将理论 6:1 / 200 km/h 目标作为实测能力。
+当前默认参数与独立复核、无解锁验证见[默认机体复核报告](../docs/verification/vehicle-control/2026-10-27-default-airframe.md)。已验证配置加载、参数读回和有限工况的小幅偏航响应；降落阶段滚转故障、期望姿态 ROS 输出缺流、相机桥退出异常仍有记录，极速与制导精度尚未完成验收。具体范围见各报告，不能将理论 6:1 / 200 km/h 目标作为实测能力。
 
 ## 测角与制导如何工作
 
@@ -294,17 +294,16 @@ KM 保持 ±0.016，避免本地 PX4 的弱效能阈值将偏航控制轴清零�
 
 | 方式 | 控制输入 | 发给 PX4 的指令 |
 |---|---|---|
-| `pursuit_los` | LOS 估计器的滤波视线 + 当前 PX4 估计速度 | a = velocity_gain × (speed × u − v_own) |
-| `pn_los` | 滤波视线及其导数 + 观测时刻匹配的 PX4 估计速度 | 默认 legacy：gain × max(v_own_at_obs · u, 0) × u_dot + legacy_forward_accel × u；`law=priority_allocation` 时按接近速度误差分配 |
-| `pursuit_truth` | 同步真值 LOS 与本机速度 | v_des = speed × LOS，a = velocity_gain × (v_des − v_own) |
-| `pn_truth` | 同一真值快照的相对位置和速度 | 保留 PN 横向项 + 沿 LOS 加速 |
+| `pn`，truth=false | 滤波视线及导数、观测时刻自身速度 | 侧向优先 PN，闭合速度使用自身速度沿 LOS 的代理 |
+| `pursuit` | truth=true：同步真值；false：滤波 LOS 与当前 PX4 速度 | v_des = speed × LOS，a = velocity_gain × (v_des − v_own) |
+| `pn`，truth=true | 同步真值相对位置和速度 | 侧向优先 PN，使用真实闭合速度 |
 | `parallel_truth` | 同步真值 LOS、本机与目标速度 | v_des = v_target + closing_speed × LOS，再由速度误差生成加速度 |
 
-当前 PN 默认使用旧版固定前向：`gain*max(Vc,0)*u_dot + legacy_forward_accel*u`，合成后按 `accel_max` 整体缩放。`methods.<method>.law=priority_allocation` 时改用 [侧向优先分配](../docs/design/pn_allocation.md)；两种律共用 `pn_acceleration()` 分派，默认值不变。新版固定点试飞的近圆绕行证据见[采样记录](../docs/verification/artifacts/2026-10-26-pn-fixedpoint-new-live/README.md)。
+PN 统一使用 [侧向优先分配](../docs/design/pn_allocation.md)。legacy 固定前向公式及其回放工具已删除；历史配置不能直接用于当前节点。
 
-诊断 `/sim/guidance/constraints` 保留 `unsaturated`、`nominal`、`selected`、`executed`；PN 的 `pn_allocation.formula` 为 `legacy_fixed_forward` 或 `priority_allocation`，后者顶层 `saturation_ratio` 为 null。发布确认中的 float32 数组逐项转换为 Python float；轨迹数据与门控语义不变。
+诊断 `/sim/guidance/constraints` 保留 `unsaturated`、`nominal`、`selected`、`executed`；PN 的 `pn_allocation.formula` 为 `priority_allocation`，顶层 `saturation_ratio` 为 null。发布确认中的 float32 数组逐项转换为 Python float；轨迹数据与门控语义不变。
 
-pn_truth 使用同一真值快照中选中目标减主机的位置与完整速度（包含运动目标速度），不使用 seeker 测角作为控制输入。LOS 方法不订阅真值；观测仍由 SITL 真值系统模拟，/clock 也继续由真值系统生成。选中目标无效时不回退到另一目标；未选目标无效不阻塞制导。
+`pn` 的 `truth=true` 使用同一真值快照中选中目标减主机的位置与完整速度（包含运动目标速度），不使用 seeker 测角作为控制输入。LOS 方法不订阅真值；观测仍由 SITL 真值系统模拟，/clock 也继续由真值系统生成。选中目标无效时不回退到另一目标；未选目标无效不阻塞制导。
 
 `/sim/guidance/los_rate_ned` 也是基于真值的角速率参考，LOS 估计结果位于 `/sim/guidance/los_estimate`，坐标系为 local_ned。未完成显式旋转与时间标定前，不直接相减这两个坐标系的角速率。
 
@@ -332,7 +331,7 @@ pn_truth 使用同一真值快照中选中目标减主机的位置与完整速�
 
 ## LOS 估计与执行契约
 
-`pursuit_los` 和 `pn_los` 使用独立控制参数；当前追踪参数与对应真值方法不同，PN 参数相同。两者均使用加速度实验的推力标定和 PX4 参数覆盖。`velocity_los` 已移除；`pursuit_los` 是加速度律，不能按旧速度接口解释。
+`pursuit` 使用自身参数；`pn` 的两种输入源共享参数。两者均使用加速度实验的推力标定和 PX4 参数覆盖。`velocity_los` 已移除；`pursuit` 是加速度律，不能按旧速度接口解释。
 
 估计器以仿真 50 Hz 发布，但仅对新且成功匹配的观测更新滤波。header 是观测采样时间，publish_stamp 是本次处理时间；两种新鲜度均限制为 100 ms。姿态仅在不超过 100 ms 的两侧样本间 SLERP，不外推；速度选择不晚于观测且年龄不超过 100 ms 的最近样本。未来样本等到仿真时钟到达，重复观测只处理第一次。
 
@@ -346,16 +345,16 @@ LOS 方法的处理节点退出会使会话失败；单独 `enable_los_estimator
 
 ### 用真值 PN 检查 LOS 估计
 
-先保持 `pn_truth` 控制，同时运行估计器：
+先保持 `pn` 的 `truth: true` 控制，同时运行估计器；改为 `truth: false` 才将估计量接入 PN：
 
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
-  enable_guidance:=true guidance_method:=pn_truth enable_los_estimator:=true
+  enable_guidance:=true guidance_method:=pn enable_los_estimator:=true
 ```
 
 收到数据后重新加载 `plotjuggler/IMU_Data_camera_up.pj4.xml`，最后的 `los_estimator` 页分别叠加方位角、高低角及两种角速率。蓝色为 `/sim/guidance/los_estimate` 的估计值（local_ned），红色为 `/sim/guidance/los_rate_ned` 的真值（gazebo_world_ned），角度 rad、速率 rad/s。此阶段估计值不参与控制。两种坐标系尚未显式标定，叠图仅作趋势观察，不能直接把偏差当作估计误差；近竖直时角速率无效也会断线。
 
-检查后重启会话，将方法改为 `guidance_method:=pn_los`，由估计视线及其导数参与 PN 控制。
+检查后重启会话，将方法改为 `guidance_method:=pn`，由估计视线及其导数参与 PN 控制。
 
 ## 即时视场筛选与对照实验
 
@@ -366,9 +365,9 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
   guidance_config:=/绝对路径/guidance.yaml
 ```
 
-五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。关闭时视场筛选只优化加速度，不优化航向；`yaw_rate_max` 仍为航向指令变化上限。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 合成后按此上限整体限幅。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
+五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。FOV 筛选始终只优化三轴加速度，本周期航向固定；本阶段不施加 jerk 或航向变化率限制。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 合成后按此上限整体限幅。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
 
-关闭 `enable_fov_constraints` 时，真值方法链路为同步真值 → 名义加速度/航向 → `accel_max` 合模长限幅 → 已发布指令之间的 `jerk_max` 加速度变化和 `yaw_rate_max` 航向变化限制 → 人工 Offboard 门控。目标出画面、深度非正或速度超筛选包络均不触发保持，不调用视场选择器、约束复核或优化器；实际视场仅作诊断。两项变化限制只作用于实际轨迹，名义 PN 及预览保持原值；首条指令和位置保持后的首条指令仍无历史变化限制。保留 NED 公式与已标定推力映射，加速度不额外叠加重力。
+关闭 `enable_fov_constraints` 时直接绕过 FOV 筛选，保留名义律的公共加速度分配与 PI 自身限幅；不施加额外 jerk／航向变化限幅。开启时只筛选正深度和四条带裕量 FOV 边界，航向固定。真值出视场仍执行完整筛选，无候选、超时或 PI 后最终复核失败时位置保持，无移除 FOV 重试。模拟 seeker 失锁始终保持，恢复有效后恢复制导。详见 [仅 FOV 筛选](../docs/design/static_fov_guidance.md)。
 
 LOS 方法即使关闭筛选也会在失视/等待必需字段时保持。
 
@@ -392,7 +391,7 @@ LOS 方法即使关闭筛选也会在失视/等待必需字段时保持。
 /usr/bin/python3 install/bearing_only_guidance_sim/share/bearing_only_guidance_sim/scripts/analyze_static_guidance.py --output /tmp/static-guidance
 ```
 
-开关验证见 [2026-10-26 开关验证](../docs/verification/2026-10-26-fov-switch.md)。设计见 [即时约束设计](../docs/design/static_fov_guidance.md)，既有离线数据与验证边界见 [2026-10-25 静态验证](../docs/verification/2026-10-25-static-guidance.md)。
+开关验证见 [2026-10-26 开关验证](../docs/verification/camera-fov/2026-10-26-fov-switch.md)。设计见 [即时约束设计](../docs/design/static_fov_guidance.md)，既有离线数据与验证边界见 [2026-10-25 静态验证](../docs/verification/guidance/2026-10-25-static-guidance.md)。
 
 真值加速度方法在手动阶段持续计算且不发布 PX4 轨迹；armed+Offboard 后直接接入当周期指令，不增加等待、低速、倾角、持续可见或起步斜坡条件。开启筛选时还要求实际目标可见且候选可用；实际失视（包括尚未首次可见）时进入固定位置保持。保持目标只在进入时捕获，要求 PX4 局部位置 xy_valid/z_valid、位置与航向有限且年龄≤100 ms；不使用世界真值位置。开启筛选时，重新可见且指令可用就直接恢复；两种设置下退出/解除 armed 均清除执行历史，无效或过期真值及现有输入故障处理均继续生效。不会自动搜索目标。保持是减速后定点，不是瞬停。
 
@@ -413,7 +412,7 @@ ros2 topic pub --once /sim/interface_test/command geometry_msgs/msg/Vector3 '{x:
 ros2 topic pub --once /sim/interface_test/command geometry_msgs/msg/Vector3 '{x: 1.0, y: 0.0, z: 0.0}'
 ```
 
-操作者自行解锁、起飞与切换模式；工具不发送这些命令。会话目录的 `interface-test.jsonl` 记录命令、真值速度差分得到的运动加速度、速度、倾角与 Offboard 状态。原始数据不自动宣告通过，须选取低速、姿态稳定且阶跃已稳定的窗口，排除切换瞬态、人工飞行与退出样本。零指令垂直偏差目标 <0.3 m/s²，各轴 ±1、±2 m/s² 阶跃平均误差目标 <0.5 m/s²。未完成这些测试，只能报告数学、参数读回与未解锁状态机验证，不能称接口响应或飞行闭环通过。详细结果与待执行项见 [执行链路验证记录](../docs/verification/2026-10-25-execution-chain.md)。
+操作者自行解锁、起飞与切换模式；工具不发送这些命令。会话目录的 `interface-test.jsonl` 记录命令、真值速度差分得到的运动加速度、速度、倾角与 Offboard 状态。原始数据不自动宣告通过，须选取低速、姿态稳定且阶跃已稳定的窗口，排除切换瞬态、人工飞行与退出样本。零指令垂直偏差目标 <0.3 m/s²，各轴 ±1、±2 m/s² 阶跃平均误差目标 <0.5 m/s²。未完成这些测试，只能报告数学、参数读回与未解锁状态机验证，不能称接口响应或飞行闭环通过。详细结果与待执行项见 [执行链路验证记录](../docs/verification/vehicle-control/2026-10-25-execution-chain.md)。
 
 ## PlotJuggler 与话题
 
@@ -466,12 +465,11 @@ MCAP 消息、解析 ULog，导出 CSV、曲线、结果及 SHA-256 清单；响
 ### 调参 campaign（工具就绪，未执行飞行）
 
 PN 与加速度反馈的调参协议见 [PN 调参协议](../docs/design/pn_tuning_protocol.md)，冻结的工况/网格/门限见
-[campaign.json](../docs/verification/2026-10-29-pn-tuning/campaign.json)。`manual_los_flight.py`
+campaign.json（`../docs/verification/2026-10-29-pn-tuning/campaign.json`；原始产物已清理，仅保留报告）。`manual_los_flight.py`
 新增移动目标与固定接管参数：`--target target_drone --target-path straight|sine --target-speed 10|20
 --target-start-distance 200 --target-amplitude 50 --target-wavelength 200 --target-route-offset 0
 --release-gate --takeover-*`；`--release-gate` 需要 `target_release_gate:=true`，目标在
-`/sim/target/release` 前保持 phase 0。`--camera-config` 选择相机 YAML；constraint-on 验证使用
-`config/camera_forward_validation.yaml`（前视，验证专用），默认仍是 `camera_up.yaml`。
+`/sim/target/release` 前保持 phase 0。`--camera-config` 选择相机 YAML，默认使用 `config/camera_up.yaml`；视场验证应采用实际安装方向。
 
 损失为 `0.7*(脱靶量/d_ref)+0.3*(接近时间/t_ref)`，尺度在律 A/B 后由 3 次直线 baseline 中位数冻结；
 无 crossing 标记 invalid。`vehicle_bounds.py` 从质量/惯量/推力/阻力生成物理边界；`analyze_tuning_campaign.py`
@@ -500,7 +498,7 @@ PN 与加速度反馈的调参协议见 [PN 调参协议](../docs/design/pn_tuni
 | `No module named 'bearing_only_guidance_msgs'` | 先构建，再在当前终端 source ROS 与 workspace |
 | 布局提示 target_distance 找不到红球 relative_position | 使用更新后的布局和 sim_truth，重启会话后重新连接；选择 `/sim/evaluation/target/relative_position`，不要继续使用旧布局副本 |
 | 开了 seeker，但没有制导状态或轨迹 | 还需 enable_guidance；实际轨迹还要求 ready、armed、Offboard 等条件 |
-| 没有图像，或图像接收率偏低 | 查看 launch.log、图像话题与相机 DDS 配置，见[相机诊断](../docs/operations/sitl_runtime_details.md#机体上视-rgb-相机) |
+| 没有图像，或图像接收率偏低 | 查看 launch.log、图像话题与相机 DDS 配置，见[相机诊断](../docs/history/sitl_runtime_details.md#机体上视-rgb-相机) |
 | 暂停后真值不更新 | 正常；恢复后有 2 秒宽限。运行时 clock 或真值时间戳超过 2 秒不推进会结束会话，重复时间戳不刷新健康 |
 | 删除目标、时钟回退或 epoch 改变后会话退出 | 选中目标/主机失效和模拟重置属于关键故障，需重新启动整组会话 |
 | Ctrl+C 后 status=stopped，但有 bridge -11 | stopped 只表示已请求关闭；clean_shutdown=false 和 shutdown_errors 保留异常，日志同时显示 SHUTDOWN ERROR。ros_gz_bridge 关闭崩溃仍是独立遗留问题 |
@@ -519,7 +517,7 @@ colcon test --packages-select bearing_only_guidance_sim
 colcon test-result --verbose
 ```
 
-以下命令是回归入口，不表示当前全部测试已通过。[最近一次默认机体复核](../docs/verification/2026-10-27-default-airframe.md#构建与测试)记录 566 tests、57 skipped、9 failures（六个失败断言及三个失败套件），涉及约束默认参数、LOS 参数和相机布局；本次文档整理未重新运行仿真或处置这些测试。
+以下命令是回归入口，不表示当前全部测试已通过。[最近一次默认机体复核](../docs/verification/vehicle-control/2026-10-27-default-airframe.md#构建与测试)记录 566 tests、57 skipped、9 failures（六个失败断言及三个失败套件），涉及约束默认参数、LOS 参数和相机布局；本次文档整理未重新运行仿真或处置这些测试。
 
 默认跳过会启动仿真的重型验收。显式执行时，在已 source 的终端从**仓库根目录**运行，并让同一 ROS domain 的重型验收串行执行：
 
@@ -531,12 +529,12 @@ GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/tes
 
 前者检查目标轨迹和错误起点负向用例；后者分别启动红球与靶机，验证 READY、单目标话题、暂停恢复、正常关闭和删除目标后的失败清理。制导会话覆盖红球、straight 靶机、sine 靶机 × 五种算法 × 筛选开关，共 30 组，验证会话/制导 ready、有限预览、心跳、无轨迹发布及进程清理。可用 `-k guidance_session` 单独运行。这些会话不解锁、不起飞、不切模式；实际轨迹门控与故障锁定由自动计算测试覆盖。完整 SITL 测试启用相机/测角，关闭 GUI、QGC 和 Foxglove。
 
-- [运行细节与诊断](../docs/operations/sitl_runtime_details.md)：采样时间轴、PN 公式、速度上限、相机/DDS、探针、电机与推力参数。
+- [运行细节与诊断](../docs/history/sitl_runtime_details.md)：采样时间轴、PN 公式、速度上限、相机/DDS、探针、电机与推力参数。
 - [接口约定](../docs/design/simulation_interfaces.md)与[坐标定义](../docs/design/coordinate_frames.md)：消息、有效性和坐标变换。
-- [单目标验证记录](../docs/verification/2026-10-23-single-target.md)：实测结果、退出异常和验收边界。
+- [单目标验证记录](../docs/verification/simulation-runtime/2026-10-23-single-target.md)：实测结果、退出异常和验收边界。
 - [文档索引](../docs/README.md)：其他操作、设计、算法参考和历史记录。
 
-关闭流程、PTY 回归和依赖崩溃证据见 [2026-10-24 退出验证](../docs/verification/2026-10-24-shutdown.md)。
+关闭流程、PTY 回归和依赖崩溃证据见 [2026-10-24 退出验证](../docs/verification/simulation-runtime/2026-10-24-shutdown.md)。
 
 ### 参数生效复核
 
@@ -549,7 +547,7 @@ GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/tes
 
 相机光心与机身质心分开处理：真值主机位置仍是机身质心，轨迹、距离评估与名义 PN 公式不变；测角和 LOS 估计来自光心。机身质心到光心的杆臂为 position_flu_m − body_com_flu_m（FLU），转成 FRD 后按机体姿态旋转到世界系。测角和真值制导的实际/候选视场检查从目标相对位置减去此杆臂。纯 LOS 方向无距离，不能平移补偿；LOS 制导仍采用本机速度近似，未补偿 ω×r，近距离、快速转动时可能产生误差。
 
-顶盖位置近似为镜头光心位于顶点，尚未完成真实镜头安装标定。保持 STL 外观和碰撞体，不添加相机盒子、相机质量、云台或遮挡检测。修改安装位置只编辑 camera_up.yaml，重新构建、source 并重启会话。验证记录见 [光心统一验证](../docs/verification/camera_optical_origin.md)。
+顶盖位置近似为镜头光心位于顶点，尚未完成真实镜头安装标定。保持 STL 外观和碰撞体，不添加相机盒子、相机质量、云台或遮挡检测。修改安装位置只编辑 camera_up.yaml，重新构建、source 并重启会话。验证记录见 [光心统一验证](../docs/verification/camera-fov/camera_optical_origin.md)。
 
 相机标称物理焦距为 25 mm，仅凭该值无法计算像素焦距，还需要有效传感器尺寸或像元间距。目前分辨率与双向视场已确定 fx/fy，因此不另加冗余焦距参数。按当前视场反推，25 mm 对应有效成像尺寸约 5.79×3.23 mm；这是规格核对值，并非实测标定。
 
@@ -568,7 +566,7 @@ camera_up.yaml 中两组参数都是完整视场角，单位 deg：
 
 - video_fov：Gazebo 完整图像、CameraInfo 内参和 PJ 视频显示范围，用于手动飞行观察。
 - seeker_fov：模拟导引头测角有效性、边缘裕量、真值/LOS 制导的实际及候选视场检查，以及离线导引分析。导引头之外的目标即使在完整图像中可见，也会产生无效测角；LOS 估计器按既有目标丢失契约处理。LOS 角度还原和滤波仍共用安装旋转，视场不参与角度缩放。
-- PJ 叠框：/sim/camera/up/image_fov 的黄色矩形直接取 seeker_fov；原始 /sim/camera/up/image_raw 保持不带框。两组视场共光心、共朝向、共主点。seeker_fov 不得超出 video_fov，以完整展示导引头范围。
+- PJ 叠框：/sim/camera/up/image_fov 的黄色矩形直接取 seeker_fov；Gazebo 原图在叠加进程内消费，不发布 ROS 原图。两组视场共光心、共朝向、共主点。seeker_fov 不得超出 video_fov，以完整展示导引头范围。
 
 框宽 = width × tan(seeker_hfov/2) / tan(video_hfov/2)，框高同理，进入三角函数前转 rad。当前 1920×1080、90°×90° 视频中的 13.2°×7.4° 框约为 222×70 px。框内细节仍是大视场视频分辨率，不模拟真实长焦图像放大。制导诊断中的像素/裕量使用导引头的虚拟针孔平面，不是大视场 PJ 像素。
 
@@ -578,7 +576,7 @@ camera_up.yaml 中两组参数都是完整视场角，单位 deg：
 
 用户配置检查当前值是否正确生效；算法回归使用 `test/fixtures/algorithm/` 中的固定输入，不跟随日常调参。飞行记录必须提供实际会话目录 `--session-dir`，保存解析配置及校验摘要。详见[配置测试与评价说明](../docs/operations/configuration_testing.md)。
 
-求解预算使用 `solver_budget_ratio`（无单位，范围 `(0, 1]`），乘以代码中的名义制导周期 `GUIDANCE_PERIOD_S`。当前 50 Hz、周期 20 ms，默认比例 0.9 对应 18 ms 墙钟接受预算；不随实际发布延迟增长，也不保证硬实时返回。该预算仅在开启约束筛选时使用。旧 `solver_budget_ms` 配置需改成比例；源码修改后重建并重启。`solver_maxiter` 仍独立限制最多迭代次数。详见[验证说明](../docs/verification/2026-10-28-solver-budget.md)。
+求解预算使用 `solver_budget_ratio`（无单位，范围 `(0, 1]`），乘以代码中的名义制导周期 `GUIDANCE_PERIOD_S`。当前 50 Hz、周期 20 ms，默认比例 0.9 对应 18 ms 墙钟接受预算；不随实际发布延迟增长，也不保证硬实时返回。该预算仅在开启约束筛选时使用。旧 `solver_budget_ms` 配置需改成比例；源码修改后重建并重启。`solver_maxiter` 仍独立限制最多迭代次数。详见[验证说明](../docs/verification/guidance/2026-10-28-solver-budget.md)。
 
 ### 加速度反馈跟踪
 
@@ -588,7 +586,7 @@ PI 前的导引期望仍受 `accel_max` 限制，发送指令使用独立上限�
 
 PJ 在未接管和接管后均使用两份完整布局，见 [布局加载说明](../plotjuggler/README.md)。通过 JSON `command_source` 区分预览与执行；代码修改需构建后重启新会话生效。
 
-本轮门控、反馈时间配对及单变量调参结果见 [Offboard 反馈复查](../docs/verification/2026-10-29-offboard-feedback.md)。其中提供前向加速度 10 m/s² 的独立试验配置与启动命令；项目默认 20 m/s² 基线保留。
+本轮门控、反馈时间配对及单变量调参结果见 [Offboard 反馈复查](../docs/verification/vehicle-control/2026-10-29-offboard-feedback.md)。其中提供前向加速度 10 m/s² 的独立试验配置与启动命令；项目默认 20 m/s² 基线保留。
 
 ### Frozen PN campaigns
 
@@ -601,8 +599,90 @@ See [the tuning protocol](../docs/design/pn_tuning_protocol.md). The checked-in 
 普通默认 `config/custom_drone.yaml` 已包含 0.24×0.24×0.01 m 接触支撑盒，
 底面与主体圆柱齐平。它是仿真接触近似，不代表真实起落架，不增加质量或惯量。
 `acceleration_decoupled` 保持false用于Offboard制导计算。参数监视器在 Land/Return/精确降落模式设 `MPC_ACC_DECOUPLE=1`，其他实际飞行模式设0；因此人工起飞期间已为 Offboard 预热。若从降落/返航直接切回 Offboard，仍会等控制器参数更新，期间只发中立悬停指令。详见 [模式切换流程](../docs/design/offboard_acceleration_mapping.md)。QGC原生按钮实操仍需单独验收。
-参数对制导执行的影响见 [加速度解耦说明](../docs/design/px4_acceleration_decoupling.md)。
-详见 [落地证据](../docs/verification/2026-10-29-pn-tuning/default-landing-status.md)、[模式切换复查](../docs/verification/2026-10-29-pn-tuning/offboard-continuity-review.md)和 [EKF航向重置与指令变化验证](../docs/verification/2026-10-29-pn-tuning/offboard-ekf-reset-review.md)。
+参数对制导执行的影响见 [加速度解耦说明](../docs/history/px4_acceleration_decoupling.md)。
+详见 [落地证据](../docs/verification/guidance/2026-10-29-pn-tuning/default-landing-status.md)、[模式切换复查](../docs/verification/guidance/2026-10-29-pn-tuning/offboard-continuity-review.md)和 [EKF航向重置与指令变化验证](../docs/verification/guidance/2026-10-29-pn-tuning/offboard-ekf-reset-review.md)。
 
 飞行 runner 和释放检查可传 `--vehicle-config PATH`；串行 runner 同时接受
 `--vehicle-config PATH --camera-config PATH`。普通默认使用同一机体配置。
+
+
+## 会话数据与完整录制
+
+所有新会话的配置快照、运行日志和默认标定路径的 PX4 ULog 存在
+源码项目的 `data/sessions/<会话名>/`（通过构建 provenance 定位源码项目）。
+`data_dir:=/绝对路径` 可覆盖根目录；目录随会话唯一创建，不覆盖历史数据。
+ROS launch 初始化时创建的旧日志路径保留为符号链接，实际文件存放在项目内。
+子节点文本日志放在会话的 `node_logs/`。该目录已被 Git 忽略。
+
+初始 ROS 日志目录（启动前的 `ROS_LOG_DIR`，未设置时通常为 `~/.ros/log`）
+必须与 `data_dir` 位于同一文件系统。迁移使用重命名，以保留已打开日志句柄；
+跨文件系统会在启动子进程前明确失败，不复制或删除原日志，也不创建目标会话或符号链接。
+原始日志和 `startup-error.log` 保留在错误消息指出的源会话目录。
+遇到此错误，将初始日志目录设在归档根目录所在文件系统，再重新启动，例如：
+
+```bash
+mkdir -p /mnt/sim-data/ros-log /mnt/sim-data/sessions
+ROS_LOG_DIR=/mnt/sim-data/ros-log ros2 launch bearing_only_guidance_sim sitl.launch.py \
+  data_dir:=/mnt/sim-data/sessions
+```
+
+```bash
+ros2 launch bearing_only_guidance_sim sitl.launch.py record_data:=true
+```
+
+`record_data` 默认 `false`：保留原有配置/文本/PX4 日志，不创建 ROS bag。
+设为 `true` 时，从启动阶段开始录制当前 ROS 域中全部可发现的话题（包括隐藏话题、
+同步真值、PX4 输入输出、LOS 和完整约束诊断），但按消息类型排除
+`sensor_msgs/msg/Image` 和 `sensor_msgs/msg/CompressedImage`（包含原始／叠加／深度图像），保存为会话下的 `rosbag/` MCAP。
+无需另开记录终端，也不会自动解锁、起飞或切模式。跨进程发现之前的样本不能追溯；
+“全部话题”不代表零丢样，也不录 Gazebo 内部未桥接数据或 ROS 服务调用。
+图像仍可实时显示，但不会写入此录包；CameraInfo等标定消息继续保留。
+对照实验保持录制开关一致；该排除规则从新启动的会话生效，已有录包不变。
+录制进程意外退出会结束该 SITL 会话，避免把缺失数据当成完整实验。
+
+正常降落上锁后在启动终端 Ctrl+C，等待所有进程退出（录制器有 30 秒退出宽限），
+然后检查 `ros2 bag info /绝对路径/会话/rosbag` 的话题、数量和持续时间。
+`recording.json` 仅记载录制请求，不是完整性验收证明。原始数据可离线生成分析摘要；
+这里不并行启动另一套 JSONL 记录器。启动终端 `[SESSION DATA]` 显示真实保存位置。
+
+
+## PN 单一配置（当前接口）
+
+```yaml
+default_method: pn
+methods:
+  pn:
+    truth: true  # true=同步真值；false=LOS估计及自身观测时刻速度
+    gain: 6.0
+    closing_speed: 30.0       # m/s，期望闭合速度；LOS模式使用代理
+    closing_speed_gain: 1.0   # 1/s
+    forward_accel_min: 2.0   # m/s²，低速起步条件成立时的最低预留
+    forward_accel_max: 15.0  # m/s²，前向需求上限
+    startup_speed: 2.0      # m/s，自身速度模长阈值
+```
+
+以上只展示 PN 部分，其他方法和公共限制仍保留。`guidance_method:=pn` 选择 PN，
+truth 只能在 YAML 中配置，启动时冻结，运行中不热切换。false 强制启用 seeker/LOS估计器，
+并且制导节点不订阅真值；true 的制导输入来自同步真值。
+旧方法名 pn_truth/pn_los、law、legacy_forward_accel 均不再接受。
+与旧固定20 m/s²前向项相比，新律按闭合速度误差计算非负前向需求，侧向优先使用额度；
+不提供到点停车或任务完成逻辑。原飞行证据只属于旧配置，不代表新律已经验收。
+改源码 YAML 后在工作区根目录构建、source、重启，检查 guidance.resolved.yaml。
+历史 campaign/manifests 及日志不重写；新实验必须使用新结构，重新冻结配置和哈希。
+
+### 统一速度追踪 pursuit
+
+使用 `guidance_method:=pursuit`，在 `config/guidance.yaml` 的唯一参数组 `methods.pursuit` 设置 `truth: true/false`、`speed: 20.0`、`velocity_gain: 3.0`。旧方法名 pursuit_los、pursuit_truth 及双份配置均拒绝解析，不作兼容转换。PN 的 truth 开关独立。
+
+| 参数 | 类别 / 单位 | 坐标与参考 | 配置来源与生效 |
+|---|---|---|---|
+| truth | 观测 / 布尔 | true：同步 Gazebo 真值；false：滤波 LOS 与当前 PX4 自身速度 | methods.pursuit.truth；构建后重启会话 |
+| speed | 控制 / m/s | NED，沿自身指向目标的单位 LOS | methods.pursuit.speed；构建后重启会话 |
+| velocity_gain | 控制 / 1/s | NED 速度误差增益 | methods.pursuit.velocity_gain；构建后重启会话 |
+
+两种输入源共用 `v_des = speed × LOS`、`a_nom = velocity_gain × (v_des − v_own)`，随后执行公共加速度限幅、FOV 筛选、PI 和航向链路。truth=false 不依赖 LOS 变化率或观测时刻速度，但保留观测与当前自身速度的新鲜度要求。LOS 追踪默认值由历史的 1 m/s、1/s 改为 20 m/s、3/s，飞行行为会改变；启动与单元测试不能替代飞行效果验收。默认方法仍为 pn，parallel_truth 不变。
+
+图像角度标注、真值匹配和新会话检查见 [image_fov 运行说明](../docs/verification/camera-fov/image_fov_annotations.md)。
+
+失锁、真值输入与 FOV 指令约束的独立语义、诊断及新会话核对方法见
+[失锁与 FOV 约束](../docs/operations/loss_and_fov.md)。

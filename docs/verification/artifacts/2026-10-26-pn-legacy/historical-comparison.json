@@ -1,8 +1,0 @@
-{
-  "commit": "23e6e4efc79eeca90d4cdb1c079256e00cb437c7",
-  "samples": 20000,
-  "gain": 3.0,
-  "forward": 2.0,
-  "maximum": 5.0,
-  "max_component_difference": 0.0
-}

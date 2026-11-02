@@ -7,6 +7,7 @@ import math
 import json
 import time
 import signal
+import struct
 import rclpy
 from rclpy.signals import SignalHandlerOptions
 from rclpy.executors import ExternalShutdownException
@@ -18,8 +19,7 @@ from bearing_only_guidance_msgs.msg import GuidanceStatus, TruthSnapshot, LosRat
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode, VehicleStatus
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude, SensorCombined
 from target_config import load_target_config
-from pn_math import (geometry, LAW_LEGACY, pn_acceleration, validate_law,
-                     validate_parameters, validate_legacy_parameters)
+from pn_math import geometry, acceleration as pn_acceleration
 from camera_up import CameraModel, load_camera_config, default_camera
 from static_constraints import GUIDANCE_PERIOD_S, Selection, StaticSelector, load_limits, nominal, acceleration_attitude, attitude_quaternion
 from guidance_math import yaw, rotate
@@ -40,23 +40,8 @@ def vector(stamp, values):
     return msg
 
 
-def limit_command_change(command, previous, dt, jerk_max, yaw_rate_max):
-    """Limit change from the last published NED acceleration and heading."""
-    acceleration = tuple(command[:3])
-    delta = tuple(a-b for a, b in zip(acceleration, previous[:3]))
-    change = math.hypot(*delta)
-    max_change = jerk_max*dt
-    if change > max_change:
-        acceleration = tuple(b+d*max_change/change for b, d in zip(previous[:3], delta))
-    yaw_change = math.atan2(math.sin(command[3]-previous[3]),
-                            math.cos(command[3]-previous[3]))
-    yaw_step = max(-yaw_rate_max*dt, min(yaw_rate_max*dt, yaw_change))
-    heading = math.atan2(math.sin(previous[3]+yaw_step),
-                         math.cos(previous[3]+yaw_step))
-    return (*acceleration, heading)
 
-
-@dataclass(frozen=True)
+@dataclass
 class GuidanceInput:
     stamp: int
     geo: tuple
@@ -71,30 +56,27 @@ class GuidanceInput:
 
 class Guidance:
     """制导计算与接管条件检查；tick() 计算消息，实际发布由 ROS 节点完成。"""
-    def __init__(self, speed=None, method="pn_truth", tracked_target="target_point",
+    def __init__(self, speed=None, method="pn", tracked_target="target_point",
                  camera=None, limits=None):
+        if method in ('pursuit_los', 'pursuit_truth'):
+            raise ValueError('pursuit_los/pursuit_truth removed; use pursuit and methods.pursuit.truth')
         if method == 'velocity_los':
-            raise ValueError('velocity_los 已移除，pursuit_los 使用加速度接口及对应 PX4 标定路径。')
-        if method not in ('pursuit_los', 'pn_los', 'pn_truth', 'pursuit_truth', 'parallel_truth'):
+            raise ValueError('velocity_los 已移除，pursuit 使用加速度接口及对应 PX4 标定路径。')
+        if method not in ('pursuit', 'pn', 'parallel_truth'):
             raise ValueError('unknown guidance method')
         if tracked_target not in ('target_point', 'target_drone'):
             raise ValueError('tracked_target must be target_point or target_drone')
         self.camera = camera or default_camera()
         self.limits = limits or load_limits()
         values = self.limits['methods'][method]
-        # Per-method PN law; non-PN methods have no selector and report null.
-        self.pn_law = (values.get('law', LAW_LEGACY)
-                       if method in ('pn_truth', 'pn_los') else None)
-        if self.pn_law is not None:
-            validate_law(self.pn_law)
+        self.uses_truth = values['truth'] if method in ('pn', 'pursuit') else method.endswith('_truth')
+        self.pn_law = 'priority_allocation' if method == 'pn' else None
         speed = values.get('speed', values.get('closing_speed', 1.)) if speed is None else speed
-        validate_parameters(self.limits['methods']['pn_truth'], self.limits['accel_max'])
-        validate_legacy_parameters(self.limits['methods']['pn_truth'], self.limits['accel_max'])
         self.enable_fov_constraints = self.limits['enable_fov_constraints']
         self.align_yaw_to_target = self.limits.get('align_yaw_to_target', True)
         self.selector = StaticSelector(self.camera, self.limits,
                                        'static_filter' if self.enable_fov_constraints else 'off',
-                                       position_input=not method.endswith('_los'))
+                                       position_input=self.uses_truth)
         self.constraint_diagnostic = None
         self.tracked_target = tracked_target
         self.method = method
@@ -138,7 +120,7 @@ class Guidance:
 
     def invalidate(self, reason):
         """清空输入与准备状态；Offboard 中故障需人工切出后才允许重新接管。"""
-        self.locked |= self.active or bool(self.method.endswith('_truth') and self.mode
+        self.locked |= self.active or bool(self.uses_truth and self.mode
             and self.mode.flag_control_offboard_enabled and self.mode.flag_armed)
         self.truth_history.clear()
         self.estimates.clear()
@@ -164,7 +146,7 @@ class Guidance:
 
     def truth(self, msg):
         """真值方法输入适配：缓存同一步 Gazebo 几何与速度。"""
-        if not self.method.endswith('_truth'):
+        if not self.uses_truth:
             return
         # 会话或 epoch 改变后不可混用旧缓存；PN 接管中失效会锁定人工重入。
         segment = (msg.run_id, msg.epoch)
@@ -212,7 +194,7 @@ class Guidance:
     def position(self, msg):
         """Cache current estimated velocity and the local hold position."""
         valid = msg.xy_valid and msg.z_valid and all(math.isfinite(v) for v in (msg.x, msg.y, msg.z, msg.heading))
-        if self.method.endswith('_los'):
+        if (not self.uses_truth):
             valid = valid and msg.v_xy_valid and msg.v_z_valid and all(math.isfinite(v) for v in (msg.vx, msg.vy, msg.vz))
         reset = (msg.xy_reset_counter, msg.z_reset_counter, msg.vxy_reset_counter, msg.vz_reset_counter, msg.heading_reset_counter)
         if self.local_reset is not None and reset != self.local_reset:
@@ -319,7 +301,7 @@ class Guidance:
         heartbeat = setpoint = sight = None
         reason = self.fault
         self.input_wait = None
-        if self.method.endswith('_truth'):
+        if self.uses_truth:
             if truth is not None:
                 self.truth_gap_since = None
             elif self.active:
@@ -328,7 +310,7 @@ class Guidance:
                         if self.truth_history else now)
                 if now-self.truth_gap_since <= 500_000_000:
                     self.input_wait = 'waiting for fresh truth snapshot'
-        if self.method.endswith('_los'):
+        if (not self.uses_truth):
             truth = self.los_input(now, local)
         heartbeat, setpoint, sight, reason = self.acceleration_tick(now, truth, mode, local, status)
         if heartbeat is None:
@@ -377,14 +359,14 @@ class Guidance:
         if not 0 <= now-stamp_ns(m.header.stamp) <= 100_000_000:
             self.invalidate('stale LOS observation')
             return None
-        if self.method == 'pn_los' and not m.rate_valid:
+        if self.method == 'pn' and not m.rate_valid:
             self.input_wait = m.reason
             return None
-        if self.method == 'pn_los' and (not m.velocity_valid or not 0 <= stamp_ns(m.header.stamp)-stamp_ns(m.velocity_stamp) <= 100_000_000):
+        if self.method == 'pn' and (not m.velocity_valid or not 0 <= stamp_ns(m.header.stamp)-stamp_ns(m.velocity_stamp) <= 100_000_000):
             self.invalidate('missing observation-time velocity')
             return None
         values = (*m.los_ned, local.vx, local.vy, local.vz)
-        if self.method == 'pn_los':
+        if self.method == 'pn':
             values += (*m.los_rate_ned, *m.velocity_at_observation)
         if not all(math.isfinite(v) for v in values) or abs(math.hypot(*m.los_ned)-1) > 1e-6:
             self.invalidate('invalid LOS estimate fields')
@@ -396,8 +378,8 @@ class Guidance:
                           (local.vx, local.vy, local.vz), (0., 0., 0.), (), None, m.run_id, m.epoch)
 
     def project_input(self, relative, attitude, distance=None):
-        project = self.camera.project if self.method.endswith('_los') else self.camera.project_position
-        if not self.method.endswith('_los'):
+        project = self.camera.project if (not self.uses_truth) else self.camera.project_position
+        if not (not self.uses_truth):
             if distance is None or not math.isfinite(distance) or distance <= 0:
                 raise ValueError('truth projection requires a metric distance')
             relative = tuple(v*distance for v in relative)
@@ -415,17 +397,19 @@ class Guidance:
         """Shared execution for adapted inputs or estimated LOS inputs."""
         sight = selection = None
         actual = None
+        tracking_proposal = None
+        tracking_before_hold = None
         dt = GUIDANCE_PERIOD_S if self.last_acceleration_time is None else (now-self.last_acceleration_time)/1e9
         if inputs:
             sight = vector(inputs.stamp, inputs.geo[0])
-            sight.header.frame_id = 'local_ned' if self.method.endswith('_los') else 'gazebo_world_ned'
+            sight.header.frame_id = 'local_ned' if (not self.uses_truth) else 'gazebo_world_ned'
             pn_diagnostic = None
-            if self.method in ('pn_truth', 'pn_los'):
+            if self.method == 'pn':
                 # 原始需求和名义指令由同一次计算给出；失败按输入故障处理。
                 pn = self.limits['methods'][self.method]
                 try:
                     raw, unsaturated, pn_diagnostic = pn_acceleration(
-                        self.pn_law, inputs.geo, inputs.own_velocity, pn,
+                        inputs.geo, inputs.own_velocity, {k:v for k,v in pn.items() if k != 'truth'},
                         self.limits['accel_max'])
                 except ValueError as exc:
                     self.invalidate('PN acceleration: '+str(exc))
@@ -445,54 +429,58 @@ class Guidance:
                 heading = self.fixed_heading if self.fixed_heading is not None else (
                     local.heading if local is not None and math.isfinite(local.heading) else inputs.heading)
             self.nominal_heading = heading
-            actual = ({'visible': self.input_wait is None} if self.method.endswith('_los') else self.project_input(inputs.geo[0], inputs.attitude, inputs.distance))
-            # Loss clears the execution reference before selection; resumption is direct.
-            if self.enable_fov_constraints and not actual['visible']:
-                self.selector.reset()
-                self.last_acceleration_time = None
-                dt = GUIDANCE_PERIOD_S
-            if self.enable_fov_constraints:
-                constraint_sight = (tuple(v*inputs.distance for v in inputs.geo[0])
-                         if self.selector.position_input else inputs.geo[0])
-                selection = self.selector.select((*raw, heading), constraint_sight, inputs.own_velocity,
-                                                 dt if dt > 0 else GUIDANCE_PERIOD_S,
-                                                 **({} if self.align_yaw_to_target else {'fixed_heading': True}))
+            actual = ({'visible': self.input_wait is None} if (not self.uses_truth) else self.project_input(inputs.geo[0], inputs.attitude, inputs.distance))
+            deadline = time.perf_counter()+self.limits['solver_budget_ratio']*GUIDANCE_PERIOD_S
+            include_fov = self.enable_fov_constraints
+            constraint_sight = (tuple(v*inputs.distance for v in inputs.geo[0])
+                     if self.selector.position_input else inputs.geo[0])
+            if include_fov:
+                selection = self.selector.select((*raw, heading), constraint_sight,
+                    inputs.own_velocity, deadline=deadline)
             else:
                 selection = Selection((*raw, heading), 'constraints bypassed', None, False, 0., {})
             guidance_reference = selection.command
+            nominal_checks = selection.nominal_checks
+            nominal_feasible = selection.nominal_feasible
+            fov_candidate = selection.candidate
+            solver_converged = selection.solver_converged
             if (self.tracking_enabled and status.offboard_active and not self.locked
-                    and self.input_wait is None
-                    and (not self.enable_fov_constraints or actual['visible'])
-                    and selection.command is not None and self.feedback_reason is None):
+                    and self.input_wait is None and selection.command is not None
+                    and self.feedback_reason is None):
                 reference = selection.command[:3]
                 self.tracking.reference(now, reference)
-                command = self.tracking.propose(now, reference, selection.command[3], self.limits,
-                    bool(status.offboard_active and (not self.enable_fov_constraints or actual['visible'])))
+                command = self.tracking.propose(now, reference, selection.command[3],
+                    self.limits, bool(status.offboard_active))
                 final = (*command, selection.command[3])
-                if self.enable_fov_constraints:
-                    # Final execution uses its own acceleration envelope, with all
-                    # original FOV/speed/jerk/yaw checks retained.
-                    verifier = StaticSelector(self.camera,
-                        dict(self.limits, accel_max=self.tracking.config['command_accel_max']),
-                        'static_filter', position_input=self.selector.position_input)
-                    verifier.previous = self.selector.previous
-                    ok, checks = verifier.verify(final, constraint_sight, inputs.own_velocity, dt if dt > 0 else GUIDANCE_PERIOD_S)
+                tracking_proposal = dict(command=list(final),
+                    guidance_reference=list(selection.command), dt_s=dt)
+                from copy import deepcopy
+                tracking_before_hold = deepcopy(self.tracking.diagnostic)
+                if include_fov:
+                    ok, checks = self.selector.verify(final, constraint_sight)
                     selection = Selection(final if ok else None,
-                        'tracking final verified' if ok else 'tracking final constraints failed',
+                        'tracking final verified' if ok else 'tracking final FOV validation failed',
                         ok, True, selection.elapsed_ms, checks)
                 else:
-                    selection = Selection(final, 'tracking command limited', None, True, selection.elapsed_ms, {})
-            if (status.offboard_active and not self.enable_fov_constraints
-                    and selection.command is not None and self.selector.previous is not None):
-                limited = limit_command_change(selection.command, self.selector.previous, dt,
-                                               self.limits['jerk_max'], self.limits['yaw_rate_max'])
-                changed = (math.dist(limited[:3], selection.command[:3]) > 1e-6
-                    or abs(math.atan2(math.sin(limited[3]-selection.command[3]),
-                                      math.cos(limited[3]-selection.command[3]))) > 1e-6)
-                if changed:
-                    selection = Selection(limited, selection.reason+'; command change limited',
-                        selection.feasible, True, selection.elapsed_ms, selection.checks,
-                        nominal_feasible=selection.nominal_feasible)
+                    selection = Selection(final, 'tracking command limited', None, True,
+                        selection.elapsed_ms, {})
+            if include_fov and selection.command is not None:
+                # Validate the actual float32 wire values, including fixed yaw.
+                try:
+                    final = struct.unpack('4f', struct.pack('4f', *selection.command))
+                    ok, checks = self.selector.verify(final, constraint_sight)
+                except (OverflowError, struct.error):
+                    final, ok, checks = None, False, {'invalid': -1.}
+                selection.command = final if ok else None
+                selection.feasible = ok
+                selection.checks = checks
+                if not ok:
+                    selection.reason = 'final float32 FOV validation failed'
+            if include_fov and time.perf_counter() >= deadline:
+                selection = Selection(None, 'solver deadline', False, False,
+                    selection.elapsed_ms, selection.checks)
+            selection.nominal_feasible = nominal_feasible
+            selection.candidate = fov_candidate
             self.preview_attitude = inputs.attitude
             self.acceleration_preview = vector(now, raw)
             desired = candidate_projection = None
@@ -508,11 +496,16 @@ class Guidance:
                 matrix, _, _ = acceleration_attitude(selection.candidate[:3], selection.candidate[3], self.limits)
                 candidate_projection = self.project_input(inputs.geo[0], attitude_quaternion(matrix), inputs.distance)
             self.constraint_diagnostic = dict(
-                source='los_estimate' if self.method.endswith('_los') else 'synchronous_gazebo_truth',
-                closing_speed_source='v_own_dot_u' if self.method.endswith('_los') else 'synchronous_truth', run_id=inputs.run_id, epoch=inputs.epoch,
+                tracking_proposal=tracking_proposal, tracking_before_hold=tracking_before_hold,
+                source='los_estimate' if (not self.uses_truth) else 'synchronous_gazebo_truth',
+                closing_speed_source='v_own_dot_u' if (not self.uses_truth) else 'synchronous_truth', run_id=inputs.run_id, epoch=inputs.epoch,
                 method=self.method, method_parameters=dict(self.limits['methods'][self.method]),
                 pn_law=self.pn_law,
                 common_parameters={k: v for k, v in self.limits.items() if k not in ('methods', 'default_method')}, mode=self.selector.mode, stamp_ns=inputs.stamp,
+                fov_applied=include_fov, solver_converged=solver_converged,
+                nominal_fov_residuals=nominal_checks,
+                acceleration_deviation=(math.dist(raw, selection.command[:3]) if selection.command else None),
+                final_validation=selection.feasible, actual_visible=actual['visible'],
                 enable_fov_constraints=self.enable_fov_constraints, constraints_checked=self.enable_fov_constraints,
                 source_stamp_ns=inputs.stamp, control_stamp_ns=now, command_dt_s=dt,
                 range_m=inputs.distance, speed_m_s=math.hypot(*inputs.own_velocity),
@@ -546,7 +539,7 @@ class Guidance:
                 feedback_age_ms=(now-self.tracking.feedback_stamp)/1e6
                     if self.tracking.feedback_stamp is not None else None)
             reason = (self.fault if self.locked or
-                (self.method.endswith('_los') and not inputs and self.input_wait is None)
+                ((not self.uses_truth) and not inputs and self.input_wait is None)
                 else 'missing or stale truth/control mode')
         elif self.last_publish_time is not None and now-self.last_publish_time > 100_000_000:
             reason = 'trajectory publication gap exceeded 100 ms'
@@ -574,7 +567,7 @@ class Guidance:
             holding_reason = None
             if self.input_wait is not None:
                 holding_reason = self.input_wait
-            elif self.enable_fov_constraints and not actual['visible']:
+            elif not self.uses_truth and not actual['visible']:
                 holding_reason = 'actual target lost' if self.seen_visible else 'waiting for first visibility'
             elif selection is None or selection.command is None:
                 holding_reason = 'static filter has no candidate: '+(selection.reason if selection else 'waiting for input')
@@ -640,6 +633,29 @@ class Guidance:
             self.selector.record_execution((*map(float, setpoint.acceleration), float(setpoint.yaw)))
             self.last_acceleration_time = now
 
+    def mapping_wait_published(self, setpoint):
+        """Acknowledge neutral handover telemetry without committing PI."""
+        now = setpoint.timestamp * 1000
+        self.last_publish_time = now
+        self.last_acceleration_time = now
+        self.tracking.pending = None
+        previous = self.selector.previous
+        heading = float(setpoint.yaw)
+        if not math.isfinite(heading):
+            heading = (float(previous[3]) if previous is not None
+                       and math.isfinite(float(previous[3]))
+                       else self.heading if self.heading is not None and math.isfinite(self.heading)
+                       else 0.)
+        self.selector.record_execution((0., 0., 0., heading))
+        self.command_output = vector(now, (0., 0., 0.))
+        if self.constraint_diagnostic is not None:
+            self.constraint_diagnostic['executed'] = dict(
+                interface='mapping_wait', position=None,
+                acceleration=[0., 0., 0.], yaw=heading,
+                neutral_handover=True)
+            self.constraint_diagnostic['command_source'] = 'mapping_wait_neutral'
+            self.constraint_diagnostic['state'] = 'mapping_wait'
+            self.constraint_diagnostic['execution_reason'] = 'mapping_wait neutral handover'
 
 
 class GuidanceNode(Node):
@@ -649,7 +665,7 @@ class GuidanceNode(Node):
     输出：/fmu/in 下的心跳与轨迹，以及 /sim/guidance 下的监视数据。
     使用 /clock 驱动的仿真时间，以 0.02 s 周期（仿真 50 Hz）计算。
     """
-    def __init__(self, speed, method="pn_truth", tracked_target="target_point", require_mapping_ready=False, **pn):
+    def __init__(self, speed, method="pn", tracked_target="target_point", require_mapping_ready=False, **pn):
         super().__init__('guidance_node',
                          parameter_overrides=[
                              rclpy.parameter.Parameter('use_sim_time', value=True)
@@ -683,7 +699,7 @@ class GuidanceNode(Node):
         self.acceleration_output = self.create_publisher(Vector3Stamped, '/sim/guidance/acceleration_setpoint', 10)
         self.constraint_output = self.create_publisher(String, '/sim/guidance/constraints', 10)
         self.rate_output = self.create_publisher(LosRateNed, '/sim/guidance/los_rate_ned', 10)
-        if method.endswith('_truth'):
+        if self.guidance.uses_truth:
             self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.guidance.truth, 10)
         else:
             self.create_subscription(LosEstimate, '/sim/guidance/los_estimate', self.guidance.estimate, 10)
@@ -705,23 +721,43 @@ class GuidanceNode(Node):
         messages = list(self.guidance.tick(now))
         mapping_blocked = getattr(self, 'require_mapping_ready', False) and (
             not self.mapping_ready or not 0 <= now-self.mapping_received <= 500_000_000)
+        mapping_neutral = False
         if mapping_blocked:
             status = messages[0]
             status.setpoint_published = False
-            if status.offboard_active:
-                status.ready = False
-                status.state = 'mapping_wait'
-                status.reason = 'waiting for verified coupled mapping after landing/return or startup'
             self.guidance.tracking.pending = None
-            if messages[2] is not None:
-                # Keep a neutral, mapping-independent hover setpoint during handover.
+            # Never hide a real fault behind mapping_wait. Only substitute the
+            # neutral setpoint when the normal tick produced both a heartbeat
+            # and a setpoint and guidance is not locked/faulted.
+            neutral = (messages[1] is not None and messages[2] is not None
+                       and not self.guidance.locked and status.state != 'fault')
+            if neutral:
+                heartbeat = messages[1]
+                heartbeat.timestamp = now//1000
+                heartbeat.position = False
+                heartbeat.velocity = False
+                heartbeat.acceleration = True
+                heartbeat.attitude = False
+                heartbeat.body_rate = False
+                heartbeat.thrust_and_torque = False
+                heartbeat.direct_actuator = False
+                # A neutral zero-acceleration command during handover. It is
+                # not braking and not a position hold; initial velocity remains.
                 hold = TrajectorySetpoint()
                 hold.timestamp = now//1000
                 hold.position = hold.velocity = [math.nan]*3
                 hold.acceleration = [0.]*3
+                hold.jerk = [math.nan]*3
                 hold.yaw = yaw(self.preview_attitudes[-1].q) if self.preview_attitudes else math.nan
                 hold.yawspeed = math.nan
                 messages[2] = hold
+                status.ready = False
+                status.state = 'mapping_wait'
+                status.reason = 'waiting for verified coupled mapping after landing/return or startup'
+                status.setpoint_published = True
+                mapping_neutral = True
+            elif status.offboard_active:
+                status.ready = False
         # 按 outputs 顺序先发布 Offboard 心跳，再发布轨迹指令。
         for index, (output, msg) in enumerate(zip(self.outputs, messages)):
             if msg is not None:
@@ -733,8 +769,11 @@ class GuidanceNode(Node):
                         if self.guidance.tracking.diagnostic is not None:
                             self.guidance.tracking.diagnostic['commit_reason'] = 'publication failed'
                     raise
-                if output is self.outputs[2] and not mapping_blocked:
-                    self.guidance.published(msg)
+                if output is self.outputs[2]:
+                    if mapping_neutral:
+                        self.guidance.mapping_wait_published(msg)
+                    elif not mapping_blocked:
+                        self.guidance.published(msg)
         feedback = self.guidance.feedback_output
         if feedback is not None:
             self.feedback_publisher.publish(feedback)
@@ -743,7 +782,7 @@ class GuidanceNode(Node):
             self.command_publisher.publish(command)
             attitude = next((a for a in reversed(self.preview_attitudes)
                              if 0 <= now-a.timestamp_sample*1000 <= 100_000_000), None)
-            q = (self.guidance.preview_attitude if not self.guidance.method.endswith('_los')
+            q = (self.guidance.preview_attitude if self.guidance.uses_truth
                  else tuple(attitude.q) if attitude is not None else ())
             if q:
                 try:
@@ -769,7 +808,7 @@ class GuidanceNode(Node):
             preview = self.guidance.acceleration_preview
             self.acceleration_output.publish(preview)
             q = self.guidance.preview_attitude
-            if self.guidance.method.endswith('_los'):
+            if (not self.guidance.uses_truth):
                 # A clock rewind must not make future/stale attitudes eligible.
                 attitude = next((a for a in reversed(self.preview_attitudes)
                                  if 0 <= now-a.timestamp_sample*1000 <= 100_000_000), None)
@@ -802,9 +841,9 @@ def main():
     parser.add_argument('--speed', type=float)
     def method_name(value):
         if value == 'velocity_los':
-            raise argparse.ArgumentTypeError('velocity_los 已移除，pursuit_los 使用加速度接口及对应 PX4 标定路径。')
+            raise argparse.ArgumentTypeError('velocity_los 已移除，pursuit 使用加速度接口及对应 PX4 标定路径。')
         return value
-    parser.add_argument('--method', type=method_name, choices=['pursuit_los', 'pn_los', 'pn_truth', 'pursuit_truth', 'parallel_truth'], default=None)
+    parser.add_argument('--method', type=method_name, choices=['pursuit', 'pn', 'parallel_truth'], default=None)
     parser.add_argument('--camera-config', required=True)
     parser.add_argument('--guidance-config', required=True)
     parser.add_argument('--require-mapping-ready', action='store_true')
@@ -814,7 +853,7 @@ def main():
     parser.add_argument('--pn-accel-max', type=float)
     args = parser.parse_args()
     fields = {'speed': 'methods.<method>.speed / closing_speed', 'constraint_mode': 'enable_fov_constraints',
-              'pn_gain': 'methods.pn_truth.gain', 'pn_forward_accel': 'methods.pn_truth.legacy_forward_accel',
+              'pn_gain': 'methods.pn.gain', 'pn_forward_accel': 'methods.pn.forward_accel_max',
               'pn_accel_max': 'accel_max'}
     for name, field in fields.items():
         if getattr(args, name) is not None:

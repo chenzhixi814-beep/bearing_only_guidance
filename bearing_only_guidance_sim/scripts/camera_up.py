@@ -161,10 +161,9 @@ def prepare_camera(px4_dir, run_dir, config_path):
         if child.name != 'model.sdf':
             (model / child.name).symlink_to(child, target_is_directory=child.is_dir())
     bridge = []
-    for suffix, ros_type, gz_type in [('image_raw', 'Image', 'Image'),
-                                      ('camera_info', 'CameraInfo', 'CameraInfo')]:
+    for suffix, ros_type, gz_type in [('camera_info', 'CameraInfo', 'CameraInfo')]:
         bridge.append(dict(ros_topic_name=f'/sim/camera/up/{suffix}',
-                           gz_topic_name=config['gz_image_topic' if suffix == 'image_raw' else 'gz_info_topic'],
+                           gz_topic_name=config['gz_info_topic'],
                            ros_type_name=f'sensor_msgs/msg/{ros_type}',
                            gz_type_name=f'gz.msgs.{gz_type}', direction='GZ_TO_ROS',
                            qos_profile='SENSOR_DATA'))

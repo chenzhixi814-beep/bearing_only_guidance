@@ -273,7 +273,7 @@ PN 会向目标横向运动的一侧产生修正，逐步建立横向速度，�
 
 以下根据 2026-10-25 阅读到的代码记录，仅解释实现，不修改控制器。
 
-### 7.1 pursuit_truth 与 pursuit_los
+### 7.1 pursuit 的真值与 LOS 输入
 
 两种输入渠道共用纯追踪加速度律 a=velocity_gain×(speed×u−v_own)。真值版取同步快照；LOS 版取共同滤波视线和当前 PX4 估计速度。旧 velocity_los 已移除，不能再按速度接口运行。
 
@@ -328,8 +328,8 @@ $$
 - 提前角、自身实际速度、加速度峰值和限幅持续时间。
 - 指令与实际响应误差、目标是否离开视场，以及到达后的行为。
 
-具体实现公式可继续阅读[真值 PN：NED 三轴加速度计算详解](../references/2026-10-23-pn-ned-acceleration-walkthrough.md)；纯方位信息与视场约束见[单目纯方位制导分析](monocular_bearing_only_guidance.md)。
+具体实现公式可继续阅读[真值 PN：NED 三轴加速度计算详解](../history/2026-10-23-pn-ned-acceleration-walkthrough.md)；纯方位信息与视场约束见[单目纯方位制导分析](monocular_bearing_only_guidance.md)。
 
 ## 当前实现的五种方法
 
-默认 pn_truth。pursuit_truth 与 pursuit_los 共用速度误差加速度律；pn_truth 与 pn_los 共用可选的 PN 公式：默认旧版固定前向合成与整体限幅，`law=priority_allocation` 时使用侧向优先与接近速度分配。parallel_truth 依赖目标速度前馈，仅保留真值版本。LOS 方法共用独立估计器的滤波视线，pn_los 用观测时刻本机速度点乘视线近似接近速度，不估计距离或目标速度。pursuit_los 阻尼及约束筛选使用当前估计速度。各方法配置独立，比较时须记录解析参数和公共限制。velocity_los 已删除；所有方法均使用加速度执行链路。
+默认 pn。pursuit 的两种输入源共用速度误差加速度律；pn 使用侧向优先与接近速度分配。两者各自通过 truth 布尔值选择输入源。parallel_truth 依赖目标速度前馈，仅保留真值版本。LOS 方法共用独立估计器的滤波视线，pn_los 用观测时刻本机速度点乘视线近似接近速度，不估计距离或目标速度。pursuit 阻尼及约束筛选使用当前估计速度。各方法配置独立，比较时须记录解析参数和公共限制。velocity_los 已删除；所有方法均使用加速度执行链路。

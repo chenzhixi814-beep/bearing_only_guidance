@@ -1,3 +1,5 @@
+> 2026-11-01 归档说明：原始产物已清理，仅保留报告。下文日志片段、命令及产物路径保留为历史记录；所依赖的本地产物已删除，不能据此直接重放或复算。原有结论、数值及验收边界不变。
+
 # 配置生效、算法回归与飞行评价
 
 本项目按三个问题分别验证：当前用户配置是否被消费，算法在已知输入下是否正确，本次飞行评价使用了哪些实际参数。调整合法参数不要求修改算法测试的预期值；输入非法或相互冲突仍应报错。
@@ -27,7 +29,7 @@
 
 ## 算法测试输入
 
-固定输入保存在 [`test/fixtures/algorithm/`](../../bearing_only_guidance_sim/test/fixtures/algorithm/)，通过 [`algorithm_inputs.py`](../../bearing_only_guidance_sim/test/algorithm_inputs.py) 显式加载。它们是可重复的数学场景，不是另一套运行配置，不随用户调参自动同步。
+固定输入保存在 [`test/fixtures/algorithm/`](../../bearing_only_guidance_sim/test/fixtures/algorithm)，通过 [`algorithm_inputs.py`](../../bearing_only_guidance_sim/test/algorithm_inputs.py) 显式加载。它们是可重复的数学场景，不是另一套运行配置，不随用户调参自动同步。
 
 制导公式、模式门控、故障锁存、相机几何、目标轨迹、CAD 聚合和滤波带宽测试使用这些输入或函数内的明确数值。预期结果仍依据解析式、有限差分、独立几何和状态规则；不直接照抄被测函数输出。
 
@@ -65,12 +67,12 @@ colcon test-result --verbose
 python3 -m pytest -q src/bearing_only_guidance/bearing_only_guidance_sim/test/test_configuration_contract.py
 ```
 
-本轮验证记录见[配置与算法测试分离验证](../verification/2026-10-28-configuration-testing.md)。未显式启用的 Gazebo、SITL 和图像渲染验收仍跳过。
+本轮验证记录见[配置与算法测试分离验证](../verification/configuration-testing/2026-10-28-configuration-testing.md)。未显式启用的 Gazebo、SITL 和图像渲染验收仍跳过。
 
 ## 调参 campaign
 
 PN 与加速度反馈的调参协议见 [PN 调参协议](../design/pn_tuning_protocol.md)；冻结的工况、参数网格、损失尺度与判决门限见
-[campaign.json](../verification/2026-10-29-pn-tuning/campaign.json)。原则：
+campaign.json（`../verification/2026-10-29-pn-tuning/campaign.json`；原始产物已清理，仅保留报告）。原则：
 
 - 调参前先冻结场景、接管状态、目标相位、损失口径与分析工具；每次飞行只改一个 YAML 字段。
 - `manual_los_flight.py` 写 `targets.requested.yaml`、`guidance.yaml`、`takeover.json`、`trial.json`、
@@ -80,5 +82,5 @@ PN 与加速度反馈的调参协议见 [PN 调参协议](../design/pn_tuning_pr
   设置运动起点。无释放门时等待目标到达 phase-0 并记录实际相位。
 - 损失为 `0.7*(弦插值脱靶/d_ref)+0.3*(接近时间/t_ref)`；`d_ref/t_ref` 由律 A/B 胜者的 3 次直线重复中位数
   冻结；无 crossing 标记 invalid。`analyze_tuning_campaign.py` 拒绝哈希不一致、配对不足或配置不是单变量的 trial。
-- constraint-on 验证使用前视验证相机 `config/camera_forward_validation.yaml`，默认相机保持 `camera_up.yaml`。
+- constraint-on 验证使用当前实际相机配置 `config/camera_up.yaml`；需要其他安装方向时，从该配置生成实验副本并记录快照。
 - 原始 trial、ULog 和生成模型留在 `experiment_data/`，不提交；只提交 manifest、汇总和日期报告。

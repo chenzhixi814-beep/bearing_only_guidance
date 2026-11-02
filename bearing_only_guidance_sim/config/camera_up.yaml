@@ -11,8 +11,8 @@ video_fov:
   vertical_fov_deg: 90
 # Seeker: observation validity, guidance constraints, and the box drawn on video.
 seeker_fov:
-  horizontal_fov_deg: 30
-  vertical_fov_deg: 20
+  horizontal_fov_deg: 10
+  vertical_fov_deg: 10
 near: 0.1
 far: 1000.0
 position_flu_m: [0.0, 0.0, 0.0]
