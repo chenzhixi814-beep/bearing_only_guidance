@@ -10,7 +10,7 @@
     error = V_des - Vc
     startup = |v_own| < startup_speed and error > 0
     reserve = forward_accel_min if startup else 0
-    forward_desired = min(forward_accel_max, max(reserve, k*max(error, 0)))
+    forward_desired = min(A, max(reserve, k*max(error, 0)))
     lateral_limit = sqrt(max(0, A² - reserve²))
     lateral = lateral_raw * min(1, lateral_limit/|lateral_raw|)  # 零向量保持零
     forward_available = sqrt(max(0, A² - |lateral|²))
@@ -22,9 +22,9 @@
 
 分配前将 u_dot 投影到垂直于 u 的平面，并在诊断记录 `rate_radial`；`|rate_radial| > 1e-3·max(1,|u_dot|)` 视为输入故障，由节点按既有失效路径处理。估计器由同一组角度/角速率构造 u 与 u_dot，解析上正交；投影用于消除浮点残差。
 
-本轮参数：gain=6、closing_speed=30 m/s、closing_speed_gain=1/s、forward_accel_max=15 m/s²、forward_accel_min=2 m/s²、startup_speed=2 m/s，公共 accel_max=30 m/s²。以上字段全部生效。增益、期望速度、误差增益和低速阈值须有限且为正；额度须满足 0≤forward_accel_min≤forward_accel_max≤accel_max。旧 YAML forward_accel 明确报错，需设置新五个字段；旧 CLI/launch 数值覆盖仍拒绝。构造器不再提供固定前向覆盖或 PN 参数元组。
+参数数值只在 `config/guidance.yaml` 维护。增益、期望速度、误差增益和低速阈值须有限且为正；额度须满足 0≤forward_accel_min≤accel_max。`forward_accel_max` 已删除，前向需求使用公共 A；旧字段报错提示迁移。速度门槛不随预留值自动变化。旧 CLI/launch 数值覆盖仍拒绝。
 
-名义分配仅使用软件球形合加速度额度，不建模重力、推力、倾角导致的动态能力边界。起步最低量仅对 nominal 成立，后续开启的视场筛选和 PX4 饱和仍可修改指令或进入保持。关闭 FOV 筛选时仍有执行包络和指令变化限制，纯追踪、平行接近、推力标定与人工 Offboard 门控维持原有语义。closing_speed 控制相对径向速度，不是主机绝对速度限制；speed_max 作用不变。
+名义分配仅使用软件球形合加速度额度，不建模重力、推力、倾角导致的动态能力边界。起步最低量仅对 nominal 成立，后续开启的视场筛选和 PX4 饱和仍可修改指令或进入保持。关闭 FOV 筛选时仍检查公共预算，PI 开启时保留执行包络，纯追踪、平行接近、推力标定与人工 Offboard 门控维持原有语义。closing_speed 控制相对径向速度，不是主机绝对速度限制；speed_max 作用不变。
 
 诊断保持 unsaturated、nominal、selected、executed 四阶段；unsaturated 已包含前向需求上限，不表示未受任何配置约束的需求。PN 从同一次纯函数结果生成这两个阶段，saturation_ratio=null，allocation_limited 表示原始侧向或前向需求是否被额度削减。pn_allocation 包括：
 
@@ -39,3 +39,5 @@
 | allocation_limited | 侧向或前向需求被额度削减 |
 
 其他方法 saturation_ratio 保留整体比例缩放语义。在线诊断 executed 仅表示 ROS 发布确认，不能证明 PX4 空中采用指令或实际运动响应。离线 analyze_static_guidance 使用当前唯一分配公式。旧双律回放工具已删除。
+
+完整计算顺序、发送精度及部署验证见 [公共预算说明](unified_acceleration_budget.md)。

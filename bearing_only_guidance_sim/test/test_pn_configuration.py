@@ -37,3 +37,13 @@ def test_retired_pn_fields_rejected(tmp_path,key,value):
 def test_old_method_names_rejected(name):
     with pytest.raises(ValueError,match='unknown guidance method'):
         Guidance(method=name,limits=fixed_limits(),camera=fixed_camera())
+
+
+@pytest.mark.parametrize('field', ['forward_accel_max', 'command_accel_max'])
+def test_removed_caps_explain_migration(tmp_path, field):
+    c=fixed_limits()
+    section=c['methods']['pn'] if field=='forward_accel_max' else c['acceleration_tracking']
+    section[field]=c['accel_max']
+    p=tmp_path/'config.yaml';p.write_text(yaml.safe_dump(c))
+    with pytest.raises(ValueError, match=field+' was removed; use public accel_max'):
+        load_limits(p)

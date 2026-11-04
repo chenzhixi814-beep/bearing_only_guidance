@@ -66,8 +66,10 @@ def geometry(r, v):
 
 def validate_parameters(config, maximum):
     """校验 PN 参数：正增益/速度，0 <= 前向预留 <= 需求上限 <= 合额度。"""
+    if 'forward_accel_max' in config:
+        raise ValueError('forward_accel_max was removed; use public accel_max')
     positive = ('gain', 'closing_speed', 'closing_speed_gain', 'startup_speed')
-    bounds = ('forward_accel_min', 'forward_accel_max')
+    bounds = ('forward_accel_min',)
     required = set(positive + bounds)
     allowed = required
     if not required <= set(config) or set(config) - allowed:
@@ -78,8 +80,8 @@ def validate_parameters(config, maximum):
                 value <= 0 if name in positive else value < 0):
             raise ValueError(f'methods.pn.{name} has invalid finite bound')
     if not math.isfinite(maximum) or maximum <= 0 or not (
-            config['forward_accel_min'] <= config['forward_accel_max'] <= maximum):
-        raise ValueError('PN requires 0 <= forward_accel_min <= forward_accel_max <= accel_max')
+            0 <= config['forward_accel_min'] <= maximum):
+        raise ValueError('PN requires 0 <= forward_accel_min <= accel_max')
 
 
 def acceleration(geo, own_velocity, config, maximum):
@@ -100,18 +102,18 @@ def acceleration(geo, own_velocity, config, maximum):
             gain：PN 导航系数 N，无量纲，有限正数。
             closing_speed：期望接近速度，m/s，有限正数。
             closing_speed_gain：接近速度误差增益 k，1/s，有限正数。
-            forward_accel_max：前向需求上限，m/s²。
+            前向需求上限使用公共 maximum，m/s²。
             forward_accel_min：起步条件成立时的最低前向预留，m/s²。
             startup_speed：判定主机低速的速度模长阈值，m/s，有限正数。
         maximum：公共 accel_max，即合加速度球形额度 A，m/s²，
-            有限正数。要求 0<=forward_accel_min<=forward_accel_max<=A。
+            有限正数。要求 0<=forward_accel_min<=A。
 
     返回：
         (command, unsaturated, diagnostic)：
         command：已分配的名义加速度 (a_N, a_E, a_D)，m/s²。
             不叠加重力；不是 PX4 最终执行量，后续视场筛选仍可修改它。
         unsaturated：原始侧向需求 + 前向需求*u，m/s²。
-            “未分配”仅指尚未按 A 分配；前向需求已受 forward_accel_max
+            “未分配”仅指尚未按 A 分配；前向需求已受公共 maximum
             约束，不能理解为没有经过任何上限的原始速度误差输出。
         diagnostic：可还原本次分配的字典。速度/误差单位为 m/s；
             lateral_* 向量和额度、forward_* 标量单位均为 m/s²。
@@ -166,7 +168,7 @@ def acceleration(geo, own_velocity, config, maximum):
 
     # k 的单位为 1/s，乘速度误差后得到 m/s²。起步时需求不低于预留；
     # max(error,0) 防止主动负向制动，外层 min 则限制前向需求的最大值。
-    desired = min(config['forward_accel_max'],
+    desired = min(maximum,
                   max(reserve, config['closing_speed_gain'] * max(error, 0.)))
 
     # 侧向是“垂直 LOS”，不等于仅水平转向；可能包含 NED 的竖直分量。

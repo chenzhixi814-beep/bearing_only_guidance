@@ -23,9 +23,9 @@ def observation(snapshot, tracked_target="target_point", camera=None):
     msg.valid = False
     msg.status = BearingObservation.NOT_IMPLEMENTED
     try:
-        if not snapshot.x500_valid or not getattr(snapshot, tracked_target + '_valid'):
-            raise ValueError('missing or invalid x500 / ' + tracked_target)
-        source = snapshot.x500.pose
+        if not snapshot.custom_drone_valid or not getattr(snapshot, tracked_target + '_valid'):
+            raise ValueError('missing or invalid custom_drone / ' + tracked_target)
+        source = snapshot.custom_drone.pose
         target = getattr(snapshot, tracked_target).pose.position
         relative = tuple(getattr(target, a)-getattr(source.position, a) for a in 'xyz')
         q = source.orientation

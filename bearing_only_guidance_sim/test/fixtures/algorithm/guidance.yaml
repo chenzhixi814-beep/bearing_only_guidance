@@ -16,7 +16,6 @@ methods:
     gain: 3.0
     closing_speed: 30.0
     closing_speed_gain: 1.0
-    forward_accel_max: 15.0
     forward_accel_min: 2.0
     startup_speed: 2.0
 accel_max: 60.0
@@ -32,4 +31,3 @@ acceleration_tracking:
   feedback_cutoff_hz: 2.0
   correction_max: 20.0
   integral_max: 20.0
-  command_accel_max: 30.0

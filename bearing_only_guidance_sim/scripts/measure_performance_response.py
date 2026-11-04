@@ -178,7 +178,7 @@ def main():
                 active = True; spin(2); command(176, param1=1, param2=6)
                 wait(lambda: latest['mode'].flag_control_offboard_enabled, 8)
             report['phase'] = 'hover'
-            hover_z = latest['truth'].x500.pose.position.z
+            hover_z = latest['truth'].custom_drone.pose.position.z
             start = node.get_clock().now().nanoseconds
             wait(lambda: node.get_clock().now().nanoseconds-start >= args.offboard_hold_seconds*1e9,
                  max(15., args.offboard_hold_seconds*4))
@@ -187,7 +187,7 @@ def main():
             report['mapping_at_hover'] = mapping
             if mapping != int(not latest['mode'].flag_control_offboard_enabled):
                 raise RuntimeError('hover mapping does not match actual mode')
-            truth = latest['truth'].x500
+            truth = latest['truth'].custom_drone
             report['hover_drift_m'] = truth.pose.position.z-hover_z
             report['hover_vertical_speed_m_s'] = truth.twist.linear.z
             if abs(report['hover_drift_m']) > 2 or abs(truth.twist.linear.z) > .5:
@@ -208,7 +208,7 @@ def main():
                         actual_yaw_rad=actual_yaw, final_error_deg=math.degrees(error)))
                     if abs(error) > math.radians(3):
                         raise RuntimeError('yaw tracking error exceeds 3 deg after 3 s')
-                    if abs(latest['truth'].x500.pose.position.z-hover_z) > 2:
+                    if abs(latest['truth'].custom_drone.pose.position.z-hover_z) > 2:
                         raise RuntimeError('height drift during yaw probe')
             else:
                 report['phase'] = 'step'

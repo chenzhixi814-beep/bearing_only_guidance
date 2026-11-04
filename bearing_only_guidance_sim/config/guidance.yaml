@@ -14,12 +14,11 @@ methods:
   pn:
     truth: true  # true: synchronous truth; false: LOS estimator and observation-time own velocity
     gain: 6.0  # PN navigation coefficient, dimensionless
-    closing_speed: 60.0  # desired closing speed, m/s; LOS source uses a surrogate
+    closing_speed: 100.0  # desired closing speed, m/s; LOS source uses a surrogate
     closing_speed_gain: 3.0  # closing-speed error gain, 1/s
-    forward_accel_max: 100.0  # forward demand cap, m/s^2
-    forward_accel_min: 2.0  # minimum reserve only at low-speed startup, m/s^2
+    forward_accel_min: 5.0  # minimum reserve only at low-speed startup, m/s^2
     startup_speed: 2.0  # own-speed norm threshold for startup reserve, m/s
-accel_max: 100.0
+accel_max: 60.0  # NED command norm budget, m/s^2, excluding gravity; nominal and final
 acceleration_decoupled: false
 align_yaw_to_target: true  # false: latch PX4 heading on armed Offboard entry
 jerk_max: 50.0  # legacy m/s^3 field; unused by FOV-only command path
@@ -33,4 +32,3 @@ acceleration_tracking:
   feedback_cutoff_hz: 2.0  # IMU acceleration low-pass cutoff, Hz
   correction_max: 20.0
   integral_max: 20.0
-  command_accel_max: 100.0  # final acceleration cap, m/s^2; must cover accel_max when PI enabled

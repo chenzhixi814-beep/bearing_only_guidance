@@ -23,7 +23,6 @@ methods:
     gain: 6.0
     closing_speed: 30.0
     closing_speed_gain: 1.0
-    forward_accel_max: 15.0
     forward_accel_min: 2.0
     startup_speed: 2.0
 ```

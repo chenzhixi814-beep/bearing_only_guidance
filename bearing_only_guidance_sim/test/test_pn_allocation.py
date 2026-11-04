@@ -12,13 +12,13 @@ from static_constraints import nominal
 
 A = 30.
 CONFIG = dict(gain=6., closing_speed=30., closing_speed_gain=1.,
-              forward_accel_min=2., forward_accel_max=15., startup_speed=2.)
+              forward_accel_min=2., startup_speed=2.)
 ALLOCATED = dict(CONFIG)
 
 
 def diagnostic(**updates):
     base = dict(gain=6., closing_speed=30., closing_speed_gain=1.,
-                forward_accel_min=2., forward_accel_max=15., startup_speed=2.)
+                forward_accel_min=2., startup_speed=2.)
     base.update(updates)
     return base
 
@@ -26,9 +26,9 @@ def diagnostic(**updates):
 def test_lateral_priority_retains_lateral_and_fills_forward():
     geo = geometry((10, 0, 0), (-5, 4, 0))
     command, _, d = acceleration(geo, (5., -4., 0.), ALLOCATED, A)
-    assert d['forward_desired'] == pytest.approx(15.)
+    assert d['forward_desired'] == pytest.approx(25.)
     assert math.hypot(*d['lateral_allocated']) == pytest.approx(12.)
-    assert d['forward_allocated'] == pytest.approx(15.)
+    assert d['forward_allocated'] == pytest.approx(25.)
     assert math.hypot(*command) <= A + 1e-9
     # The lateral request is not scaled by the forward request.
     assert d['lateral_allocated'] == pytest.approx(d['lateral_raw'])
@@ -117,3 +117,22 @@ def test_guidance_node_reports_allocated_law():
     assert d['saturation_ratio'] is None
     g.published(sp)
     assert json.loads(json.dumps(d, allow_nan=False))['executed'] is not None
+
+
+@pytest.mark.parametrize('reserve', [0., 2., A])
+@pytest.mark.parametrize('speed', [0., 1.999, 2., 2.001])
+@pytest.mark.parametrize('closing', [0., 5., 30., 40.])
+def test_public_budget_startup_boundaries(reserve, speed, closing):
+    config = diagnostic(forward_accel_min=reserve)
+    geo = ((1., 0., 0.), (0., 100., 0.), closing, (0., 0., 0., 0., True))
+    command, _, d = acceleration(geo, (0., speed, 0.), config, A)
+    assert math.hypot(*command) <= A+1e-7
+    startup = speed < 2. and closing < 30.
+    assert d['startup_reserve_enabled'] == startup
+    if startup:
+        assert command[0] >= reserve-1e-7
+    # Independent legacy allocation with old forward cap equal to public A.
+    floor = reserve if startup else 0.
+    lateral = min(6.*max(closing, 0.)*100., math.sqrt(A*A-floor*floor))
+    forward = min(A, max(floor, max(30.-closing, 0.)), math.sqrt(max(0., A*A-lateral*lateral)))
+    assert command == pytest.approx((forward, lateral, 0.))

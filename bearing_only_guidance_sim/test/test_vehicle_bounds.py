@@ -32,9 +32,9 @@ def report():
     }
 
 
-def guidance(accel=30., command=30., integral=20., correction=20.):
+def guidance(accel=30., integral=20., correction=20.):
     return {'accel_max': accel, 'acceleration_tracking': {
-        'command_accel_max': command, 'integral_max': integral,
+        'integral_max': integral,
         'correction_max': correction}}
 
 
@@ -56,7 +56,7 @@ def test_derived_bounds():
 
 def test_bound_warnings():
     result = bounds(yaml.safe_load(AIRFRAME.read_text()), report(),
-                    guidance(accel=60., command=60.))
+                    guidance(accel=60.))
     assert any('horizontal' in warning for warning in result['warnings'])
     assert any('upward' in warning for warning in result['warnings'])
 

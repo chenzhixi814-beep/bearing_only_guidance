@@ -104,7 +104,6 @@ def bounds(airframe, report, guidance=None):
         derived['accel_max_horizontal_thrust'] = _thrust_for_horizontal(accel_max, hover)
         derived['accel_max_up_thrust'] = (G+accel_max)*hover/G
         derived['accel_max_m_s2'] = accel_max
-        derived['command_accel_max_m_s2'] = tracking['command_accel_max']
     warnings = []
     if guidance is not None:
         accel_max = float(guidance['accel_max'])
@@ -113,10 +112,6 @@ def bounds(airframe, report, guidance=None):
             warnings.append('accel_max exceeds the horizontal thrust bound')
         if accel_max > a_up:
             warnings.append('accel_max exceeds the upward thrust bound')
-        if tracking['command_accel_max'] > a_xy:
-            warnings.append('command_accel_max exceeds the horizontal thrust bound')
-        if tracking['command_accel_max'] < accel_max:
-            warnings.append('command_accel_max is below accel_max')
         if tracking['integral_max'] >= tracking['correction_max']:
             warnings.append('integral_max is equal to or above correction_max')
     return dict(model='calibrated airframe; static bounds ignore attitude/motor transients',

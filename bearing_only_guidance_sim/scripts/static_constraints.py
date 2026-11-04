@@ -1,4 +1,4 @@
-"""Nominal NED guidance and static FOV-only acceleration selection.
+"""Nominal NED guidance and static FOV and acceleration-budget selection.
 
 Commands are (a_N, a_E, a_D, heading), m/s² and rad. Heading is fixed
 by the caller. Geometry is optical-origin unit LOS, or COM-relative NED
@@ -20,7 +20,17 @@ from guidance_math import camera_axes
 # 名义制导周期，仿真秒；定时器和墙钟求解预算共用。
 GUIDANCE_PERIOD_S = 0.02
 
-# 标准重力加速度，m/s²；与所对照 PX4 映射中的重力常数一致。
+# Absolute residual tolerance (m/s² for the acceleration margin).
+COMMAND_TOLERANCE = 1e-7
+
+
+def acceleration_within_budget(acceleration, maximum):
+    a = np.asarray(acceleration, dtype=float)
+    return bool(a.shape == (3,) and np.isfinite(a).all()
+                and float(np.linalg.norm(a)) <= maximum + COMMAND_TOLERANCE)
+
+
+# 标准重力加速度，m/s²；与 PX4 映射一致。
 G = 9.80665
 
 
@@ -94,8 +104,6 @@ def load_limits(path=None, vehicle=None):
         raise ValueError(f'unknown guidance fields: {sorted(set(config)-allowed)}')
     from acceleration_tracking import validate_config
     validate_config(config.get('acceleration_tracking'))
-    if config['acceleration_tracking']['enabled'] and config['acceleration_tracking']['command_accel_max'] < config['accel_max']:
-        raise ValueError('command_accel_max must cover accel_max')
     methods = config.get('methods', {})
     if not isinstance(methods, dict):
         raise ValueError('methods must be a mapping')
@@ -233,13 +241,33 @@ class Selection:
 
 
 class StaticSelector:
-    """Static FOV-only acceleration selector; heading is an immutable input.
+    """Static FOV and acceleration-budget selector; heading is an immutable input.
 
     Execution history is transport telemetry only and never enters selection.
-    Residuals are normalized pinhole inequalities, with tolerance 1e-7.
+    Residuals are pinhole inequalities and an m/s² norm margin, tolerance 1e-7.
     No flight capability or attitude transition feasibility is asserted.
     """
     def __init__(self, camera, limits, mode='off', *, position_input=False):
+        """初始化静态筛选器；返回 None。
+
+        输入：
+            camera：相机模型对象；tilt 为安装角（rad）；width/height 为
+                图像宽高、mx/my 为边界收缩量、fx/fy 为焦距（均为 px）；
+                lever_frd 为质心到光学原点的机体 FRD 杆臂（m）。
+                保存该对象引用，安装角对应的相机轴仅在此处计算一次。
+            limits：已校验的配置 dict；浅拷贝保存。使用 accel_max
+                （m/s²）、acceleration_decoupled（bool）、hover_thrust
+                （归一化标量）、solver_budget_ratio（周期预算比例）和
+                solver_maxiter（最大迭代次数）。
+            mode：'off' 旁路约束，或 'static_filter' 检查并修正加速度。
+            position_input：bool，仅关键字参数；决定后续 sight 的语义。
+                False：光学原点指向目标的 NED 单位视线，无量纲。
+                True：质心指向目标的 NED 相对位置（m），计算时扣除杆臂。
+
+        状态：初始化相机轴矩阵 axes，并将执行记录 previous 置为 None。
+        异常：未知 mode 或非有限相机安装角抛 ValueError；不在此完整
+            校验相机和配置，调用方负责提供有效模型及 load_limits() 结果。
+        """
         if mode not in ('off', 'static_filter'):
             raise ValueError('unknown constraint mode')
         self.camera, self.limits, self.mode = camera, dict(limits), mode
@@ -248,13 +276,45 @@ class StaticSelector:
         self.previous = None
 
     def reset(self):
+        """清空执行记录 previous；无显式输入，返回 None。
+
+        不改变相机、配置或模式；执行记录本身不参与筛选计算。
+        """
         self.previous = None
 
     def record_execution(self, command):
-        """Record published telemetry, never a seed, penalty or fallback."""
+        """记录已发布指令；返回 None，不执行发布。
+
+        输入 command：可转换为浮点数组的 (a_N, a_E, a_D, heading)，
+            单位 (m/s², m/s², m/s², rad)，加速度为 NED，航向北零东正。
+        状态：将独立的 numpy.ndarray 副本保存为 previous；本方法不
+            校验形状、有限性或可行性，转换失败的异常直接向调用方传播。
+            该记录仅供遥测，不作为优化初值、惩罚项或失败回退指令。
+        """
         self.previous = np.asarray(command, dtype=float).copy()
 
     def constraints(self, command, sight, velocity=None, dt=GUIDANCE_PERIOD_S):
+        """计算一个指令的静态约束余量，返回 dict[str, float]。
+
+        输入：
+            command：形状 (4,) 的有限浮点序列 (a_N,a_E,a_D,heading)，
+                单位 (m/s²,m/s²,m/s²,rad)；NED 加速度不额外叠加重力，
+                航向北为 0、东为 +π/2。
+            sight：形状 (3,) 的有限 NED 向量；position_input=False 时
+                为光学原点视线，模长须在 1±1e-6；True 时为质心相对
+                位置（m），转换到候选机体系后扣除相机杆臂。
+            velocity：兼容参数，约定为 NED 速度（m/s）；不读取或校验。
+            dt：兼容参数，约定为时间步长（s）；不读取或校验。
+
+        输出各项非负表示满足相应不等式：
+            accel_budget：accel_max - |a|，单位 m/s²。
+            depth：归一化视线的相机前向分量减 1e-6，无量纲。
+            left/right/top/bottom：收缩后针孔视场四边的余量，无量纲，
+                不是像素距离或角度；基于候选加速度映射出的期望姿态。
+        不修改对象状态，也不预测下一时刻的位置或姿态过渡。
+        异常：指令/几何无效、目标与光学原点重合或姿态映射退化时抛
+            ValueError；类型转换、配置字段等其他错误可能直接传播。
+        """
         c = np.asarray(command, dtype=float)
         sight = np.asarray(sight, dtype=float)
         if (c.shape != (4,) or sight.shape != (3,)
@@ -271,26 +331,70 @@ class StaticSelector:
         depth, up, right = self.axes @ (body / norm)
         hx = (self.camera.width/2-self.camera.mx)/self.camera.fx
         hy = (self.camera.height/2-self.camera.my)/self.camera.fy
-        return dict(depth=depth-1e-6, left=hx*depth+right,
+        return dict(accel_budget=self.limits['accel_max']-float(np.linalg.norm(c[:3])), depth=depth-1e-6, left=hx*depth+right,
                     right=hx*depth-right, top=hy*depth-up, bottom=hy*depth+up)
 
-    def verify(self, command, sight, velocity=None, dt=GUIDANCE_PERIOD_S):
+    def verify(self, command, sight, velocity=None, dt=GUIDANCE_PERIOD_S,
+               *, check_accel_budget=True):
+        """复核指令，返回 (ok, checks)，不修改对象状态。
+
+        输入 command/sight：类型、形状、单位和参考点同 constraints()。
+            velocity/dt：保留的兼容参数，不读取、校验或转交。
+            check_accel_budget：bool，仅关键字参数；False 时从余量中
+                删除 accel_budget，仅复核静态视场及映射有效性。
+        输出：
+            ok：bool；保留的所有余量均有限且 >= -COMMAND_TOLERANCE
+                时为 True，不代表满足推力、倾角或动态飞行能力限制。
+            checks：constraints() 的余量字典；捕获 ValueError、
+                FloatingPointError 或 OverflowError 时为 {'invalid': -1.}，
+                此时 ok=False。其他异常（如 TypeError/KeyError）仍传播。
+        """
         try:
             checks = self.constraints(command, sight)
-            return all(math.isfinite(v) and v >= -1e-7 for v in checks.values()), checks
+            if not check_accel_budget:
+                checks.pop('accel_budget')
+            return all(math.isfinite(v) and v >= -COMMAND_TOLERANCE for v in checks.values()), checks
         except (ValueError, FloatingPointError, OverflowError):
             return False, {'invalid': -1.}
 
     def select(self, nominal_command, sight, velocity=None, dt=GUIDANCE_PERIOD_S,
                deadline=None):
-        """Minimize 0.5*|a-a_nominal|² over three accelerations only.
+        """选择名义指令或最接近它的静态可行指令，返回 Selection。
 
-        Mapping singularities are domain errors, not proof of an empty FOV
-        feasible set. A timely independently feasible SLSQP candidate is usable
-        even without convergence; only a local optimum is ever claimed.
-        Budget checks are cooperative wall-clock checks, not a hard interrupt.
-        velocity and dt remain compatibility inputs and have no effect on
-        the FOV problem after input validation; heading is always fixed.
+        输入：
+            nominal_command：形状 (4,) 的有限序列 (a_N,a_E,a_D,heading)，
+                单位 (m/s²,m/s²,m/s²,rad)，坐标及航向约定同 constraints()。
+                优化仅改变前三项，始终固定输入航向。
+            sight：形状 (3,) 的 NED 视线/相对位置，语义同 constraints()。
+            velocity：None 或形状 (3,) 的有限 NED 速度（m/s）；只校验，
+                不参与静态筛选、预测、优化初值或目标函数。
+            dt：有限正时间步长（s），只校验；不改变求解预算。
+            deadline：None 或 time.perf_counter() 同一时基的绝对墙钟
+                截止时刻（s），不是持续时间或仿真时间。实际截止取它与
+                start + solver_budget_ratio * GUIDANCE_PERIOD_S 的较早值。
+
+        输出 Selection 字段：
+            command：选用的四元素 tuple；输入/映射无效、超时或没有
+                找到可行候选时为 None。off 模式仍先验证输入及映射，
+                验证通过后直接返回名义指令，不要求约束余量通过。
+            candidate：static_filter 成功时与 command 相同；失败时为
+                None。当前 off 实现也填入名义指令，不能据此判断可行性。
+            reason：旁路、名义可行、修正成功、未收敛但可行或失败原因。
+            feasible：static_filter 下是否找到通过复核的指令；off 为 None。
+            corrected：是否存在候选且加速度相对名义值的差异超过 1e-7。
+            elapsed_ms：本次检查和求解的墙钟耗时，ms。
+            checks：当前保留的余量；可能属于名义指令或最后复核候选，
+                失败时不能将其理解为已发布指令的余量。
+            nominal_feasible：名义指令检查是否通过；off 为 None，输入
+                无效为 False。进入优化后的返回路径当前使用默认 False。
+            nominal_checks：名义指令余量；输入/映射无效时为空字典。
+            solver_converged：SLSQP 返回的 success（bool）；未获得
+                求解结果时为 None。可行候选不要求求解器报告收敛。
+
+        求解最小化 0.5*|a-a_nominal|²，仅声称局部结果；超时检查是协作式
+        墙钟检查，不是硬中断。失败不证明可行域为空，也不回退到 previous。
+        不修改执行记录、不发布指令；常见输入及数值错误转为失败结果，
+        不保证捕获所有类型/配置错误。仅检查静态 FOV 和加速度模长预算。
         """
         start = time.perf_counter()
         end = start + self.limits['solver_budget_ratio']*GUIDANCE_PERIOD_S
@@ -299,6 +403,9 @@ class StaticSelector:
         checks, nominal_checks = {}, {}
         converged = None
         def finish(candidate, reason, nominal_ok=False):
+            """输入四元素候选或 None、原因字符串、名义可行标志；返回
+            Selection，并读取当前余量、收敛标志和起始时间生成诊断字段。
+            """
             result = Selection(None if candidate is None else tuple(candidate), reason,
                 candidate is not None, candidate is not None and
                 not np.allclose(candidate[:3], command[:3], atol=1e-7, rtol=0),
@@ -322,20 +429,30 @@ class StaticSelector:
             result = finish(command, 'constraints bypassed')
             result.feasible = result.nominal_feasible = None
             return result
-        valid = all(math.isfinite(v) and v >= -1e-7 for v in checks.values())
+        valid = all(math.isfinite(v) and v >= -COMMAND_TOLERANCE for v in checks.values())
         if time.perf_counter() >= end:
             return finish(None, 'solver deadline', valid)
         if valid:
             return finish(command, 'nominal', True)
         def full(x):
+            """输入形状 (3,) 的 NED 加速度（m/s²），返回形状 (4,) 数组，
+            末项追加本次名义指令的固定航向（rad）。
+            """
             return np.r_[x, command[3]]
         def budget():
+            """无输入；截止前返回 None，达到墙钟截止时刻抛 TimeoutError。"""
             if time.perf_counter() >= end:
                 raise TimeoutError('solver deadline')
         def residual(x):
+            """输入三轴加速度（m/s²），返回形状 (6,) 的约束余量数组，
+            顺序为 accel_budget/depth/left/right/top/bottom；先检查预算。
+            """
             budget()
             return np.array(list(self.constraints(full(x), sight).values()))
         def objective(x):
+            """输入三轴加速度（m/s²），返回相对名义加速度的半平方距离
+            float，单位 m²/s⁴；先检查墙钟预算，超时异常向求解流程传播。
+            """
             budget()
             delta = x-command[:3]
             return .5*float(delta@delta)

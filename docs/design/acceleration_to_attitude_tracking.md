@@ -153,7 +153,7 @@ IMU点、link原点、base_link惯性质心和整机质心也应区分。刚体�
 ## 6. 如何用日志定位，而不是盲目调参
 
 1. 先检查 `/sim/guidance/status` 和 constraints 诊断的 `state`、`executed`，确认 tracking、实际发布及 armed/Offboard。预览不能替代 `/fmu/in/trajectory_setpoint` 或 PX4 ULog 的接收证据。
-2. 在同一仿真时间轴比较真正发布的 NED 指令与 `/sim/truth/x500_0/acceleration_ned`，同时记录速度；不要用 IMU代替。先看原始同刻误差，再估计延迟，避免只移动曲线掩盖真实延迟。
+2. 在同一仿真时间轴比较真正发布的 NED 指令与 `/sim/truth/custom_drone_0/acceleration_ned`，同时记录速度；不要用 IMU代替。先看原始同刻误差，再估计延迟，避免只移动曲线掩盖真实延迟。
 3. 通过 PX4 ULog 的 trajectory_setpoint、vehicle_local_position_setpoint（acceleration/thrust）、vehicle_attitude_setpoint（q_d/thrust_body）、vehicle_attitude、vehicle_rates_setpoint、vehicle_angular_velocity、控制分配状态和 actuator_motors 分层检查。是否经 DDS 导出取决于当前配置，不能假定都有 `/fmu/out` 话题。
 4. 对持续稳态偏差，计算残差 `a_actual−a_c+(c/m)||v||v`。若明显缩小，说明阻力解释了主要部分；剩余再比较实际推力轴和期望推力轴，随后查幅值、饱和、时间和参考点。
 5. 若要飞行验证，保留相同算法、目标、初始状态、参数快照，以低速小阶跃开始，一次只变一组明确耦合参数。报告仿真时间延迟、稳态三轴误差、饱和比例；制导评价另记录首次接近最短距离、失视、倾角/推力饱和。墙钟时间单独记录。

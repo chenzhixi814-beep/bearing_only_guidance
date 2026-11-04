@@ -14,7 +14,7 @@ def feed(g, t, offboard=False, armed=True):
     mode.flag_armed = armed
     mode.flag_control_offboard_enabled = offboard
     g.control_mode(mode)
-    if g.method.endswith("_truth"):
+    if g.uses_truth:
         from px4_msgs.msg import VehicleLocalPosition
         local=VehicleLocalPosition(); local.timestamp_sample=t//1000
         local.xy_valid=local.z_valid=True; local.z=-10.
@@ -22,8 +22,8 @@ def feed(g, t, offboard=False, armed=True):
     s = TruthSnapshot()
     s.run_id = 'test'
     s.header.stamp.sec, s.header.stamp.nanosec = divmod(t, 10**9)
-    s.x500_valid = s.target_point_valid = True
-    s.x500.pose.orientation.w = 1.
+    s.custom_drone_valid = s.target_point_valid = True
+    s.custom_drone.pose.orientation.w = 1.
     for a, p, v in zip('xyz', (100., 20., -10.), (-8., 3., 1.)):
         setattr(s.target_point.pose.position, a, p)
         setattr(s.target_point.twist.linear, a, v)
@@ -93,9 +93,9 @@ def test_selected_invalid_and_unselected_ignored(target, invalid):
 def test_moving_target_relative_velocity_and_common_translation():
     g = Guidance(method='pn_truth', tracked_target='target_drone')
     s = feed(g, 10**9)
-    s.x500.twist.linear.x = 10.
-    s.x500.twist.linear.y = 0.
-    s.x500.twist.linear.z = 0.
+    s.custom_drone.twist.linear.x = 10.
+    s.custom_drone.twist.linear.y = 0.
+    s.custom_drone.twist.linear.z = 0.
     for target_velocity in ((0., 0., 0.), (2., 4., -1.)):
         for a, v in zip('xyz', target_velocity):
             setattr(s.target_drone.twist.linear, a, v)
@@ -111,7 +111,7 @@ def test_moving_target_relative_velocity_and_common_translation():
             stationary_rates = rates
     assert rates != pytest.approx(stationary_rates)
     for a, shift in zip('xyz', (30., -7., 4.)):
-        for state in (s.x500, s.target_drone):
+        for state in (s.custom_drone, s.target_drone):
             setattr(state.twist.linear, a, getattr(state.twist.linear, a) + shift)
     g.truth(s); g.tick(10**9)
     assert (g.diagnostic.azimuth_rate, g.diagnostic.elevation_rate) == pytest.approx(rates)

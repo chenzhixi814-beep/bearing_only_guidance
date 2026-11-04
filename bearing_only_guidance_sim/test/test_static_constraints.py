@@ -90,7 +90,7 @@ def test_mapping_matches_px4_unsaturated_analytic():
 
 def test_nominal_formulas_and_vertical():
     geo=geometry((0,0,-20),(0,0,0))
-    own=np.array([1,2,3]); target=np.array([2,1,0]); params=dict(gain=3, closing_speed=2, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2)
+    own=np.array([1,2,3]); target=np.array([2,1,0]); params=dict(gain=3, closing_speed=2, closing_speed_gain=1, forward_accel_min=0, startup_speed=2)
     assert nominal('pursuit',geo,own,target,10,2,100,params)==pytest.approx((-2,-4,-26))
     assert nominal('parallel_truth',geo,own,target,10,2,100,params)==pytest.approx((2,-2,-26))
     assert nominal('pn',geo,own,target,10,2,100,params)==pytest.approx((0,0,-2))
@@ -172,7 +172,7 @@ def test_unarmed_preview_and_acceleration_only_gate(method,mode):
 def test_seeker_reports_margin_and_backside():
     camera=wide_camera()
     from bearing_only_guidance_msgs.msg import TruthSnapshot
-    s=TruthSnapshot(); s.x500_valid=s.target_point_valid=True; s.x500.pose.orientation.w=1.
+    s=TruthSnapshot(); s.custom_drone_valid=s.target_point_valid=True; s.custom_drone.pose.orientation.w=1.
     axes=np.array(camera_axes(camera.tilt))
     for c,valid,reason in [((1,0,0),True,'VALID'), ((1,0,.95),True,'MARGIN_VIOLATION'),
                            ((1,0,1.1),False,'OUTSIDE_IMAGE'), ((-1,0,0),False,'BEHIND_CAMERA')]:
@@ -199,11 +199,11 @@ def test_only_fov_residuals_and_history_independence():
     sight=np.array([1.,0,-1]);sight/=np.linalg.norm(sight)
     baseline=selector.select((1,0,0,.1),sight,(300,0,0))
     selector.previous=np.array([100.,-100,50,3.])
-    for key in ('accel_max','speed_max','tilt_max_deg','thrust_max','jerk_max','yaw_rate_max'):
+    for key in ('speed_max','tilt_max_deg','thrust_max','jerk_max','yaw_rate_max'):
         selector.limits[key]=1e-9
     result=selector.select((1,0,0,.1),sight,(-300,0,0))
     assert result.command == baseline.command
-    assert set(result.checks)=={'depth','left','right','top','bottom'}
+    assert set(result.checks)=={'accel_budget','depth','left','right','top','bottom'}
 
 
 def test_truth_state_future_deferral_is_synchronous_and_unarmed_offboard():
@@ -242,7 +242,7 @@ def test_tracking_hold_resume_fixed_px4_position(method):
         t += 20_000_000
         truth = feed(g, t, offboard, r=r, v=(2.,0.,0.))
         if attitude:
-            truth.x500.pose.orientation.w, truth.x500.pose.orientation.x, truth.x500.pose.orientation.y, truth.x500.pose.orientation.z = attitude
+            truth.custom_drone.pose.orientation.w, truth.custom_drone.pose.orientation.x, truth.custom_drone.pose.orientation.y, truth.custom_drone.pose.orientation.z = attitude
             g.truth(truth)
         local = VehicleLocalPosition(); local.timestamp_sample=t//1000
         local.xy_valid=local.z_valid=True
@@ -328,7 +328,7 @@ def test_next_speed_envelope_and_preview_not_execution():
     selector=StaticSelector(wide_camera(),limits,'off')
     sight=np.array([1.,0,-1.]);sight/=np.linalg.norm(sight)
     checks=selector.constraints((0,1,0,0),sight,(30,0,0),.1)
-    assert set(checks)=={'depth','left','right','top','bottom'}
+    assert set(checks)=={'accel_budget','depth','left','right','top','bottom'}
     selector.select((0,0,0,0),sight,(0,0,0))
     assert selector.previous is None
 
@@ -411,7 +411,7 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
     import static_constraints as module
     limits=load_limits(); limits['accel_max']=20.
     limits['methods']['pn']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
-        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.)
+        forward_accel_min=2.,startup_speed=2.)
     limits['methods']['pursuit'] = dict(truth=True, speed=1., velocity_gain=1.)
     limits['methods']['parallel_truth'] = dict(closing_speed=1., velocity_gain=1.)
     g=Guidance(camera=wide_camera(), method=method,limits=limits)
@@ -441,7 +441,7 @@ def test_disabled_constraints_bypass_all_checks_and_preserve_execution(method, m
             vc=-np.dot(u,relative)
             lateral=cfg['gain']*max(0.,vc)*du
             reserve=cfg['forward_accel_min'] if np.linalg.norm(own)<cfg['startup_speed'] and vc<cfg['closing_speed'] else 0.
-            forward=min(cfg['forward_accel_max'],max(reserve,cfg['closing_speed_gain']*max(cfg['closing_speed']-vc,0.)))
+            forward=min(limits['accel_max'],max(reserve,cfg['closing_speed_gain']*max(cfg['closing_speed']-vc,0.)))
             raw=lateral+forward*u
             lateral=lateral*min(1.,math.sqrt(limits['accel_max']**2-reserve**2)/max(np.linalg.norm(lateral),1e-12))
             allocated=lateral+min(forward,math.sqrt(max(0.,limits['accel_max']**2-np.linalg.norm(lateral)**2)))*u
@@ -500,7 +500,7 @@ def test_switch_preserves_input_faults_and_manual_lifecycle(enabled, method, fau
     else:
         truth=feed(g,1_120_000_000,True,r=(10.,0.,-10.))
         if fault=='invalid_truth':
-            truth.x500_valid=False;g.truth(truth)
+            truth.custom_drone_valid=False;g.truth(truth)
         else:
             local=g.local;local.xy_valid=False;g.position(local)
         result=tick(g,1_120_000_000)
@@ -560,7 +560,7 @@ def test_analytic_nearest_acceleration_and_known_candidate(decoupled):
     assert np.dot(result.command[:3],result.command[:3]) <= np.dot(analytic,analytic)+1e-5
     assert result.command[3]==0.
     selector.record_execution((1e5,-1e5,1e5,2.))
-    for key in ('accel_max','speed_max','tilt_max_deg','thrust_min','thrust_max','jerk_max','yaw_rate_max'):
+    for key in ('speed_max','tilt_max_deg','thrust_min','thrust_max','jerk_max','yaw_rate_max'):
         selector.limits[key]=1e-9
     repeated=selector.select((0.,0.,0.,0.),sight,(1e5,0.,0.))
     assert repeated.feasible, repeated
@@ -604,8 +604,8 @@ def test_truth_actual_loss_can_publish_fov_feasible_command(method):
     g=Guidance(camera=wide_camera(),method=method,limits=limits)
     snapshot=feed(g,10**9,True,r=(10.,0.,-10.))
     # Actual camera points away; desired attitude can still see the same target.
-    snapshot.x500.pose.orientation.w=0.
-    snapshot.x500.pose.orientation.y=1.
+    snapshot.custom_drone.pose.orientation.w=0.
+    snapshot.custom_drone.pose.orientation.y=1.
     g.truth(snapshot)
     status,hb,sp,_=tick(g,10**9)
     assert g.constraint_diagnostic['actual_loss']
@@ -613,3 +613,30 @@ def test_truth_actual_loss_can_publish_fov_feasible_command(method):
     assert status.state=='tracking' and hb.acceleration and sp is not None
     assert g.constraint_diagnostic['final_validation']
     assert all(v>=-1e-7 for v in g.constraint_diagnostic['residuals'].values())
+
+
+@pytest.mark.parametrize('budget, feasible', [(3., True), (.1, False)])
+def test_fov_and_public_sphere_intersection(budget, feasible):
+    config=wide_camera().config;config['tilt_deg']=90.
+    camera=CameraModel(config)
+    limits=load_limits();limits.update(accel_max=budget,solver_budget_ratio=1.)
+    selector=StaticSelector(camera,limits,'static_filter')
+    angle=math.atan((camera.height/2-camera.my)/camera.fy)+.2
+    sight=(math.cos(angle),0.,-math.sin(angle))
+    assert not selector.verify((0.,0.,0.,0.),sight)[0]
+    result=selector.select((0.,0.,0.,0.),sight)
+    assert result.feasible is feasible
+    if feasible:
+        assert math.hypot(*result.command[:3]) <= budget+1e-7
+        assert selector.verify(result.command,sight)[0]
+    else:
+        assert result.command is None
+
+
+def test_float32_budget_boundary_uses_same_tolerance():
+    from static_constraints import acceleration_within_budget, COMMAND_TOLERANCE
+    a=np.array([1.,1.,1.],dtype=np.float32)
+    norm=math.sqrt(3.)
+    assert acceleration_within_budget(a,norm)
+    assert not acceleration_within_budget(a,norm-2*COMMAND_TOLERANCE)
+    assert not acceleration_within_budget([math.nan]*3,norm)

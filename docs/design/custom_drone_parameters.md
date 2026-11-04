@@ -131,9 +131,9 @@ SDFormat 的 `inertial/pose` 指定质心及惯性表达轴相对 link 的位姿
 
 [PX4 Gazebo 接入说明](https://docs.px4.io/main/en/sim_gazebo_gz/) 提供模型选择和仿真接入背景；实施时须匹配本机 PX4 源码版本。2026-10-26 只读核对得到：`gz sim --versions` 为 **10.5.0**，外部 PX4 的 `Tools/simulation/gz/models/x500/model.sdf` 和 `x500_base/model.sdf` 均声明 **SDF 1.9**，不是对所有上游版本的保证。
 
-- [sitl.launch.py](../../bearing_only_guidance_sim/launch/sitl.launch.py) 当前选择 `PX4_SIM_MODEL=gz_x500`，使用 `x500/x500_base` 资源覆盖、`x500_0` 名称和相关桥接。后续需统一模型选择、生成实例名、相机挂接、真值和观测话题。
+- [sitl.launch.py](../../bearing_only_guidance_sim/launch/sitl.launch.py) 默认选择 `PX4_SIM_MODEL=gz_custom_drone` 和 `PX4_SYS_AUTOSTART=4001`，从 `x500/x500_base` 模板生成会话内 `custom_drone/custom_drone_base`，实例为 `custom_drone_0`。清空 vehicle_performance_config 时恢复原 X500 实体，公共观测接口仍使用 custom_drone。
 - [thrust_calibration.py](../../bearing_only_guidance_sim/scripts/thrust_calibration.py) 的 `calibrate_x500` 校验合并 include 层级、`base_link` 与 `rotor_0`～`rotor_3`、对应 joint、+Z 轴及姿态，并要求四个 `motorNumber`、相同推力常数及相同最大转速。非对称推进、不同名称或新层级须明确适配该标定流程。
-- [motor_monitor.py](../../bearing_only_guidance_sim/scripts/motor_monitor.py) 固定订阅 `/x500_0/command/motor_speed`，现有绘图也有 X500 名称/量程。该话题记录指令，不能当成实测转速或推力。
+- [motor_monitor.py](../../bearing_only_guidance_sim/scripts/motor_monitor.py) 固定订阅 `/custom_drone_0/command/motor_speed`，现有绘图也有 X500 名称/量程。该话题记录指令，不能当成实测转速或推力。
 - 上游 gz-sim10 优先使用 `actuator_number`，兼容但弃用 `motorNumber`；本机现有 SDF 及标定脚本仍使用后者。迁移字段时须同时核对实际插件与脚本，不能只改一个名称。
 
 因此，更换网格只改变外观；动力学、传感器、输出映射和项目依赖均需按阶段单独适配。

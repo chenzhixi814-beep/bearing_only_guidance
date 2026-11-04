@@ -12,9 +12,9 @@ from geometry_msgs.msg import PointStamped, Vector3Stamped, QuaternionStamped
 from px4_msgs.msg import VehicleLocalPosition, VehicleAttitude, SensorCombined
 
 OUTPUT_TYPES = {
-    '/sim/estimate/x500_0/position': PointStamped,
-    '/sim/estimate/x500_0/velocity': Vector3Stamped,
-    '/sim/estimate/x500_0/attitude': QuaternionStamped,
+    '/sim/estimate/custom_drone_0/position': PointStamped,
+    '/sim/estimate/custom_drone_0/velocity': Vector3Stamped,
+    '/sim/estimate/custom_drone_0/attitude': QuaternionStamped,
     '/sim/imu/gyro': Vector3Stamped,
     '/sim/imu/acceleration': Vector3Stamped,
 }
@@ -68,11 +68,11 @@ class PlotSamples(Node):
 
     def local(self, msg):
         position, velocity = local_samples(msg)
-        self.publish('/sim/estimate/x500_0/position', position)
-        self.publish('/sim/estimate/x500_0/velocity', velocity)
+        self.publish('/sim/estimate/custom_drone_0/position', position)
+        self.publish('/sim/estimate/custom_drone_0/velocity', velocity)
 
     def attitude(self, msg):
-        self.publish('/sim/estimate/x500_0/attitude', attitude_sample(msg))
+        self.publish('/sim/estimate/custom_drone_0/attitude', attitude_sample(msg))
 
     def imu(self, msg):
         gyro, acceleration = imu_samples(msg)

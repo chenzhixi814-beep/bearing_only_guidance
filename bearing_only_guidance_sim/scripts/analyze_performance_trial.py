@@ -39,11 +39,11 @@ def analyze(directory, target, active_start_ns=None, response=False):
         if sim_stamp is not None:
             sim_coverage.setdefault(topic, [sim_stamp, sim_stamp])[1] = sim_stamp
         if topic != '/sim/truth/snapshot': continue
-        if not msg.x500_valid or not getattr(msg, target+'_valid'):
+        if not msg.custom_drone_valid or not getattr(msg, target+'_valid'):
             missing_truth += 1
             continue
         stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
-        own, other = msg.x500, getattr(msg, target)
+        own, other = msg.custom_drone, getattr(msg, target)
         r = [getattr(other.pose.position, a)-getattr(own.pose.position, a) for a in 'xyz']
         v = [getattr(other.twist.linear, a)-getattr(own.twist.linear, a) for a in 'xyz']
         distance = math.hypot(*r)

@@ -82,7 +82,7 @@ class EkfRelativeTruth:
             self.invalid = False
             self.status = 'Waiting for EKF local reference and matching Gazebo truth'
         stamp = snapshot.header.stamp.sec * 1_000_000_000 + snapshot.header.stamp.nanosec
-        p = snapshot.x500.pose.position
+        p = snapshot.custom_drone.pose.position
         if self.history and stamp <= self.history[-1][0]:
             self.invalid = True
             self.status = 'Truth time did not advance; restart SITL to rebuild the comparison frame'
@@ -91,7 +91,7 @@ class EkfRelativeTruth:
             self.find_origin()
         if self.origin is None or self.invalid:
             return None
-        state = deepcopy(snapshot.x500)
+        state = deepcopy(snapshot.custom_drone)
         state.header.frame_id = 'gazebo_ekf_initial_ned'
         p = state.pose.position
         p.x -= self.origin[0]
@@ -129,11 +129,11 @@ class SimTruth(Node):
         self.target_relative_publisher = self.create_publisher(
             Vector3Stamped, '/sim/evaluation/target/relative_position', 10)
         self.acceleration_outputs = [self.create_publisher(Vector3Stamped, topic, 10) for topic in (
-            '/sim/truth/x500_0/acceleration_ned', '/sim/truth/x500_0/acceleration_frd')]
+            '/sim/truth/custom_drone_0/acceleration_ned', '/sim/truth/custom_drone_0/acceleration_frd')]
         self.local_frame = EkfRelativeTruth()
         self.last_alignment_status = None
         self.local_publisher = self.create_publisher(
-            EntityState, '/sim/truth/x500_0/state', 10)
+            EntityState, '/sim/truth/custom_drone_0/state', 10)
         self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.on_snapshot, 10)
         self.create_subscription(VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1',
                                  self.local_frame.set_reference, qos_profile_sensor_data)
@@ -143,16 +143,16 @@ class SimTruth(Node):
         target = getattr(msg, self.tracked_target)
         if target_valid:
             self.target_publisher.publish(target)
-        if msg.x500_valid and target_valid:
+        if msg.custom_drone_valid and target_valid:
             evaluation = Vector3Stamped()
             evaluation.header = msg.header
             for axis in 'xyz':
                 setattr(evaluation.vector, axis,
-                        getattr(target.pose.position, axis) - getattr(msg.x500.pose.position, axis))
+                        getattr(target.pose.position, axis) - getattr(msg.custom_drone.pose.position, axis))
             self.target_relative_publisher.publish(evaluation)
-        if not msg.x500_valid:
+        if not msg.custom_drone_valid:
             return
-        for output, sample in zip(self.acceleration_outputs, acceleration_samples(msg.x500)):
+        for output, sample in zip(self.acceleration_outputs, acceleration_samples(msg.custom_drone)):
             output.publish(sample)
         relative = self.local_frame.convert(msg)
         if self.local_frame.status != self.last_alignment_status:

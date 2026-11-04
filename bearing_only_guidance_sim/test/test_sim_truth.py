@@ -16,15 +16,15 @@ from px4_msgs.msg import VehicleLocalPosition  # noqa: E402
 
 def snapshot_at(position, run_id='run-a', epoch=0, stamp_ns=12_000_000_000):
     msg = TruthSnapshot()
-    msg.x500_valid = msg.target_point_valid = msg.target_drone_valid = True
+    msg.custom_drone_valid = msg.target_point_valid = msg.target_drone_valid = True
     msg.run_id, msg.epoch = run_id, epoch
     msg.header.frame_id = 'gazebo_world_ned'
     msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(stamp_ns, 1_000_000_000)
-    msg.x500.header = msg.header
-    msg.x500.pose.position.x, msg.x500.pose.position.y, msg.x500.pose.position.z = position
-    msg.x500.pose.orientation.w = 1.0
-    msg.x500.twist.linear.x = 4.0
-    msg.x500.acceleration.linear.x = math.nan
+    msg.custom_drone.header = msg.header
+    msg.custom_drone.pose.position.x, msg.custom_drone.pose.position.y, msg.custom_drone.pose.position.z = position
+    msg.custom_drone.pose.orientation.w = 1.0
+    msg.custom_drone.twist.linear.x = 4.0
+    msg.custom_drone.acceleration.linear.x = math.nan
     return msg
 
 
@@ -52,13 +52,13 @@ def test_origin_uses_truth_at_ekf_reference_after_spawn_drop():
     result = frame.convert(later)
     assert (result.pose.position.x, result.pose.position.y, result.pose.position.z) == pytest.approx((3, 2, -5))
     assert result.header.frame_id == 'gazebo_ekf_initial_ned'
-    assert result.header.stamp == later.x500.header.stamp
-    assert result.pose.orientation == later.x500.pose.orientation
-    assert result.twist == later.x500.twist
+    assert result.header.stamp == later.custom_drone.header.stamp
+    assert result.pose.orientation == later.custom_drone.pose.orientation
+    assert result.twist == later.custom_drone.twist
     assert math.isnan(result.acceleration.linear.x)
-    assert later.x500.header.frame_id == 'gazebo_world_ned'
-    assert later.x500.pose.position.x == 13.0
-    assert first.x500.pose.position.z == -0.24
+    assert later.custom_drone.header.frame_id == 'gazebo_world_ned'
+    assert later.custom_drone.pose.position.x == 13.0
+    assert first.custom_drone.pose.position.z == -0.24
     assert frame.origin == (10.0, -20.0, -0.14)
 
 
@@ -126,8 +126,8 @@ def test_pj_uses_compensated_positions_and_world_velocities():
     layout = Path(__file__).resolve().parents[2] / 'plotjuggler' / 'IMU_Data.pj4.xml'
     root = ElementTree.parse(layout).getroot()
     assert 'state_spawn_relative' not in layout.read_text()
-    for field, topic in [('pose/position', '/sim/truth/x500_0/state'),
-                         ('twist/linear', '/sim/truth/x500_0/state')]:
+    for field, topic in [('pose/position', '/sim/truth/custom_drone_0/state'),
+                         ('twist/linear', '/sim/truth/custom_drone_0/state')]:
         for axis in ('x', 'y', 'z'):
             assert any(curve.get('field') == f'{field}/{axis}' and curve.get('topic') == topic
                        for curve in root.iter('curve'))
@@ -235,7 +235,7 @@ def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
     assert (evaluation.vector.x, evaluation.vector.y, evaluation.vector.z) == (30., 40., -20.)
     # The EKF-relative host has zero position: evaluation must use the world snapshot.
     assert node.local_publisher.messages[0].pose.position.x == 0.
-    msg.x500_valid = False
+    msg.custom_drone_valid = False
     SimTruth.on_snapshot(node, msg)
     assert len(node.target_publisher.messages) == 2
     assert len(node.target_relative_publisher.messages) == 1
@@ -256,7 +256,7 @@ def test_layout_target_bindings_do_not_depend_on_target_model_name():
         assert '/sim/evaluation/target_point/' not in path.read_text()
         # Optional seeker inputs must never become mandatory restore dependencies.
         assert {i.get('topic') for i in root.findall('data_processors/transform/input')} <= {
-            '/sim/estimate/x500_0/attitude', '/sim/truth/x500_0/state',
+            '/sim/estimate/custom_drone_0/attitude', '/sim/truth/custom_drone_0/state',
             '/sim/evaluation/target/relative_position'}
         angles = root.find(".//plot[@title='LOS angles [rad]']")
         assert angles is not None

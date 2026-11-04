@@ -10,13 +10,14 @@ from gz.msgs.entity_plugin_v_pb2 import EntityPlugin_V
 from gz.msgs.boolean_pb2 import Boolean
 from gz.msgs.world_stats_pb2 import WorldStatistics
 from target_config import load_target_config
+from vehicle_identity import ENTITY_NAME
 
 
-def plugin_xml(config, release_gate=False):
+def plugin_xml(config, release_gate=False, vehicle_entity=ENTITY_NAME):
     drone = config['targets']['target_drone']
     point = config['targets']['target_point']['position']
     motion = drone['motion']
-    values = {'mode': motion['mode'], 'tracked_target': config['tracked_target'],
+    values = {'vehicle_entity': vehicle_entity, 'mode': motion['mode'], 'tracked_target': config['tracked_target'],
               'release_gate': 'true' if release_gate else 'false',
               **motion['scenario'],
               **{'start_'+a: drone['position'][a] for a in 'xyz'},
@@ -34,6 +35,7 @@ def plugin_xml(config, release_gate=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--vehicle-entity', default=ENTITY_NAME)
     parser.add_argument('world')
     parser.add_argument('target_config')
     parser.add_argument('--world-timeout', type=float, default=600)
@@ -60,7 +62,7 @@ def main():
     msg.entity.name, msg.entity.type = args.world, Entity.WORLD
     plugin = msg.plugins.add()
     plugin.filename, plugin.name = 'guidance_truth_system', 'bearing_only_guidance::TruthSystem'
-    plugin.innerxml = plugin_xml(config, args.release_gate)
+    plugin.innerxml = plugin_xml(config, args.release_gate, args.vehicle_entity)
     # GUI rendering/model initialization can delay the world-thread response.
     # Do not retry: a timeout may already have installed this unique producer.
     sent, reply = node.request(service, msg, EntityPlugin_V, Boolean, 30000)

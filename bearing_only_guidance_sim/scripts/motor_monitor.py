@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Plot X500 motor speed commands, not measured speed or electrical power."""
+"""Plot vehicle motor speed commands, not measured speed or electrical power."""
 import math
+import sys
+from vehicle_identity import ENTITY_NAME
 from threading import Lock
 
 import signal
@@ -25,15 +27,16 @@ def motor_sample(values, stamp):
 
 
 class MotorMonitor(Node):
-    def __init__(self):
+    def __init__(self, entity=ENTITY_NAME):
         super().__init__('motor_monitor', parameter_overrides=[
             rclpy.parameter.Parameter('use_sim_time', value=True)])
         self.output = self.create_publisher(JointState, '/sim/motors/speed_command', 10)
         self.lock = Lock()
         self.pending = None
         self.gz = GzNode()
-        if not self.gz.subscribe(Actuators, '/x500_0/command/motor_speed', self.receive):
-            raise RuntimeError('Cannot subscribe to X500 motor commands')
+        self.topic = f'/{entity}/command/motor_speed'
+        if not self.gz.subscribe(Actuators, self.topic, self.receive):
+            raise RuntimeError('Cannot subscribe to vehicle motor commands')
         self.create_timer(.02, self.publish)
 
     def receive(self, msg):
@@ -61,7 +64,7 @@ def main():
         stop_requested = True
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    node = MotorMonitor()
+    node = MotorMonitor(sys.argv[1] if len(sys.argv) > 1 else ENTITY_NAME)
     executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
     executor.add_node(node)
     try:
@@ -73,7 +76,7 @@ def main():
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         executor.shutdown()
-        node.gz.unsubscribe('/x500_0/command/motor_speed')
+        node.gz.unsubscribe(node.topic)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

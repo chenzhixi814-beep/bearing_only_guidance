@@ -13,8 +13,9 @@ pytestmark = pytest.mark.skipif(os.environ.get('GUIDANCE_SITL_TEST') != '1', rea
 
 
 @pytest.mark.parametrize('target', ['target_point', 'target_drone'])
+@pytest.mark.parametrize('vehicle', ['custom_drone', 'x500'])
 @pytest.mark.parametrize('finish', ['interrupt', 'delete'])
-def test_single_target_session(tmp_path, monkeypatch, target, finish):
+def test_single_target_session(tmp_path, monkeypatch, target, finish, vehicle):
     import rclpy
     from rclpy.context import Context
     from bearing_only_guidance_msgs.msg import TruthSnapshot
@@ -37,11 +38,22 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
     transport = Node(transport_options)
     samples = []
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', samples.append, 10)
+    from geometry_msgs.msg import PointStamped
+    from simulation_interfaces.msg import EntityState
+    from sensor_msgs.msg import Image, JointState
+    from rclpy.qos import qos_profile_sensor_data
+    observed = {key: [] for key in ('truth', 'estimate', 'camera', 'motors')}
+    for kind, topic, key in [(EntityState, '/sim/truth/custom_drone_0/state', 'truth'),
+                             (PointStamped, '/sim/estimate/custom_drone_0/position', 'estimate'),
+                             (Image, '/sim/camera/up/image_fov', 'camera'),
+                             (JointState, '/sim/motors/speed_command', 'motors')]:
+        node.create_subscription(kind, topic, observed[key].append, qos_profile_sensor_data)
     log_path = tmp_path / 'launch.log'
     log = log_path.open('w')
     process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
         'world:=default', f'target:={target}', 'enable_qgc:=false', 'enable_bridge:=false',
-        'enable_gui:=false', 'enable_camera:=true', 'enable_seeker:=true'],
+        'enable_gui:=false', 'enable_camera:=true', 'enable_seeker:=true']
+        + (['vehicle_performance_config:=\"\"'] if vehicle == 'x500' else []),
         stdout=log, stderr=log, start_new_session=True)
 
     def spin(seconds):
@@ -64,10 +76,14 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish):
         scene = request('scene/info', Empty(), Scene)
         names = {model.name for model in scene.model}
         other = 'target_drone' if target == 'target_point' else 'target_point'
-        assert target in names and other not in names and 'x500_0' in names
-        assert samples and samples[-1].x500_valid and getattr(samples[-1], target + '_valid')
+        assert target in names and other not in names and vehicle + '_0' in names
+        spin(2)
+        assert all(observed.values()), {key: len(value) for key, value in observed.items()}
+        info = transport.topic_info('/' + vehicle + '_0/command/motor_speed')
+        assert info[0], info  # PX4 advertises the selected entity motor command topic
+        assert samples and samples[-1].custom_drone_valid and getattr(samples[-1], target + '_valid')
         assert not getattr(samples[-1], other + '_valid')
-        for name, count in [('target', 1), (target, 0), (other, 0), ('x500_0', 1)]:
+        for name, count in [('target', 1), (target, 0), (other, 0), ('custom_drone_0', 1)]:
             assert node.count_publishers(f'/sim/truth/{name}/state') == count
         assert node.count_publishers('/sim/truth/target/state') == 1
         assert node.count_publishers('/sim/evaluation/target/relative_position') == 1
@@ -145,6 +161,16 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
         (TrajectorySetpoint, '/fmu/in/trajectory_setpoint', trajectories),
         (String, '/sim/guidance/constraints', constraints)):
         node.create_subscription(kind, topic, samples.append, 10)
+    from geometry_msgs.msg import PointStamped
+    from simulation_interfaces.msg import EntityState
+    from sensor_msgs.msg import Image, JointState
+    from rclpy.qos import qos_profile_sensor_data
+    observed = {key: [] for key in ('truth', 'estimate', 'camera', 'motors')}
+    for kind, topic, key in [(EntityState, '/sim/truth/custom_drone_0/state', 'truth'),
+                             (PointStamped, '/sim/estimate/custom_drone_0/position', 'estimate'),
+                             (Image, '/sim/camera/up/image_fov', 'camera'),
+                             (JointState, '/sim/motors/speed_command', 'motors')]:
+        node.create_subscription(kind, topic, observed[key].append, qos_profile_sensor_data)
     log_path = tmp_path / 'launch.log'
     with log_path.open('w') as log:
         import yaml

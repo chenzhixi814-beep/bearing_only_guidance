@@ -13,7 +13,7 @@ import struct
 import time
 
 TRUTH_TOPICS = tuple(f'/sim/truth/{name}/state'
-                     for name in ('x500_0', 'target'))
+                     for name in ('custom_drone_0', 'target'))
 IMU_TOPIC = '/fmu/out/sensor_combined'
 SEEKER_TOPIC = '/seeker/observation'
 

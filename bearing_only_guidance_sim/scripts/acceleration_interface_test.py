@@ -65,13 +65,13 @@ def main():
         def truth(msg):
             nonlocal previous
             t = msg.header.stamp.sec + msg.header.stamp.nanosec/1e9
-            v = tuple(getattr(msg.x500.twist.linear, a) for a in 'xyz')
-            if not msg.x500_valid or not all(math.isfinite(x) for x in v):
+            v = tuple(getattr(msg.custom_drone.twist.linear, a) for a in 'xyz')
+            if not msg.custom_drone_valid or not all(math.isfinite(x) for x in v):
                 previous = None
                 return
             if previous and 0 < t-previous[0] <= .1:
                 a = [(x-y)/(t-previous[0]) for x,y in zip(v,previous[1])]
-                q = msg.x500.pose.orientation
+                q = msg.custom_drone.pose.orientation
                 tilt = math.acos(max(-1., min(1., 1-2*(q.x*q.x+q.y*q.y))))
                 active = bool(mode and mode.flag_armed and mode.flag_control_offboard_enabled)
                 stream.write(json.dumps(dict(stamp_s=t, command=command, measured_acceleration=a,

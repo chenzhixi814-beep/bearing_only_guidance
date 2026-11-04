@@ -8,27 +8,27 @@
 
 启动时由 `target` 或 YAML `tracked_target`（默认 `target_drone`）选择唯一目标，写入 `targets.resolved.yaml`；未选目标不生成，其快照有效标志始终为 false。主机与所选目标都有效才就绪，所选目标丢失由会话监视器判为故障。
 
-每个快照携带 `x500_valid`、`target_point_valid`、`target_drone_valid`。缺失或异常实体只影响其自身标志；对应 EntityState 保留本步 Header，数值字段全 NaN，绝不复用旧值或伪造零值。其他实体继续有效采样，整个 world 即使没有模型也仍然发布时钟与无效实体快照。
+每个快照携带 `custom_drone_valid`、`target_point_valid`、`target_drone_valid`。缺失或异常实体只影响其自身标志；对应 EntityState 保留本步 Header，数值字段全 NaN，绝不复用旧值或伪造零值。其他实体继续有效采样，整个 world 即使没有模型也仍然发布时钟与无效实体快照。
 
 采样按仿真时间 20 ms 截止点调度，使用实际物理步时间，步长不整除时有至多一步量化误差；不补造遗漏样本。墙钟传输延迟不会改写采样时间。暂停不新增样本；重置递增 `epoch`，清空轨迹/采样时间并重新发现实体；插件重启改变 `run_id`。消费者只能在相同 `(run_id, epoch)` 内配对，且仍应检查采样时间新鲜度。
 
 快照 header 与三个 EntityState header 完全相同。`header.frame_id=gazebo_world_ned`，原点是 Gazebo 世界原点，轴为 NED，单位 m、m/s。姿态为机体 FRD 到世界 NED 的 Hamilton 四元数，geometry_msgs 顺序 xyzw。主机线加速度取同一步 Gazebo 物理值并补偿到惯性质心，拆分为 NED/FRD 监视话题；未知角速度、角加速度及目标加速度仍填 NaN。
 
-X500 的位置参考点为物理 `base_link` 惯性参数中的质心，姿态保留 base_link 轴（FLU 转 FRD）。位置加上旋转后的惯性偏移；速度使用 Gazebo link 的偏移点速度 API，包含角速度叉乘杆臂项。当前 X500 的惯性偏移为零；这里不把包含旋翼的整机多刚体质心冒充 base_link 质心。若将来模型改变，需要重新确认该机体系参考点。
+主机的位置参考点为物理 `base_link` 惯性参数中的质心，姿态保留 base_link 轴（FLU 转 FRD）。位置加上旋转后的惯性偏移；速度使用 Gazebo link 的偏移点速度 API，包含角速度叉乘杆臂项。当前主机的惯性偏移以会话生成的模型为准；这里不把包含旋翼的整机多刚体质心冒充 base_link 质心。若将来模型改变，需要重新确认该机体系参考点。
 
 固定目标位置取实际模型位姿，速度零。运动目标位置取实际应用的位姿，速度取同一系统本步执行的解析轨迹导数，**不使用静态可视模型默认速度组件**。新 `straight` 向西无限前进；`sine` 按周期弧长表反解进度、沿曲线近似保持名义速度并面向速度方向。两者的捷径中心线以固定地面起飞点为参考，主机移动不改变参考。旧往返 `line` 折返点采用离开端点的单侧速度，瞬时不连续；圆周速度与圆切线一致。参考公式仍在 `target_drone_trajectory.py`，真实 C++ 系统由集成测试核对。
 
-`sim_truth` 将选中目标的同一 EntityState 发布到公共 `/sim/truth/target/state`，不再创建 `/sim/truth/target_point/state` 或 `/sim/truth/target_drone/state`。`/sim/evaluation/target/relative_position` 使用同一世界快照中的选中目标位置减 X500 位置，保持原 Header，红球和靶机都可用。选中目标无效时停发公共状态；目标或 X500 无效时停发相对位置，不使用 EKF 补偿后的主机位置混算。旧 `/sim/evaluation/target_point/relative_position` 也不再发布，评估统一使用公共接口。X500 的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
+`sim_truth` 将选中目标的同一 EntityState 发布到公共 `/sim/truth/target/state`，不再创建 `/sim/truth/target_point/state` 或 `/sim/truth/target_drone/state`。`/sim/evaluation/target/relative_position` 使用同一世界快照中的选中目标位置减主机位置，保持原 Header，红球和靶机都可用。选中目标无效时停发公共状态；目标或主机无效时停发相对位置，不使用 EKF 补偿后的主机位置混算。旧 `/sim/evaluation/target_point/relative_position` 也不再发布，评估统一使用公共接口。主机的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
 
-用于 PJ 位置对比的 `/sim/truth/x500_0/state`（`EntityState`）直接采用补偿位置，删除临时 `state_spawn_relative` 话题。原点改为 **EKF 建立局部参考的仿真时刻对应的 X500 真值位置**，不再采用模型刚生成的首帧。节点等待 PX4 局部位置中的有效全局参考，以 `ref_timestamp` 选择真值历史样本；不足整采样点时线性插值，括区最大 40 ms，历史最多 3000 个样本。原点的三轴数值只取 Gazebo 真值，不使用 PX4 的估计位置或参考经纬高计算平移。
+用于 PJ 位置对比的 `/sim/truth/custom_drone_0/state`（`EntityState`）直接采用补偿位置，删除临时 `state_spawn_relative` 话题。原点改为 **EKF 建立局部参考的仿真时刻对应的主机真值位置**，不再采用模型刚生成的首帧。节点等待 PX4 局部位置中的有效全局参考，以 `ref_timestamp` 选择真值历史样本；不足整采样点时线性插值，括区最大 40 ms，历史最多 3000 个样本。原点的三轴数值只取 Gazebo 真值，不使用 PX4 的估计位置或参考经纬高计算平移。
 
 当前本机 Gazebo lockstep 的 HRT 与仿真时钟同步，且 DDS 序列化只改写 `timestamp` / `timestamp_sample`，不改写 `ref_timestamp`，因此这里将原始微秒 `ref_timestamp` 直接对应到 Gazebo 采样时间。这是当前 SITL 的约束，不可直接用于实机或其他时钟配置。`ref_timestamp` 标识水平参考建立时刻；本阶段假设位置初始化期间机体静止，高度参考对应同一静止位置，不声称它也是单独的高度初始化时间戳。
 
-输出位置为 `p_world_ned - p_truth_at_reference`，`header.frame_id=gazebo_ekf_initial_ned`。时间戳、姿态、速度和其他字段保留输入值。原点建立前或无法找到真值括区时不输出补偿数据；不会退回首帧、最近到达样本或外推。新 run/epoch 清空历史和参考，EKF 参考时刻变化后停发并要求重启；原点一旦确定保持固定。日志打印采用的真值原点、参考仿真时间及时间段。原始世界真值仍在 `/sim/truth/snapshot.x500` 中，所选目标的 `state` 保持世界原点。PJ 三轴位置、速度统一使用 `/sim/truth/x500_0/state`；平移不改变速度分量。
+输出位置为 `p_world_ned - p_truth_at_reference`，`header.frame_id=gazebo_ekf_initial_ned`。时间戳、姿态、速度和其他字段保留输入值。原点建立前或无法找到真值括区时不输出补偿数据；不会退回首帧、最近到达样本或外推。新 run/epoch 清空历史和参考，EKF 参考时刻变化后停发并要求重启；原点一旦确定保持固定。日志打印采用的真值原点、参考仿真时间及时间段。原始世界真值仍在 `/sim/truth/snapshot.custom_drone` 中，所选目标的 `state` 保持世界原点。PJ 三轴位置、速度统一使用 `/sim/truth/custom_drone_0/state`；平移不改变速度分量。
 
 ## 理想虚拟导引头
 
-默认启动，可用 `enable_seeker:=false` 关闭（LOS 方法或 LOS 估计器启用时会强制开启）。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。只检查 X500 与所选目标的有效性；删除其他目标不影响测角。所选目标缺失时持续输出带原采样时间的无效观测，制导停止心跳/轨迹，会话监视器随后关闭故障会话。输出 `/seeker/observation`：
+默认启动，可用 `enable_seeker:=false` 关闭（LOS 方法或 LOS 估计器启用时会强制开启）。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。只检查主机与所选目标的有效性；删除其他目标不影响测角。所选目标缺失时持续输出带原采样时间的无效观测，制导停止心跳/轨迹，会话监视器随后关闭故障会话。输出 `/seeker/observation`：
 
 | 字段 | 约定 |
 |---|---|

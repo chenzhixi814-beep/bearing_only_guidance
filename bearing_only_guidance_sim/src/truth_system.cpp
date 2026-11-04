@@ -41,7 +41,7 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
   rclcpp::Publisher<rosgraph_msgs::msg::Clock>::SharedPtr clock;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr diagnostic;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr release_subscription;
-  std::string mode, run_id, last_reason, tracked_target;
+  std::string mode, run_id, last_reason, tracked_target, vehicle_entity;
   bool release_gate{false}, released{false};
   double amplitude{}, wavelength{};
   std::vector<double> arc;
@@ -117,6 +117,7 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       return;  // Reject the attachment without aborting the Gazebo server.
     }
     world = entity;
+    vehicle_entity = sdf->Get<std::string>("vehicle_entity", "custom_drone_0").first;
     mode = sdf->Get<std::string>("mode");
     tracked_target = sdf->Get<std::string>("tracked_target");
     amplitude = sdf->Get<double>("amplitude"); wavelength = sdf->Get<double>("wavelength");
@@ -176,11 +177,11 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
     if (previous_ns >= 0 && ns < previous_ns) Reset(info, ecm);
     previous_ns = ns;
-    auto x500 = Find(ecm, "x500_0");
-    if (x500) {
-      auto link = gz::sim::Model(x500).LinkByName(ecm, "base_link");
+    auto vehicle = Find(ecm, vehicle_entity);
+    if (vehicle) {
+      auto link = gz::sim::Model(vehicle).LinkByName(ecm, "base_link");
       // x500 uses a merged include; resolve its canonical physical link as fallback.
-      if (!link) link = gz::sim::Model(x500).CanonicalLink(ecm);
+      if (!link) link = gz::sim::Model(vehicle).CanonicalLink(ecm);
       if (link) {
         gz::sim::Link(link).EnableVelocityChecks(ecm);
         gz::sim::Link(link).EnableAccelerationChecks(ecm);
@@ -255,13 +256,13 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     do { next_ns += 20000000; } while (next_ns <= ns);
     Snapshot msg; msg.header.stamp = tick.clock; msg.header.frame_id = "gazebo_world_ned";
     msg.run_id = run_id; msg.epoch = epoch;
-    msg.x500 = Missing(ns); msg.target_point = Missing(ns); msg.target_drone = Missing(ns);
-    auto x500 = Find(ecm, "x500_0"), point = Find(ecm, "target_point");
+    msg.custom_drone = Missing(ns); msg.target_point = Missing(ns); msg.target_drone = Missing(ns);
+    auto vehicle = Find(ecm, vehicle_entity), point = Find(ecm, "target_point");
     std::string reasons;
     try {
-      if (!x500) throw std::runtime_error("missing x500");
-      auto link_id = gz::sim::Model(x500).LinkByName(ecm, "base_link");
-      if (!link_id) link_id = gz::sim::Model(x500).CanonicalLink(ecm);
+      if (!vehicle) throw std::runtime_error("missing vehicle");
+      auto link_id = gz::sim::Model(vehicle).LinkByName(ecm, "base_link");
+      if (!link_id) link_id = gz::sim::Model(vehicle).CanonicalLink(ecm);
       if (!link_id) throw std::runtime_error("missing physical link");
       gz::sim::Link link(link_id);
       auto pose = link.WorldPose(ecm);
@@ -271,7 +272,7 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       auto v = link.WorldLinearVelocity(ecm, offset);
       if (!v) throw std::runtime_error("missing physical link velocity");
       pose->Pos() += pose->Rot().RotateVector(offset);
-      msg.x500 = Convert(ns, *pose, *v);
+      msg.custom_drone = Convert(ns, *pose, *v);
       // Link acceleration is at the link origin. Shift to the inertial COM,
       // matching position/velocity, including angular and centripetal terms.
       auto a = link.WorldLinearAcceleration(ecm);
@@ -281,13 +282,13 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
         const auto r = pose->Rot().RotateVector(offset);
         const auto com_a = *a + alpha->Cross(r) + omega->Cross(omega->Cross(r));
         if (com_a.IsFinite()) {
-          msg.x500.acceleration.linear.x = com_a.Y();
-          msg.x500.acceleration.linear.y = com_a.X();
-          msg.x500.acceleration.linear.z = -com_a.Z();
+          msg.custom_drone.acceleration.linear.x = com_a.Y();
+          msg.custom_drone.acceleration.linear.y = com_a.X();
+          msg.custom_drone.acceleration.linear.z = -com_a.Z();
         }
       }
-      msg.x500_valid = true;
-    } catch (const std::exception &e) { reasons += " x500: " + std::string(e.what()); }
+      msg.custom_drone_valid = true;
+    } catch (const std::exception &e) { reasons += " vehicle: " + std::string(e.what()); }
     try {
       if (tracked_target == "target_point") {
         if (!point) throw std::runtime_error("missing model");
@@ -310,9 +311,9 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       }
     } catch (const std::exception &e) { reasons += " target_drone: " + std::string(e.what()); }
     publisher->publish(msg);
-    Report(msg.x500_valid && (tracked_target == "target_point" ? msg.target_point_valid : msg.target_drone_valid)
+    Report(msg.custom_drone_valid && (tracked_target == "target_point" ? msg.target_point_valid : msg.target_drone_valid)
       ? "VALID: complete synchronous snapshot"
-      : "PARTIAL: x500=" + std::to_string(msg.x500_valid) +
+      : "PARTIAL: custom_drone=" + std::to_string(msg.custom_drone_valid) +
         " target_point=" + std::to_string(msg.target_point_valid) +
         " target_drone=" + std::to_string(msg.target_drone_valid) + reasons);
   }

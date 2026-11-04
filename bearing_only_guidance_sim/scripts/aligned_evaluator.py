@@ -154,9 +154,9 @@ def main():
                'valid': reason is None, 'reason': reason}
         if truth is not None:
             left, right, t = truth
-            p_true = interpolate(left['x500']['position_N_m'], right['x500']['position_N_m'], t)
-            v_true = interpolate(left['x500']['velocity_N_mps'], right['x500']['velocity_N_mps'], t)
-            q_true = slerp(left['x500']['orientation_xyzw'], right['x500']['orientation_xyzw'], t)
+            p_true = interpolate(left['custom_drone']['position_N_m'], right['custom_drone']['position_N_m'], t)
+            v_true = interpolate(left['custom_drone']['velocity_N_mps'], right['custom_drone']['velocity_N_mps'], t)
+            q_true = slerp(left['custom_drone']['orientation_xyzw'], right['custom_drone']['orientation_xyzw'], t)
             p_n = [float(x) for x in estimate['position_N_m']]
             v_n = [float(x) for x in estimate['velocity_N_mps']]
             p_g = mat_vec(r_gn, [p_n[i]-float(translation[i]) for i in range(3)])

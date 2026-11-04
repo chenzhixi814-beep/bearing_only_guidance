@@ -23,14 +23,14 @@ def evaluate_landing(path, disarm_ns, land_ns):
     truth = [r for r in records if r['kind'] == 'truth' and r['receipt_sim_ns'] >= contact_ns]
     if not truth or truth[-1]['receipt_sim_ns'] < max(contact_ns, disarm_ns)+10_000_000_000:
         return dict(acceptance_passed=False, reason='insufficient post-contact/disarm observation')
-    origin = truth[0]['message']['x500']['pose']['position']
+    origin = truth[0]['message']['custom_drone']['pose']['position']
     tilt, drift, speed = [], [], []
     for row in truth:
-        state = row['message']['x500']
+        state = row['message']['custom_drone']
         q = state['pose']['orientation']
         pos, vel = state['pose']['position'], state['twist']['linear']
         values = [*q.values(), *pos.values(), *vel.values()]
-        if not row['message'].get('x500_valid', True) or not all(math.isfinite(v) for v in values):
+        if not row['message'].get('custom_drone_valid', True) or not all(math.isfinite(v) for v in values):
             return dict(acceptance_passed=False, reason='invalid landing truth')
         tilt.append(math.degrees(math.acos(max(-1., min(1., 1-2*(q['x']**2+q['y']**2))))))
         if row['receipt_sim_ns'] <= contact_ns+10_000_000_000:

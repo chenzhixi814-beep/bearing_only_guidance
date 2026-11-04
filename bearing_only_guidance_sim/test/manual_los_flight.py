@@ -199,17 +199,17 @@ def main():
     def truth(msg):
         name = args.target
         target = getattr(msg, name, None)
-        if target is None or not (msg.x500_valid and getattr(msg, name+'_valid', False)):
+        if target is None or not (msg.custom_drone_valid and getattr(msg, name+'_valid', False)):
             return
         row = dict(stamp_ns=stamp_ns(msg), run_id=msg.run_id, epoch=msg.epoch, target=name,
-            relative_position=[getattr(target.pose.position, a)-getattr(msg.x500.pose.position, a)
+            relative_position=[getattr(target.pose.position, a)-getattr(msg.custom_drone.pose.position, a)
                                for a in 'xyz'],
-            relative_velocity=[getattr(target.twist.linear, a)-getattr(msg.x500.twist.linear, a)
+            relative_velocity=[getattr(target.twist.linear, a)-getattr(msg.custom_drone.twist.linear, a)
                                for a in 'xyz'],
-            velocity_ned=[getattr(msg.x500.twist.linear, a) for a in 'xyz'],
-            attitude_xyzw=[getattr(msg.x500.pose.orientation, a) for a in 'xyzw'],
-            acceleration=[getattr(msg.x500.acceleration.linear, a) for a in 'xyz'],
-            own_position_ned=[getattr(msg.x500.pose.position, a) for a in 'xyz'],
+            velocity_ned=[getattr(msg.custom_drone.twist.linear, a) for a in 'xyz'],
+            attitude_xyzw=[getattr(msg.custom_drone.pose.orientation, a) for a in 'xyzw'],
+            acceleration=[getattr(msg.custom_drone.acceleration.linear, a) for a in 'xyz'],
+            own_position_ned=[getattr(msg.custom_drone.pose.position, a) for a in 'xyz'],
             target_position_ned=[getattr(target.pose.position, a) for a in 'xyz'],
             target_velocity_ned=[getattr(target.twist.linear, a) for a in 'xyz'])
         truth_samples.append(row)

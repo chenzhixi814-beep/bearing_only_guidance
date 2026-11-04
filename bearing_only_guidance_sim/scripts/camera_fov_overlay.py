@@ -27,9 +27,9 @@ def rectangle(camera):
 def target_marker(snapshot, camera, target):
     from guidance_math import bearing
     try:
-        if not snapshot.x500_valid or not getattr(snapshot, target + '_valid'):
+        if not snapshot.custom_drone_valid or not getattr(snapshot, target + '_valid'):
             return None
-        pose = snapshot.x500.pose
+        pose = snapshot.custom_drone.pose
         point = getattr(snapshot, target).pose.position
         q = pose.orientation
         attitude = (q.w, q.x, q.y, q.z)

@@ -176,7 +176,7 @@ def main():
 
     def on_sample(msg):
         nonlocal sample, epoch, sample_stamp_ns
-        if not all(state.header == msg.header for state in (msg.x500, msg.target_point, msg.target_drone)):
+        if not all(state.header == msg.header for state in (msg.custom_drone, msg.target_point, msg.target_drone)):
             raise RuntimeError('snapshot contains mismatched timestamps or frames')
         stamp_ns = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
         now = time.monotonic()
@@ -187,7 +187,7 @@ def main():
         elif sample_stamp_ns is not None and stamp_ns < sample_stamp_ns:
             record_reset('truth timestamp moved backward')
             return
-        if not msg.x500_valid or not getattr(msg, args.target + '_valid'):
+        if not msg.custom_drone_valid or not getattr(msg, args.target + '_valid'):
             sample = None
             return
         sample = stamp_ns

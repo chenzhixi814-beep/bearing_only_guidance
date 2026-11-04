@@ -75,10 +75,10 @@ def main():
             nonlocal finished
             if args.stop_mode != 'first-approach' or start_stamp is None:
                 return
-            if not msg.x500_valid or not getattr(msg, args.target+'_valid'):
+            if not msg.custom_drone_valid or not getattr(msg, args.target+'_valid'):
                 summary['truth_missing_samples'] = summary.get('truth_missing_samples', 0)+1
                 return
-            own, target = msg.x500, getattr(msg, args.target)
+            own, target = msg.custom_drone, getattr(msg, args.target)
             position = [getattr(target.pose.position, a)-getattr(own.pose.position, a) for a in 'xyz']
             velocity = [getattr(target.twist.linear, a)-getattr(own.twist.linear, a) for a in 'xyz']
             stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec

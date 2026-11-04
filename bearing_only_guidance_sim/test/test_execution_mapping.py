@@ -58,7 +58,7 @@ def test_per_method_config_and_validation(tmp_path):
     assert c['default_method']=='pn'
     assert c['enable_fov_constraints'] is False
     assert all('constraint_mode' not in fields for fields in c['methods'].values())
-    assert c['methods']['pn']['forward_accel_min'] <= c['methods']['pn']['forward_accel_max'] <= c['accel_max']
+    assert c['methods']['pn']['forward_accel_min'] <= c['accel_max']
     for key in ('speed', 'velocity_gain'):
         broken=copy.deepcopy(c);broken['methods']['pursuit'][key]=math.nan
         path=tmp_path/'bad.yaml';path.write_text(yaml.safe_dump(broken))
@@ -71,20 +71,19 @@ def test_independent_signs_and_rotations(axis):
     own=4*u;target=2*other
     geo=geometry(r,target-own)
     expected=3*4*(target/20)+2*u
-    assert nominal('pn',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2))==pytest.approx(expected)
-    assert nominal('pursuit',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2))==pytest.approx(-3*u)
+    assert nominal('pn',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, startup_speed=2))==pytest.approx(expected)
+    assert nominal('pursuit',geo,own,target,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, startup_speed=2))==pytest.approx(-3*u)
     zero=np.zeros(3)
-    assert nominal('parallel_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2))==pytest.approx(
-        nominal('pursuit',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=20, startup_speed=2)))
+    assert nominal('parallel_truth',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, startup_speed=2))==pytest.approx(
+        nominal('pursuit',geo,own,zero,1,1,100, dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, startup_speed=2)))
 
 
 def test_explicit_pn_limit_and_publish_acknowledgement():
     limits=load_limits();limits['accel_max']=20
-    limits['methods']['pn']['forward_accel_max']=12.
     g=Guidance(method='pn_truth',limits=limits)
     feed(g,10**9,True,r=(10.,0.,-10.))
     status,hb,sp,_=g.tick(10**9)
-    assert math.hypot(*sp.acceleration)==pytest.approx(12)
+    assert math.hypot(*sp.acceleration)==pytest.approx(20)
     assert g.selector.previous is None and g.last_publish_time is None
     assert g.constraint_diagnostic['executed'] is None
     g.published(sp)
@@ -119,7 +118,7 @@ def test_live_rate_tuning_preserves_mapping_checks(monkeypatch, axis):
         read_parameters('/px4-param', requested)
 
 
-@pytest.mark.parametrize('flag,field', [('--speed','speed'),('--pn-gain','gain'),('--pn-forward-accel','forward_accel'),('--pn-accel-max','accel_max')])
+@pytest.mark.parametrize('flag,field', [('--speed','speed'),('--pn-gain','gain'),('--pn-forward-accel','accel_max'),('--pn-accel-max','accel_max')])
 def test_retired_cli_rejected(flag,field):
     script=Path(__file__).resolve().parents[1]/'scripts/guidance_node.py'
     result=subprocess.run([sys.executable,str(script),'--target-config','unused','--camera-config','unused',
@@ -132,8 +131,8 @@ def test_rotation_equivariance():
     rotation=Rotation.from_euler('xyz', [.6,-.4,1.2]).as_matrix()
     r=np.array([15.,-20.,-30.]);own=np.array([5.,2.,-1.]);target=np.array([-3.,4.,2.])
     for method in ('pn','pursuit','parallel_truth'):
-        original=nominal(method,geometry(r,target-own),own,target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2))
-        rotated=nominal(method,geometry(rotation@r,rotation@(target-own)),rotation@own,rotation@target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, forward_accel_max=5, startup_speed=2))
+        original=nominal(method,geometry(r,target-own),own,target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, startup_speed=2))
+        rotated=nominal(method,geometry(rotation@r,rotation@(target-own)),rotation@own,rotation@target,1.,1.,5., dict(gain=3, closing_speed=6, closing_speed_gain=1, forward_accel_min=0, startup_speed=2))
         assert rotated==pytest.approx(rotation@original)
 
 

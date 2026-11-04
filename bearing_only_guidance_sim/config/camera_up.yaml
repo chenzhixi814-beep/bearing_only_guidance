@@ -1,5 +1,5 @@
 # tilt: 0=up, +90=forward; positive toward nose, negative toward tail.
-tilt_deg: 0.0
+tilt_deg: 15.0
 frame_id: camera_up_optical
 width: 1920
 height: 1080
@@ -11,8 +11,8 @@ video_fov:
   vertical_fov_deg: 90
 # Seeker: observation validity, guidance constraints, and the box drawn on video.
 seeker_fov:
-  horizontal_fov_deg: 10
-  vertical_fov_deg: 10
+  horizontal_fov_deg: 30 #13.2
+  vertical_fov_deg: 30   #7.4
 near: 0.1
 far: 1000.0
 position_flu_m: [0.0, 0.0, 0.0]

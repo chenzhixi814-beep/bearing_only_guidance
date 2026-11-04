@@ -40,6 +40,7 @@ from static_constraints import load_limits
 from thrust_calibration import calibrate_x500
 from vehicle_performance import load_performance, prepare_performance
 from guidance_math import camera_optical_quaternion
+from vehicle_identity import MODEL_NAME, ENTITY_NAME, UPSTREAM_ENTITY_NAME, export_custom_model
 
 
 # SDL's default gamepad mapping treats the TX16S throttle (a2) as a trigger.
@@ -126,7 +127,7 @@ def _start_session(context):
     enable_seeker = enabled('enable_seeker')
     legacy = {'guidance_speed': 'methods.<method>.speed / closing_speed',
               'constraint_mode': 'enable_fov_constraints', 'pn_gain': 'methods.pn.gain',
-              'pn_forward_accel': 'methods.pn.forward_accel_max', 'pn_accel_max': 'accel_max'}
+              'pn_forward_accel': 'accel_max', 'pn_accel_max': 'accel_max'}
     for name, field in legacy.items():
         if LaunchConfiguration(name).perform(context):
             raise RuntimeError(f'{name} is retired; set {field} in guidance_config YAML')
@@ -261,6 +262,10 @@ def _start_session(context):
         limits['thrust_calibration'] = calibration
         if not limits['thrust_min'] < limits['hover_thrust'] < limits['thrust_max']:
             raise RuntimeError('calibrated hover thrust is outside configured thrust bounds')
+    vehicle_model = MODEL_NAME if performance else 'x500'
+    vehicle_entity = ENTITY_NAME if performance else UPSTREAM_ENTITY_NAME
+    if performance:
+        export_custom_model(px4_dir, overlay)
     final_base = (overlay / 'x500_base/model.sdf' if enable_camera or acceleration_experiment
                   else px4_dir / 'Tools/simulation/gz/models/x500_base/model.sdf')
     if enable_guidance and limits['acceleration_tracking']['enabled']:
@@ -387,7 +392,7 @@ def _start_session(context):
         for path in parameter_dir.glob('parameters*'):
             shutil.copy2(path, px4_cwd / path.name)
         if performance:
-            # PX4 spawns x500 via an absolute PX4_GZ_MODELS URI, not resource lookup.
+            # PX4 spawns the selected model via an absolute PX4_GZ_MODELS URI.
             # Override only after sourcing its generated environment script.
             (px4_cwd / 'gz_env.sh').write_text(
                 '. ' + shlex.quote(str(px4_build / 'rootfs/gz_env.sh')) + '\n'
@@ -400,7 +405,8 @@ def _start_session(context):
         cmd=px4_command,
         cwd=str(px4_cwd),
         additional_env={
-            'PX4_SIM_MODEL': 'gz_x500',
+            'PX4_SIM_MODEL': 'gz_' + vehicle_model,
+            'PX4_SYS_AUTOSTART': '4001',
             'GZ_IP': '127.0.0.1',
             # follow_camera.py owns the follow request. PX4's built-in request
             # would otherwise set a rigid (-2,-2,2) offset with unity gains.
@@ -447,7 +453,7 @@ def _start_session(context):
         raise RuntimeError("target_release_gate must be 'true' or 'false'")
     world_system = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/load_world_system.py'),
-             world, target_config_path, '--world-timeout', world_timeout]
+             world, target_config_path, '--world-timeout', world_timeout, '--vehicle-entity', vehicle_entity]
             + (['--release-gate'] if release_gate == 'true' else []), output='both')
     truth = ExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py'), target_config_path],
@@ -464,7 +470,7 @@ def _start_session(context):
                 sys.executable,
                 str(package_share / 'scripts/follow_camera.py'),
                 world,
-                'x500_0',
+                vehicle_entity,
             ],
             output='both',
         ))
@@ -537,7 +543,7 @@ def _start_session(context):
              '--log-dir', str(run_dir)], output='both')
 
     motors = ExecuteProcess(
-        cmd=[sys.executable, str(package_share / 'scripts/motor_monitor.py')], output='both')
+        cmd=[sys.executable, str(package_share / 'scripts/motor_monitor.py'), vehicle_entity], output='both')
 
     from session_recording import recorder_command
     recorder = ExecuteProcess(cmd=recorder_command(run_dir), output='both',

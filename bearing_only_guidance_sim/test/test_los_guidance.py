@@ -57,7 +57,7 @@ def test_common_acceleration_formula_current_vs_observation_velocity(method):
     feed(g, T+20_000_000)
     status, hb, sp, sight = tick(g, T+20_000_000)
     assert status.state == 'tracking' and hb.acceleration and not hb.velocity
-    expected = (54., 0., 0.) if method == 'pursuit_los' else (15., 1.5, 0.)
+    expected = (54., 0., 0.) if method == 'pursuit_los' else (25., 1.5, 0.)
     assert list(sp.acceleration) == pytest.approx(expected)
     assert all(math.isnan(v) for field in (sp.position, sp.velocity, sp.jerk) for v in field)
     assert sight.header.frame_id == 'local_ned'
@@ -119,7 +119,7 @@ def test_pn_nonclosing_keeps_forward_and_whole_vector_limit():
     g = Guidance(method='pn_los')
     r = feed(g, T)
     r.velocity_at_observation = [-10., 0., 0.]
-    assert list(tick(g, T)[2].acceleration) == pytest.approx([15., 0., 0.])
+    assert list(tick(g, T)[2].acceleration) == pytest.approx([40., 0., 0.])
     r = feed(g, T+20_000_000)
     r.los_rate_ned = [0., 100., 0.]
     sp = tick(g, T+20_000_000)[2]

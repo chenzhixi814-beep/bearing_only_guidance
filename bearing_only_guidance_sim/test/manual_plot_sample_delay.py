@@ -11,7 +11,7 @@ rclpy.init()
 n=rclpy.create_node('delay_probe')
 p=n.create_publisher(VehicleLocalPosition,'/fmu/out/vehicle_local_position_v1',qos_profile_sensor_data)
 received=[]
-n.create_subscription(PointStamped,'/sim/estimate/x500_0/position',received.append,10)
+n.create_subscription(PointStamped,'/sim/estimate/custom_drone_0/position',received.append,10)
 proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1] / 'scripts/plot_samples.py')])
 try:
     deadline=time.monotonic()+10

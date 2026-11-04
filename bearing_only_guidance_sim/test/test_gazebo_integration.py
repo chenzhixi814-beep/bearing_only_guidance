@@ -46,7 +46,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
       <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
       <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
       <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
-      <model name="x500_0"><pose>1 2 3 0.4 -0.6 1.2</pose>
+      <model name="custom_drone_0"><pose>1 2 3 0.4 -0.6 1.2</pose>
         <link name="base_link"><gravity>{'true' if freefall else 'false'}</gravity><inertial><pose>0.2 0.3 0.4 0 0 0</pose><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial></link></model>
       <model name="target_point"><static>true</static><pose>0 0 20 0 0 0</pose><link name="link"/></model>
 
@@ -143,10 +143,10 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         assert all(stamp(b) - stamp(a) == pytest.approx(.1 if scenario else .02, abs=1e-8) for a, b in zip(active, active[1:]))
         max_position_error = max_speed_error = 0.
         for msg in active:
-            assert msg.x500_valid and not msg.target_point_valid and msg.target_drone_valid
-            assert all(s.header == msg.header for s in (msg.x500, msg.target_point, msg.target_drone))
-            assert math.isnan(msg.x500.twist.angular.x)
-            a = msg.x500.acceleration.linear
+            assert msg.custom_drone_valid and not msg.target_point_valid and msg.target_drone_valid
+            assert all(s.header == msg.header for s in (msg.custom_drone, msg.target_point, msg.target_drone))
+            assert math.isnan(msg.custom_drone.twist.angular.x)
+            a = msg.custom_drone.acceleration.linear
             assert (a.x, a.y, a.z) == pytest.approx((0., 0., 9.8 if freefall else 0.), abs=1e-5)
             p, v = msg.target_drone.pose.position, msg.target_drone.twist.linear
             # Velocity agrees with the actual curve/heading, including line reversals.
@@ -184,7 +184,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         # Independent COM lever arm check with nonzero roll/pitch/yaw.
         from gz.math import Quaterniond, Vector3d
         offset = Quaterniond(.4, -.6, 1.2).rotate_vector(Vector3d(.2, .3, .4))
-        p = active[-1].x500.pose.position
+        p = active[-1].custom_drone.pose.position
         if not freefall:
             assert (p.x, p.y, p.z) == pytest.approx((2+offset.y(), 1+offset.x(), -3-offset.z()), abs=1e-5)
         control(pause=True); spin(.3); count = len(samples); spin(.4)
@@ -200,7 +200,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         assert samples[-1].run_id == old.run_id
         # Model deletion must never unload world infrastructure or fabricate truth.
         from gz.msgs.entity_pb2 import Entity
-        for name in ('target_drone', 'target_point', 'x500_0'):
+        for name in ('target_drone', 'target_point', 'custom_drone_0'):
             before_clock = len(clocks)
             request = Entity(name=name, type=Entity.MODEL)
             sent, reply = transport.request('/world/synthetic/remove', request, Entity, Boolean, 2000)
@@ -209,15 +209,15 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
             assert process.poll() is None
             assert len(clocks) > before_clock
             msg = samples[-1]
-            flag = 'x500_valid' if name == 'x500_0' else name + '_valid'
-            state = msg.x500 if name == 'x500_0' else getattr(msg, name)
+            flag = 'custom_drone_valid' if name == 'custom_drone_0' else name + '_valid'
+            state = msg.custom_drone if name == 'custom_drone_0' else getattr(msg, name)
             assert not getattr(msg, flag)
             assert math.isnan(state.pose.position.x)
             assert state.header == msg.header
             if name == 'target_drone':
-                assert msg.x500_valid and not msg.target_point_valid
+                assert msg.custom_drone_valid and not msg.target_point_valid
             if name == 'target_point':
-                assert msg.x500_valid and not msg.target_drone_valid
+                assert msg.custom_drone_valid and not msg.target_drone_valid
             assert node.count_publishers('/clock') == 1
 
     finally:

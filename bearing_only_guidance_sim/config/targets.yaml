@@ -1,4 +1,4 @@
-tracked_target: target_point
+tracked_target: target_drone
 targets:
   target_point:
     position: {x: 0, y: 0, z: 200}

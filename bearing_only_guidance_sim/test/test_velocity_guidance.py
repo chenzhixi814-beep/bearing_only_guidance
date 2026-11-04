@@ -36,8 +36,8 @@ def test_seeker_invalid_geometry_and_provenance():
     from algorithm_inputs import fixed_camera as default_camera
     # This provenance test puts the target on a 45-degree optical axis.
     camera = CameraModel(dict(default_camera().config, tilt_deg=45.))
-    s=TruthSnapshot(); s.x500_valid=s.target_point_valid=True; s.run_id='test'; s.epoch=7; s.header.stamp.sec=9
-    s.x500.pose.orientation.w=1.
+    s=TruthSnapshot(); s.custom_drone_valid=s.target_point_valid=True; s.run_id='test'; s.epoch=7; s.header.stamp.sec=9
+    s.custom_drone.pose.orientation.w=1.
     assert not observation(s,camera=camera).valid
     s.target_point.pose.position.x=3.
     s.target_point.pose.position.z=-3.
@@ -45,6 +45,6 @@ def test_seeker_invalid_geometry_and_provenance():
     assert o.valid and o.status==BearingObservation.VALID
     assert o.header.stamp==s.header.stamp and (o.run_id,o.epoch)==('test',7)
     assert o.q_alpha==pytest.approx(0, abs=1e-12)
-    s.x500.pose.orientation.w=math.nan
+    s.custom_drone.pose.orientation.w=math.nan
     assert not observation(s,camera=camera).valid
     assert math.isnan(observation(s,camera=camera).q_alpha)

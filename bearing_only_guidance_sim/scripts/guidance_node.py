@@ -159,13 +159,13 @@ class Guidance:
             self.truth_history.clear()
         self.truth_segment, self.truth_time = segment, stamp
         target = getattr(msg, self.tracked_target)
-        if not (msg.x500_valid and getattr(msg, self.tracked_target + '_valid')):
+        if not (msg.custom_drone_valid and getattr(msg, self.tracked_target + '_valid')):
             self.invalidate('invalid truth snapshot')
             return
         # r、v 均采用“目标减无人机”，直接读取同一快照的世界 NED 数据。
         # 不经过 C 系测角，也不通过角度差分估计 LOS 角速率。
-        r = tuple(getattr(target.pose.position, a)-getattr(msg.x500.pose.position, a) for a in 'xyz')
-        v = tuple(getattr(target.twist.linear, a)-getattr(msg.x500.twist.linear, a) for a in 'xyz')
+        r = tuple(getattr(target.pose.position, a)-getattr(msg.custom_drone.pose.position, a) for a in 'xyz')
+        v = tuple(getattr(target.twist.linear, a)-getattr(msg.custom_drone.twist.linear, a) for a in 'xyz')
         try:
             geo = geometry(r, v)
         except ValueError as exc:
@@ -174,14 +174,14 @@ class Guidance:
                 self.invalidate(str(exc))
             return
         # 保存采样时刻的机体航向：首次接管时若 LOS 竖直，用它初始化航向。
-        q = msg.x500.pose.orientation
+        q = msg.custom_drone.pose.orientation
         try:
             heading = yaw((q.w, q.x, q.y, q.z))
         except ValueError:
             self.invalidate('invalid truth attitude')
             return
         self.truth_history.append(GuidanceInput(
-            stamp, geo, heading, tuple(getattr(msg.x500.twist.linear, a) for a in 'xyz'),
+            stamp, geo, heading, tuple(getattr(msg.custom_drone.twist.linear, a) for a in 'xyz'),
             tuple(getattr(target.twist.linear, a) for a in 'xyz'),
             (q.w, q.x, q.y, q.z), math.hypot(*r), msg.run_id, msg.epoch))
 
@@ -465,10 +465,11 @@ class Guidance:
                     selection = Selection(final, 'tracking command limited', None, True,
                         selection.elapsed_ms, {})
             if include_fov and selection.command is not None:
-                # Validate the actual float32 wire values, including fixed yaw.
+                # Recheck FOV on wire values; norm rounding must not trigger holding.
                 try:
                     final = struct.unpack('4f', struct.pack('4f', *selection.command))
-                    ok, checks = self.selector.verify(final, constraint_sight)
+                    ok, checks = self.selector.verify(final, constraint_sight,
+                                                      check_accel_budget=False)
                 except (OverflowError, struct.error):
                     final, ok, checks = None, False, {'invalid': -1.}
                 selection.command = final if ok else None
@@ -853,7 +854,7 @@ def main():
     parser.add_argument('--pn-accel-max', type=float)
     args = parser.parse_args()
     fields = {'speed': 'methods.<method>.speed / closing_speed', 'constraint_mode': 'enable_fov_constraints',
-              'pn_gain': 'methods.pn.gain', 'pn_forward_accel': 'methods.pn.forward_accel_max',
+              'pn_gain': 'methods.pn.gain', 'pn_forward_accel': 'accel_max',
               'pn_accel_max': 'accel_max'}
     for name, field in fields.items():
         if getattr(args, name) is not None:

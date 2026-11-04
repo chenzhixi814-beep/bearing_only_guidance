@@ -73,7 +73,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 |---|---|
 | 世界 | `baylands`，首次可能下载资源 |
 | 目标 | 仅生成 `target_drone`，10 m/s、正弦路径、向北偏移 0 m |
-| 主机 | 自定义机体（Gazebo 实体名仍为 `x500_0`）在 ENU 原点附近地面出生，机头向东，需人工起飞 |
+| 主机 | 自定义机体（Gazebo 实体名为 `custom_drone_0`）在 ENU 原点附近地面出生，机头向东，需人工起飞 |
 | 靶机 | 从东侧 200 m、高度 50 m 出发，沿正弦路径往返 |
 | 桌面与图像 | 启用 Gazebo GUI、QGC、Foxglove Bridge 和相机 |
 | 导引头、LOS 估计器与制导 | 均开启，默认 `pn`（truth=true）；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
@@ -193,15 +193,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 
 以下数值来自基础 `guidance.yaml`；选择其他 YAML 时随之改变。单位分别为 m/s、s⁻¹ 和 m/s²。
 
-| 方法 | 速度 / 接近速度 | 速度误差增益 | PN 增益 / 公共上限 |
-|---|---|---|---|
-| `pursuit` | 20 | 3 | — |
-| `pn` | 30（期望接近速度） | 1 | gain=6，公共上限=30 |
-| `parallel_truth` | 10（相对接近） | 3 | — |
-
-PN 参数为 `gain=6`、`closing_speed=30`、`closing_speed_gain=1`、`forward_accel_max=15`、`forward_accel_min=2`、`startup_speed=2`；全部参与当前唯一制导律。
-
-制导配置仅保存公共指令上限 `accel_max=30` 和算法/筛选参数。速度、倾角、推力上下限统一来自 `custom_drone.yaml`：`speed_max=60`、`speed_max_up/down=40` m/s、`tilt_max_deg=82`、`thrust_min/max=0.03/1`。悬停推力由最终 SDF 标定，当前约为 1/6。真值与 LOS PN 合成上限均使用公共 `accel_max`，当前为 30 m/s²。
+各方法的速度、增益和 PN 起步预留以 [guidance.yaml](config/guidance.yaml) 为唯一数值来源。PN 的 `gain`、`closing_speed`、`closing_speed_gain`、`forward_accel_min` 和 `startup_speed` 均参与当前唯一制导律。制导配置仅保存公共指令预算 `accel_max` 和算法/筛选参数。速度、倾角、推力上下限统一来自 `custom_drone.yaml`：`speed_max=60`、`speed_max_up/down=40` m/s、`tilt_max_deg=82`、`thrust_min/max=0.03/1`。悬停推力由最终 SDF 标定，当前约为 1/6。真值与 LOS PN 合成上限均使用公共 `accel_max`。
 
 ### 界面、相机与连接
 
@@ -212,7 +204,7 @@ PN 参数为 `gain=6`、`closing_speed=30`、`closing_speed_gain=1`、`forward_a
 | `enable_bridge` | `true` | 启动 Foxglove Bridge，供 PlotJuggler/Foxglove 连接 |
 | `enable_camera` | `true` | 启动机载相机图像、ROS 图像桥接、静态 TF 与图像健康检查；与理想测角独立 |
 | `foxglove_port` | `8765` | Foxglove WebSocket 端口，默认地址 `ws://localhost:8765` |
-| `camera_follow` | `true` | Gazebo GUI 启动后自动跟随机体 `x500_0`，平滑跟随，偏移与 Entity Tree 右键 Follow 相同；需要 GUI，跟随失败仅报告降级；设为 `false` 使用固定视角 |
+| `camera_follow` | `true` | Gazebo GUI 启动后自动跟随机体 `custom_drone_0`，平滑跟随，偏移与 Entity Tree 右键 Follow 相同；需要 GUI，跟随失败仅报告降级；设为 `false` 使用固定视角 |
 | `qgc_display_backend` | `auto` | QGC 显示后端：`auto`、`wayland`、`xcb` |
 | `joystick_mapping` | 内置 TX16S SDL 映射 | 显式覆盖手柄映射字符串，一般保持默认 |
 
@@ -365,7 +357,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
   guidance_config:=/绝对路径/guidance.yaml
 ```
 
-五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。FOV 筛选始终只优化三轴加速度，本周期航向固定；本阶段不施加 jerk 或航向变化率限制。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 合成后按此上限整体限幅。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
+五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。FOV 筛选始终只优化三轴加速度，本周期航向固定；本阶段不施加 jerk 或航向变化率限制。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 使用起步预留、侧向优先和前向余量分配。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
 
 关闭 `enable_fov_constraints` 时直接绕过 FOV 筛选，保留名义律的公共加速度分配与 PI 自身限幅；不施加额外 jerk／航向变化限幅。开启时只筛选正深度和四条带裕量 FOV 边界，航向固定。真值出视场仍执行完整筛选，无候选、超时或 PI 后最终复核失败时位置保持，无移除 FOV 重试。模拟 seeker 失锁始终保持，恢复有效后恢复制导。详见 [仅 FOV 筛选](../docs/design/static_fov_guidance.md)。
 
@@ -418,7 +410,7 @@ ros2 topic pub --once /sim/interface_test/command geometry_msgs/msg/Vector3 '{x:
 
 PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [PlotJuggler 字段词典](../docs/operations/plotjuggler_field_dictionary.md)。
 
-注意：`/sim/imu/acceleration` 是比力，`/sim/guidance/acceleration_setpoint` 是指令预览；实际运动加速度见 `/sim/truth/x500_0/acceleration_{ned,frd}`，不能用这两者替代。
+注意：`/sim/imu/acceleration` 是比力，`/sim/guidance/acceleration_setpoint` 是指令预览；实际运动加速度见 `/sim/truth/custom_drone_0/acceleration_{ned,frd}`，不能用这两者替代。
 
 ## 对照试验与记录
 
@@ -582,7 +574,7 @@ camera_up.yaml 中两组参数都是完整视场角，单位 deg：
 
 新会话默认启用 `config/guidance.yaml` 的 `acceleration_tracking`。构建后按原命令启动；确认 `/sim/guidance/status` 的 ready 及 `/sim/guidance/acceleration_feedback_ned`，未接管时 `acceleration_command_ned` 为开环预览，与导引参考重合；接管后成功发布轨迹才监视实际指令，holding/fault 不生成新样本。旁路比较只将 `acceleration_tracking.enabled` 改为 false 后启动新会话；已有进程不热更新。
 
-PI 前的导引期望仍受 `accel_max` 限制，发送指令使用独立上限，并复核机体限制及启用的视场约束。反馈故障阻止接管或锁定退出；初始增益尚待飞行标定。参数语义、时间同步、监视话题与验证边界见 [设计文档](../docs/design/acceleration_tracking.md)。
+PI 前的导引期望仍受 `accel_max` 限制，发送指令同样使用公共 `accel_max`，并复核机体限制及启用的视场约束。反馈故障阻止接管或锁定退出；初始增益尚待飞行标定。参数语义、时间同步、监视话题与验证边界见 [设计文档](../docs/design/acceleration_tracking.md)。
 
 PJ 在未接管和接管后均使用两份完整布局，见 [布局加载说明](../plotjuggler/README.md)。通过 JSON `command_source` 区分预览与执行；代码修改需构建后重启新会话生效。
 
@@ -648,20 +640,9 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py record_data:=true
 
 ## PN 单一配置（当前接口）
 
-```yaml
-default_method: pn
-methods:
-  pn:
-    truth: true  # true=同步真值；false=LOS估计及自身观测时刻速度
-    gain: 6.0
-    closing_speed: 30.0       # m/s，期望闭合速度；LOS模式使用代理
-    closing_speed_gain: 1.0   # 1/s
-    forward_accel_min: 2.0   # m/s²，低速起步条件成立时的最低预留
-    forward_accel_max: 15.0  # m/s²，前向需求上限
-    startup_speed: 2.0      # m/s，自身速度模长阈值
-```
+完整字段及当前数值见 [guidance.yaml](config/guidance.yaml) 的 `methods.pn`。
 
-以上只展示 PN 部分，其他方法和公共限制仍保留。`guidance_method:=pn` 选择 PN，
+`guidance_method:=pn` 选择 PN，
 truth 只能在 YAML 中配置，启动时冻结，运行中不热切换。false 强制启用 seeker/LOS估计器，
 并且制导节点不订阅真值；true 的制导输入来自同步真值。
 旧方法名 pn_truth/pn_los、law、legacy_forward_accel 均不再接受。
@@ -686,3 +667,19 @@ truth 只能在 YAML 中配置，启动时冻结，运行中不热切换。false
 
 失锁、真值输入与 FOV 指令约束的独立语义、诊断及新会话核对方法见
 [失锁与 FOV 约束](../docs/operations/loss_and_fov.md)。
+
+### 机体接口更名
+
+默认性能配置导出会话内 `custom_drone` 模型，不修改 PX4 源码。
+
+| 旧名 | 当前名称 | 类型 / 生效 |
+|---|---|---|
+| `x500_0` | `custom_drone_0` | Gazebo 标识；重启仿真 |
+| `/sim/truth/x500_0/*` | `/sim/truth/custom_drone_0/*` | 观测；重启发布和订阅节点 |
+| `/sim/estimate/x500_0/*` | `/sim/estimate/custom_drone_0/*` | 观测；重启发布和订阅节点 |
+| `/x500_0/command/motor_speed` | `/custom_drone_0/command/motor_speed` | 控制接口；命令值不变 |
+| `TruthSnapshot.x500` / `x500_valid` | `custom_drone` / `custom_drone_valid` | 消息；重建消息包和使用方并重启 |
+
+唯一模型标识来源为 `scripts/vehicle_identity.py`，启动流程传递实体名给真值插件、跟随相机及电机监视。单位、NED/FRD、世界原点与质心定义、动力学和频率不变。没有旧话题别名；旧录包不迁移，也不保证消息直接兼容。显式 `vehicle_performance_config:=\"\"` 恢复 `x500_0` 实体和原电机话题，公共观测话题及快照字段仍使用新名。
+
+公共 `accel_max` 用于名义、FOV 求解及 PI 指令限幅，不受 PI/FOV 开关影响。旧 `methods.pn.forward_accel_max` 和 `acceleration_tracking.command_accel_max` 必须删除。包内 YAML 修改后重建、source 并重启；外部 `guidance_config` 修改后重启。核对新会话 `guidance.resolved.yaml` ；发送前不以 float32 预算舍入误差触发保持；指令预算不等于机体可实现能力。计算顺序、边界及验证说明见 [统一加速度预算](../docs/design/unified_acceleration_budget.md)。

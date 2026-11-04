@@ -8,8 +8,8 @@
 |---|---|---|---|
 | `/sim/guidance/acceleration_setpoint` → `vector/x,y,z` | NED 预期运动加速度；有选用解时取 selected，否则取 nominal，是预览量 | 导引公式 → 模长限幅 → 可选约束筛选 | guidance_node → Foxglove Bridge → PJ |
 | `/sim/guidance/acceleration_setpoint_frd` → `vector/x,y,z` | 上一向量在当前机体 FRD 的分量 | 上一向量与当前姿态，按 `Rᵀa` 旋转 | guidance_node → Bridge → PJ |
-| `/sim/truth/x500_0/acceleration_ned` → `vector/x,y,z` | 飞机实际运动加速度，世界 NED | Gazebo 物理步 link 加速度，补偿到惯性质心 | truth_system → TruthSnapshot.x500.acceleration.linear → sim_truth → Bridge → PJ |
-| `/sim/truth/x500_0/acceleration_frd` → `vector/x,y,z` | 同一实际运动加速度在当前机体 FRD 的分量 | 同一步 NED 实际加速度与真值姿态，按 `Rᵀa` 旋转 | sim_truth → Bridge → PJ |
+| `/sim/truth/custom_drone_0/acceleration_ned` → `vector/x,y,z` | 飞机实际运动加速度，世界 NED | Gazebo 物理步 link 加速度，补偿到惯性质心 | truth_system → TruthSnapshot.custom_drone.acceleration.linear → sim_truth → Bridge → PJ |
+| `/sim/truth/custom_drone_0/acceleration_frd` → `vector/x,y,z` | 同一实际运动加速度在当前机体 FRD 的分量 | 同一步 NED 实际加速度与真值姿态，按 `Rᵀa` 旋转 | sim_truth → Bridge → PJ |
 | `/sim/imu/acceleration` → `vector/x,y,z` | FRD 加速度计比力 | PX4 SensorCombined.accelerometer_m_s2 | plot_samples → Bridge → PJ |
 
 
@@ -17,14 +17,14 @@
 
 | 话题 / 变量 | 意义 | 数据源头 | 数据流向 |
 |---|---|---|---|
-| `/sim/truth/x500_0/state` → `pose/position/x,y,z` | 主机位置，m；以 EKF 建参考时刻的真值位置为原点 | Gazebo 同步质心位置 → 初始化原点平移 | truth_system → snapshot → sim_truth → Bridge → PJ |
-| 同上 → `twist/linear/x,y,z` | 主机 NED 速度，m/s，原点平移不改变它 | Gazebo 同一步质心速度，含杆臂速度项 | 同上 |
+| `/sim/truth/custom_drone_0/state` → `pose/position/x,y,z` | 主机位置，m；以 EKF 建参考时刻的真值位置为原点 | Gazebo 同步质心位置 → 初始化原点平移 | truth_system → snapshot → sim_truth → Bridge → PJ |
+| 同上 → `twist/linear/x,y,z` |主机NED 速度，m/s，原点平移不改变它 | Gazebo 同一步质心速度，含杆臂速度项 | 同上 |
 | 同上 → `pose/orientation/x,y,z,w` | FRD 到 NED 的 Hamilton 四元数，无量纲 | Gazebo 姿态由 FLU/ENU 转为 FRD/NED | 同上 |
 | 同上 → `acceleration/linear/x,y,z` | 世界 NED 实际运动加速度，与独立 acceleration_ned 话题同源 | Gazebo 同一步物理加速度 | 同上 |
 | 同上 → `twist/angular/x,y,z`, `acceleration/angular/x,y,z` | 未提供的角速度/角加速度，NaN | 当前接口留空 | 同上；不作为有效曲线 |
-| `/sim/estimate/x500_0/position` → `point/x,y,z` | PX4 估计局部 NED 位置，m | VehicleLocalPosition.x/y/z；位置有效才转发 | PX4 → DDS → plot_samples → Bridge → PJ |
-| `/sim/estimate/x500_0/velocity` → `vector/x,y,z` | PX4 估计 NED 速度，m/s | VehicleLocalPosition.vx/vy/vz；速度有效才转发 | 同上 |
-| `/sim/estimate/x500_0/attitude` → `quaternion/x,y,z,w` | PX4 估计 FRD 到 NED 姿态 | VehicleAttitude.q（原始 wxyz → ROS xyzw） | 同上 |
+| `/sim/estimate/custom_drone_0/position` → `point/x,y,z` | PX4 估计局部 NED 位置，m | VehicleLocalPosition.x/y/z；位置有效才转发 | PX4 → DDS → plot_samples → Bridge → PJ |
+| `/sim/estimate/custom_drone_0/velocity` → `vector/x,y,z` | PX4 估计 NED 速度，m/s | VehicleLocalPosition.vx/vy/vz；速度有效才转发 | 同上 |
+| `/sim/estimate/custom_drone_0/attitude` → `quaternion/x,y,z,w` | PX4 估计 FRD 到 NED 姿态 | VehicleAttitude.q（原始 wxyz → ROS xyzw） | 同上 |
 | `/sim/imu/gyro` → `vector/x,y,z` | FRD 陀螺角速度，rad/s | SensorCombined.gyro_rad | PX4 → DDS → plot_samples → Bridge → PJ |
 | PJ `attitude/{truth,estimate}/{roll_deg,pitch_deg,yaw_deg}` | 滚转、俯仰、偏航，deg | 对应真值/估计四元数转欧拉角 | PJ 布局处理器 → 姿态图，无对应 ROS 话题 |
 
@@ -38,8 +38,8 @@
 | 同上 → `twist/angular/*`, `acceleration/*` | 未提供，NaN；主机新增加速度不改变目标数据 | 当前接口留空 | 同上 |
 | `/sim/evaluation/target/relative_position` → `vector/x,y,z` | 目标减主机的世界 NED 相对位置，m | 同一步快照的两者位置相减，任一无效停发 | sim_truth → Bridge → PJ |
 | PJ `target_distance` | 目标距离，m | 上述相对位置的三维模长 | PJ 布局处理器 → 距离图 |
-| `/sim/truth/snapshot` → `x500,target_point,target_drone` | 各实体的 EntityState，字段同上述 state；世界原点，无主机初始化平移 | Gazebo 同一步 PostUpdate | truth_system → sim_truth、sim_seeker、真值制导、Bridge |
-| 同上 → `x500_valid,target_point_valid,target_drone_valid` | 实体是否有效，未选目标 false | 实体存在性及状态有效性检查 | 上述消费者；先查标志再读数值 |
+| `/sim/truth/snapshot` → `custom_drone,target_point,target_drone` | 各实体的 EntityState，字段同上述 state；世界原点，无主机初始化平移 | Gazebo 同一步 PostUpdate | truth_system → sim_truth、sim_seeker、真值制导、Bridge |
+| 同上 → `custom_drone_valid,target_point_valid,target_drone_valid` | 实体是否有效，未选目标 false | 实体存在性及状态有效性检查 | 上述消费者；先查标志再读数值 |
 | 同上 → `run_id,epoch` | 插件生命周期、世界重置段标识 | truth_system | 测角、LOS、制导继承；禁止跨段配对 |
 
 ## 导引头和 LOS
@@ -98,7 +98,7 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | `/sim/camera/up/image_fov` → `data,height,width,encoding,step,is_bigendian` | 原始图像字节、尺寸 px、编码、行步长和字节序 | Gazebo 相机 | camera_fov_overlay → Bridge → PJ 图像面板 |
 | `/sim/camera/up/image_fov` → 同上 | 带黄色导引头视场框的图像 | 原图 + camera_up.yaml 的 seeker_fov | camera_fov_overlay → Bridge → PJ |
 | `/sim/camera/up/camera_info` → `height,width,distortion_model,d,k,r,p,binning_x,binning_y,roi` | 图像尺寸、畸变、内参/校正/投影矩阵及裁剪元数据 | Gazebo 相机及共享相机配置 | ros_gz_bridge → Bridge → 客户端 |
-| `/sim/motors/speed_command` → `name[0..3],velocity[0..3]` | 四电机名称和转速命令 rad/s，不是实测转速或功率 | Gazebo `/x500_0/command/motor_speed` | motor_monitor → Bridge → PJ |
+| `/sim/motors/speed_command` → `name[0..3],velocity[0..3]` | 四电机名称和转速命令 rad/s，不是实测转速或功率 | Gazebo `/custom_drone_0/command/motor_speed` | motor_monitor → Bridge → PJ |
 | 同上 → `position,effort` | 未填充，空数组 | 当前监视接口 | 同上 |
 
 ## 共同元数据与使用

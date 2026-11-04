@@ -326,6 +326,7 @@ def test_offboard_unarmed_is_preview():
 def test_quadratic_drag_growth_before_and_after_capacity():
     from audit_acceleration_drag import simulate
     limits=fixed_limits()
+    limits['accel_max']=30.  # Preserve this plant's original final budget.
     rows=simulate(limits, .02, seconds=12.)
     free=[r for r in rows if not r['limit_reasons']]
     saturated=[r for r in rows if 'command_norm' in r['limit_reasons']]
@@ -577,3 +578,57 @@ def test_independent_switches_through_truth_fov_loss(method, decoupled, align, t
         else:
             assert g.tracking.pending is None
             g.published(sp)
+
+
+@pytest.mark.parametrize('pi', [False, True])
+@pytest.mark.parametrize('fov', [False, True])
+def test_shared_budget_on_wire_for_all_switches(pi, fov):
+    limits=fixed_limits();limits['accel_max']=3.
+    limits['acceleration_tracking']['enabled']=pi
+    limits['enable_fov_constraints']=fov
+    from test_static_constraints import wide_camera
+    g=make_guidance(limits=limits, camera=wide_camera())
+    for i in range(4):
+        t=10**9+i*20_000_000
+        _, hb, sp, _=integrated(g,t,True)
+        assert sp is not None and hb.acceleration
+        assert math.hypot(*sp.acceleration) <= 3.+1e-7
+        if fov:
+            assert g.constraint_diagnostic['final_validation'] is True
+        g.published(sp)
+
+
+@pytest.mark.parametrize('fov', [False, True])
+def test_float32_budget_rounding_does_not_trigger_holding(fov, monkeypatch):
+    import guidance_node
+    from test_static_constraints import wide_camera
+    limits=fixed_limits();limits['accel_max']=100.000004
+    limits['enable_fov_constraints']=fov
+    limits['acceleration_tracking']['enabled']=False
+    from camera_up import CameraModel
+    config=wide_camera().config;config['tilt_deg']=90.
+    g=make_guidance(limits=limits,camera=CameraModel(config))
+    original=guidance_node.pn_acceleration
+    def boundary(*args):
+        _, raw, diagnostic=original(*args)
+        return (0.,0.,-limits['accel_max']),raw,diagnostic
+    monkeypatch.setattr(guidance_node,'pn_acceleration',boundary)
+    if fov:
+        assert g.selector.verify((0.,0.,-limits['accel_max'],0.),(10.,0.,0.))[0]
+    _,hb,sp,_=integrated(g,10**9,True)
+    assert g.state=='tracking' and hb.acceleration
+    assert math.hypot(*sp.acceleration) > limits['accel_max']+1e-7
+    assert all(math.isfinite(x) for x in sp.acceleration)
+
+
+def test_public_budget_preserves_legacy_pi_when_caps_equal():
+    # Frozen legacy case: both old nominal and final caps were 30 m/s².
+    c=controller();limits=fixed_limits();limits['accel_max']=30.
+    c.integral=np.array([1.,0.,0.]);c.consumed=10**9
+    c.feedback_stamp=1_020_000_000;c.feedback=np.array([-100.,0.,0.])
+    c.reference(c.feedback_stamp,(20.,0.,0.))
+    command=c.propose(c.feedback_stamp,(20.,0.,0.),0.,limits,True)
+    assert command==pytest.approx((30.,0.,0.))
+    c.commit(command)
+    # Trial I=2.2, unclamped PI=20.2, antiwindup=(30-40.2)*.02.
+    assert c.integral==pytest.approx((1.996,0.,0.))

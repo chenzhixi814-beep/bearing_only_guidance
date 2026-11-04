@@ -92,7 +92,7 @@ def simulate(limits, drag_per_mass, seconds=12., reference=20.,
         drag = drag_per_mass*np.linalg.norm(velocity)*velocity
         required = ref+drag
         feasible = np.linalg.norm(required-limit_command(required, 0., limits,
-            controller.config['command_accel_max'])) < 1e-5
+            limits['accel_max'])) < 1e-5
         actual = command-drag
         rows.append(dict(simulation_s=i*DT, velocity_ned=velocity.tolist(),
             reference_ned=ref.tolist(), actual_ned=actual.tolist(), command_ned=command.tolist(),

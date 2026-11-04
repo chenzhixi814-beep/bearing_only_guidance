@@ -4,12 +4,12 @@ std_msgs/Header header
 string run_id
 # Incremented on world reset/time rewind. Never pair different (run_id, epoch).
 uint64 epoch
-# X500 base_link inertial COM position/velocity, base_link FRD orientation.
-simulation_interfaces/EntityState x500
+# Vehicle base_link inertial COM position/velocity, base_link FRD orientation.
+simulation_interfaces/EntityState custom_drone
 simulation_interfaces/EntityState target_point
 simulation_interfaces/EntityState target_drone
 
 # Per-entity validity. Missing/invalid state numeric fields are NaN, never stale.
-bool x500_valid
+bool custom_drone_valid
 bool target_point_valid
 bool target_drone_valid

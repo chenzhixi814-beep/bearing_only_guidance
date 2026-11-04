@@ -104,8 +104,8 @@ def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
     truth = TruthSnapshot()
     truth.header.stamp.sec, truth.header.stamp.nanosec = 12, 345
     truth.run_id = 'overlay-test'
-    truth.x500_valid = truth.target_point_valid = True
-    truth.x500.pose.orientation.w = 1.
+    truth.custom_drone_valid = truth.target_point_valid = True
+    truth.custom_drone.pose.orientation.w = 1.
     truth.target_point.pose.position.z = -10.
     received = []
     node.create_subscription(Image, '/sim/camera/up/image_fov', received.append, qos_profile_sensor_data)
@@ -167,8 +167,8 @@ def test_video_changes_do_not_change_seeker_or_guidance():
     assert rectangle(CameraModel(config, view='video')) != rectangle(CameraModel(wider, view='video'))
 
     snapshot = TruthSnapshot()
-    snapshot.x500_valid = snapshot.target_point_valid = True
-    snapshot.x500.pose.orientation.w = 1.
+    snapshot.custom_drone_valid = snapshot.target_point_valid = True
+    snapshot.custom_drone.pose.orientation.w = 1.
     for axis, value in zip('xyz', sight):
         setattr(snapshot.target_point.pose.position, axis, float(value))
     a, b = observation(snapshot, camera=seeker), observation(snapshot, camera=other)
@@ -247,8 +247,8 @@ def test_marker_optical_origin_and_video_gate():
     for tilt in (0., 30.):
         c = CameraModel(dict(camera().config, tilt_deg=tilt, position_flu_m=[.3, -.2, .4]), view='video')
         snapshot = TruthSnapshot()
-        snapshot.x500_valid = snapshot.target_point_valid = True
-        snapshot.x500.pose.orientation.w = 1.
+        snapshot.custom_drone_valid = snapshot.target_point_valid = True
+        snapshot.custom_drone.pose.orientation.w = 1.
         axis = camera_axes(c.tilt)[0]
         for a, value, offset in zip('xyz', axis, c.lever_frd):
             setattr(snapshot.target_point.pose.position, a, value*10+offset)
@@ -313,8 +313,8 @@ def test_offscreen_angles_at_edge_without_cross(relative, edge, monkeypatch):
     import camera_fov_overlay as overlay
     c = camera()
     snapshot = TruthSnapshot()
-    snapshot.x500_valid = snapshot.target_point_valid = True
-    snapshot.x500.pose.orientation.w = 1.
+    snapshot.custom_drone_valid = snapshot.target_point_valid = True
+    snapshot.custom_drone.pose.orientation.w = 1.
     for axis, value in zip('xyz', relative):
         setattr(snapshot.target_point.pose.position, axis, value)
     marker = target_marker(snapshot, c, 'target_point')

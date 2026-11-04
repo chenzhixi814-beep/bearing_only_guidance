@@ -3,14 +3,16 @@ from collections import deque
 import math
 import numpy as np
 from guidance_math import AttitudeBuffer, rotate
-from static_constraints import G, acceleration_attitude
+from static_constraints import G, acceleration_attitude, acceleration_within_budget
 
 MAX_AGE = 100_000_000
 
 
 def validate_config(config):
+    if isinstance(config, dict) and 'command_accel_max' in config:
+        raise ValueError('command_accel_max was removed; use public accel_max')
     fields = {'enabled', 'kp', 'ki', 'feedback_cutoff_hz', 'correction_max',
-              'integral_max', 'command_accel_max'}
+              'integral_max'}
     if not isinstance(config, dict) or set(config) != fields or type(config['enabled']) is not bool:
         raise ValueError('invalid acceleration_tracking fields')
     for key in fields-{'enabled'}:
@@ -41,7 +43,7 @@ def limit_command(command, heading, limits, maximum):
             _, tilt, thrust = acceleration_attitude(x, heading, limits)
             return (tilt <= math.radians(limits['tilt_max_deg']) and
                     limits['thrust_min'] <= thrust <= limits['thrust_max'] and
-                    np.linalg.norm(x) <= maximum+1e-9)
+                    acceleration_within_budget(x, maximum))
         except ValueError:
             return False
     if not feasible(a):
@@ -159,15 +161,15 @@ class AccelerationTracking:
         pi = self.config['kp']*error+trial
         correction = bounded(pi, self.config['correction_max'])
         raw = np.asarray(reference)+pi
-        command = limit_command(np.asarray(reference)+correction, heading, limits, self.config['command_accel_max'])
+        command = limit_command(np.asarray(reference)+correction, heading, limits, limits['accel_max'])
         requested = np.asarray(reference)+correction
-        norm_limited = bounded(requested, self.config['command_accel_max'])
+        norm_limited = bounded(requested, limits['accel_max'])
         reasons = []
         if np.linalg.norm(integral_raw) > self.config['integral_max']+1e-5:
             reasons.append('integral_norm')
         if np.linalg.norm(pi) > self.config['correction_max']+1e-5:
             reasons.append('correction_norm')
-        if np.linalg.norm(requested) > self.config['command_accel_max']+1e-5:
+        if np.linalg.norm(requested) > limits['accel_max']+1e-5:
             reasons.append('command_norm')
         try:
             _, tilt, thrust = acceleration_attitude(norm_limited, heading, limits)

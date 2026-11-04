@@ -14,9 +14,8 @@
 | feedback_cutoff_hz | 观测 | Hz；一阶反馈低通截止频率 |
 | correction_max | 控制 | m/s²；PI 总补偿模长上限 |
 | integral_max | 控制 | m/s²；积分补偿模长上限 |
-| command_accel_max | 控制 | m/s²；补偿后发送加速度模长上限 |
 
-默认数值仅在 YAML 维护。`accel_max` 继续限制导引参考，机体倾角、推力和悬停标定继续来自原有机体配置及 SDF 标定。启用时要求 `command_accel_max >= accel_max`；增益为保守试验初值，未完成实际带宽标定。
+默认数值仅在 YAML 维护。`accel_max` 继续限制导引参考，机体倾角、推力和悬停标定继续来自原有机体配置及 SDF 标定。PI 后同样使用公共 `accel_max`；增益为保守试验初值，未完成实际带宽标定。
 
 内部参考、反馈、误差及积分均采用 NED（北、东、下），加速度单位 m/s²，时间为仿真 ns。参考点沿用当前项目的 `base_link` 惯性质心，**不是多连杆整机总质心**。`truth_system.cpp` 对该点输出运动加速度；自定义机体生成器也将 IMU 放在该点。启动时检查最终 SDF 的 IMU 与惯性质心同点、安装旋转为零，拒绝未知参考系、非同点或多个 IMU；无任意杆臂补偿。检查结果归档为 `acceleration_tracking_origin.json`。运行节点直接启动的调用方须自行保证同点条件；标准 launch 已执行此校验。
 
@@ -51,7 +50,7 @@ I_next = norm_limit(I_trial + (command - unlimited) dt_sample, integral_max)
 
 反算增益固定为 1 s⁻¹，采样积分步长最多 100 ms。首次接管 `I=0`，首个提交样本建立积分时间基准。比例项也不会因重复采样改变误差；当前参考仍可随控制周期改变。
 
-`ki=0` 表示真正的 P 控制器：不累加积分，反算和提交时的 `(实际-指令)` 修正都被跳过；`kp`、`feedback_cutoff_hz`、`correction_max`、`integral_max`、`command_accel_max` 仍须为正。该模式用于离线/飞行对照区分 P 与 PI，不改变默认 `ki=0.5`。
+`ki=0` 表示真正的 P 控制器：不累加积分，反算和提交时的 `(实际-指令)` 修正都被跳过；`kp`、`feedback_cutoff_hz`、`correction_max`、`integral_max` 仍须为正。该模式用于离线/飞行对照区分 P 与 PI，不改变默认 `ki=0.5`。
 
 `envelope` 先施加发送指令模长上限，再沿悬停到请求的加速度射线收缩，通过现有 `acceleration_attitude()` 的 PX4 映射二分恢复满足倾角、最小与最大归一化推力的加速度，并独立复核。该保守径向投影不追求距离请求最近的边界解，也不声称等同于 PX4 内部所有饱和分配。对实际 ROS float32 表示再次复核，必要时沿射线留微小余量；限幅状态忽略 1e-5 m/s² 以下的舍入差。
 
@@ -78,3 +77,5 @@ I_next = norm_limit(I_trial + (command - unlimited) dt_sample, integral_max)
 `guidance_reference` 是筛选后、PI 前的参考；`reference_at_sample` 是闭环误差实际使用的历史参考，`current_reference` 是本周期前馈。`limit_reasons` 分别记录积分模长、总补偿模长、发送模长、倾角、最小/最大推力或映射失效；这些是各级请求超限原因，并不等于 PX4 执行器饱和。`integration_reason`、`commit_reason`、`reset_reason` 解释积分时间与生命周期。`actual_command` 记录成功提交的 float32 指令。
 
 平方阻力增长审计见 [本轮验证](../verification/vehicle-control/2026-10-29-offboard-feedback.md)。简化模型中的恒定加速度要求速度持续增长，阻力随速度平方增加，不能用恒定扰动收敛测试证明这种工况无稳态误差。不得把 5 m/s² 基线结果用于当前 20 m/s² 工况。
+
+`command_accel_max` 已删除；旧配置需移除该字段并使用公共 `accel_max`。计算与发送检查见 [公共预算说明](unified_acceleration_budget.md)。

@@ -213,13 +213,13 @@ def test_rendered_marker_matches_optical_projection(tmp_path, monkeypatch, rpy, 
     from sim_seeker import observation
     from bearing_only_guidance_msgs.msg import TruthSnapshot
     snapshot = TruthSnapshot()
-    snapshot.x500_valid = snapshot.target_point_valid = True
+    snapshot.custom_drone_valid = snapshot.target_point_valid = True
     for axis, value in zip('xyz', ned @ (position + rotation @ com)):
-        setattr(snapshot.x500.pose.position, axis, float(value))
+        setattr(snapshot.custom_drone.pose.position, axis, float(value))
     for axis, value in zip('xyz', ned @ marker):
         setattr(snapshot.target_point.pose.position, axis, float(value))
     for axis, value in zip('wxyz', q):
-        setattr(snapshot.x500.pose.orientation, axis, float(value))
+        setattr(snapshot.custom_drone.pose.orientation, axis, float(value))
     seeker = CameraModel(camera.config)
     obs = observation(snapshot, camera=seeker)
     assert obs.valid == seeker.project_position(relative, q)['visible']
@@ -303,8 +303,8 @@ def test_seeker_angles_use_optical_origin():
     from bearing_only_guidance_msgs.msg import TruthSnapshot
     camera = CameraModel(with_fov(default_camera().config, horizontal_fov_deg=90., vertical_fov_deg=math.degrees(2*math.atan(.75)), width=640, height=480, body_com_flu_m=[0., 0., -.4]))
     snapshot = TruthSnapshot()
-    snapshot.x500_valid = snapshot.target_point_valid = True
-    snapshot.x500.pose.orientation.w = 1.
+    snapshot.custom_drone_valid = snapshot.target_point_valid = True
+    snapshot.custom_drone.pose.orientation.w = 1.
     snapshot.target_point.pose.position.x = .2
     snapshot.target_point.pose.position.y = .1
     snapshot.target_point.pose.position.z = -1.

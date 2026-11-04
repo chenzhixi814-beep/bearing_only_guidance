@@ -41,7 +41,7 @@ Python 仅使用标准库。输入记录为一行一个 JSON 对象。真值记�
 真值记录：
 
 ```json
-{"kind":"truth","run_id":"run-a","epoch":0,"stamp_ns":1000000000,"x500":{"position_N_m":[0,0,0],"velocity_N_mps":[0,0,0],"orientation_xyzw":[0,0,0,1]}}
+{"kind":"truth","run_id":"run-a","epoch":0,"stamp_ns":1000000000,"custom_drone":{"position_N_m":[0,0,0],"velocity_N_mps":[0,0,0],"orientation_xyzw":[0,0,0,1]}}
 ```
 
 估计记录：

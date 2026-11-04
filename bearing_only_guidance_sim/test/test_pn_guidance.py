@@ -42,7 +42,7 @@ def test_signs_vertical_and_acceleration():
     geo = geometry((0,0,-10),(2,3,1))
     assert not geo[3][4] and all(math.isnan(x) for x in geo[3][2:4])
     config = dict(gain=3, closing_speed=2, closing_speed_gain=1,
-                  forward_accel_min=0, forward_accel_max=5, startup_speed=2)
+                  forward_accel_min=0, startup_speed=2)
     assert all(math.isfinite(x) for x in acceleration(geo, (0,0,0), config, 5)[0])
     for v in ((0,0,0), (2,3,0), (-2,0,0)):
         command, _, diag = acceleration(geometry((10,0,0),v), (0,0,0), config, 5)
@@ -61,10 +61,10 @@ def feed(g, t, offboard=False, r=(10.,0.,0.), v=(0.,0.,0.), epoch=0, run='test')
     g.position(local)
     s = TruthSnapshot(); s.run_id=run; s.epoch=epoch
     s.header.stamp.sec,s.header.stamp.nanosec=divmod(t,10**9)
-    s.x500_valid=s.target_point_valid=True; s.x500.pose.orientation.w=1.
+    s.custom_drone_valid=s.target_point_valid=True; s.custom_drone.pose.orientation.w=1.
     for axis,x,y in zip('xyz',r,v):
         setattr(s.target_point.pose.position,axis,x)
-        setattr(s.x500.twist.linear,axis,-y)
+        setattr(s.custom_drone.twist.linear,axis,-y)
     g.truth(s)
     return s
 
@@ -89,7 +89,7 @@ def test_manual_gate_nan_preview_and_crossing():
     from algorithm_inputs import fixed_limits as load_limits
     limits=load_limits()
     limits['methods']['pn']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
-        forward_accel_max=20.,forward_accel_min=2.,startup_speed=2.)
+        forward_accel_min=2.,startup_speed=2.)
     g=Guidance(method='pn_truth',limits=limits); prime(g)
     feed(g,2_040_000_000,True)
     status,hb,sp,sight=tick(g, 2_040_000_000)
@@ -175,7 +175,7 @@ def test_fault_latch(fault):
     else:
         s=feed(g,t,True,epoch=int(fault=='epoch'),run='new' if fault=='run' else 'test')
         if fault=='sample_time': s.header.stamp.sec=1; g.truth(s)
-        if fault=='invalid': s.x500_valid=False; g.truth(s)
+        if fault=='invalid': s.custom_drone_valid=False; g.truth(s)
         result=tick(g, t)
     assert result[1] is None and result[2] is None and g.locked
     feed(g,2_600_000_000,True); assert tick(g, 2_600_000_000)[1] is None
