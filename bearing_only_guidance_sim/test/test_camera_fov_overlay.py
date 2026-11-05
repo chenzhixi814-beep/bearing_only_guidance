@@ -243,7 +243,7 @@ def test_both_fovs_are_required(field):
 def test_marker_optical_origin_and_video_gate():
     from bearing_only_guidance_msgs.msg import TruthSnapshot
     from camera_fov_overlay import target_marker
-    from guidance_math import camera_axes, rotate
+    from guidance_math import camera_axes
     for tilt in (0., 30.):
         c = CameraModel(dict(camera().config, tilt_deg=tilt, position_flu_m=[.3, -.2, .4]), view='video')
         snapshot = TruthSnapshot()

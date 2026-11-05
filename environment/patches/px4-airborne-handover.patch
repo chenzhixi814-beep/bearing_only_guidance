@@ -1,0 +1,554 @@
+diff --git a/src/modules/mc_pos_control/MulticopterPositionControl.cpp b/src/modules/mc_pos_control/MulticopterPositionControl.cpp
+index 5c6f147ff6..abc56fb2c2 100644
+--- a/src/modules/mc_pos_control/MulticopterPositionControl.cpp
++++ b/src/modules/mc_pos_control/MulticopterPositionControl.cpp
+@@ -38,6 +38,7 @@
+ #include <lib/matrix/matrix/math.hpp>
+ #include <px4_platform_common/events.h>
+ #include "PositionControl/ControlMath.hpp"
++#include "TiltLimitHandover.hpp"
+ 
+ using namespace matrix;
+ 
+@@ -400,23 +401,34 @@ void MulticopterPositionControl::Run()
+ 
+ 		_sample_interval_s.update(dt);
+ 
++		// Update land-detector evidence before the control-mode edge so the
++		// airborne-takeover snapshot uses the latest message in this cycle.
++		const hrt_abstime previous_land = _vehicle_land_detected.timestamp;
++		const bool land_updated = _vehicle_land_detected_sub.update(&_vehicle_land_detected);
++		const hrt_abstime latest_land = _vehicle_land_detected.timestamp;
++
+ 		if (_vehicle_control_mode_sub.updated()) {
+ 			const bool previous_position_control_enabled = _vehicle_control_mode.flag_multicopter_position_control_enabled;
+ 
+ 			if (_vehicle_control_mode_sub.copy(&_vehicle_control_mode)) {
+ 				if (!previous_position_control_enabled && _vehicle_control_mode.flag_multicopter_position_control_enabled) {
+ 					_time_position_control_enabled = _vehicle_control_mode.timestamp;
++					const tilt_limit_handover::LandState land{
++						latest_land, _vehicle_land_detected.landed,
++						_vehicle_land_detected.ground_contact, _vehicle_land_detected.maybe_landed};
++					_tilt_limit_handover_pending = tilt_limit_handover::evidence_valid(
++						_airborne_since, latest_land, hrt_absolute_time(), land);
++					_tilt_limit_handover_initialized = false;
+ 
+ 				} else if (previous_position_control_enabled && !_vehicle_control_mode.flag_multicopter_position_control_enabled) {
+ 					// clear existing setpoint when controller is no longer active
+ 					_setpoint = PositionControl::empty_trajectory_setpoint;
++					_setpoint_is_internal = true;
+ 					_control.setInputSetpoint(_setpoint);
+ 				}
+ 			}
+ 		}
+ 
+-		_vehicle_land_detected_sub.update(&_vehicle_land_detected);
+-
+ 		if (_hover_thrust_estimate_sub.updated()) {
+ 			hover_thrust_estimate_s hte;
+ 
+@@ -438,7 +450,10 @@ void MulticopterPositionControl::Run()
+ 			_goto_control.update(dt, states.position, states.velocity, states.acceleration, states.yaw);
+ 		}
+ 
+-		_trajectory_setpoint_sub.update(&_setpoint);
++		if (_trajectory_setpoint_sub.update(&_setpoint)) {
++			_received_trajectory_timestamp = _setpoint.timestamp;
++			_setpoint_is_internal = false;
++		}
+ 
+ 		adjustSetpointForEKFResets(vehicle_local_position, _setpoint);
+ 
+@@ -449,6 +464,7 @@ void MulticopterPositionControl::Run()
+ 			    && (vehicle_local_position.timestamp_sample > _time_position_control_enabled)) {
+ 
+ 				_setpoint = generateFailsafeSetpoint(vehicle_local_position.timestamp_sample, states, false);
++				_setpoint_is_internal = true;
+ 			}
+ 		}
+ 
+@@ -515,6 +531,7 @@ void MulticopterPositionControl::Run()
+ 			if (not_taken_off || flying_but_ground_contact) {
+ 				// we are not flying yet and need to avoid any corrections
+ 				_setpoint = PositionControl::empty_trajectory_setpoint;
++				_setpoint_is_internal = true;
+ 				_setpoint.timestamp = vehicle_local_position.timestamp_sample;
+ 				Vector3f(0.f, 0.f, 100.f).copyTo(_setpoint.acceleration); // High downwards acceleration to make sure there's no thrust
+ 
+@@ -522,6 +539,35 @@ void MulticopterPositionControl::Run()
+ 				_control.resetIntegral();
+ 			}
+ 
++			tilt_limit_handover::Inputs handover{};
++			handover.now = hrt_absolute_time();
++			handover.land = tilt_limit_handover::LandState{
++				latest_land, _vehicle_land_detected.landed,
++				_vehicle_land_detected.ground_contact, _vehicle_land_detected.maybe_landed};
++			handover.land_updated = land_updated;
++			handover.previous_land_timestamp = previous_land;
++			handover.position_control_enabled = true;
++			handover.armed = _vehicle_control_mode.flag_armed;
++			handover.flying = flying;
++			handover.flying_but_ground_contact = flying_but_ground_contact;
++			handover.offboard = _vehicle_control_mode.flag_control_offboard_enabled;
++			handover.setpoint_fresh = tilt_limit_handover::received_setpoint_fresh(
++				_received_trajectory_timestamp, _time_position_control_enabled, _setpoint_is_internal);
++			handover.state = tilt_limit_handover::State{
++				_airborne_since, _tilt_limit_handover_pending,
++				_tilt_limit_handover_initialized};
++			const tilt_limit_handover::Result handover_result = tilt_limit_handover::step(handover);
++			_airborne_since = handover_result.state.airborne_since;
++			_tilt_limit_handover_pending = handover_result.state.pending;
++			_tilt_limit_handover_initialized = handover_result.state.initialized;
++
++			if (handover_result.action == tilt_limit_handover::Action::force_air) {
++				_tilt_limit_slew_rate.setForcedValue(math::radians(_param_mpc_tiltmax_air.get()));
++
++			} else if (handover_result.action == tilt_limit_handover::Action::cancel_pending) {
++				PX4_DEBUG("airborne handover cancelled before fresh setpoint: ground/gap/regression/stale");
++			}
++
+ 			// limit tilt during takeoff ramupup
+ 			const float tilt_limit_deg = (_takeoff.getTakeoffState() < TakeoffState::flight)
+ 						     ? _param_mpc_tiltmax_lnd.get() : _param_mpc_tiltmax_air.get();
+@@ -619,6 +665,31 @@ void MulticopterPositionControl::Run()
+ 			_takeoff.updateTakeoffState(_vehicle_control_mode.flag_armed, _vehicle_land_detected.landed, false, 10.f, true,
+ 						    vehicle_local_position.timestamp_sample);
+ 			_control.resetIntegral();
++
++			// Either position control is disabled (accumulate/reset evidence) or it
++			// is enabled but the setpoint is not usable yet (check pending only).
++			tilt_limit_handover::Inputs handover{};
++			handover.now = hrt_absolute_time();
++			handover.land = tilt_limit_handover::LandState{
++				latest_land, _vehicle_land_detected.landed,
++				_vehicle_land_detected.ground_contact, _vehicle_land_detected.maybe_landed};
++			handover.land_updated = land_updated;
++			handover.previous_land_timestamp = previous_land;
++			handover.position_control_enabled = _vehicle_control_mode.flag_multicopter_position_control_enabled;
++			handover.armed = _vehicle_control_mode.flag_armed;
++			handover.offboard = _vehicle_control_mode.flag_control_offboard_enabled;
++			handover.setpoint_fresh = false;
++			handover.state = tilt_limit_handover::State{
++				_airborne_since, _tilt_limit_handover_pending,
++				_tilt_limit_handover_initialized};
++			const tilt_limit_handover::Result handover_result = tilt_limit_handover::step(handover);
++			_airborne_since = handover_result.state.airborne_since;
++			_tilt_limit_handover_pending = handover_result.state.pending;
++			_tilt_limit_handover_initialized = handover_result.state.initialized;
++
++			if (handover_result.action == tilt_limit_handover::Action::cancel_pending) {
++				PX4_DEBUG("airborne handover cancelled before fresh setpoint: ground/gap/regression/stale");
++			}
+ 		}
+ 
+ 		// Publish takeoff status
+@@ -648,6 +719,7 @@ trajectory_setpoint_s MulticopterPositionControl::generateFailsafeSetpoint(const
+ 	}
+ 
+ 	trajectory_setpoint_s failsafe_setpoint = PositionControl::empty_trajectory_setpoint;
++				_setpoint_is_internal = true;
+ 	failsafe_setpoint.timestamp = now;
+ 
+ 	if (Vector2f(states.velocity).isAllFinite()) {
+diff --git a/src/modules/mc_pos_control/MulticopterPositionControl.hpp b/src/modules/mc_pos_control/MulticopterPositionControl.hpp
+index 8268399753..754bbd467a 100644
+--- a/src/modules/mc_pos_control/MulticopterPositionControl.hpp
++++ b/src/modules/mc_pos_control/MulticopterPositionControl.hpp
+@@ -113,8 +113,13 @@ private:
+ 
+ 	hrt_abstime _time_stamp_last_loop{0};		/**< time stamp of last loop iteration */
+ 	hrt_abstime _time_position_control_enabled{0};
++	hrt_abstime _airborne_since{0};			/**< first airborne land-detector message in the current evidence run */
++	bool _tilt_limit_handover_pending{false};	/**< airborne takeover must initialize the tilt limit once */
++	bool _tilt_limit_handover_initialized{false};	/**< pending was consumed/cancelled for this position-control enable */
+ 
+ 	trajectory_setpoint_s _setpoint{PositionControl::empty_trajectory_setpoint};
++	hrt_abstime _received_trajectory_timestamp{0}; // Only timestamps received from the subscription.
++	bool _setpoint_is_internal{true};
+ 	trajectory_setpoint_s _last_valid_setpoint{PositionControl::empty_trajectory_setpoint};
+ 	vehicle_control_mode_s _vehicle_control_mode{};
+ 
+diff --git a/src/modules/mc_pos_control/TiltLimitHandover.hpp b/src/modules/mc_pos_control/TiltLimitHandover.hpp
+new file mode 100644
+index 0000000000..ddd961ef7d
+--- /dev/null
++++ b/src/modules/mc_pos_control/TiltLimitHandover.hpp
+@@ -0,0 +1,141 @@
++#pragma once
++
++#include <cstdint>
++
++namespace tilt_limit_handover
++{
++
++using Timestamp = uint64_t; // PX4 hrt_abstime is microseconds.
++
++constexpr Timestamp kAirborneConfirmDuration{100'000};
++constexpr Timestamp kLandDetectedStaleTimeout{2'500'000};
++
++// Adapter gate: a generated failsafe timestamp is never received trajectory evidence.
++inline bool received_setpoint_fresh(Timestamp received, Timestamp enabled, bool internal)
++{
++	return received != 0 && received >= enabled && !internal;
++}
++
++struct LandState {
++	Timestamp timestamp{0};
++	bool landed{true};
++	bool ground_contact{true};
++	bool maybe_landed{true};
++};
++
++struct State {
++	Timestamp airborne_since{0}; // first airborne message in the current run
++	bool pending{false};
++	bool initialized{false};
++};
++
++struct Inputs {
++	Timestamp now{0};
++	LandState land{};
++	bool land_updated{false};
++	Timestamp previous_land_timestamp{0};
++	bool position_control_enabled{false};
++	bool armed{false};
++	bool flying{false};
++	bool flying_but_ground_contact{false};
++	bool offboard{false};
++	bool setpoint_fresh{false};
++	State state{};
++};
++
++enum class Action {
++	none,
++	force_air,
++	cancel_pending,
++};
++
++inline bool ground(const LandState &land)
++{
++	return land.landed || land.ground_contact || land.maybe_landed;
++}
++
++inline bool timestamp_regressed(Timestamp previous, Timestamp latest, bool updated)
++{
++	return updated && previous != 0 && latest <= previous;
++}
++
++inline bool timestamp_gap(Timestamp previous, Timestamp latest, bool updated)
++{
++	return updated && previous != 0 && latest > previous
++	       && latest - previous > kLandDetectedStaleTimeout;
++}
++
++inline bool timestamp_broken(Timestamp previous, Timestamp latest, bool updated)
++{
++	return timestamp_regressed(previous, latest, updated)
++	       || timestamp_gap(previous, latest, updated);
++}
++
++inline bool evidence_valid(Timestamp since, Timestamp latest, Timestamp now,
++			   const LandState &land)
++{
++	return since != 0
++	       && latest > since
++	       && latest <= now
++	       && now - latest <= kLandDetectedStaleTimeout
++	       && latest - since >= kAirborneConfirmDuration
++	       && !ground(land);
++}
++
++struct Result {
++	State state{};
++	Action action{Action::none};
++};
++
++inline Result step(const Inputs &in)
++{
++	Result result{in.state, Action::none};
++	const bool regressed = timestamp_regressed(in.previous_land_timestamp, in.land.timestamp,
++			       in.land_updated);
++	const bool broken = timestamp_broken(in.previous_land_timestamp, in.land.timestamp,
++					     in.land_updated);
++
++	if (!in.position_control_enabled) {
++		if (broken || ground(in.land)) {
++			result.state.airborne_since = 0;
++		}
++
++		if (in.land_updated && !regressed && !ground(in.land)
++		    && result.state.airborne_since == 0 && in.land.timestamp > 0) {
++			result.state.airborne_since = in.land.timestamp;
++		}
++
++		if (result.state.airborne_since != 0
++		    && in.now - in.land.timestamp > kLandDetectedStaleTimeout) {
++			result.state.airborne_since = 0;
++		}
++
++		result.state.pending = false;
++		result.state.initialized = false;
++		return result;
++	}
++
++	if (!in.state.pending || in.state.initialized) {
++		return result;
++	}
++
++	if (broken || !evidence_valid(in.state.airborne_since, in.land.timestamp,
++				      in.now, in.land)) {
++		result.state.airborne_since = 0;
++		result.state.pending = false;
++		result.state.initialized = true;
++		result.action = Action::cancel_pending;
++		return result;
++	}
++
++	if (in.setpoint_fresh && in.armed && in.flying
++	    && !in.flying_but_ground_contact && in.offboard) {
++		result.state.pending = false;
++		result.state.initialized = true;
++		result.action = Action::force_air;
++	}
++
++	return result;
++}
++
++} // namespace tilt_limit_handover
+diff --git a/src/modules/mc_pos_control/test/TiltLimitHandoverTest.cpp b/src/modules/mc_pos_control/test/TiltLimitHandoverTest.cpp
+new file mode 100644
+index 0000000000..2ea33b594f
+--- /dev/null
++++ b/src/modules/mc_pos_control/test/TiltLimitHandoverTest.cpp
+@@ -0,0 +1,230 @@
++#include "TiltLimitHandover.hpp"
++
++#include <cassert>
++#include <cstdio>
++
++using namespace tilt_limit_handover;
++
++namespace
++{
++
++LandState air(Timestamp timestamp)
++{
++	LandState land{};
++	land.timestamp = timestamp;
++	land.landed = false;
++	land.ground_contact = false;
++	land.maybe_landed = false;
++	return land;
++}
++
++LandState on_ground(Timestamp timestamp)
++{
++	LandState land{};
++	land.timestamp = timestamp;
++	land.landed = true;
++	land.ground_contact = true;
++	land.maybe_landed = true;
++	return land;
++}
++
++Inputs airborne_edge(Timestamp now, Timestamp since, Timestamp latest)
++{
++	Inputs in{};
++	in.now = now;
++	in.land = air(latest);
++	in.land_updated = true;
++	in.previous_land_timestamp = since;
++	in.position_control_enabled = true;
++	in.armed = true;
++	in.flying = true;
++	in.offboard = true;
++	in.setpoint_fresh = true;
++	in.state.airborne_since = since;
++	in.state.pending = true;
++	return in;
++}
++
++} // namespace
++
++int main()
++{
++	// Airborne takeover with two increasing messages spanning >=100 ms forces AIR.
++	{
++		Inputs in = airborne_edge(1'000'000, 900'000, 1'000'000);
++		const Result result = step(in);
++		assert(result.action == Action::force_air);
++		assert(!result.state.pending);
++		assert(result.state.initialized);
++	}
++
++	// Ground takeover never forces, even with a fresh setpoint.
++	{
++		Inputs in{};
++		in.now = 1'000'000;
++		in.land = on_ground(1'000'000);
++		in.land_updated = true;
++		in.previous_land_timestamp = 900'000;
++		in.position_control_enabled = true;
++		in.armed = true;
++		in.flying = true;
++		in.offboard = true;
++		in.setpoint_fresh = true;
++		in.state.pending = false; // set at the enable edge from pre-enable evidence
++		const Result result = step(in);
++		assert(result.action == Action::none);
++		assert(!result.state.pending);
++	}
++
++	// A single airborne message is not continuous evidence; waiting 100 ms is insufficient.
++	{
++		Inputs in{};
++		in.now = 1'100'000;
++		in.land = air(1'000'000);
++		in.previous_land_timestamp = 0;
++		in.land_updated = false;
++		in.position_control_enabled = true;
++		in.armed = true;
++		in.flying = true;
++		in.offboard = true;
++		in.setpoint_fresh = true;
++		in.state.airborne_since = 1'000'000;
++		in.state.pending = true;
++		const Result result = step(in);
++		assert(result.action == Action::cancel_pending);
++		assert(!result.state.pending);
++		assert(!evidence_valid(1'000'000, 1'000'000, 1'100'000, air(1'000'000)));
++	}
++
++	// Pending can wait for a fresh setpoint; it is not consumed while setpoint is unavailable.
++	{
++		Inputs in = airborne_edge(1'000'000, 900'000, 1'000'000);
++		in.setpoint_fresh = false;
++		Result result = step(in);
++		assert(result.action == Action::none);
++		assert(result.state.pending);
++		assert(!result.state.initialized);
++
++		in.setpoint_fresh = true;
++		result = step(in);
++		assert(result.action == Action::force_air);
++		assert(!result.state.pending);
++		assert(result.state.initialized);
++	}
++
++	// Ground while pending cancels this enable period; later airborne messages do not revive it.
++	{
++		Inputs in = airborne_edge(1'000'000, 900'000, 1'000'000);
++		in.setpoint_fresh = false;
++		in.now = 1'010'000;
++		in.land = on_ground(1'010'000);
++		in.previous_land_timestamp = 1'000'000;
++		in.land_updated = true;
++		Result result = step(in);
++		assert(result.action == Action::cancel_pending);
++		assert(!result.state.pending);
++		assert(result.state.initialized);
++		in.state = result.state;
++
++		in.now = 1'020'000;
++		in.land = air(1'020'000);
++		in.previous_land_timestamp = 1'010'000;
++		in.land_updated = true;
++		in.setpoint_fresh = true;
++		result = step(in);
++		assert(result.action == Action::none);
++		assert(!result.state.pending);
++		assert(result.state.initialized);
++	}
++
++	// Stale land-detector evidence cancels at consumption time.
++	{
++		Inputs in = airborne_edge(4'000'000, 900'000, 1'000'000);
++		const Result result = step(in);
++		assert(result.action == Action::cancel_pending);
++		assert(!result.state.pending);
++		assert(result.state.initialized);
++	}
++
++	// A long message gap invalidates the old start; a single new message cannot confirm.
++	{
++		Inputs in{};
++		in.now = 4'000'000;
++		in.land = air(4'000'000);
++		in.land_updated = true;
++		in.previous_land_timestamp = 1'000'000;
++		in.position_control_enabled = false;
++		Result result = step(in);
++		assert(result.state.airborne_since == 4'000'000);
++		assert(!evidence_valid(result.state.airborne_since, 4'000'000, 4'000'000, air(4'000'000)));
++
++		in.now = 4'100'000;
++		in.land = air(4'100'000);
++		in.previous_land_timestamp = 4'000'000;
++		in.land_updated = true;
++		in.position_control_enabled = true;
++		in.armed = true;
++		in.flying = true;
++		in.offboard = true;
++		in.setpoint_fresh = true;
++		in.state = result.state;
++		in.state.pending = true;
++		result = step(in);
++		assert(result.action == Action::force_air);
++	}
++
++	// Timestamp regression discards old evidence and does not start from the regressed message.
++	{
++		Inputs in{};
++		in.now = 1'000'000;
++		in.land = air(900'000);
++		in.land_updated = true;
++		in.previous_land_timestamp = 1'000'000;
++		in.position_control_enabled = false;
++		const Result result = step(in);
++		assert(result.state.airborne_since == 0);
++		assert(result.state.pending == false);
++		assert(result.state.initialized == false);
++	}
++
++	// Repeated takeover: leaving position control resets state, then a new airborne edge forces again.
++	{
++		Inputs reset{};
++		reset.now = 2'000'000;
++		reset.land = on_ground(2'000'000);
++		reset.land_updated = true;
++		reset.previous_land_timestamp = 1'900'000;
++		reset.position_control_enabled = false;
++		reset.state.pending = true;
++		reset.state.initialized = true;
++		Result result = step(reset);
++		assert(!result.state.pending);
++		assert(!result.state.initialized);
++		assert(result.state.airborne_since == 0);
++
++		Inputs second = airborne_edge(3'000'000, 2'900'000, 3'000'000);
++		result = step(second);
++		assert(result.action == Action::force_air);
++	}
++
++	// Adapter: generated failsafe remains in use across cycles until real trajectory arrives.
++	{
++		Inputs in = airborne_edge(1'000'000, 900'000, 1'000'000);
++		for (int cycle = 0; cycle < 2; ++cycle) {
++			in.setpoint_fresh = received_setpoint_fresh(800'000, 1'000'000, true);
++			const Result waiting = step(in);
++			assert(waiting.action == Action::none && waiting.state.pending);
++			in.state = waiting.state;
++		}
++		assert(!received_setpoint_fresh(800'000, 1'000'000, false));
++		assert(!received_setpoint_fresh(1'010'000, 1'000'000, true));
++		in.setpoint_fresh = received_setpoint_fresh(1'010'000, 1'000'000, false);
++		assert(step(in).action == Action::force_air);
++		in.setpoint_fresh = received_setpoint_fresh(800'000, 1'000'000, true);
++		in.now = 4'000'000;
++		assert(step(in).action == Action::cancel_pending);
++	}
++
++	std::puts("tilt limit handover tests passed");
++	return 0;
++}

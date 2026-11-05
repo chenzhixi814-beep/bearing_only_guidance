@@ -257,7 +257,21 @@ def test_layout_target_bindings_do_not_depend_on_target_model_name():
         # Optional seeker inputs must never become mandatory restore dependencies.
         assert {i.get('topic') for i in root.findall('data_processors/transform/input')} <= {
             '/sim/estimate/custom_drone_0/attitude', '/sim/truth/custom_drone_0/state',
+            '/sim/estimate/custom_drone_0/velocity',
             '/sim/evaluation/target/relative_position'}
+        import json
+        speed = root.find("data_processors/transform[@id='speed/estimate/m_s']")
+        assert speed is not None
+        sources = ['/sim/estimate/custom_drone_0/velocity/vector/' + axis for axis in 'xyz']
+        assert [i.get('name') for i in speed.findall('input')] == sources
+        assert [(i.get('topic'), i.get('field')) for i in speed.findall('input')] == [
+            ('/sim/estimate/custom_drone_0/velocity', 'vector/' + axis) for axis in 'xyz']
+        params = json.loads(speed.findtext('params'))
+        assert params['sources'] == sources
+        assert params['source_series'] == sources[0]
+        assert params['extra_sources'] == sources[1:]
+        assert params['function_body'] == 'return math.sqrt(value*value + v1*v1 + v2*v2)'
+        assert speed.find('output').get('name') == 'speed/estimate/m_s'
         angles = root.find(".//plot[@title='LOS angles [rad]']")
         assert angles is not None
         assert {(c.get('topic'), c.get('field')) for c in angles.findall('curve')} == {

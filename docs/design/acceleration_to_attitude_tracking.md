@@ -2,6 +2,8 @@
 
 核对日期：2026-10-28。PX4 本地源码 HEAD：`605e82136daa6d30acc89af8f6f36e29c93037f3`。本文核对当前工作目录源码、安装配置和已有会话快照；没有修改控制参数、启动新仿真或进行飞行闭环验收。本地源码 HEAD 不能单独证明正在运行的二进制与源码完全一致。
 
+> 2026-11-04 更新：当前 `guidance.yaml` 已改为 `accel_max=60`、PN `gain=6`、`closing_speed=100`、`forward_accel_min=5`；下文表格中的 5/gain=1 是 2026-10-28 会话的冻结值，不是当前配置。最终执行门（`limit_command` 径向包线恢复）和残余 `_velocityControl`/姿态跟踪见 [统一预算说明](unified_acceleration_budget.md) 与 [PN 分配](pn_allocation.md)。
+
 ## 1. 当前配置与证据边界
 
 已有会话：`/home/lazzzy/.ros/log/2026-10-28-22-15-21-736817-lazzy-3031147/`。其 `guidance.resolved.yaml`、`vehicle_performance.resolved.json`、`px4_parameters.after_joystick.json` 是以下数值的证据；最后一项是监视器采样快照，不代表此后参数永远没有改变。安装目录的 guidance.yaml 与源码当前逐字节一致。README 中部分 60 m/s²、前向 40 m/s² 描述已经滞后，应以本次核对配置为准。
@@ -17,7 +19,7 @@
 | NED/FRD 实际加速度 | 观测；m/s²；base_link 惯性质心的运动加速度 | Gazebo 同一步物理采样，经杆臂修正和坐标旋转；不是 IMU 比力 |
 | acceleration_setpoint 预览 | 显示；m/s²；NED 或用当时姿态旋转到 FRD | 节点可在未执行时发布；不能据此认定 PX4 收到并执行 |
 
-默认 `pn_truth`、`enable_fov_constraints=false`。性能配置中的速度上限不等于加速度接口下的自动实际速度限制。`jerk_max`、视场和速度包络也不能仅因存在配置字段就认定当前已筛选：关闭约束时不走静态筛选路径。
+默认 `pn`（`methods.pn.truth: true`）、`enable_fov_constraints=false`。性能配置中的速度上限不等于加速度接口下的自动实际速度限制。`jerk_max`、视场和速度包络也不能仅因存在配置字段就认定当前已筛选：关闭约束时不走静态筛选路径。
 
 ## 2. 实际控制链
 
@@ -162,6 +164,6 @@ IMU点、link原点、base_link惯性质心和整机质心也应区分。刚体�
 
 ## 7. 代码入口
 
-- 项目：`bearing_only_guidance_sim/scripts/guidance_node.py`（执行门控与消息）、`scripts/static_constraints.py::acceleration_attitude`（饱和前预测，不是实际姿态控制器）、`launch/sitl.launch.py`（PX4参数/模型标定）、`scripts/thrust_calibration.py`、`scripts/vehicle_performance.py`、`src/quadratic_drag.cpp`、`src/truth_system.cpp`、`scripts/sim_truth.py`。
+- 项目：`bearing_only_guidance_sim/scripts/guidance_node.py`（执行门控与消息）、`scripts/static_constraints.py::acceleration_attitude`（饱和前预测，不是实际姿态控制器）、`scripts/acceleration_tracking.py::limit_command/envelope_reasons`（始终生效的最终执行门：径向包线恢复，不二次分配）、`launch/sitl.launch.py`（PX4参数/模型标定）、`scripts/thrust_calibration.py`、`scripts/vehicle_performance.py`、`src/quadratic_drag.cpp`、`src/truth_system.cpp`、`scripts/sim_truth.py`。
 - PX4：`src/modules/mc_pos_control/PositionControl/PositionControl.cpp` 的 `_velocityControl`、`_accelerationControl`、`getAttitudeSetpoint`；同目录 `ControlMath.cpp`；`src/modules/mc_pos_control/MulticopterPositionControl.cpp`；`src/modules/mc_att_control/AttitudeControl/AttitudeControl.cpp`。
 - [PX4 官方 Offboard 文档](https://docs.px4.io/main/en/flight_modes/offboard.html)：ROS 2 心跳优先级、NaN设定值及加速度接口；本项目细节以本地源码为准，不能把其他版本或 MAVLink 路径说明直接套用。

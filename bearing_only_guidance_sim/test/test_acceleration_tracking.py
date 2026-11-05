@@ -541,7 +541,6 @@ def test_pi_command_has_final_fov_verification():
 def test_independent_switches_through_truth_fov_loss(method, decoupled, align, tracking):
     from algorithm_inputs import fixed_camera
     from camera_up import CameraModel
-    from test_pn_guidance import tick
     limits = fixed_limits()
     limits.update(enable_fov_constraints=True, acceleration_decoupled=decoupled,
                   align_yaw_to_target=align)
@@ -599,7 +598,7 @@ def test_shared_budget_on_wire_for_all_switches(pi, fov):
 
 
 @pytest.mark.parametrize('fov', [False, True])
-def test_float32_budget_rounding_does_not_trigger_holding(fov, monkeypatch):
+def test_infeasible_boundary_projects_without_holding(fov, monkeypatch):
     import guidance_node
     from test_static_constraints import wide_camera
     limits=fixed_limits();limits['accel_max']=100.000004
@@ -617,7 +616,14 @@ def test_float32_budget_rounding_does_not_trigger_holding(fov, monkeypatch):
         assert g.selector.verify((0.,0.,-limits['accel_max'],0.),(10.,0.,0.))[0]
     _,hb,sp,_=integrated(g,10**9,True)
     assert g.state=='tracking' and hb.acceleration
-    assert math.hypot(*sp.acceleration) > limits['accel_max']+1e-7
+    # (0,0,-accel_max) is a ~100 m/s² climb: thrust ≈ 1.87 > thrust_max.
+    # The execution gate must project it instead of publishing the raw value.
+    diagnostic=g.constraint_diagnostic['execution']
+    assert diagnostic['input_feasible'] is False
+    assert diagnostic['output_feasible'] is True
+    assert diagnostic['projected'] is True
+    assert 'thrust_max' in diagnostic['limit_reasons']
+    assert math.hypot(*sp.acceleration) <= limits['accel_max']+1e-6
     assert all(math.isfinite(x) for x in sp.acceleration)
 
 

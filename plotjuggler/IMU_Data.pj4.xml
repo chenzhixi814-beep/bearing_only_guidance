@@ -428,6 +428,19 @@
   </Container>
 </Tab>
 
+    <Tab containers="1" id="b1fd7d4b-130e-4411-9fc6-2fd9986cf94f" tab_name="speed">
+      <Container>
+        <DockSplitter count="1" orientation="-" sizes="1.00000000">
+          <DockArea id="fdd8749f-0358-4134-be82-2698153deded" name="...">
+            <plot id="821f5b98-9271-498b-837c-bb95f026a639" line_width="1.0" mode="TimeSeries" style="Lines" title="Vehicle speed magnitude [m/s]: estimate (blue), truth (red)" tracker_enabled="true">
+              <range bottom="0" left="0" left_ns="0" right="5" right_ns="5000000000" top="100" x_basis="absolute"/>
+              <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="speed/estimate/m_s" visible="true"/>
+              <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="true" topic="speed/truth/m_s" visible="true"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
 </tabbed_widget>
   <data_processors>
     <transform api_version="1" backend="luau" id="attitude/estimate/roll_deg" owner_plugin="toolbox-transform-editor">
@@ -528,6 +541,38 @@ return T
 ]]>
 </script>
 </transform>
+    <transform api_version="1" backend="luau" id="speed/estimate/m_s" owner_plugin="toolbox-transform-editor">
+      <input column="2" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/estimate/custom_drone_0/velocity/vector/x" topic="/sim/estimate/custom_drone_0/velocity"/>
+      <input column="3" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/estimate/custom_drone_0/velocity/vector/y" topic="/sim/estimate/custom_drone_0/velocity"/>
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/estimate/custom_drone_0/velocity/vector/z" topic="/sim/estimate/custom_drone_0/velocity"/>
+      <output name="speed/estimate/m_s"/>
+      <params><![CDATA[{"extra_sources": ["/sim/estimate/custom_drone_0/velocity/vector/y", "/sim/estimate/custom_drone_0/velocity/vector/z"], "function_body": "return math.sqrt(value*value + v1*v1 + v2*v2)", "global_code": "", "language": "luau", "mode": "single", "output_name": "speed/estimate/m_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/velocity/vector/x", "sources": ["/sim/estimate/custom_drone_0/velocity/vector/x", "/sim/estimate/custom_drone_0/velocity/vector/y", "/sim/estimate/custom_drone_0/velocity/vector/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "speed/estimate/m_s", name = "speed/estimate/m_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value, v1, v2)
+return math.sqrt(value*value + v1*v1 + v2*v2)
+end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="speed/truth/m_s" owner_plugin="toolbox-transform-editor">
+      <input column="2" dataset_source="[stream] Foxglove Bridge" field="twist/linear/x" name="/sim/truth/custom_drone_0/state/twist/linear/x" topic="/sim/truth/custom_drone_0/state"/>
+      <input column="3" dataset_source="[stream] Foxglove Bridge" field="twist/linear/y" name="/sim/truth/custom_drone_0/state/twist/linear/y" topic="/sim/truth/custom_drone_0/state"/>
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="twist/linear/z" name="/sim/truth/custom_drone_0/state/twist/linear/z" topic="/sim/truth/custom_drone_0/state"/>
+      <output name="speed/truth/m_s"/>
+      <params><![CDATA[{"extra_sources": ["/sim/truth/custom_drone_0/state/twist/linear/y", "/sim/truth/custom_drone_0/state/twist/linear/z"], "function_body": "return math.sqrt(value*value + v1*v1 + v2*v2)", "global_code": "", "language": "luau", "mode": "single", "output_name": "speed/truth/m_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/state/twist/linear/x", "sources": ["/sim/truth/custom_drone_0/state/twist/linear/x", "/sim/truth/custom_drone_0/state/twist/linear/y", "/sim/truth/custom_drone_0/state/twist/linear/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "speed/truth/m_s", name = "speed/truth/m_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value, v1, v2)
+return math.sqrt(value*value + v1*v1 + v2*v2)
+end
+return T
+]]></script>
+    </transform>
 </data_processors>
   <right_panel_state splitter_sizes="1567,0" style="0" width="1"/>
   <left_panel_state sources_tab="stream" streaming_buffer="5" streaming_source="Foxglove Bridge"/>

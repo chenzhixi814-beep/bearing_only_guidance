@@ -1,5 +1,7 @@
 # PN 调参与验证协议
 
+> 2026-11-04 注：`law` 字段已删除，PN 只有 `priority_allocation`；`pn_truth` 现写作 `pn` 且 `methods.pn.truth: true`。以下冻结门限和历史 campaign 结论不改。
+
 本协议取代 2026-10-29 work-report 中的待评审门限。manifest 是唯一可执行配置来源；仓库中的 campaign.json 是模板，不能直接开飞。冻结清单必须包括工具哈希、基线 YAML 快照及 SHA、健康证据、试验队列与比较身份。
 
 ## 范围与参数

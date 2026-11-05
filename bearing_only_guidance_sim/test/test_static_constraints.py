@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from camera_up import CameraModel, load_camera_config, image_valid, info_valid
+from camera_up import CameraModel, image_valid, info_valid
 from algorithm_inputs import fixed_camera as configured_camera
 from guidance_math import los_ned, camera_axes, rotate
 from static_constraints import (StaticSelector, acceleration_attitude,

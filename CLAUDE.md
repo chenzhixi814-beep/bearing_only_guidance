@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `docs/` — design, operations, references, and dated verification reports. Verification reports are historical snapshots; add a new dated report rather than rewriting old ones.
 - `plotjuggler/` — manually loaded layouts, not installed package assets; layout contracts are asserted by tests.
 - `px4_msgs/` and `third_party/` — vendored sources. Avoid editing them as project code.
-- PX4-Autopilot and QGroundControl live outside this repository. Default paths are in `bearing_only_guidance_sim/README.md`.
+- PX4-Autopilot and QGroundControl live outside this repository. Default paths are in `bearing_only_guidance_sim/README.md`. `environment/patches/px4-airborne-handover.patch` is a separate `mc_pos_control` patch for airborne Offboard tilt-limit initialization; apply it independently of the already-applied `px4.patch`.
 
 `AGENTS.md` has the short repository policy; this file adds the architecture and command details needed to work safely.
 
@@ -79,7 +79,7 @@ Gazebo physics
   -> plot_samples.py / motor_monitor.py -> PlotJuggler-facing topics
 ```
 
-`guidance_node.py` contains both the ROS transport (`GuidanceNode`) and the `Guidance` state machine. It runs at 50 Hz simulation time on a single-threaded executor, never arms, takes off, or switches PX4 modes. It publishes heartbeat and setpoints after manual Offboard entry; acceleration methods do not require a separate ready gate. `enable_fov_constraints` activates the `static_filter` selector for truth/LOS acceleration methods, including fixed-position holding when the target is not visible or no candidate is feasible.
+`guidance_node.py` contains both the ROS transport (`GuidanceNode`) and the `Guidance` state machine. It runs at 50 Hz simulation time on a single-threaded executor, never arms, takes off, or switches PX4 modes. It publishes heartbeat and setpoints after manual Offboard entry; acceleration methods do not require a separate ready gate. `enable_fov_constraints` activates the `static_filter` selector for truth/LOS acceleration methods, including fixed-position holding when the target is not visible or no candidate is feasible. A final execution gate (`acceleration_tracking.limit_command`) always checks tracking/preview candidates against the unsaturated mapping, tilt, thrust, `accel_max`, and the wire float32 values; it is a radial envelope recovery and does not reallocate lateral/forward. Holding and mapping_wait bypass it and keep their own position/neutral interfaces.
 
 Guidance methods and interfaces:
 
@@ -97,6 +97,7 @@ Pure math and configuration live outside the node:
 - `scripts/guidance_math.py` — C-frame bearing ↔ NED LOS, quaternion rotation, `AttitudeBuffer` (2 s cache, SLERP only when the bracket is ≤100 ms, no extrapolation).
 - `scripts/pn_math.py` — truth geometry (`u`, `u_dot`, `Vc`, NED angle rates) and the single lateral-priority PN formula. PN parameters live in `methods.pn`; no law selector.
 - `scripts/static_constraints.py` — strict YAML loading, nominal pursuit/parallel formulas, PX4 acceleration-to-attitude/thrust mapping, FOV/capability filtering with SLSQP fallback.
+- `scripts/acceleration_tracking.py` — transactional PI plus the shared `limit_command`/`envelope_reasons` execution envelope recovery (radial; no lateral/forward reallocation).
 - `scripts/camera_up.py` — camera model and finite-FOV projection.
 
 `config/guidance.yaml` is the single source of method gains, limits, and `enable_fov_constraints`; `config/camera_up.yaml` supplies the camera tilt and FOV. The launch file resolves both into the session log directory and passes the resolved paths to the nodes. `load_limits()` rejects unknown methods/top-level fields, so config schema changes must update both the loader and tests.
@@ -105,7 +106,7 @@ Pure math and configuration live outside the node:
 
 - Gazebo world `G` is ENU; PX4 local navigation `N` is NED; PX4 body `B` is FRD. The body guidance frame `C` rotates with the camera tilt, and `+X_C` is the optical axis. Truth topics use `gazebo_world_ned`; LOS estimate/outputs use `local_ned`. Truth-method guidance commands are computed in `gazebo_world_ned` and currently assume the configured world shares PX4 local-NED yaw; this is valid for the configured ENU Baylands world but is not a general calibration. See `docs/design/coordinate_frames.md`.
 - Seeker angles are `q_beta = atan2(-z_C, x_C)` and `q_alpha = atan2(y_C, hypot(x_C, z_C))` in `body_guidance_c`. `guidance_math.los_ned(alpha, beta, q, tilt)` reconstructs the NED unit LOS; note the argument order differs from `bearing()`'s return order.
-- All live control arithmetic uses integer simulation nanoseconds. ROS headers are converted with `stamp_ns()`; PX4 `timestamp`/`timestamp_sample` fields are microseconds and are multiplied by 1000. Nodes set `use_sim_time=True`.
+- All live control arithmetic uses integer simulation nanoseconds. ROS headers are converted with `stamp_ns()`; PX4 `timestamp`/`timestamp_sample` fields are microseconds and are multiplied by 1000. Control and estimation nodes set `use_sim_time=True`; plotting/overlay/recording tools may intentionally use message timestamps or wall time.
 - The launch sets `PX4_PARAM_UXRCE_DDS_SYNCT=0` so PX4 sample time and Gazebo time share an epoch under lockstep. This is a SITL-specific assumption, not a general PX4-to-Gazebo mapping; `docs/design/aligned_evaluator.md` documents the explicit calibration needed for offline evaluation.
 - `AttitudeBuffer` interpolates only between bracketing samples whose interval is ≤100 ms and returns `None` for queries after the newest sample. Callers wait for the right bracket rather than extrapolating.
 

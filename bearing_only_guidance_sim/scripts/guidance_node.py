@@ -23,7 +23,18 @@ from pn_math import geometry, acceleration as pn_acceleration
 from camera_up import CameraModel, load_camera_config, default_camera
 from static_constraints import GUIDANCE_PERIOD_S, Selection, StaticSelector, load_limits, nominal, acceleration_attitude, attitude_quaternion
 from guidance_math import yaw, rotate
-from acceleration_tracking import AccelerationTracking
+from acceleration_tracking import AccelerationTracking, envelope_reasons, limit_command
+
+
+def finite_vector(values, length=3):
+    """Return a tuple of finite floats, or None for bad shape/non-finite input."""
+    try:
+        result = tuple(map(float, values))
+    except (TypeError, ValueError):
+        return None
+    if len(result) != length or not all(math.isfinite(v) for v in result):
+        return None
+    return result
 
 
 def stamp_ns(stamp):
@@ -429,54 +440,168 @@ class Guidance:
                 heading = self.fixed_heading if self.fixed_heading is not None else (
                     local.heading if local is not None and math.isfinite(local.heading) else inputs.heading)
             self.nominal_heading = heading
+            nominal_mapping_valid = True
+            nominal_mapping_reason = None
+            try:
+                acceleration_attitude(raw, heading, self.limits)
+            except (ValueError, FloatingPointError, OverflowError, TypeError) as exc:
+                nominal_mapping_valid = False
+                nominal_mapping_reason = str(exc)
             actual = ({'visible': self.input_wait is None} if (not self.uses_truth) else self.project_input(inputs.geo[0], inputs.attitude, inputs.distance))
             deadline = time.perf_counter()+self.limits['solver_budget_ratio']*GUIDANCE_PERIOD_S
             include_fov = self.enable_fov_constraints
             constraint_sight = (tuple(v*inputs.distance for v in inputs.geo[0])
                      if self.selector.position_input else inputs.geo[0])
+
+            def selector_inputs_valid():
+                sight_values = finite_vector(constraint_sight)
+                sight_norm = math.hypot(*sight_values) if sight_values is not None else math.nan
+                if sight_values is None:
+                    return False
+                if self.selector.position_input:
+                    if sight_norm < 1e-12:
+                        return False
+                elif abs(sight_norm-1.) > 1e-6:
+                    return False
+                return (finite_vector((*raw, heading), 4) is not None
+                        and finite_vector(inputs.own_velocity) is not None
+                        and math.isfinite(dt) and dt > 0)
+
+            fov_retry_used = False
+            execution_seed_feasible = None
+            execution_seed_checks = None
+            execution_seed_reason = None
             if include_fov:
                 selection = self.selector.select((*raw, heading), constraint_sight,
                     inputs.own_velocity, deadline=deadline)
+                first_nominal_checks = selection.nominal_checks
+                first_nominal_feasible = selection.nominal_feasible
+                if (selection.command is None and not nominal_mapping_valid
+                        and self.input_wait is None
+                        and actual is not None and actual.get('visible', False)
+                        and selector_inputs_valid()):
+                    try:
+                        seed = limit_command(raw, heading, self.limits,
+                                             self.limits['accel_max'])
+                    except (ValueError, OverflowError) as exc:
+                        execution_seed_feasible = False
+                        execution_seed_reason = 'seed recovery failed: '+str(exc)
+                    else:
+                        try:
+                            retry = self.selector.select((*seed, heading), constraint_sight,
+                                inputs.own_velocity, deadline=deadline)
+                        except (ValueError, OverflowError) as exc:
+                            execution_seed_feasible = False
+                            execution_seed_reason = 'seed retry failed: '+str(exc)
+                        else:
+                            fov_retry_used = True
+                            selection = retry
+                            execution_seed_checks = retry.nominal_checks
+                            execution_seed_feasible = retry.nominal_feasible
+                            execution_seed_reason = retry.reason
             else:
                 selection = Selection((*raw, heading), 'constraints bypassed', None, False, 0., {})
+                first_nominal_checks = None
+                first_nominal_feasible = None
             guidance_reference = selection.command
-            nominal_checks = selection.nominal_checks
-            nominal_feasible = selection.nominal_feasible
+            nominal_checks = first_nominal_checks
+            nominal_feasible = first_nominal_feasible
             fov_candidate = selection.candidate
             solver_converged = selection.solver_converged
             if (self.tracking_enabled and status.offboard_active and not self.locked
                     and self.input_wait is None and selection.command is not None
                     and self.feedback_reason is None):
-                reference = selection.command[:3]
-                self.tracking.reference(now, reference)
-                command = self.tracking.propose(now, reference, selection.command[3],
-                    self.limits, bool(status.offboard_active))
-                final = (*command, selection.command[3])
-                tracking_proposal = dict(command=list(final),
-                    guidance_reference=list(selection.command), dt_s=dt)
-                from copy import deepcopy
-                tracking_before_hold = deepcopy(self.tracking.diagnostic)
-                if include_fov:
-                    ok, checks = self.selector.verify(final, constraint_sight)
-                    selection = Selection(final if ok else None,
-                        'tracking final verified' if ok else 'tracking final FOV validation failed',
-                        ok, True, selection.elapsed_ms, checks)
-                else:
-                    selection = Selection(final, 'tracking command limited', None, True,
-                        selection.elapsed_ms, {})
-            if include_fov and selection.command is not None:
-                # Recheck FOV on wire values; norm rounding must not trigger holding.
                 try:
-                    final = struct.unpack('4f', struct.pack('4f', *selection.command))
-                    ok, checks = self.selector.verify(final, constraint_sight,
-                                                      check_accel_budget=False)
-                except (OverflowError, struct.error):
-                    final, ok, checks = None, False, {'invalid': -1.}
-                selection.command = final if ok else None
-                selection.feasible = ok
-                selection.checks = checks
-                if not ok:
-                    selection.reason = 'final float32 FOV validation failed'
+                    reference = selection.command[:3]
+                    self.tracking.reference(now, reference)
+                    command = self.tracking.propose(now, reference, selection.command[3],
+                        self.limits, bool(status.offboard_active))
+                except (ValueError, OverflowError, struct.error) as exc:
+                    selection = Selection(None, 'tracking proposal failed: '+str(exc),
+                        False, False, selection.elapsed_ms, {})
+                else:
+                    final = (*command, selection.command[3])
+                    tracking_proposal = dict(command=list(final),
+                        guidance_reference=list(selection.command), dt_s=dt)
+                    from copy import deepcopy
+                    tracking_before_hold = deepcopy(self.tracking.diagnostic)
+                    if include_fov:
+                        ok, checks = self.selector.verify(final, constraint_sight)
+                        selection = Selection(final if ok else None,
+                            'tracking final verified' if ok else 'tracking final FOV validation failed',
+                            ok, True, selection.elapsed_ms, checks)
+                    else:
+                        selection = Selection(final, 'tracking command limited', None, True,
+                            selection.elapsed_ms, {})
+            execution = None
+            if selection.command is not None:
+                candidate = tuple(map(float, selection.command))
+                input_reasons = envelope_reasons(candidate[:3], candidate[3],
+                                                 self.limits, self.limits['accel_max'])
+                execution = dict(checked=True, input_feasible=not input_reasons,
+                                 output_feasible=None, projected=False,
+                                 float32_adjusted=False, scale=1.0,
+                                 limit_reasons=list(input_reasons), fallback='none')
+                try:
+                    final = limit_command(candidate[:3], candidate[3], self.limits,
+                                          self.limits['accel_max'])
+                except (ValueError, OverflowError, struct.error) as exc:
+                    selection.command = None
+                    selection.reason = 'final execution envelope recovery failed: '+str(exc)
+                    selection.feasible = False
+                    execution.update(output_feasible=False, fallback='hold')
+                else:
+                    final = tuple(map(float, final))
+                    try:
+                        wire = struct.unpack('4f', struct.pack('4f', *final, candidate[3]))
+                    except (OverflowError, struct.error):
+                        wire = None
+                    output_reasons = (['invalid'] if wire is None else
+                                      envelope_reasons(wire[:3], wire[3], self.limits,
+                                                       self.limits['accel_max']))
+                    fov_ok, fov_checks = True, selection.checks
+                    if include_fov and wire is not None:
+                        fov_ok, fov_checks = self.selector.verify(
+                            wire, constraint_sight, check_accel_budget=False)
+                    output_feasible = wire is not None and not output_reasons and fov_ok
+                    input_norm = math.hypot(*candidate[:3])
+                    output_norm = math.hypot(*final)
+                    scale = 1.0 if input_norm == 0 else output_norm/input_norm
+                    try:
+                        input_wire = struct.unpack('4f', struct.pack('4f', *candidate))
+                    except (OverflowError, struct.error):
+                        input_wire = None
+                    float32_only = (input_wire is not None and not input_reasons
+                                    and all(abs(a-b) <= 1e-6
+                                            for a, b in zip(final, input_wire[:3])))
+                    projected = bool(input_reasons) or not float32_only
+                    float32_adjusted = (not projected and wire is not None and any(
+                        a != b for a, b in zip(wire[:3], candidate[:3])))
+                    reasons = list(input_reasons or output_reasons)
+                    if float32_adjusted:
+                        reasons.append('float32')
+                    execution.update(output_feasible=output_feasible,
+                                     projected=projected,
+                                     float32_adjusted=float32_adjusted,
+                                     scale=scale, limit_reasons=reasons,
+                                     fallback=('radial' if projected and output_feasible
+                                               else 'none' if output_feasible else 'hold'))
+                    if output_feasible:
+                        selection.command = wire
+                        if include_fov:
+                            selection.feasible = True
+                            selection.checks = fov_checks
+                        else:
+                            selection.reason = 'constraints bypassed'
+                        if projected:
+                            selection.reason = ((selection.reason or 'execution')
+                                                + '; execution envelope recovery')
+                    else:
+                        selection.command = None
+                        selection.feasible = False
+                        selection.reason = ('final execution projection failed FOV'
+                                            if include_fov and not fov_ok else
+                                            'final execution wire validation failed')
             if include_fov and time.perf_counter() >= deadline:
                 selection = Selection(None, 'solver deadline', False, False,
                     selection.elapsed_ms, selection.checks)
@@ -505,9 +630,19 @@ class Guidance:
                 common_parameters={k: v for k, v in self.limits.items() if k not in ('methods', 'default_method')}, mode=self.selector.mode, stamp_ns=inputs.stamp,
                 fov_applied=include_fov, solver_converged=solver_converged,
                 nominal_fov_residuals=nominal_checks,
+                nominal_mapping_valid=nominal_mapping_valid,
+                nominal_mapping_reason=nominal_mapping_reason,
+                fov_retry_used=fov_retry_used,
+                execution_seed_feasible=execution_seed_feasible,
+                execution_seed_checks=execution_seed_checks,
+                execution_seed_reason=execution_seed_reason,
                 acceleration_deviation=(math.dist(raw, selection.command[:3]) if selection.command else None),
                 final_validation=selection.feasible, actual_visible=actual['visible'],
                 enable_fov_constraints=self.enable_fov_constraints, constraints_checked=self.enable_fov_constraints,
+                execution_constraints_checked=bool(execution is not None and execution['checked']),
+                execution_validation=(execution['output_feasible']
+                                      if execution is not None and execution['checked'] else None),
+                execution=execution,
                 source_stamp_ns=inputs.stamp, control_stamp_ns=now, command_dt_s=dt,
                 range_m=inputs.distance, speed_m_s=math.hypot(*inputs.own_velocity),
                 unsaturated=list(unsaturated),
@@ -590,6 +725,11 @@ class Guidance:
                 hb.position = True
                 self.tracking.clear_control('holding: '+holding_reason)
                 self.state, reason = 'holding', holding_reason
+                if self.constraint_diagnostic is not None:
+                    self.constraint_diagnostic['execution_constraints_checked'] = False
+                    self.constraint_diagnostic['execution_validation'] = None
+                    if isinstance(self.constraint_diagnostic.get('execution'), dict):
+                        self.constraint_diagnostic['execution']['checked'] = False
             else:
                 self.hold = None
                 self.state, reason = 'tracking', 'acceleration Offboard active ('+self.method+')'
@@ -657,6 +797,10 @@ class Guidance:
             self.constraint_diagnostic['command_source'] = 'mapping_wait_neutral'
             self.constraint_diagnostic['state'] = 'mapping_wait'
             self.constraint_diagnostic['execution_reason'] = 'mapping_wait neutral handover'
+            self.constraint_diagnostic['execution_constraints_checked'] = False
+            self.constraint_diagnostic['execution_validation'] = None
+            if isinstance(self.constraint_diagnostic.get('execution'), dict):
+                self.constraint_diagnostic['execution']['checked'] = False
 
 
 class GuidanceNode(Node):

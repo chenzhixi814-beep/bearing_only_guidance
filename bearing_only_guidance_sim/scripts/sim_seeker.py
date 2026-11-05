@@ -9,7 +9,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from bearing_only_guidance_msgs.msg import BearingObservation, TruthSnapshot
 from target_config import load_target_config
-from guidance_math import bearing, camera_axes
+from guidance_math import bearing
 from camera_up import CameraModel, load_camera_config, default_camera
 
 

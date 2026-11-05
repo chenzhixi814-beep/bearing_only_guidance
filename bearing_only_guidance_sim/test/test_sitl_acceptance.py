@@ -106,6 +106,7 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish, vehicle):
             assert status['component'] == 'session_monitor'
             assert f'valid X500 + {target}' in log_path.read_text()
         assert status['component_exits']
+        assert status['shutdown_complete'] is True, status
         # Crashes are retained as independent shutdown findings, not hidden by stopped.
         (tmp_path / 'acceptance.json').write_text(json.dumps(dict(target=target, finish=finish,
             models=sorted(names), session=status), indent=2))
@@ -248,6 +249,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
             session = json.loads(files[0].read_text())
             assert session['status'] == 'stopped', session
             assert session['component_exits']
+            assert session['shutdown_complete'] is True, session
             remaining = []
             for entry in Path('/proc').iterdir():
                 if not entry.name.isdigit() or int(entry.name) == os.getpid():
@@ -342,6 +344,7 @@ def test_terminal_shutdown(tmp_path, monkeypatch, camera, stage):
         files = list((tmp_path / 'ros').rglob('session-status.json'))
         assert len(files) == 1
         status = json.loads(files[0].read_text())
+        assert status['shutdown_complete'] is True, status
         remaining = []
         for entry in Path('/proc').iterdir():
             if not entry.name.isdigit() or int(entry.name) == os.getpid():
@@ -483,6 +486,7 @@ def test_los_estimator_exit_policy(tmp_path, monkeypatch, required):
                 process.wait(timeout=25)
                 report = json.loads(next((tmp_path/'ros').rglob('session-status.json')).read_text())
                 assert report['status'] == 'failed' and report['component'] == 'los_estimator'
+                assert report['shutdown_complete'] is True, report
             else:
                 deadline = time.monotonic()+5
                 while '[DEGRADED] los_estimator' not in log_path.read_text() and time.monotonic()<deadline:

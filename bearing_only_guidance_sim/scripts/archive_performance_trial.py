@@ -16,11 +16,37 @@ import subprocess
 import sys
 import time
 
+from session_lifecycle import read_status
+
 TOPICS = ['/clock', '/sim/truth/snapshot', '/sim/guidance/status',
           '/sim/guidance/constraints', '/fmu/in/offboard_control_mode',
           '/fmu/in/trajectory_setpoint', '/fmu/out/vehicle_local_position_v1',
           '/fmu/out/vehicle_attitude', '/fmu/out/vehicle_attitude_setpoint_v1',
           '/fmu/out/vehicle_status_v4', '/fmu/out/failsafe_flags']
+
+
+def wait_for_shutdown(session_dir, timeout, poll_interval=.5):
+    """Return (status, complete, unknown) for the specified session only."""
+    path = Path(session_dir)/'session-status.json'
+    deadline = time.monotonic()+timeout
+    last = None
+    while time.monotonic() < deadline:
+        status = read_status(path)
+        if status is not None:
+            last = status
+            if 'shutdown_complete' not in status:
+                return status, False, True
+            if status.get('shutdown_complete') is True:
+                return status, True, False
+        time.sleep(poll_interval)
+    status = read_status(path)
+    if status is not None:
+        last = status
+        if 'shutdown_complete' not in status:
+            return status, False, True
+        if status.get('shutdown_complete') is True:
+            return status, True, False
+    return last, False, last is None
 
 
 def snapshot_parameters(session_dir, destination):
@@ -117,12 +143,7 @@ def main():
                     manifest['reason'] = 'forced_shutdown'
         # Let the operator close the launch session, so ULog and parameters are flushed.
         print('Recorder closed. Stop the simulation to finalize the session archive.', flush=True)
-        deadline = time.monotonic()+args.session_close_timeout
-        while time.monotonic() < deadline:
-            statuses = list(args.session_dir.rglob('session-status.json'))
-            if statuses and json.loads(statuses[0].read_text()).get('status') in ('stopped', 'failed'):
-                break
-            time.sleep(.5)
+        status, complete, unknown = wait_for_shutdown(args.session_dir, args.session_close_timeout)
         shutil.copytree(args.session_dir, directory/'session', symlinks=False,
                         ignore=shutil.ignore_patterns('gz_env.sh', 'etc', 'meshes', 'materials'), dirs_exist_ok=False)
         with (directory/'bag-info.txt').open('w') as stream:
@@ -130,12 +151,15 @@ def main():
         manifest['mcap_metadata_readable'] = result.returncode == 0
         manifest['ulog_files'] = [str(p.relative_to(directory)) for p in (directory/'session').rglob('*.ulg')]
         manifest['ulog_parse_verified'] = False
-        manifest['session_closed_before_snapshot'] = False
-        statuses = list(args.session_dir.rglob('session-status.json'))
-        if statuses:
-            manifest['session_closed_before_snapshot'] = json.loads(statuses[0].read_text()).get('status') in ('stopped', 'failed')
-        if not manifest['session_closed_before_snapshot']:
-            manifest['reason'] = 'session_still_running_snapshot_may_have_open_ulog'
+        manifest['session_shutdown_complete'] = True if complete else (None if unknown else False)
+        manifest['session_closed_before_snapshot'] = complete
+        if status is not None:
+            manifest['session_status'] = {key: status.get(key) for key in
+                                          ('status', 'shutdown_complete', 'pending_components')}
+        if not complete:
+            manifest['reason'] = ('session_shutdown_unknown_snapshot_may_have_open_ulog'
+                                  if unknown else
+                                  'session_shutdown_incomplete_snapshot_may_have_open_ulog')
         manifest['end_utc'] = datetime.now(timezone.utc).isoformat()
         manifest['files'] = []
         for path in sorted(directory.rglob('*')):

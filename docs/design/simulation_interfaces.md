@@ -64,10 +64,10 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 
 α–β 定义：azimuth=atan2(u_E,u_N)，elevation=atan2(-u_D,hypot(u_N,u_E))；第二帧以实际 dt 初始化速率，此后使用 alpha=0.85、beta≈0.182144335206（50 Hz 连续有效观测下，角速率相对真实连续导数的 −3 dB 带宽约 2 Hz），角速率修正 beta×残差/dt。方位环绕 ±π，导数由滤波角度和速率链式构造，与视线正交。dt 超过 100 ms 或水平分量≤1e-3 后重初始化；竖直区域仍保留解耦视线，但两种角速率与导数无效。
 
-LOS 制导仅订阅 LosEstimate、PX4 当前局部位置/速度和控制模式；真值方法仅订阅 TruthSnapshot、局部位置及控制模式。两者接入公共 acceleration_tick，复用名义公式、约束选择、位置保持和发布确认。LOS 的实际可见性来自估计器状态，约束预测采用滤波视线和当前估计速度。pursuit 的阻尼使用当前速度；pn_los 的接近速度近似为观测时刻速度点乘滤波视线，诊断来源 v_own_dot_u，距离为 null。
+LOS 制导仅订阅 LosEstimate、PX4 当前局部位置/速度和控制模式；真值方法仅订阅 TruthSnapshot、局部位置及控制模式。两者接入公共 acceleration_tick，复用名义公式、约束选择、位置保持和发布确认。tracking/preview 候选在发布前经过始终生效的最终执行门（`limit_command` 径向包线恢复，不重新分配侧向/前向）；holding 发布位置、mapping_wait 发布中性零加速度，二者不走加速度执行门。LOS 的实际可见性来自估计器状态，约束预测采用滤波视线和当前估计速度。pursuit 的阻尼使用当前速度；`pn`（truth=false）的接近速度近似为观测时刻速度点乘滤波视线，诊断来源 v_own_dot_u，距离为 null。
 
 普通失视和等待速率保持并自动恢复。LOS输入超时、RESET、无效数据或轨迹发布超过100 ms在接管中锁定；真值方法的短暂快照空窗先位置保持，超过最后有效快照0.5秒后锁定。人工真正切出 Offboard 后可重入；PX4 failsafe 的临时切模不清锁。保持位置/航向需当前有效且≤100 ms。控制模式≤1.2 s，轨迹发布间隔≤100 ms。SITL 真值继续生成模拟测角和时钟；这不等于 LOS 节点读取真值。local_ned 与 gazebo_world_ned 曲线在显式时间和旋转标定前不能直接作误差相减。
 
-完整字段、启动参数与五种方法说明见[包 README](../../bearing_only_guidance_sim/README.md)。
+完整字段、启动参数与 3 个方法名（5 种输入/执行组合）说明见[包 README](../../bearing_only_guidance_sim/README.md)。
 
-单目标监视以独立 Gazebo stats 判定暂停；clock 和有效快照分别要求时间戳在 2 秒墙钟内推进，恢复宽限 2 秒。READY 同时要求主机、选中目标和时间流有效。退出记录的 first_failure 不被关闭覆盖，component_exits 持续记录关闭期间退出码，shutdown_errors 保存异常退出；stopped 不等价于正常退出。
+单目标监视以独立 Gazebo stats 判定暂停；clock 和有效快照分别要求时间戳在 2 秒墙钟内推进，恢复宽限 2 秒。READY 同时要求主机、选中目标和时间流有效。退出记录的 first_failure 不被关闭覆盖，component_exits 持续记录关闭期间退出码，shutdown_errors 保存异常退出；component_states 记录每个受管组件的 pending/scheduled/running/exited/start_failed/canceled 状态，pending_components 列出未终止组件。stopped 只表示已请求关闭，shutdown_complete=true 才表示全部受管组件已退出；二者与 clean_shutdown 独立。

@@ -8,7 +8,7 @@
   --check-patches environment/patches --output /tmp/environment-check.json
 ```
 
-此命令只读。补丁检查报告 `applicable`、`already_applied` 或 `conflict`；冲突退出非零。缺失路径/命令在 manifest 中带非零返回值。启动器另外强制检查必要可执行文件、目标配置、PX4 世界及 UDP 8888/Bridge TCP 端口。启动不会自动修改外部 PX4。
+此命令只读。补丁检查报告 `applicable`、`already_applied` 或 `conflict`；冲突退出非零。缺失路径/命令在 manifest 中带非零返回值。源码树直接运行时，安装前缀优先由 `ament_index_python` 推断；若无法确定，显式传 `--prefix <install-prefix> --package-share <install-prefix>/share/bearing_only_guidance_sim`，否则命令报错而不是猜测路径。启动器另外强制检查必要可执行文件、目标配置、PX4 世界及 UDP 8888/Bridge TCP 端口。启动不会自动修改外部 PX4。
 
 ## 外部补丁
 
@@ -16,10 +16,11 @@
 
 ```bash
 git -C /path/PX4-Autopilot apply --check /absolute/path/environment/patches/px4.patch
+git -C /path/PX4-Autopilot apply --check /absolute/path/environment/patches/px4-airborne-handover.patch
 git -C /path/PX4-Autopilot/Tools/simulation/gz apply --check /absolute/path/environment/patches/gz-models.patch
 ```
 
-确认检查通过后可手动去掉 `--check` 应用。PX4 补丁含磁力计坐标/单位修正、服务器插件配置及可选 DDS groundtruth 导出；子模块补丁含 X500 磁力计噪声。未收录 `.vscode` 等个人编辑器设置。本次同步真值不依赖 DDS groundtruth 导出，可保留作交叉验证。插件在本项目构建，无需为采样再修改 PX4。
+确认检查通过后可手动去掉 `--check` 应用。PX4 补丁含磁力计坐标/单位修正、服务器插件配置及可选 DDS groundtruth 导出；`px4-airborne-handover.patch` 含 `mc_pos_control` 空中接管倾角初始化、无 PX4 依赖的纯判定函数和 host 测试；子模块补丁含 X500 磁力计噪声。未收录 `.vscode` 等个人编辑器设置。本次同步真值不依赖 DDS groundtruth 导出，可保留作交叉验证。插件在本项目构建，无需为采样再修改 PX4。补丁应用后按 `px4-airborne-handover.patch` 内的 host 测试说明显式编译运行，并记录 PX4 SITL 二进制 SHA256 与 `environment.json`。
 
 每次启动的日志目录复制解析后的目标 YAML、全部启动参数和环境清单，并复制启动前已有的 PX4 `parameters*` 与 X500 airframe 默认脚本。参数文件是启动前状态，不等价于飞行中 `param show` 的实时导出；手动修改参数的试验需额外保存最终 `param show` 或 QGC 参数导出。
 

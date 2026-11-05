@@ -56,7 +56,6 @@ def main():
     out = args.root/(datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')+'_hover_step_r01')
     out.mkdir(parents=True, exist_ok=False)
     os.environ.update(ROS_DOMAIN_ID='186', GZ_PARTITION='response_'+out.name, ROS_LOG_DIR=str(out/'ros'))
-    base = Path(__file__).resolve().parents[1]
     cmd = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', 'world:='+args.world,
            'enable_gui:=false', 'enable_qgc:=false', 'enable_bridge:=false', 'enable_camera:=false',
            'enable_guidance:=false', 'target:=target_point', 'vehicle_performance_config:='+str(args.performance_config.resolve())]
@@ -65,7 +64,7 @@ def main():
     (out/'command.json').write_text(json.dumps(cmd, indent=2))
     rclpy.init()
     node = rclpy.create_node('performance_response_probe', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
-    latest = {}; rows = []; attitude = []; desired = []
+    latest = {}; attitude = []; desired = []
     raw = (out/'states.jsonl').open('x')
     def receive(key, msg):
         latest[key] = msg
@@ -133,9 +132,16 @@ def main():
         report['disarm_sim_ns'] = disarm_ns
         wait(lambda: node.get_clock().now().nanoseconds-disarm_ns >= 10_000_000_000, 30)
         if args.axis == 'landing':
-            raw.flush()
             from landing_acceptance import evaluate_landing
-            metrics = evaluate_landing(out/'states.jsonl', disarm_ns, report['land_command_sim_ns'])
+            deadline = time.monotonic()+5.
+            while True:
+                raw.flush()
+                metrics = evaluate_landing(out/'states.jsonl', disarm_ns, report['land_command_sim_ns'])
+                if (metrics.get('acceptance_passed')
+                        or metrics.get('detail') not in ('short_observation', 'window_end_not_covered')
+                        or time.monotonic() >= deadline):
+                    break
+                spin(.1)
             report['landing_metrics'] = metrics
             report.setdefault('landings', []).append(metrics)
             if not metrics['acceptance_passed']:

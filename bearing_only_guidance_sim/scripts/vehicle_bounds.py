@@ -44,19 +44,111 @@ def _thrust_for_horizontal(accel, hover):
     return hover*math.hypot(accel, G)/G
 
 
+def _finite_positive(value, field):
+    value = float(value)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f'{field} must be finite and positive')
+    return value
+
+
+def _finite_unit(value, field):
+    value = float(value)
+    if not math.isfinite(value) or not 0 < value <= 1:
+        raise ValueError(f'{field} must be finite and in (0, 1]')
+    return value
+
+
 def bounds(airframe, report, guidance=None):
+    if not isinstance(airframe, dict):
+        raise ValueError('airframe must be a mapping')
+    report = report or {}
+    if not isinstance(report, dict):
+        raise ValueError('report must be a mapping')
     frame = airframe.get('airframe', airframe)
-    config = report.get('config', {})
-    calibration = report.get('calibration', {})
-    mass = float(calibration.get('mass_kg', frame['mass_kg']))
-    t_max = float(report.get('maximum_thrust_n',
-                             4.*calibration['motor_constant']*calibration['max_rot_velocity']**2))
-    hover = float(calibration.get('hover_thrust', 1./config.get('thrust_to_weight', airframe['thrust_to_weight'])))
-    drag = float(report.get('theoretical_drag_coefficient',
-                            frame.get('drag_coefficient', airframe.get('drag_coefficient'))))
-    tilt = float(config.get('tilt_max_deg', airframe['tilt_max_deg']))
-    thrust_min = float(config.get('thrust_min', airframe['thrust_min']))
-    thrust_max = float(config.get('thrust_max', airframe['thrust_max']))
+    if not isinstance(frame, dict):
+        raise ValueError('airframe section must be a mapping')
+    config = report.get('config') or {}
+    calibration = report.get('calibration') or {}
+    if not isinstance(config, dict) or not isinstance(calibration, dict):
+        raise ValueError('report config/calibration must be mappings')
+
+    mass = calibration.get('mass_kg')
+    if mass is None:
+        mass = frame.get('mass_kg')
+    if mass is None:
+        raise ValueError('mass_kg is required in calibration or airframe')
+    mass = _finite_positive(mass, 'mass_kg')
+
+    t_max = report.get('maximum_thrust_n')
+    if t_max is None:
+        motor = calibration.get('motor_constant')
+        max_rot = calibration.get('max_rot_velocity')
+        if motor is None or max_rot is None:
+            raise ValueError('maximum_thrust_n or calibration.motor_constant/max_rot_velocity is required')
+        t_max = 4.*float(motor)*float(max_rot)**2
+    t_max = _finite_positive(t_max, 'maximum_thrust_n')
+
+    hover = calibration.get('hover_thrust')
+    if hover is None:
+        thrust_to_weight = config.get('thrust_to_weight')
+        if thrust_to_weight is None:
+            thrust_to_weight = airframe.get('thrust_to_weight')
+        if thrust_to_weight is None:
+            thrust_to_weight = frame.get('thrust_to_weight')
+        if thrust_to_weight is None:
+            raise ValueError('hover_thrust or thrust_to_weight is required')
+        hover = 1./_finite_positive(thrust_to_weight, 'thrust_to_weight')
+    hover = _finite_positive(hover, 'hover_thrust')
+
+    drag = config.get('drag_coefficient')
+    drag_source = 'report.config.drag_coefficient'
+    if drag is None:
+        drag = frame.get('drag_coefficient')
+        drag_source = 'airframe.drag_coefficient'
+    if drag is None:
+        drag = airframe.get('drag_coefficient')
+        drag_source = 'airframe.drag_coefficient'
+    if drag is None:
+        drag = report.get('theoretical_drag_coefficient')
+        drag_source = 'report.theoretical_drag_coefficient'
+    if drag is None:
+        raise ValueError('drag_coefficient is required in config, airframe or report')
+    drag = _finite_positive(drag, 'drag_coefficient')
+    theoretical_drag = report.get('theoretical_drag_coefficient')
+    theoretical_drag = (None if theoretical_drag is None
+                        else _finite_positive(theoretical_drag, 'theoretical_drag_coefficient'))
+
+    tilt = config.get('tilt_max_deg')
+    if tilt is None:
+        tilt = airframe.get('tilt_max_deg')
+    if tilt is None:
+        tilt = frame.get('tilt_max_deg')
+    if tilt is None:
+        raise ValueError('tilt_max_deg is required')
+    tilt = float(tilt)
+    if not math.isfinite(tilt) or not 0 < tilt < 90:
+        raise ValueError('tilt_max_deg must be finite and in (0, 90)')
+
+    thrust_min = config.get('thrust_min')
+    if thrust_min is None:
+        thrust_min = airframe.get('thrust_min')
+    if thrust_min is None:
+        thrust_min = frame.get('thrust_min')
+    if thrust_min is None:
+        raise ValueError('thrust_min is required')
+    thrust_min = _finite_positive(thrust_min, 'thrust_min')
+
+    thrust_max = config.get('thrust_max')
+    if thrust_max is None:
+        thrust_max = airframe.get('thrust_max')
+    if thrust_max is None:
+        thrust_max = frame.get('thrust_max')
+    if thrust_max is None:
+        raise ValueError('thrust_max is required')
+    thrust_max = _finite_unit(thrust_max, 'thrust_max')
+    if not thrust_min < hover < thrust_max:
+        raise ValueError('thrust_min < hover_thrust < thrust_max is required')
+
     specific = t_max/mass
     drag_per_mass = drag/mass
     physical_xy = math.sqrt(max(0., specific**2-G**2))
@@ -64,15 +156,30 @@ def bounds(airframe, report, guidance=None):
                G*math.tan(math.radians(tilt)) if tilt < 90 else math.inf)
     a_up = min(specific, G*thrust_max/hover)-G
     a_down = G*(1.-thrust_min/hover)
-    allocation = calibration.get('allocation_parameters', {})
+    allocation = calibration.get('allocation_parameters') or {}
+    if not isinstance(allocation, dict):
+        raise ValueError('allocation_parameters must be a mapping')
     pitch_arm, roll_arm = _rotor_arms(allocation)
     km = _rotor_km(allocation)
     rotor_max = t_max/4.
     torque_roll = 2.*rotor_max*roll_arm
     torque_pitch = 2.*rotor_max*pitch_arm
     torque_yaw = 2.*rotor_max*km
-    inertia = _diagonal(calibration.get('airframe', {}).get(
-        'aggregate_central_inertia_flu_kg_m2', frame['inertia_cad_kg_m2']))
+
+    inertia_value = None
+    calibration_airframe = calibration.get('airframe')
+    if isinstance(calibration_airframe, dict):
+        inertia_value = calibration_airframe.get('aggregate_central_inertia_flu_kg_m2')
+    if inertia_value is None:
+        inertia_value = frame.get('inertia_cad_kg_m2')
+    if inertia_value is None:
+        inertia_value = airframe.get('inertia_cad_kg_m2')
+    if inertia_value is None:
+        raise ValueError('inertia tensor is required in calibration or airframe')
+    inertia = _diagonal(inertia_value)
+    if any(not math.isfinite(value) or value <= 0 for value in inertia):
+        raise ValueError('inertia diagonal must be finite and positive')
+
     derived = dict(
         mass_kg=mass, maximum_thrust_n=t_max, hover_thrust=hover,
         thrust_to_weight=specific/G, specific_thrust_m_s2=specific,
@@ -80,7 +187,9 @@ def bounds(airframe, report, guidance=None):
         physical_up_bound_m_s2=specific-G, horizontal_bound_m_s2=a_xy,
         horizontal_bound_tilt_deg=math.degrees(math.atan2(a_xy, G)),
         up_bound_m_s2=a_up, down_bound_thrust_min_m_s2=a_down,
-        drag_coefficient=drag, drag_per_mass_m_inv=drag_per_mass,
+        drag_coefficient=drag, drag_coefficient_source=drag_source,
+        theoretical_drag_coefficient=theoretical_drag,
+        drag_per_mass_m_inv=drag_per_mass,
         drag_m_s2_at={str(speed): drag_per_mass*speed**2 for speed in (10, 20, 30)},
         zero_thrust_terminal_speed_m_s=math.sqrt(mass*G/drag),
         accel_max_horizontal_tilt_deg=None,
@@ -99,12 +208,13 @@ def bounds(airframe, report, guidance=None):
     )
     if guidance is not None:
         accel_max = float(guidance['accel_max'])
-        tracking = guidance['acceleration_tracking']
         derived['accel_max_horizontal_tilt_deg'] = math.degrees(math.atan2(accel_max, G))
         derived['accel_max_horizontal_thrust'] = _thrust_for_horizontal(accel_max, hover)
         derived['accel_max_up_thrust'] = (G+accel_max)*hover/G
         derived['accel_max_m_s2'] = accel_max
     warnings = []
+    if theoretical_drag is not None and theoretical_drag != drag:
+        warnings.append('theoretical drag coefficient differs from configured drag')
     if guidance is not None:
         accel_max = float(guidance['accel_max'])
         tracking = guidance['acceleration_tracking']

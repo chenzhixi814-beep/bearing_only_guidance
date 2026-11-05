@@ -8,7 +8,7 @@ import pytest
 from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from camera_up import load_camera_config, prepare_camera, camera_stream_stale
+from camera_up import prepare_camera, camera_stream_stale
 from guidance_math import rotate
 
 PACKAGE = Path(__file__).resolve().parents[1]

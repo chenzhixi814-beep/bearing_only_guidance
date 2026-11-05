@@ -68,7 +68,6 @@ def main():
         raise SystemExit('manifest has no frozen trial queue')
     for row in queue:
         config = args.campaign.parent/row['config']
-        from analyze_tuning_campaign import sha256
         if not config.is_file() or sha256(config) != row.get('config_sha256'):
             raise SystemExit('missing or changed trial config: '+row['id'])
     identities = [(r['comparison_id'], r['scenario'], r['repeat'], r['side']) for r in queue]

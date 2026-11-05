@@ -1,0 +1,368 @@
+{
+  "start_sim_s": 120.616,
+  "dropouts": 0,
+  "mass_kg": 1.2309012,
+  "drag_coefficient": 0.02313784476670373,
+  "minimum_first_8s": 34.042537689208984,
+  "minimum_after_s": 3.5360000000000014,
+  "snapshots": [
+    {
+      "relative_sim_s": -0.10000000000017906,
+      "truth_speed": 55.207045447442106,
+      "estimated_speed": 55.22266172671329,
+      "vN": 15.255105972290039,
+      "vE": -53.00836181640625,
+      "vD": 2.28324031829834,
+      "command_aN": -0.13818788528442383,
+      "command_aE": 0.04686532914638519,
+      "command_aD": 0.0,
+      "actual_tilt_deg": 85.58722589833431,
+      "setpoint_tilt_deg": 11.999999208563876,
+      "thrust_setpoint": 1.0,
+      "command_along_velocity": -0.08318367920103711,
+      "quadratic_drag_deceleration": 57.29130549605736,
+      "thrust_gravity_along_velocity_model": 58.823131829725206,
+      "truth_speed_derivative_80ms": 0.8389022456474216,
+      "mapped_aN": 17.288502590709008,
+      "mapped_aE": -56.06019621865374,
+      "mapped_aD": 5.279430468754821
+    },
+    {
+      "relative_sim_s": -1.9895196601282805e-13,
+      "truth_speed": 55.30325526158616,
+      "estimated_speed": 55.32057590970148,
+      "vN": 15.352490425109863,
+      "vE": -53.064632415771484,
+      "vD": 2.6259982585906982,
+      "command_aN": -0.13818788528442383,
+      "command_aE": 0.04686532914638519,
+      "command_aD": 0.0,
+      "actual_tilt_deg": 86.93529944591921,
+      "setpoint_tilt_deg": 11.999999208563876,
+      "thrust_setpoint": 1.0,
+      "command_along_velocity": -0.08332998895082029,
+      "quadratic_drag_deceleration": 57.491163637451095,
+      "thrust_gravity_along_velocity_model": 58.99887238847904,
+      "truth_speed_derivative_80ms": -2.011289768112867,
+      "mapped_aN": 17.192010398480353,
+      "mapped_aE": -56.18427928080108,
+      "mapped_aD": 6.660856372150498
+    },
+    {
+      "relative_sim_s": 0.09999999999978115,
+      "truth_speed": 53.26306847288572,
+      "estimated_speed": 53.20235675624554,
+      "vN": 14.828506469726562,
+      "vE": -51.06068801879883,
+      "vD": 3.1426100730895996,
+      "command_aN": 2.4439949989318848,
+      "command_aE": -17.729999542236328,
+      "command_aD": 7.29129695892334,
+      "actual_tilt_deg": 85.65315597980316,
+      "setpoint_tilt_deg": 81.99999460976794,
+      "thrust_setpoint": 0.30982300639152527,
+      "command_along_velocity": 18.10748989448829,
+      "quadratic_drag_deceleration": 53.32760418018102,
+      "thrust_gravity_along_velocity_model": 18.642903250498712,
+      "truth_speed_derivative_80ms": -32.81626446821848,
+      "mapped_aN": 5.036314217589059,
+      "mapped_aE": -17.465901496155176,
+      "mapped_aD": 8.424929128200947
+    },
+    {
+      "relative_sim_s": 0.19999999999976126,
+      "truth_speed": 50.14318722211658,
+      "estimated_speed": 49.97847998884284,
+      "vN": 13.907380104064941,
+      "vE": -48.03950881958008,
+      "vD": 3.623478412628174,
+      "command_aN": 2.4439949989318848,
+      "command_aE": -17.729999542236328,
+      "command_aD": 7.29129695892334,
+      "actual_tilt_deg": 84.23867550947254,
+      "setpoint_tilt_deg": 82.00000350848829,
+      "thrust_setpoint": 0.3164178431034088,
+      "command_along_velocity": 18.19090377907593,
+      "quadratic_drag_deceleration": 47.26324962074693,
+      "thrust_gravity_along_velocity_model": 19.015958499091436,
+      "truth_speed_derivative_80ms": -28.40722208230293,
+      "mapped_aN": 4.0763080930417335,
+      "mapped_aE": -18.069875848626026,
+      "mapped_aD": 7.937687956883592
+    },
+    {
+      "relative_sim_s": 0.49999999999970157,
+      "truth_speed": 43.65070887326079,
+      "estimated_speed": 43.619309797865235,
+      "vN": 11.426904678344727,
+      "vE": -41.855796813964844,
+      "vD": 4.785656452178955,
+      "command_aN": 2.75435733795166,
+      "command_aE": -18.820045471191406,
+      "command_aD": 7.133486747741699,
+      "actual_tilt_deg": 82.766941192594,
+      "setpoint_tilt_deg": 81.9999968127427,
+      "thrust_setpoint": 0.3284018635749817,
+      "command_along_velocity": 19.549286069583978,
+      "quadratic_drag_deceleration": 35.816431184101674,
+      "thrust_gravity_along_velocity_model": 19.650615985360734,
+      "truth_speed_derivative_80ms": -16.265989272604386,
+      "mapped_aN": 2.244061416944667,
+      "mapped_aE": -19.037562957688046,
+      "mapped_aD": 7.373758441713199
+    },
+    {
+      "relative_sim_s": 0.9999999999996021,
+      "truth_speed": 38.22286483854873,
+      "estimated_speed": 38.17457334253476,
+      "vN": 8.755821228027344,
+      "vE": -36.66850662231445,
+      "vD": 6.304253578186035,
+      "command_aN": 2.9748382568359375,
+      "command_aE": -19.377513885498047,
+      "command_aD": 7.051412582397461,
+      "actual_tilt_deg": 82.51666478359648,
+      "setpoint_tilt_deg": 81.99999746730944,
+      "thrust_setpoint": 0.33853283524513245,
+      "command_along_velocity": 20.433987470496145,
+      "quadratic_drag_deceleration": 27.462886205277997,
+      "thrust_gravity_along_velocity_model": 20.580007209522932,
+      "truth_speed_derivative_80ms": -6.911040594853457,
+      "mapped_aN": 2.7352325092696166,
+      "mapped_aE": -19.559257246175093,
+      "mapped_aD": 7.212411850961699
+    },
+    {
+      "relative_sim_s": 1.9999999999994031,
+      "truth_speed": 34.76827794874911,
+      "estimated_speed": 34.74453608889188,
+      "vN": 6.709574222564697,
+      "vE": -33.07148361206055,
+      "vD": 8.37208080291748,
+      "command_aN": 3.1820433139801025,
+      "command_aE": -19.928089141845703,
+      "command_aD": 6.970458507537842,
+      "actual_tilt_deg": 82.07001520023884,
+      "setpoint_tilt_deg": 82.000004712444,
+      "thrust_setpoint": 0.3473677635192871,
+      "command_along_velocity": 21.248071941218086,
+      "quadratic_drag_deceleration": 22.7230209936826,
+      "thrust_gravity_along_velocity_model": 21.317500532961095,
+      "truth_speed_derivative_80ms": -1.4176258441152,
+      "mapped_aN": 3.3042164418135997,
+      "mapped_aE": -19.97215269467298,
+      "mapped_aD": 6.986814756852244
+    },
+    {
+      "relative_sim_s": 2.999999999999204,
+      "truth_speed": 34.09253868165418,
+      "estimated_speed": 34.08188089045586,
+      "vN": 5.917977333068848,
+      "vE": -32.20624542236328,
+      "vD": 9.48875617980957,
+      "command_aN": 3.1952807903289795,
+      "command_aE": -20.255277633666992,
+      "command_aD": 6.9247517585754395,
+      "actual_tilt_deg": 81.89099604284655,
+      "setpoint_tilt_deg": 81.99999946233402,
+      "thrust_setpoint": 0.3527296185493469,
+      "command_along_velocity": 21.61655750492249,
+      "quadratic_drag_deceleration": 21.848337294151083,
+      "thrust_gravity_along_velocity_model": 21.645176129795757,
+      "truth_speed_derivative_80ms": -0.20948941713383462,
+      "mapped_aN": 3.274911908526374,
+      "mapped_aE": -20.28439728937139,
+      "mapped_aD": 6.879075766168317
+    },
+    {
+      "relative_sim_s": 4.999999999998806,
+      "truth_speed": 34.15509700835928,
+      "estimated_speed": 34.14620658314972,
+      "vN": 4.870543956756592,
+      "vE": -32.18677520751953,
+      "vD": 10.337308883666992,
+      "command_aN": 2.558065414428711,
+      "command_aE": -20.778676986694336,
+      "command_aD": 6.864348888397217,
+      "actual_tilt_deg": 81.92231063341502,
+      "setpoint_tilt_deg": 81.99999848138563,
+      "thrust_setpoint": 0.3596433103084564,
+      "command_along_velocity": 22.023555368211685,
+      "quadratic_drag_deceleration": 21.92859235759956,
+      "thrust_gravity_along_velocity_model": 22.02984081386371,
+      "truth_speed_derivative_80ms": 0.097606854672172,
+      "mapped_aN": 2.5831917856090927,
+      "mapped_aE": -20.791566571590458,
+      "mapped_aD": 6.833144126643271
+    },
+    {
+      "relative_sim_s": 7.999999999998224,
+      "truth_speed": 34.404382697813695,
+      "estimated_speed": 34.411021812391965,
+      "vN": 3.1242847442626953,
+      "vE": -32.60854721069336,
+      "vD": 10.515847206115723,
+      "command_aN": 1.4590132236480713,
+      "command_aE": -21.21269989013672,
+      "command_aD": 6.818356037139893,
+      "actual_tilt_deg": 81.98171652566465,
+      "setpoint_tilt_deg": 81.9999883961641,
+      "thrust_setpoint": 0.36523234844207764,
+      "command_along_velocity": 22.32199588113455,
+      "quadratic_drag_deceleration": 22.24985821190056,
+      "thrust_gravity_along_velocity_model": 22.336221115023903,
+      "truth_speed_derivative_80ms": 0.08042342538976399,
+      "mapped_aN": 1.4840939012203562,
+      "mapped_aE": -21.228323824027264,
+      "mapped_aD": 6.808996584536879
+    }
+  ],
+  "logged_topics": {
+    "takeoff_status": [
+      "timestamp",
+      "tilt_limit",
+      "takeoff_state"
+    ],
+    "vehicle_constraints": [
+      "timestamp",
+      "speed_up",
+      "speed_down",
+      "want_takeoff"
+    ],
+    "control_allocator_status": [
+      "timestamp",
+      "unallocated_torque[0]",
+      "unallocated_torque[1]",
+      "unallocated_torque[2]",
+      "unallocated_thrust[0]",
+      "unallocated_thrust[1]",
+      "unallocated_thrust[2]",
+      "handled_motor_failure_mask",
+      "motor_stop_mask",
+      "torque_setpoint_achieved",
+      "thrust_setpoint_achieved",
+      "actuator_saturation[0]",
+      "actuator_saturation[1]",
+      "actuator_saturation[2]",
+      "actuator_saturation[3]",
+      "actuator_saturation[4]",
+      "actuator_saturation[5]",
+      "actuator_saturation[6]",
+      "actuator_saturation[7]",
+      "actuator_saturation[8]",
+      "actuator_saturation[9]",
+      "actuator_saturation[10]",
+      "actuator_saturation[11]",
+      "actuator_saturation[12]",
+      "actuator_saturation[13]",
+      "actuator_saturation[14]",
+      "actuator_saturation[15]",
+      "actuator_group_preflight_check_active"
+    ]
+  },
+  "first_records": {
+    "trajectory_setpoint": [
+      {
+        "timestamp": 120620000.0,
+        "acceleration[0]": 2.4439949989318848,
+        "acceleration[1]": -17.729999542236328,
+        "acceleration[2]": 7.29129695892334
+      },
+      {
+        "timestamp": 120640000.0,
+        "acceleration[0]": 2.4439949989318848,
+        "acceleration[1]": -17.729999542236328,
+        "acceleration[2]": 7.29129695892334
+      },
+      {
+        "timestamp": 120820000.0,
+        "acceleration[0]": 2.6134886741638184,
+        "acceleration[1]": -18.382583618164062,
+        "acceleration[2]": 7.197166919708252
+      }
+    ],
+    "takeoff_status": [
+      {
+        "timestamp": 120620000.0,
+        "tilt_limit": 0.21103951334953308,
+        "takeoff_state": 5.0
+      },
+      {
+        "timestamp": 120628000.0,
+        "tilt_limit": 1.4311699867248535,
+        "takeoff_state": 5.0
+      }
+    ],
+    "vehicle_attitude_setpoint": [
+      {
+        "timestamp": 120620000.0,
+        "thrust_body[2]": -0.3596082329750061
+      },
+      {
+        "timestamp": 120628000.0,
+        "thrust_body[2]": -0.3071647584438324
+      },
+      {
+        "timestamp": 120676000.0,
+        "thrust_body[2]": -0.3084852993488312
+      },
+      {
+        "timestamp": 120724000.0,
+        "thrust_body[2]": -0.31122225522994995
+      }
+    ],
+    "vehicle_local_position_setpoint": [
+      {
+        "timestamp": 120620000.0,
+        "acceleration[0]": -27.852733612060547,
+        "acceleration[1]": 95.64771270751953,
+        "acceleration[2]": -10.883214950561523,
+        "thrust[2]": -0.3516298532485962
+      },
+      {
+        "timestamp": 120628000.0,
+        "acceleration[0]": 2.4439949989318848,
+        "acceleration[1]": -17.729999542236328,
+        "acceleration[2]": 7.29129695892334,
+        "thrust[2]": -0.04274911433458328
+      },
+      {
+        "timestamp": 120716000.0,
+        "acceleration[0]": 2.499185562133789,
+        "acceleration[1]": -17.961029052734375,
+        "acceleration[2]": 7.258072376251221,
+        "thrust[2]": -0.04331377148628235
+      },
+      {
+        "timestamp": 120820000.0,
+        "acceleration[0]": 2.577491521835327,
+        "acceleration[1]": -18.255746841430664,
+        "acceleration[2]": 7.215526103973389,
+        "thrust[2]": -0.0440368577837944
+      }
+    ],
+    "vehicle_thrust_setpoint": [
+      {
+        "timestamp": 120620000.0,
+        "xyz[2]": -1.0
+      },
+      {
+        "timestamp": 120640000.0,
+        "xyz[2]": -0.3071647584438324
+      },
+      {
+        "timestamp": 120660000.0,
+        "xyz[2]": -0.3071647584438324
+      },
+      {
+        "timestamp": 120680000.0,
+        "xyz[2]": -0.3084852993488312
+      }
+    ]
+  },
+  "px4_initial_parameters": {
+    "MPC_ACC_DECOUPLE": 1,
+    "MPC_THR_HOVER": 0.1666666716337204,
+    "MPC_TILTMAX_AIR": 82.0
+  }
+}

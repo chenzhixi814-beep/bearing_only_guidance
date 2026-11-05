@@ -6,7 +6,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from analyze_tuning_campaign import (aggregate, baseline_scales, config_diff, decide,
+from analyze_tuning_campaign import (baseline_scales, config_diff, decide,
                                      load_manifest, score, sha256, validate,
                                      verify_tool_hashes)
 

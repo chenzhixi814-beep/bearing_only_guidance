@@ -9,8 +9,6 @@ from guidance_node import GuidanceNode
 from algorithm_inputs import make_guidance as Guidance
 from bearing_only_guidance_msgs.msg import LosEstimate
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode
-from static_constraints import nominal
-from pn_math import acceleration
 
 T = 1_000_000_000
 
@@ -123,8 +121,17 @@ def test_pn_nonclosing_keeps_forward_and_whole_vector_limit():
     r = feed(g, T+20_000_000)
     r.los_rate_ned = [0., 100., 0.]
     sp = tick(g, T+20_000_000)[2]
-    assert math.hypot(*g.constraint_diagnostic['nominal']) == pytest.approx(g.limits['accel_max'])
-    assert sp.acceleration == pytest.approx(g.constraint_diagnostic['nominal'])
+    nominal = g.constraint_diagnostic['nominal']
+    assert math.hypot(*nominal) == pytest.approx(g.limits['accel_max'])
+    # The nominal exceeds thrust_max; the execution gate preserves direction
+    # by radial scaling, so the published vector is smaller but still +E.
+    assert g.constraint_diagnostic['execution']['input_feasible'] is False
+    assert g.constraint_diagnostic['execution']['output_feasible'] is True
+    assert g.constraint_diagnostic['execution']['projected'] is True
+    assert 'thrust_max' in g.constraint_diagnostic['execution']['limit_reasons']
+    scale = math.hypot(*sp.acceleration)/math.hypot(*nominal)
+    assert sp.acceleration == pytest.approx([scale*x for x in nominal], rel=1e-5, abs=1e-6)
+    assert math.hypot(*sp.acceleration) <= g.limits['accel_max'] + 1e-6
     assert sp.acceleration[1] > 0
 
 

@@ -47,7 +47,7 @@
 - 该PN试验原记录标为cleanup失败，复核后改判为**观察预算超时、落地结果未确认**：2秒PN结束速度约30.5 m/s、高度约20.7 m，Land后的制动过程又升至约57 m，未在既定30秒内解除武装。原探针finally又等待30秒，结束时仍在接近地面，原始cleanup字段保留，补充landing-review.json说明，不能据此认定飞机无法正常落地，也不能以接口通过替代整次飞行通过。用户同意按高速工况增加观察时间；PN探针现提供 --landing-timeout（墙钟秒，默认120），超时单列observation_timeout，不作为物理性能失败，但未补齐证据前仍不允许采纳调参结果。倾倒/漂移/正常解除武装要求不变。
 - 前一次PN探针因默认东向机头与北向接管门槛不符，未进入Offboard；补跑按默认东向90°定义工况，误差门槛未放宽。两次均保留。
 
-所有来源、模式切换时间线和失败attempt索引见 验证证据（`../verification/2026-10-29-pn-tuning/mode-switch-evidence.json`；原始产物已清理，仅保留报告）。原始日志根目录 `/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/`。这些结果不能证明新策略已经完成飞行闭环验收。PX4控制源码未修改；QGC原生按钮实操仍需用户验收。
+所有来源、模式切换时间线和失败attempt索引见 验证证据（`../verification/2026-10-29-pn-tuning/mode-switch-evidence.json`；原始产物已清理，仅保留报告）。原始日志根目录 `/home/lazzzy/Projects/ros2_ws/experiment_data/pn_tuning_2026-10-29/`。这些结果不能证明新策略已经完成飞行闭环验收。上述历史结果对应的 PX4 控制源码未修改；后续独立补丁 `environment/patches/px4-airborne-handover.patch` 已加入 `mc_pos_control` 空中接管倾角初始化（仅空中 Offboard 接管强制 `MPC_TILTMAX_AIR`，地面起飞保留原坡道），QGC 原生按钮实操仍需用户验收。
 
 ## 参数巡检与就绪心跳的并发／故障边界
 

@@ -8,7 +8,6 @@ The session launch must select this tool instead of the guidance controller.
 import argparse
 import json
 import math
-import time
 from pathlib import Path
 
 import rclpy

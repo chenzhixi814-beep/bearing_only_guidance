@@ -52,7 +52,7 @@ source install/setup.bash
 |---|---|---|
 | [targets.yaml](config/targets.yaml) | 单目标选择、位置及运动 | `target_config`，部分字段可由目标 launch 参数覆盖 |
 | [camera_up.yaml](config/camera_up.yaml) | 相机安装角、视场、成像与裕量 | 当前固定读取包内文件 |
-| [guidance.yaml](config/guidance.yaml) | 五种方法参数、公共能力与筛选开关 | `guidance_config`；`guidance_method` 可覆盖方法选择 |
+| [guidance.yaml](config/guidance.yaml) | 3 个方法名（5 种输入/执行组合）参数、公共能力与筛选开关 | `guidance_config`；`guidance_method` 可覆盖方法选择 |
 | [los_estimator.yaml](config/los_estimator.yaml) | LOS α–β 滤波参数 | `los_estimator_config` |
 | [custom_drone.yaml](config/custom_drone.yaml) | 顶层性能、控制初值及 `airframe` 中的质量、几何、惯量和外观 | `vehicle_performance_config` |
 
@@ -133,7 +133,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
   guidance_method:=pn
 ```
 
-**两种目标均支持五种制导方式，可独立选择。** 目标生成、真值、测角与真值制导共用同一份 `targets.resolved.yaml`；LOS 控制只使用估计数据，目标在启动时确定，切换需重启。`enable_guidance` 是总开关，`guidance_method` 只负责选算法。
+**两种目标均支持 3 个方法名（共 5 种输入/执行组合），可独立选择。** 5 种组合是 `pn` 的 truth=true/false、`pursuit` 的 truth=true/false 与 `parallel_truth`。目标生成、真值、测角与真值制导共用同一份 `targets.resolved.yaml`；LOS 控制只使用估计数据，目标在启动时确定，切换需重启。`enable_guidance` 是总开关，`guidance_method` 只负责选算法。
 
 靶机也可使用同一制导链路，例如：
 
@@ -222,6 +222,24 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 
 三个超时均须为有限正数。clock、真值和相机的运行停更检查另有固定 2 秒门槛，`imu_timeout` 不改变它们。
 
+### PX4 空中接管补丁
+
+空中 Offboard 接管的倾角限幅初始化由独立补丁 `environment/patches/px4-airborne-handover.patch` 提供；它不并入已应用的 `px4.patch`。在外部 PX4 目录执行：
+
+```bash
+git -C /home/lazzzy/Projects/PX4-Autopilot apply --check \
+  /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/environment/patches/px4-airborne-handover.patch
+git -C /home/lazzzy/Projects/PX4-Autopilot apply \
+  /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/environment/patches/px4-airborne-handover.patch
+cmake --build /home/lazzzy/Projects/PX4-Autopilot/build/px4_sitl_default --target px4 -j"$(nproc)"
+g++ -std=c++17 -Wall -Wextra \
+  -I /home/lazzzy/Projects/PX4-Autopilot/src/modules/mc_pos_control \
+  /home/lazzzy/Projects/PX4-Autopilot/src/modules/mc_pos_control/test/TiltLimitHandoverTest.cpp \
+  -o /tmp/tilt_limit_handover_test && /tmp/tilt_limit_handover_test
+```
+
+启动后从 `environment.json` 核对 `px4_head`/`px4_diff`，从 ULog `takeoff_status` 核对首次空中接管的 `tilt_limit` 为 `MPC_TILTMAX_AIR`；地面接管/起飞仍按原 LND→AIR 坡道。需要完整对照时使用 `record_data:=true`，见下方 ROS 记录说明。实现与验证边界见 [2026-11-04 接管修复报告](../docs/verification/vehicle-control/2026-11-04-offboard-handover-fix/README.md)。
+
 ## 默认机体与性能配置
 
 
@@ -282,7 +300,7 @@ KM 保持 ±0.016，避免本地 PX4 的弱效能阈值将偏航控制轴清零�
 
 遥控器拨杆只请求切换 PX4 模式，不会启动 ROS 节点。关闭制导且没有其他外部控制源时，PX4 缺少有效 Offboard 信号，不能正常进入或维持 Offboard。
 
-五种加速度制导方法的输入和输出：
+五种输入/执行组合（3 个方法名）的输入和输出：
 
 | 方式 | 控制输入 | 发给 PX4 的指令 |
 |---|---|---|
@@ -357,7 +375,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
   guidance_config:=/绝对路径/guidance.yaml
 ```
 
-五种方法在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。FOV 筛选始终只优化三轴加速度，本周期航向固定；本阶段不施加 jerk 或航向变化率限制。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 使用起步预留、侧向优先和前向余量分配。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
+五种输入/执行组合在跟踪时只启用 acceleration 心跳，position/velocity/jerk 设 NaN。`guidance.yaml` 的 `align_yaw_to_target: true`（默认）使航向朝向目标水平投影，竖直视线保持上一航向；设为 `false` 时，首次进入 armed Offboard 制导时锁存 PX4 局部 NED 航向，在跟踪、位置保持及恢复跟踪期间保持这一目标航向，退出本次接管后清除。FOV 筛选始终只优化三轴加速度，本周期航向固定；本阶段不施加 jerk 或航向变化率限制。配置只在启动时读取：修改包内 YAML 后重建、source 并重启；通过 `guidance_config:=/绝对路径/guidance.yaml` 使用外部文件时只需重启。对比两种模式时仅改变这一布尔值，并记录会话 `guidance.resolved.yaml`。参数与能力上限见 [config/guidance.yaml](config/guidance.yaml)：速度误差增益、合加速度、速度、倾角、归一化推力、jerk、航向变化及求解预算。所有方法统一使用公共 `accel_max`，PN 使用起步预留、侧向优先和前向余量分配。平行接近依赖目标真值速度，不能视为仅使用方位观测即可实现的方案。
 
 关闭 `enable_fov_constraints` 时直接绕过 FOV 筛选，保留名义律的公共加速度分配与 PI 自身限幅；不施加额外 jerk／航向变化限幅。开启时只筛选正深度和四条带裕量 FOV 边界，航向固定。真值出视场仍执行完整筛选，无候选、超时或 PI 后最终复核失败时位置保持，无移除 FOV 重试。模拟 seeker 失锁始终保持，恢复有效后恢复制导。详见 [仅 FOV 筛选](../docs/design/static_fov_guidance.md)。
 
@@ -387,7 +405,7 @@ LOS 方法即使关闭筛选也会在失视/等待必需字段时保持。
 
 真值加速度方法在手动阶段持续计算且不发布 PX4 轨迹；armed+Offboard 后直接接入当周期指令，不增加等待、低速、倾角、持续可见或起步斜坡条件。开启筛选时还要求实际目标可见且候选可用；实际失视（包括尚未首次可见）时进入固定位置保持。保持目标只在进入时捕获，要求 PX4 局部位置 xy_valid/z_valid、位置与航向有限且年龄≤100 ms；不使用世界真值位置。开启筛选时，重新可见且指令可用就直接恢复；两种设置下退出/解除 armed 均清除执行历史，无效或过期真值及现有输入故障处理均继续生效。不会自动搜索目标。保持是减速后定点，不是瞬停。
 
-变化限制只参考实际发布的加速度及实际时间间隔；首次/恢复首条允许阶跃。`yaw_rate_max` 限的是相邻航向**指令**变化，不是 PX4 机体角速度上限。重复时间不推进轨迹；发布间隔>100 ms 按故障处理。真值年龄>100 ms 时不再计算 PN，先用当前 PX4 局部位置保持，超过最后有效快照0.5秒仍未恢复则锁定。位置保持与加速度轨迹的其他控制向量均为 NaN，心跳标志随接口切换。状态为 preview/tracking/holding/fault，原因区分等待首次可见、实际失视、筛选无候选。诊断含未限幅公式输出 `unsaturated`、限幅后指令 `nominal`、实际发布 `executed`、名义航向及源/控制时间。旁路时 `constraints_checked=false`、三项静态可行性为 null、余量为空、选择器耗时为零；`reason` 会标记指令变化限制，避免将未检查的视场/速度/推力约束误记为可行。序列化失败只跳过诊断。
+变化限制只参考实际发布的加速度及实际时间间隔；首次/恢复首条允许阶跃。`yaw_rate_max` 限的是相邻航向**指令**变化，不是 PX4 机体角速度上限。重复时间不推进轨迹；发布间隔>100 ms 按故障处理。真值年龄>100 ms 时不再计算 PN，先用当前 PX4 局部位置保持，超过最后有效快照0.5秒仍未恢复则锁定。位置保持与加速度轨迹的其他控制向量均为 NaN，心跳标志随接口切换。状态为 preview/tracking/holding/fault，原因区分等待首次可见、实际失视、筛选无候选。诊断含未限幅公式输出 `unsaturated`、名义分配 `nominal`、最终 float32 候选 `selected`、实际发布 `executed`、`guidance_reference`（PJ 蓝线，筛选后/PI 前）及源/控制时间。最终执行门对 tracking/preview 候选始终生效：可行时只做 float32 归一，不可行时沿 hover→request 射线径向缩放，不重新分配侧向/前向；`execution` 记录 input/output、projected、float32_adjusted、scale、limit_reasons、fallback。holding/mapping_wait 不走加速度执行门，`execution_constraints_checked=false`、`execution_validation=null`。旁路时 `constraints_checked=false`、三项静态可行性为 null、余量为空、选择器耗时为零；`reason` 会标记指令变化限制，避免将未检查的视场/速度/推力约束误记为可行。序列化失败只跳过诊断。
 
 启动只读核验值保存在会话 px4_parameters.actual.tsv 与 px4_hte.actual.txt，请求值另存 px4_parameters.requested.json。不能按参数元数据推断速度 30 被裁剪为 20/8/4。详见 [控制与保持设计](../docs/design/static_fov_guidance.md)。
 
@@ -447,8 +465,7 @@ PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [Plo
 --session-dir <ROS会话目录> --launch-command '<完整启动命令>' --target target_point`
 会创建时间戳独占目录，启动 MCAP 和 JSONL 记录；必须在解锁前启动并检查
 `bag.log`。原始数据默认永久保存在工作区 `experiment_data/performance_6to1_200kph/`，
-不放入 Git，不默认录相机。会话必须关闭后再检查 ULog；记录器关闭后等待最多 120 秒供用户关闭仿真。若快照时会话仍运行，
-归档明确标记不完整，需在关闭后重新复制最终会话至该试验的独立补充目录。
+不放入 Git，不默认录相机。记录器关闭后等待最多 120 秒，直到 `session-status.json` 的 `shutdown_complete=true`；只有全部受管进程退出后才复制。超时或旧格式缺完成字段时仍复制，但明确写入 `session_shutdown_complete`（false/null）并把归档标记为不完整，需在关闭后重新复制最终会话至该试验的独立补充目录。
 离线执行 `analyze_performance_trial.py <trial目录> --target target_point` 读取所有
 MCAP 消息、解析 ULog，导出 CSV、曲线、结果及 SHA-256 清单；响应试验加
 `--response`，首次接近起点可用 `--active-start-ns` 指定或从记录器汇总自动读取。
@@ -483,7 +500,9 @@ campaign.json（`../docs/verification/2026-10-29-pn-tuning/campaign.json`；原�
 | `px4_parameters.after_joystick.json` | joystick 输入后的映射复核和运行中增益调整记录 |
 | `environment.json` / `px4_parameters/` | 环境清单和启动前已有 PX4 参数文件副本 |
 | `camera.resolved.yaml` / `camera_bridge.yaml` / `camera_models/` | 相机解析配置和模型覆盖层，启用相机时生成 |
-| `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown |
+| `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown、各组件状态 component_states、未终止组件 pending_components、是否全部退出 shutdown_complete |
+
+落地验收、关闭完成/归档、环境清单与离线评估的复现和验证记录见 [2026-11-04 工具复核报告](../docs/verification/configuration-testing/2026-11-04-tooling-review-fixes.md)。
 
 | 现象 | 处理方法或原因 |
 |---|---|
@@ -493,7 +512,7 @@ campaign.json（`../docs/verification/2026-10-29-pn-tuning/campaign.json`；原�
 | 没有图像，或图像接收率偏低 | 查看 launch.log、图像话题与相机 DDS 配置，见[相机诊断](../docs/history/sitl_runtime_details.md#机体上视-rgb-相机) |
 | 暂停后真值不更新 | 正常；恢复后有 2 秒宽限。运行时 clock 或真值时间戳超过 2 秒不推进会结束会话，重复时间戳不刷新健康 |
 | 删除目标、时钟回退或 epoch 改变后会话退出 | 选中目标/主机失效和模拟重置属于关键故障，需重新启动整组会话 |
-| Ctrl+C 后 status=stopped，但有 bridge -11 | stopped 只表示已请求关闭；clean_shutdown=false 和 shutdown_errors 保留异常，日志同时显示 SHUTDOWN ERROR。ros_gz_bridge 关闭崩溃仍是独立遗留问题 |
+| Ctrl+C 后 status=stopped，但有 bridge -11 | stopped 只表示已请求关闭；shutdown_complete=true 才表示全部受管进程已退出。clean_shutdown=false 和 shutdown_errors 保留关闭异常，二者与完成标志独立；日志同时显示 SHUTDOWN ERROR。ros_gz_bridge 关闭崩溃仍是独立遗留问题 |
 
 已有同名目标不会被复用，创建冲突会结束会话。运行中不要使用 model-only 重置；当前 PX4 lockstep 会话不支持自动恢复模拟时间重置。会话 READY 还要求五路绘图采样流、IMU、世界统计、主机/选中目标真值、唯一 clock，以及已启用的图像和 Bridge 链路正常。
 
@@ -519,7 +538,7 @@ GUIDANCE_GZ_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/test/
 GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/test/test_sitl_acceptance.py
 ```
 
-前者检查目标轨迹和错误起点负向用例；后者分别启动红球与靶机，验证 READY、单目标话题、暂停恢复、正常关闭和删除目标后的失败清理。制导会话覆盖红球、straight 靶机、sine 靶机 × 五种算法 × 筛选开关，共 30 组，验证会话/制导 ready、有限预览、心跳、无轨迹发布及进程清理。可用 `-k guidance_session` 单独运行。这些会话不解锁、不起飞、不切模式；实际轨迹门控与故障锁定由自动计算测试覆盖。完整 SITL 测试启用相机/测角，关闭 GUI、QGC 和 Foxglove。
+前者检查目标轨迹和错误起点负向用例；后者分别启动红球与靶机，验证 READY、单目标话题、暂停恢复、正常关闭和删除目标后的失败清理。制导会话覆盖红球、straight 靶机、sine 靶机 × 五种输入/执行组合（3 个方法名） × 筛选开关，共 30 组，验证会话/制导 ready、有限预览、心跳、无轨迹发布及进程清理。可用 `-k guidance_session` 单独运行。这些会话不解锁、不起飞、不切模式；实际轨迹门控与故障锁定由自动计算测试覆盖。完整 SITL 测试启用相机/测角，关闭 GUI、QGC 和 Foxglove。
 
 - [运行细节与诊断](../docs/history/sitl_runtime_details.md)：采样时间轴、PN 公式、速度上限、相机/DDS、探针、电机与推力参数。
 - [接口约定](../docs/design/simulation_interfaces.md)与[坐标定义](../docs/design/coordinate_frames.md)：消息、有效性和坐标变换。

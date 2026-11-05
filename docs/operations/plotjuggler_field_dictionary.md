@@ -72,15 +72,18 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | 同上 → `state,reason` | preview/tracking/holding/fault、执行原因 | 制导状态机 | 同上 |
 | `/sim/guidance/constraints` → `data` | JSON 文本，下面各行为 JSON 键，普通 String 不自动形成 ROS 子字段 | 制导计算、筛选和发布确认 | guidance_node → Bridge / record_guidance_comparison；JSON 需解析后绘图 |
 | JSON `unsaturated,nominal,nominal_yaw` | 限幅前/后 NED 加速度 m/s²、名义航向 rad | 导引公式和模长限幅 | 诊断 JSON |
-| JSON `selected,candidate,preview_source` | 选用解、诊断候选、预览来源；解为 N/E/D 加速度加航向 | StaticSelector | 诊断 JSON |
+| JSON `guidance_reference,selected,candidate,preview_source` | 制导参考（PJ 蓝线，筛选后/PI 前）、最终 float32 候选、诊断候选、预览来源；解为 N/E/D 加速度加航向 | StaticSelector/执行门 | 诊断 JSON |
+| JSON `execution.{input_feasible,output_feasible,projected,float32_adjusted,scale,limit_reasons,fallback}` | 最终执行门：输入/输出是否满足未饱和映射、倾角、推力、accel_max；`projected` 不含普通 float32 舍入；零向量 `scale=1`；原因含 mapping_invalid/tilt/thrust_min/thrust_max/command_norm/float32；fallback none/radial/hold | acceleration_tracking.limit_command + guidance_node | 诊断 JSON |
+| JSON `nominal_mapping_valid,nominal_mapping_reason,fov_retry_used,execution_seed_{feasible,checks,reason}` | 原始名义映射的独立检查；FOV 重试是否使用投影种子及其检查；不覆盖 `nominal_feasible/nominal_checks` | guidance_node | 诊断 JSON |
+| JSON `execution_constraints_checked,execution_validation` | tracking/preview 为 true/bool；holding/mapping_wait 为 false/null；不能用加速度包络概括位置保持或中性交接 | guidance_node | 诊断 JSON |
 | JSON `executed.{interface,position,acceleration,yaw,jerk_bypass}` | 成功发布的控制接口（tracking/holding/mapping_wait）、保持位置 m、加速度指令 m/s²、航向 rad、是否绕过正常 jerk 限制；不是实际运动，也不代表 PX4 已接收/执行 | PX4 轨迹 ROS 发布确认 | 诊断 JSON |
 | JSON `source,closing_speed_source,run_id,epoch,method` | 输入来源、接近速度来源、时间段和方法 | 导引输入 | 诊断 JSON |
 | JSON `method_parameters,common_parameters` | 实际算法与公共配置快照 | guidance.yaml、机体标定和会话配置合并 | 诊断 JSON |
 | JSON `mode,enable_fov_constraints,constraints_checked` | 选择器模式、筛选开关、是否检查 | 配置和执行路径 | 诊断 JSON |
 | JSON `stamp_ns,source_stamp_ns,control_stamp_ns,command_dt_s` | 输入时间 ns、控制时间 ns、距上次发布的间隔 s | 输入、仿真时钟、执行历史 | 诊断 JSON |
 | JSON `range_m,speed_m_s` | 距离 m（LOS 为 null）、本机速度模长 m/s | 导引输入 | 诊断 JSON |
-| JSON `saturation_ratio,allocation_limited,nominal_at_accel_limit` | `saturation_ratio` 是 legacy 整体缩放比例，分配律为 null；`allocation_limited` 表示侧向/前向需求被额度削减；`nominal_at_accel_limit` 表示名义指令到达上限 | 导引限幅 | 诊断 JSON |
-| JSON `pn_allocation` | 所选律的公式名、增益、accel_max、接近速度、前向需求/分配、侧向原始/分配、rate_radial 和分配受限情况；同样来自分配律 | pn_math.pn_acceleration（legacy 或分配律） | 诊断 JSON |
+| JSON `saturation_ratio,allocation_limited,nominal_at_accel_limit` | `saturation_ratio` 当前为 null（legacy 整体缩放已删除）；`allocation_limited` 表示侧向/前向需求被额度削减；`nominal_at_accel_limit` 表示名义指令到达上限 | 导引限幅 | 诊断 JSON |
+| JSON `pn_allocation` | 当前唯一 `priority_allocation` 律的公式名、增益、accel_max、接近速度、前向需求/分配、侧向原始/分配、rate_radial 和分配受限情况 | pn_math.pn_acceleration（priority_allocation） | 诊断 JSON |
 | JSON `reason,feasible,nominal_feasible,selected_feasible,corrected` | 筛选原因、可行性、是否修正；未检查为 null | StaticSelector | 诊断 JSON |
 | JSON `residuals` | 深度/视场、加速度、倾角、推力、速度、jerk、航向约束余量，非负表示满足 | static_constraints.constraints | 诊断 JSON |
 | JSON `desired_tilt_rad,desired_thrust,attitude_model` | 指令映射期望倾角 rad、归一化推力及模型说明 | PX4 加速度到姿态/推力的数学映射 | 诊断 JSON |

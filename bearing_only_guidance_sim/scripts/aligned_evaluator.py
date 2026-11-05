@@ -60,10 +60,22 @@ def interpolate(a, b, t):
     return [x + t * (y-x) for x, y in zip(a, b)]
 
 
+def _finite_vector(values, field, length=3):
+    if not isinstance(values, (list, tuple)) or len(values) != length:
+        raise ValueError(f'{field} must have {length} values')
+    result = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f'{field} must contain only finite numbers')
+        result.append(float(value))
+    return result
+
+
 def validate_transform(matrix, translation):
-    if len(matrix) != 3 or any(len(row) != 3 for row in matrix) or len(translation) != 3:
+    if not isinstance(matrix, (list, tuple)) or len(matrix) != 3:
         raise ValueError('R_NG must be 3x3 and translation_N_m must have 3 values')
-    rows = matrix
+    rows = [_finite_vector(row, 'R_NG row') for row in matrix]
+    _finite_vector(translation, 'translation_N_m')
     for i in range(3):
         for j in range(3):
             expected = 1.0 if i == j else 0.0
@@ -74,6 +86,23 @@ def validate_transform(matrix, translation):
            + rows[0][2]*(rows[1][0]*rows[2][1]-rows[1][1]*rows[2][0]))
     if abs(det - 1.0) > 1e-5:
         raise ValueError('R_NG must be a proper rotation (determinant +1)')
+
+
+class TruthMatchError(ValueError):
+    pass
+
+
+def match_truth(samples, times, sim_ns, max_gap_ns):
+    index = bisect.bisect_left(times, sim_ns)
+    if index < len(times) and times[index] == sim_ns:
+        return samples[index], samples[index], 0.0
+    if index == 0 or index == len(times):
+        raise TruthMatchError('truth bracket unavailable; extrapolation refused')
+    left, right = samples[index-1], samples[index]
+    gap = times[index] - times[index-1]
+    if gap <= 0 or gap > max_gap_ns:
+        raise TruthMatchError('truth bracket exceeds max gap')
+    return left, right, (sim_ns-times[index-1])/gap
 
 
 def main():
@@ -88,7 +117,10 @@ def main():
     config = json.loads(args.mapping.read_text())
     transform = config['spatial']
     r_ng, translation = transform['R_NG'], transform['translation_N_m']
-    validate_transform(r_ng, translation)
+    try:
+        validate_transform(r_ng, translation)
+    except ValueError as exc:
+        raise SystemExit(f'{args.mapping}: {exc}')
     r_gn = transpose(r_ng)
     segments = {item['id']: item for item in config['time_segments']}
     truths, estimates = {}, []
@@ -109,6 +141,8 @@ def main():
                 raise SystemExit(f'{args.records}:{line_no}: invalid record: {exc}')
     for rows in truths.values():
         rows.sort(key=lambda item: int(item['stamp_ns']))
+    times_by_key = {key: [int(item['stamp_ns']) for item in rows]
+                    for key, rows in truths.items()}
 
     emitted = 0
     for estimate in estimates:
@@ -135,17 +169,11 @@ def main():
         if reason is None:
             key = (estimate.get('run_id'), int(estimate.get('epoch', -1)))
             samples = truths.get(key, [])
-            times = [int(item['stamp_ns']) for item in samples]
-            index = bisect.bisect_left(times, sim_ns)
-            if index == 0 or index == len(samples):
-                reason = 'truth bracket unavailable; extrapolation refused'
-            else:
-                left, right = samples[index-1], samples[index]
-                gap = int(right['stamp_ns']) - int(left['stamp_ns'])
-                if gap <= 0 or gap > args.max_gap_ms * 1e6:
-                    reason = 'truth bracket exceeds max gap'
-                else:
-                    truth = (left, right, (sim_ns-int(left['stamp_ns']))/gap)
+            times = times_by_key.get(key, [])
+            try:
+                truth = match_truth(samples, times, sim_ns, args.max_gap_ms * 1e6)
+            except TruthMatchError as exc:
+                reason = str(exc)
 
         row = {'kind': 'evaluation', 'run_id': estimate.get('run_id'),
                'epoch': estimate.get('epoch'), 'segment_id': estimate.get('segment_id'),

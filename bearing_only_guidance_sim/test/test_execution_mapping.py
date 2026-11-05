@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from static_constraints import nominal
+from static_constraints import nominal, acceleration_attitude
 from algorithm_inputs import fixed_limits as load_limits
 from thrust_calibration import calibrate_x500, G
 from px4_mapping_monitor import read_parameters
@@ -233,10 +233,20 @@ def test_armed_cycle_publishes_json_diagnostic_after_float32_transport(method, s
         assert diagnostic['state'] == 'mapping_wait'
         assert outputs[1].messages[-1].acceleration
         assert not outputs[1].messages[-1].position
+        assert diagnostic['execution_constraints_checked'] is False
+        assert diagnostic['execution_validation'] is None
         return
     field = 'acceleration' if state == 'tracking' else 'position'
     assert diagnostic['executed'][field] == pytest.approx(
         list(getattr(outputs[2].messages[0], field)))
+    if state == 'tracking':
+        assert diagnostic['execution_constraints_checked'] is True
+        assert diagnostic['execution_validation'] is True
+        assert diagnostic['execution']['output_feasible'] is True
+    else:
+        assert diagnostic['execution_constraints_checked'] is False
+        assert diagnostic['execution_validation'] is None
+        assert all(math.isnan(x) for x in outputs[2].messages[0].acceleration)
 
 
 def test_mapping_wait_keeps_publish_liveness_and_recovers():
@@ -285,7 +295,7 @@ def test_mapping_wait_keeps_publish_liveness_and_recovers():
     assert g.selector.previous is not None
 
 
-def test_open_loop_bypass_preserves_nominal_even_outside_mapping_domain():
+def test_open_loop_execution_gate_projects_nominal_outside_mapping_domain():
     limits = load_limits()
     limits['acceleration_tracking']['enabled'] = False
     limits['enable_fov_constraints'] = False
@@ -294,9 +304,20 @@ def test_open_loop_bypass_preserves_nominal_even_outside_mapping_domain():
     feed(g, 10**9, True, r=(10., 0., 10.))
     _, _, setpoint, _ = g.tick(10**9)
     assert setpoint is not None
-    assert setpoint.acceleration == pytest.approx(g.constraint_diagnostic['nominal'])
-    assert setpoint.acceleration[2] > G
+    diagnostic = g.constraint_diagnostic
+    # The raw nominal is deliberately outside the upright mapping domain.
+    assert diagnostic['nominal'][2] > G
+    assert diagnostic['execution']['input_feasible'] is False
+    assert diagnostic['execution']['output_feasible'] is True
+    assert diagnostic['execution']['projected'] is True
+    assert 'mapping_invalid' in diagnostic['execution']['limit_reasons']
+    selected = diagnostic['selected']
+    assert setpoint.acceleration == pytest.approx(selected[:3], abs=1e-6)
+    assert setpoint.acceleration[2] < G
     assert math.hypot(*setpoint.acceleration) <= limits['accel_max'] + 1e-6
+    _, tilt, thrust = acceleration_attitude(setpoint.acceleration, selected[3], limits)
+    assert tilt <= math.radians(limits['tilt_max_deg']) + 1e-9
+    assert limits['thrust_min'] - 1e-9 <= thrust <= limits['thrust_max'] + 1e-9
 
 
 def test_mapping_wait_does_not_mask_latched_fault():
@@ -321,3 +342,62 @@ def test_mapping_wait_does_not_mask_latched_fault():
     assert outputs[0].messages[-1].state == 'fault'
     assert not outputs[2].messages
     assert g.locked
+
+
+@pytest.mark.parametrize('case,expected_calls', [
+    ('success', 2), ('failed', 2), ('expired', 2),
+    ('invalid_geometry', 1), ('hidden', 1), ('valid_mapping', 1)])
+def test_fov_mapping_retry_contract(monkeypatch, case, expected_calls):
+    import guidance_node as module
+    from static_constraints import Selection
+    limits = load_limits()
+    limits['enable_fov_constraints'] = True
+    limits['acceleration_tracking']['enabled'] = False
+    g = Guidance(method='pn_truth', limits=limits)
+    feed(g, 10**9, True, r=(10., 0., 10.))
+    raw = (0., 0., 0.) if case == 'valid_mapping' else (4., 0., 20.)
+    monkeypatch.setattr(module, 'pn_acceleration', lambda *a, **kw: (raw, raw, {'allocation_limited': False}))
+    monkeypatch.setattr(g, 'project_input', lambda *a: {'visible': case != 'hidden'})
+    if case == 'invalid_geometry':
+        original = module.finite_vector
+        monkeypatch.setattr(module, 'finite_vector', lambda values, *a: None
+                            if len(values) == 3 else original(values, *a))
+    clock = [100.]
+    monkeypatch.setattr(module.time, 'perf_counter', lambda: clock[0])
+    calls = []
+    original_checks = {'original': -1.}
+    seed_checks = {'seed': 1.}
+
+    def select(command, sight, velocity, *, deadline):
+        calls.append((tuple(command), deadline))
+        if len(calls) == 1:
+            clock[0] = deadline + .001 if case == 'expired' else clock[0]
+            return Selection(None, 'original failed', False, False, 0., {},
+                             nominal_feasible=False, nominal_checks=original_checks)
+        assert len(calls) == 2
+        ok = case == 'success' and clock[0] < deadline
+        return Selection(tuple(command) if ok else None, 'seed result', ok, False,
+                         0., {}, nominal_feasible=True, nominal_checks=seed_checks)
+
+    monkeypatch.setattr(g.selector, 'select', select)
+    monkeypatch.setattr(g.selector, 'verify', lambda *a, **kw: (True, {}))
+    _, heartbeat, setpoint, _ = g.tick(10**9)
+    diagnostic = g.constraint_diagnostic
+    assert len(calls) == expected_calls
+    assert diagnostic['nominal'] == list(raw)
+    assert diagnostic['nominal_feasible'] is False
+    assert diagnostic['nominal_fov_residuals'] == original_checks
+    assert diagnostic['fov_retry_used'] is (expected_calls == 2)
+    if expected_calls == 2:
+        from acceleration_tracking import limit_command
+        assert calls[1][0][:3] == pytest.approx(limit_command(raw, calls[0][0][3], limits, limits['accel_max']))
+        assert calls[0][1] == calls[1][1]
+        assert diagnostic['execution_seed_checks'] == seed_checks
+        assert diagnostic['execution_seed_feasible'] is True
+    if case == 'success':
+        assert g.state == 'tracking' and heartbeat.acceleration
+        assert all(math.isfinite(v) for v in setpoint.acceleration)
+    else:
+        assert g.state == 'holding' and heartbeat.position
+        assert all(math.isnan(v) for v in setpoint.acceleration)
+        assert diagnostic['execution_constraints_checked'] is False

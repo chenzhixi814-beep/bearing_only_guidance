@@ -32,7 +32,8 @@ PI 开启时，原配置校验仍要求 `command_accel_max >= accel_max`；不�
 - `acceleration_deviation`：最终指令相对名义的差模长，m/s²。
 - `solver_converged`：求解器收敛，未调用为 null；可行未收敛单独标记。
 - `final_validation`、`reason`、`execution_reason`：最终验证与保持原因。
-- `executed`：只有实际成功发布后才填写；PI commit 也只在发布确认后执行。
+- `execution`、`execution_constraints_checked`、`execution_validation`：tracking/preview 的始终生效执行门（未饱和映射/倾角/推力/accel_max/float32）；holding/mapping_wait 不适用时为 false/null。`execution.projected` 不含普通 float32 舍入。
+- `guidance_reference`、`selected`、`executed`：PJ 蓝线仍是 `guidance_reference`（筛选后/PI 前），`selected` 是最终 float32 候选，`executed` 只有实际成功发布后才填写；PI commit 也只在发布确认后执行。
 
 图像标注保持原 seeker 内绿、外红；黄色框、字号和快照匹配规则不变。
 图像颜色不表示估计器已恢复锁定。仿真采样、接收和界面刷新频率是不同量，不能互相替代。

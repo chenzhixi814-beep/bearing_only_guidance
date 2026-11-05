@@ -37,7 +37,7 @@
 
 ## 飞行评价快照
 
-优先使用现有 `archive_performance_trial.py`。归档前，从用户指定的实际启动会话复制 `*.resolved.*` 文件及构建来源信息到试验目录的 `parameters/`，写入 `snapshot.json`，列出路径、SHA-256、完整性及缺失项。它不从当前源码猜测当时的参数。
+优先使用现有 `archive_performance_trial.py`。归档前，从用户指定的实际启动会话复制 `*.resolved.*` 文件及构建来源信息到试验目录的 `parameters/`，写入 `snapshot.json`，列出路径、SHA-256、完整性及缺失项。它不从当前源码猜测当时的参数。复制会话前等待该会话 `session-status.json` 的 `shutdown_complete=true`；超时或旧格式缺字段时仍复制，但在 manifest 中标记 `session_shutdown_complete=false/null` 和归档不完整。
 
 必需文件为启动、制导、相机与目标解析配置；启用估计器时还需滤波配置，选用性能机型时还需性能解析报告。缺失必需项则停止录制，保存缺失说明，不把它记成完整试验。原有完整会话日志和 PX4 ULog 归档仍保留。
 

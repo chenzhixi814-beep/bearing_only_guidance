@@ -1,5 +1,4 @@
 """One PN parameter set, strict source selection, no retired algorithm input."""
-import copy
 import yaml
 import pytest
 from algorithm_inputs import fixed_limits, fixed_camera

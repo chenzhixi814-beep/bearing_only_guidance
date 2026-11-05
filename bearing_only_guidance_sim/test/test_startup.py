@@ -13,7 +13,7 @@ from ament_index_python.packages import get_package_prefix
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from runtime_preflight import run_preflight
-from session_lifecycle import SessionLifecycle
+from session_lifecycle import SessionLifecycle, read_status, write_status
 
 
 @pytest.fixture
@@ -159,3 +159,102 @@ def test_shutdown_summary_keeps_crashes_abnormal():
     assert status['status'] == 'stopped'
     assert not status['clean_shutdown']
     assert status['shutdown_errors'][0]['returncode'] == -11
+
+
+def test_shutdown_complete_waits_for_scheduled_and_running_components():
+    session = SessionLifecycle(['PX4', 'QGC'])
+    session.process_scheduled('PX4')
+    session.process_started('PX4')
+    session.process_scheduled('QGC')
+    session.shutdown()
+    status = session.status()
+    assert status['status'] == 'stopped'
+    assert status['clean_shutdown'] is True
+    assert status['shutdown_complete'] is False
+    assert status['pending_components'] == ['PX4', 'QGC']
+    session.process_exit('PX4', 130)
+    assert session.status()['shutdown_complete'] is False
+    session.process_exit('QGC', 0)
+    status = session.status()
+    assert status['shutdown_complete'] is True
+    assert status['pending_components'] == []
+
+
+def test_pending_components_are_canceled_on_shutdown():
+    session = SessionLifecycle(['delayed'])
+    assert session.status()['component_states'] == {'delayed': 'pending'}
+    session.shutdown()
+    status = session.status()
+    assert status['component_states'] == {'delayed': 'canceled'}
+    assert status['shutdown_complete'] is True
+
+
+def test_scheduled_is_not_canceled_by_shutdown_alone():
+    session = SessionLifecycle(['starting'])
+    session.process_scheduled('starting')
+    session.shutdown()
+    status = session.status()
+    assert status['component_states']['starting'] == 'scheduled'
+    assert status['shutdown_complete'] is False
+
+
+def test_scheduled_without_async_task_can_be_canceled_explicitly():
+    session = SessionLifecycle(['starting'])
+    session.process_scheduled('starting')
+    session.process_canceled('starting', allow_scheduled=True)
+    session.shutdown()
+    status = session.status()
+    assert status['component_states']['starting'] == 'canceled'
+    assert status['shutdown_complete'] is True
+
+
+def test_start_failure_blocks_until_other_components_exit():
+    session = SessionLifecycle(['PX4', 'monitor'])
+    session.process_scheduled('PX4')
+    session.process_scheduled('monitor')
+    assert session.process_start_failed('PX4') == 'PX4 failed to start'
+    assert session.status()['status'] == 'failed'
+    assert session.status()['shutdown_complete'] is False
+    session.shutdown()
+    session.process_exit('monitor', 0)
+    status = session.status()
+    assert status['status'] == 'failed'
+    assert status['shutdown_complete'] is True
+    assert status['component_states']['PX4'] == 'start_failed'
+
+
+def test_degraded_start_failure_does_not_fail_the_session():
+    session = SessionLifecycle(['seeker'])
+    session.process_scheduled('seeker')
+    assert session.process_start_failed('seeker', degraded=True) is None
+    assert session.status()['status'] == 'running'
+    session.shutdown()
+    status = session.status()
+    assert status['status'] == 'stopped'
+    assert status['shutdown_complete'] is True
+
+
+def test_exit_without_start_event_is_terminal():
+    session = SessionLifecycle()
+    session.process_exit('PX4', 0)
+    assert session.status()['component_states'] == {'PX4': 'exited'}
+    session.shutdown()
+    assert session.status()['shutdown_complete'] is True
+
+
+def test_duplicate_exit_is_idempotent():
+    session = SessionLifecycle()
+    session.process_exit('PX4', 1)
+    session.process_exit('PX4', 1)
+    assert len(session.component_exits) == 1
+    assert session.failure == 'PX4 exited with code 1'
+
+
+def test_write_status_is_atomic_and_read_status_tolerates_partial(tmp_path):
+    path = tmp_path/'session-status.json'
+    write_status(path, {'value': 1})
+    write_status(path, {'value': 2})
+    assert json.loads(path.read_text()) == {'value': 2}
+    assert not (tmp_path/'session-status.json.tmp').exists()
+    path.write_text('{"value":')
+    assert read_status(path) is None

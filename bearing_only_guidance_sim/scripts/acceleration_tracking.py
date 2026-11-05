@@ -3,7 +3,7 @@ from collections import deque
 import math
 import numpy as np
 from guidance_math import AttitudeBuffer, rotate
-from static_constraints import G, acceleration_attitude, acceleration_within_budget
+from static_constraints import G, COMMAND_TOLERANCE, acceleration_attitude, acceleration_within_budget
 
 MAX_AGE = 100_000_000
 
@@ -64,6 +64,43 @@ def limit_command(command, heading, limits, maximum):
     if not feasible(result):
         raise ValueError('float32 acceleration envelope recovery failed')
     return result
+
+
+def envelope_reasons(command, heading, limits, maximum):
+    """Return physical-envelope violation names; [] means inside the envelope.
+
+    Mirrors limit_command()'s mapping/tilt/thrust checks and the public
+    accel_max budget. The budget is checked against the original command;
+    mapping checks use the bounded command. This is a diagnostic helper for
+    the final execution gate; it does not project or publish anything.
+    """
+    try:
+        a = np.asarray(command, dtype=float)
+    except (TypeError, ValueError):
+        return ['invalid']
+    if (a.shape != (3,) or not np.isfinite(a).all()
+            or not math.isfinite(heading)):
+        return ['invalid']
+    reasons = []
+    if float(np.linalg.norm(a)) > maximum + COMMAND_TOLERANCE:
+        reasons.append('command_norm')
+    try:
+        _, tilt, thrust = acceleration_attitude(bounded(a, maximum), heading, limits)
+    except (ValueError, FloatingPointError, OverflowError):
+        reasons.append('mapping_invalid')
+        return reasons
+    if tilt > math.radians(limits['tilt_max_deg']):
+        reasons.append('tilt')
+    if thrust < limits['thrust_min']:
+        reasons.append('thrust_min')
+    if thrust > limits['thrust_max']:
+        reasons.append('thrust_max')
+    return reasons
+
+
+def envelope_feasible(command, heading, limits, maximum):
+    """True when command is inside the modeled unsaturated PX4 envelope."""
+    return not envelope_reasons(command, heading, limits, maximum)
 
 
 class AccelerationTracking:

@@ -8,6 +8,13 @@ from pathlib import Path
 import shutil
 import subprocess
 
+# filename, directory relative to the PX4 root
+PATCHES = (
+    ('px4.patch', ''),
+    ('gz-models.patch', 'Tools/simulation/gz'),
+    ('px4-airborne-handover.patch', ''),
+)
+
 
 def command(args, cwd=None):
     try:
@@ -29,12 +36,23 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def _default_prefix(package_share):
+    package_share = Path(package_share)
+    if package_share.parent.name == 'share':
+        return package_share.parents[1]
+    try:
+        from ament_index_python.packages import get_package_prefix
+        return Path(get_package_prefix('bearing_only_guidance_sim'))
+    except Exception:
+        return None
+
+
 def _installed_artifacts(prefix, package_share, build_record):
     expected = build_record.get('build_artifacts', {}).get('sha256', {})
     installed = {}
     for relative, expected_hash in expected.items():
         if relative.startswith('lib/'):
-            candidates = [Path(prefix) / 'lib' / 'libguidance_truth_system.so']
+            candidates = [Path(prefix) / relative] if prefix else []
         elif relative.startswith('bearing_only_guidance_msgs/msg/'):
             try:
                 from ament_index_python.packages import get_package_share_directory
@@ -60,7 +78,7 @@ def capture(px4, qgc=None, *, runtime=None, package_share=None, prefix=None):
     px4 = Path(px4)
     baseline_file = Path(__file__).resolve().parents[1] / 'environment/baseline.json'
     package_share = Path(package_share) if package_share else Path(__file__).resolve().parents[1]
-    prefix = Path(prefix) if prefix else package_share.parents[1]
+    prefix = Path(prefix) if prefix else _default_prefix(package_share)
     build_record_path = package_share / 'build_provenance.json'
     try:
         build_record = json.loads(build_record_path.read_text())
@@ -135,13 +153,19 @@ def main():
     parser.add_argument('--qgc')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--check-patches', type=Path)
+    parser.add_argument('--package-share', type=Path)
+    parser.add_argument('--prefix', type=Path)
     args = parser.parse_args()
-    data = capture(args.px4, args.qgc)
+    package_share = args.package_share or Path(__file__).resolve().parents[1]
+    prefix = args.prefix or _default_prefix(package_share)
+    if prefix is None:
+        parser.error('cannot determine install prefix; pass --prefix or --package-share')
+    data = capture(args.px4, args.qgc, package_share=package_share, prefix=prefix)
     failed = False
     if args.check_patches:
         checks = {}
-        for filename, directory in [('px4.patch', args.px4),
-                                    ('gz-models.patch', args.px4 / 'Tools/simulation/gz')]:
+        for filename, relative in PATCHES:
+            directory = args.px4 / relative if relative else args.px4
             patch = str((args.check_patches / filename).resolve())
             forward = command(['git', 'apply', '--check', patch], directory)
             reverse = command(['git', 'apply', '--reverse', '--check', patch], directory)
