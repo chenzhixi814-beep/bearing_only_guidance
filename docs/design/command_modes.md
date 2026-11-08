@@ -1,48 +1,47 @@
-# 制导指令接口
+# PN 姿态接口与三模式
 
-`guidance.yaml` 的 `command_mode` 仅接受 `acceleration`（缺省）和 `attitude`，修改后重新 build、source 并启动新会话。PN、pursuit、parallel_truth 输入和制导律共用；不支持飞行中切换。
+2026-11-08：只有 PN 与姿态推力 tracking 接口；旧加速度执行、FOV 求解、PI、动态 mapping monitor 和其他制导律已退役。
 
-|配置|单位、坐标及参考点|acceleration|attitude|
-|---|---|---|---|
-|accel_max|m/s²，NED 惯性质心运动加速度模长|原执行路径|限制制导参考，不代表实际执行加速度|
-|hover_thrust、thrust_min/max|无量纲，机体配置及现有标定合并至 resolved YAML|原映射|比力模长转归一化推力|
-|tilt_max_deg|度，机体下轴相对 NED 下轴|原执行包线|不限制 tracking；holding 仍使用 PX4 位置控制限制|
-|enable_fov_constraints|观测几何约束开关|支持|必须 false|
-|acceleration_tracking.enabled|加速度 PI 控制开关|支持|必须 false|
-|acceleration_decoupled|PX4 映射配置|启动要求 false|同样要求 false；新转换不使用它|
+## 配置与数据流
 
-FD_FAIL_R/P 在 acceleration 模式沿用原请求。attitude 模式有效请求为 0，关闭相应姿态角故障判据，其他保护不变。机体 `failure_angle_deg` 原值及校验不变。会话 `command_mode.resolved.json` 记录配置值和有效请求，`px4_parameters.requested.json`、`px4_parameters.actual.tsv` 及 monitor 审计记录请求和读回。原 X500 没有机体 failure_angle 配置时配置值为 null。
+`guidance_core.py` 只负责配置与 20 ms 仿真周期；`pn_math.acceleration()` 是唯一 PN 公式入口。节点先计算一次 PN 参考，再调用现有 `convert_acceleration()` 和 `apply_attitude_guidance()`，预览、诊断和发布复用结果。
 
-## 转换与入口
+| 参数 | 类别/单位 | 参考与来源 |
+|---|---|---|
+| methods.pn | 制导；速度 m/s、加速度 m/s²、增益无量纲或 1/s | guidance.yaml；truth 决定真值或观测输入 |
+| accel_max | 控制预算 m/s² | NED 净运动加速度，不含重力；只限制 PN 参考 |
+| attitude_guidance.mode | 控制选择 | pn / center / blend，默认 pn |
+| blend_weight | 控制权重，无量纲 [0,1] | 默认 0.5；pn/center 有效权重为 0/1 |
+| tilt_deg、position_flu_m | 观测几何；度、米 | camera_up.yaml；安装角与光心位置 |
+| thrust_min/max、hover_thrust | 控制标定，无量纲 | 机体配置与会话 SDF 标定 |
+| speed_max、tilt_max_deg | PX4 位置控制参数 | 机体配置；不限制姿态 tracking |
 
-[attitude_conversion.py](../../bearing_only_guidance_sim/scripts/attitude_conversion.py) 不依赖 ROS。令 NED 参考运动加速度为 a，g 沿 NED 下轴，s=a−(0,0,g)，n=|s|。推力 u=clip(hover_thrust·n/g, thrust_min, thrust_max)。n≥0.1 m/s² 时机体下轴 b3=−s/n，以 yC=(−sin h,cos h,0) 构造 x=normalize(yC×b3)，y=b3×x，R=[x,y,b3]。
+修改源码 YAML 后从工作区构建、source 并启动新会话，不支持运行中切换。缺失 attitude_guidance 块采用 pn/0.5；未知字段与非法类型报错。旧 command_mode/default_method/FOV/PI/solver 等字段逐项报迁移错误。
 
-叉积模长小于 1e-6 时，依次投影上一成功发布姿态 X 轴、实际姿态 X 轴，最后投影与 b3 最不平行的坐标轴。输出 FRD→NED Hamilton wxyz 四元数；与上一成功发布四元数点积保持非负。不翻转负 b3.z，不作倾角余弦除法。倾角可超过 90°。
+## 数学
 
-n<0.1 时先避开除零，保持上一发布姿态，首次使用实际姿态；推力仍限幅，`degenerate=true`。最小推力不是零推力，阈值两侧不保证姿态连续。所有使用的数据必须有限，四元数范数有效。实际姿态仅在接管/重捕获初始化及必要回退时要求年龄≤100 ms；普通 tracking 不新增实际姿态超时门。
+坐标为 FRD→NED，Hamilton 四元数 wxyz。NED 净加速度为 a，g=(0,0,9.80665)，比力 s=a−g。原转换取 b3=−s/|s|，按航向构造其余轴，归一化推力为 clip(hover_thrust·|s|/g, thrust_min, thrust_max)。转换允许超过 90°；近零比力复用上一发布姿态，首次按需回退实际姿态。
 
-[guidance_node.py](../../bearing_only_guidance_sim/scripts/guidance_node.py) 的 `mapped_attitude()` 统一诊断映射，`acceleration_tick()` 按接口执行。attitude 绕过旧 selector 执行限制、正立映射和最终执行投影，独立复核参考有限、模长≤accel_max（1e-6 容差）及航向有限。
+令 R_pn 为转换姿态、c_B 为 camera_axes(tilt)[0]、u 为共用单位 LOS。光轴 c_N=R_pn·c_B；最短修正轴为 c_N×u，角度 atan2(|cross|,dot)。平行时不修正；反平行依次投影上一姿态 body x、body y，最后确定性坐标轴。R_center=R_delta·R_pn，绕光轴自由度继承 PN。
 
-## 消息及状态
+pn 保持原姿态/推力；center 使用居中姿态和 thrust_max；blend 用最短路径 SLERP(R_pn,R_center,w)，推力始终沿用 PN。权重 1 仅姿态等于 center。最终四元数与上一发布姿态符号连续；这不保证方向变化率连续，也不是姿态速率限制。
 
-- tracking：attitude-only OffboardControlMode；发布 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=[0,0,−u]，yaw_sp_move_rate=0。沿用仿真时间 now_ns//1000。
-- preview：首个心跳即选定接口，不发控制 setpoint。仅 armed+Offboard 创建控制消息。
-- holding：位置快照和 `/fmu/in/trajectory_setpoint`，OCM 仅 position=true，不发姿态指令。有效 LOS 重捕获后以新鲜实际姿态初始化历史。
-- fault：沿用锁存、停止心跳及控制；mapping_wait 仅 acceleration 可启用。真值制导不因模拟导引头失视中断。
+center 和 PN 共用 inputs.geo[0]，本轮不增加杆臂修正：truth 为质心 LOS，估计链为光心 LOS。非零杆臂时两者有残差；truth 的视场外跟踪不代表导引头捕获。
 
-发布顺序为心跳→控制→状态及监视。`published_attitude()` 只在 publish 返回后更新历史、时间和 executed 诊断；重复物理时间不重复发布。ROS 成功发布不能证明 PX4 接受。tracking↔holding 没有新增交接状态机或最坏切换时限。
+## 消息、状态与诊断
 
-constraints JSON 的 `command_mode` 区分模式，`guidance_reference` 为参考；attitude 的 `executed.interface=attitude_tracking` 包含 quaternion、thrust、limited、degenerate，不含 executed.acceleration。未接管且制导输入有效时，同 acceleration 模式发布筛选后的参考预览；tracking 时仅在姿态消息成功发布后更新。`acceleration_command_ned` 发布本次转换前的质心运动加速度参考（m/s²，NED），`acceleration_command_frd` 使用当前实际姿态将同一参考旋转到 FRD；实际姿态不可用时不发布 FRD。两者均为观测消息，不代表推力限幅后或飞机实际实现的加速度；预览仍使用 acceleration_setpoint 话题。普通试验按 resolved 配置选择必需输入控制话题，不要求不存在的姿态目标输出 DDS 回显。专用 response 分析独立保留。
+tracking 只发 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=[0,0,−u]，OffboardControlMode 仅 attitude=true。holding 只发位置 TrajectorySetpoint，heartbeat 仅 position=true。预览不发控制、不提交历史；LOS 无效 holding 不做转换，不发 center 满推力。重捕获使用新鲜实际姿态初始化。
 
-## 运行与验收
+发布顺序为心跳→控制→状态；只有成功 publish 才更新历史和 executed。ROS 发布成功不证明 PX4 接受。输入/估计器故障沿用锁存，需要人工离开 Offboard 后重入。
 
-```bash
-# 在 guidance.yaml 设置 command_mode: attitude，并关闭 FOV 和 PI
-source /opt/ros/lyrical/setup.bash
-cd /home/lazzzy/Projects/ros2_ws
-colcon build --packages-up-to bearing_only_guidance_sim --cmake-args -DPYTHON_EXECUTABLE=/usr/bin/python3 -DPython3_EXECUTABLE=/usr/bin/python3
-source install/setup.bash
-ros2 launch bearing_only_guidance_sim sitl.launch.py
-```
+`/sim/guidance/constraints` 保留 PN 参考与分配诊断，新增 attitude_mode、blend_weight/effective、q_pn/q_center、optical_error_rad、centering_correction_rad、thrust_policy、desired_tilt_rad/desired_thrust。最终姿态仅在成功发布的 executed.quaternion 中，另有 thrust、limited、degenerate；center 的 limited=false 表示主动选择最大推力，并非未饱和证明。
 
-检查新会话 guidance.resolved.yaml、FD 请求/实际读回、OCM 标志及实际姿态输入消息；用 VehicleAttitude、位置反馈、录包及 ULog 验证实际飞行。50 Hz 是仿真定时器频率，不等于 DDS 接收或界面刷新频率。数学测试通过不等于倒置飞行通过；需分别记录实际超过 90°、失锁 holding、重捕获、切换延迟和响应。本实现不增加阻力补偿、坐标自动对齐、方向限速或固件修改，不承诺解决高速减速及倒置恢复。
+原 acceleration_command_ned/frd、acceleration_setpoint/frd 均为 PN 参考观测，不是融合后或实际加速度。50 Hz 是仿真定时频率，不等于 DDS 接收率或界面刷新率。
+
+## 启动与验收边界
+
+`guidance_interface.resolved.json` 保存 interface=attitude、模式、配置/有效权重及 FD 请求。FD_FAIL_R/P 固定 0；MPC_ACC_DECOUPLE 固定启动请求 1，精确读回，无动态切换。Land/Return 独立验证，见[静态参数策略](offboard_acceleration_mapping.md)。
+
+center 当前最大推力约 6×悬停推力，无速度/高度闭环、角度门或新增变化率限制。近 180° 修正只保证数学确定性，不保证动态安全。软融合改变推力方向，不保证 PN 加速度、保视或拦截。当前验证层级见[本轮报告](../verification/guidance/2026-11-08-pn-attitude.md)。
+
+实现入口：[节点](../../bearing_only_guidance_sim/scripts/guidance_node.py)、[转换](../../bearing_only_guidance_sim/scripts/attitude_conversion.py)、[配置](../../bearing_only_guidance_sim/config/guidance.yaml)。

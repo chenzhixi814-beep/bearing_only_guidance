@@ -92,7 +92,40 @@ class Matcher:
         return result
 
 
-def annotate(msg, camera, marker=None):
+class MinimumDistance:
+    """Sampled COM distance during armed Offboard intervals, display only."""
+    def __init__(self):
+        self.modes = deque(maxlen=200)
+        self.segment = None
+        self.active = False
+        self.minimum = None
+        self.last_stamp = None
+
+    def update(self, snapshot, target):
+        stamp = snapshot.header.stamp.sec*10**9 + snapshot.header.stamp.nanosec
+        segment = (snapshot.run_id, snapshot.epoch)
+        if segment != self.segment or (self.last_stamp is not None and stamp < self.last_stamp):
+            self.active, self.minimum = False, None
+            if self.segment is not None:
+                self.modes.clear()
+        self.segment, self.last_stamp = segment, stamp
+        mode = next((m for m in reversed(self.modes) if m.timestamp*1000 <= stamp), None)
+        active = bool(mode and mode.flag_armed and mode.flag_control_offboard_enabled)
+        if active and not self.active:
+            self.minimum = None
+        self.active = active
+        if active and snapshot.custom_drone_valid and getattr(snapshot, target+'_valid'):
+            a, b = snapshot.custom_drone.pose.position, getattr(snapshot, target).pose.position
+            distance = math.hypot(a.x-b.x, a.y-b.y, a.z-b.z)
+            if math.isfinite(distance):
+                self.minimum = distance if self.minimum is None else min(self.minimum, distance)
+
+    def label(self):
+        value = '--' if self.minimum is None else f'{self.minimum:.2f} m'
+        return ('Min distance: ' if self.active or self.minimum is None else 'Last min distance: ')+value
+
+
+def annotate(msg, camera, marker=None, minimum_label=None):
     """Return RGB8 bytes; respect row stride and preserve the input buffer."""
     if (msg.encoding != 'rgb8' or msg.width != camera.width or msg.height != camera.height
             or msg.step < msg.width*3 or len(msg.data) != msg.step*msg.height):
@@ -149,14 +182,16 @@ def annotate(msg, camera, marker=None):
             extent = max(abs(dx), abs(dy), 1e-12)
             x = msg.width/2 + dx/extent*(msg.width/2-8)
             y = msg.height/2 + dy/extent*(msg.height/2-8)
-        labels = (f'Az: {az:.1f} deg', f'El: {el:.1f} deg')
+        labels = (f'Az: {az:.1f} deg', f'El: {el:.1f} deg') + ((minimum_label,) if minimum_label else ())
         widths = [cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)[0][0]
                   for label in labels]
         # Position and clamp the complete block, keeping both lines inside the image.
         left = max(8, min(x+15, msg.width-max(widths)-8))
-        top = max(text_height+8, min(y-10, msg.height-baseline-line_spacing-8))
+        top = max(text_height+8, min(y-10, msg.height-baseline-line_spacing*(len(labels)-1)-8))
         for i, label in enumerate(labels):
             text(label, left, top+i*line_spacing, target_color)
+    if marker is None and minimum_label:
+        text(minimum_label, 8, text_height+8)
     rows[:, :msg.width*3] = pixels.reshape(msg.height, msg.width*3)
     return data.tobytes()
 
@@ -177,9 +212,13 @@ def main():
     node = rclpy.create_node('camera_fov_overlay')
     output = node.create_publisher(Image, '/sim/camera/up/image_fov', qos_profile_sensor_data)
 
+    minimum = MinimumDistance()
+    from px4_msgs.msg import VehicleControlMode
+    node.create_subscription(VehicleControlMode, '/fmu/out/vehicle_control_mode', minimum.modes.append, qos_profile_sensor_data)
+
     def publish(msg, snapshot):
         try:
-            data = annotate(msg, camera, target_marker(snapshot, camera, args.target) if snapshot else None)
+            data = annotate(msg, camera, target_marker(snapshot, camera, args.target) if snapshot else None, minimum.label())
         except ValueError as exc:
             node.get_logger().warning(str(exc), throttle_duration_sec=5.)
             return
@@ -196,6 +235,7 @@ def main():
     matcher, lock = Matcher(), threading.Lock()
     def truth(msg):
         with lock:
+            minimum.update(msg, args.target)
             matcher.add_truth(msg)
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', truth, 10)
     def on_image(source):

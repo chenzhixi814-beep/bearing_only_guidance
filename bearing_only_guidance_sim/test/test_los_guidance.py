@@ -24,6 +24,9 @@ def feed(g, t, status=LosEstimate.OK, offboard=True, rate=True):
     m.flag_armed = True
     m.flag_control_offboard_enabled = offboard
     g.control_mode(m)
+    from px4_msgs.msg import VehicleAttitude
+    actual=VehicleAttitude();actual.timestamp_sample=t//1000;actual.q=[1.,0.,0.,0.]
+    g.attitude(actual)
     r = LosEstimate()
     r.header.stamp.sec, r.header.stamp.nanosec = divmod(t, 10**9)
     r.header.frame_id = 'local_ned'
@@ -43,21 +46,22 @@ def feed(g, t, status=LosEstimate.OK, offboard=True, rate=True):
 def tick(g, t):
     result = g.tick(t)
     if result[2] is not None:
-        g.published(result[2])
+        from px4_msgs.msg import VehicleAttitudeSetpoint
+        if isinstance(result[2],VehicleAttitudeSetpoint):g.published_attitude(result[2])
+        else:g.published(result[2])
     return result
 
 
-@pytest.mark.parametrize('method', ['pursuit_los', 'pn_los'])
-def test_common_acceleration_formula_current_vs_observation_velocity(method):
-    g = Guidance(method=method)
+def test_pn_reference_uses_observation_velocity():
+    g = Guidance(truth=False)
     feed(g, T, offboard=False)
     assert tick(g, T)[2] is None
     feed(g, T+20_000_000)
     status, hb, sp, sight = tick(g, T+20_000_000)
-    assert status.state == 'tracking' and hb.acceleration and not hb.velocity
-    expected = (54., 0., 0.) if method == 'pursuit_los' else (25., 1.5, 0.)
-    assert list(sp.acceleration) == pytest.approx(expected)
-    assert all(math.isnan(v) for field in (sp.position, sp.velocity, sp.jerk) for v in field)
+    assert status.state == 'tracking' and hb.attitude and not hb.velocity
+    expected = (25., 1.5, 0.)
+    assert g.constraint_diagnostic['nominal'] == pytest.approx(expected)
+    assert sp.thrust_body[2] < 0 and len(sp.q_d) == 4
     assert sight.header.frame_id == 'local_ned'
     assert g.constraint_diagnostic['range_m'] is None
     assert g.constraint_diagnostic['closing_speed_source'] == 'v_own_dot_u'
@@ -65,17 +69,16 @@ def test_common_acceleration_formula_current_vs_observation_velocity(method):
     for msg in (status, hb, sp, sight): assert serialize_message(msg)
 
 
-@pytest.mark.parametrize('method', ['pursuit_los', 'pn_los'])
 @pytest.mark.parametrize('wait', [LosEstimate.TARGET_LOST, LosEstimate.WAITING_ATTITUDE, LosEstimate.WAITING_RATE])
-def test_transient_wait_holds_and_recovers_without_latching(method, wait):
-    g = Guidance(method=method)
-    feed(g, T); tick(g, T)
+def test_transient_wait_holds_and_recovers_without_latching(wait):
+    g = Guidance(truth=False)
+    feed(g, T); initial = tick(g, T)[2]
     feed(g, T+20_000_000, status=wait, rate=False)
     s, hb, sp, _ = tick(g, T+20_000_000)
-    if method == 'pursuit_los' and wait == LosEstimate.WAITING_RATE:
-        assert s.state == 'tracking'
-    else:
-        assert s.state == 'holding' and hb.position and list(sp.position) == [0., 0., -10.]
+    assert s.state == 'holding_last_command' and hb.attitude and not hb.position
+    assert list(sp.q_d) == list(initial.q_d)
+    assert list(sp.thrust_body) == list(initial.thrust_body)
+    assert sp.timestamp > initial.timestamp
     assert not g.locked
     feed(g, T+40_000_000)
     assert tick(g, T+40_000_000)[0].state == 'tracking' and not g.locked
@@ -83,7 +86,7 @@ def test_transient_wait_holds_and_recovers_without_latching(method, wait):
 
 @pytest.mark.parametrize('status', [LosEstimate.RESET, LosEstimate.INPUT_TIMEOUT, LosEstimate.INVALID_INPUT])
 def test_fault_latches_until_manual_exit(status):
-    g = Guidance(method='pn_los')
+    g = Guidance(truth=False)
     feed(g, T); tick(g, T)
     feed(g, T+20_000_000, status=status)
     assert tick(g, T+20_000_000)[1] is None and g.locked
@@ -95,7 +98,7 @@ def test_fault_latches_until_manual_exit(status):
 
 @pytest.mark.parametrize('kind', ['publish', 'observation', 'local', 'mode', 'hold', 'gap'])
 def test_freshness_and_hold_safety(kind):
-    g = Guidance(method='pn_los')
+    g = Guidance(truth=False)
     feed(g, T); tick(g, T)
     t = T+(1_320_000_000 if kind == 'mode' else 120_000_000)
     if kind == 'mode': g.last_now = t-20_000_000
@@ -114,30 +117,24 @@ def test_freshness_and_hold_safety(kind):
 
 
 def test_pn_nonclosing_keeps_forward_and_whole_vector_limit():
-    g = Guidance(method='pn_los')
+    g = Guidance(truth=False)
     r = feed(g, T)
     r.velocity_at_observation = [-10., 0., 0.]
-    assert list(tick(g, T)[2].acceleration) == pytest.approx([40., 0., 0.])
+    tick(g, T)
+    assert g.constraint_diagnostic['nominal'] == pytest.approx([40., 0., 0.])
     r = feed(g, T+20_000_000)
     r.los_rate_ned = [0., 100., 0.]
     sp = tick(g, T+20_000_000)[2]
     nominal = g.constraint_diagnostic['nominal']
     assert math.hypot(*nominal) == pytest.approx(g.limits['accel_max'])
-    # The nominal exceeds thrust_max; the execution gate preserves direction
-    # by radial scaling, so the published vector is smaller but still +E.
-    assert g.constraint_diagnostic['execution']['input_feasible'] is False
-    assert g.constraint_diagnostic['execution']['output_feasible'] is True
-    assert g.constraint_diagnostic['execution']['projected'] is True
-    assert 'thrust_max' in g.constraint_diagnostic['execution']['limit_reasons']
-    scale = math.hypot(*sp.acceleration)/math.hypot(*nominal)
-    assert sp.acceleration == pytest.approx([scale*x for x in nominal], rel=1e-5, abs=1e-6)
-    assert math.hypot(*sp.acceleration) <= g.limits['accel_max'] + 1e-6
-    assert sp.acceleration[1] > 0
+    assert nominal[1] > 0
+    assert -sp.thrust_body[2] <= g.limits['thrust_max']
+    assert g.constraint_diagnostic['limited']
 
 
-@pytest.mark.parametrize('method', ['pn', 'pursuit'])
+
 @pytest.mark.parametrize('truth', [True, False])
-def test_node_subscription_isolation(monkeypatch, method, truth):
+def test_node_subscription_isolation(monkeypatch, truth):
     subscriptions = []
     monkeypatch.setattr(GuidanceNode.__bases__[0], '__init__', lambda *a, **k: None)
     monkeypatch.setattr(GuidanceNode, 'create_publisher', lambda *a, **k: None)
@@ -146,8 +143,8 @@ def test_node_subscription_isolation(monkeypatch, method, truth):
     monkeypatch.setattr(GuidanceNode, 'get_logger', lambda self: SimpleNamespace(info=lambda _: None))
     from algorithm_inputs import fixed_camera, fixed_limits
     limits = fixed_limits()
-    limits['methods'][method]['truth'] = truth
-    GuidanceNode(None, method=method, camera=fixed_camera(), limits=limits)
+    limits['methods']['pn']['truth'] = truth
+    GuidanceNode( camera=fixed_camera(), limits=limits)
     assert ('/sim/truth/snapshot' in subscriptions) is truth
     assert '/seeker/observation' not in subscriptions
     assert ('/sim/guidance/los_estimate' in subscriptions) is (not truth)
@@ -155,13 +152,13 @@ def test_node_subscription_isolation(monkeypatch, method, truth):
 
 
 def test_retired_method_message():
-    with pytest.raises(ValueError, match='已移除'):
+    with pytest.raises(TypeError, match='method'):
         Guidance(method='velocity_los')
 
 
 def test_replay_ignores_evaluation_truth():
     from bearing_only_guidance_msgs.msg import TruthSnapshot
-    g = Guidance(method='pn_los')
+    g = Guidance(truth=False)
     feed(g, T)
     first = g.tick(T)[2]
     truth = TruthSnapshot()
@@ -169,8 +166,8 @@ def test_replay_ignores_evaluation_truth():
     truth.target_point.twist.linear.x = math.nan
     g.truth(truth)
     second = g.tick(T)[2]
-    assert list(first.acceleration) == list(second.acceleration)
-    assert first.yaw == second.yaw
+    assert list(first.q_d) == list(second.q_d)
+    assert list(first.thrust_body) == list(second.thrust_body)
     assert not g.truth_history and g.diagnostic is None
 
 
@@ -217,7 +214,7 @@ def test_estimator_transport_serializes_invalid_and_valid_results():
 
 
 def test_heading_reset_latches_active_los_guidance():
-    g = Guidance(method='pursuit_los')
+    g = Guidance(truth=False)
     feed(g, T); tick(g, T)
     feed(g, T+20_000_000)
     p = g.local_history[-1]
@@ -226,17 +223,14 @@ def test_heading_reset_latches_active_los_guidance():
     assert tick(g, T+20_000_000)[2] is None and g.locked
 
 
-@pytest.mark.parametrize('method', ['pn', 'pursuit'])
 @pytest.mark.parametrize('truth', [False, True])
-@pytest.mark.parametrize('fov', [False, True])
-def test_input_source_controls_loss_independently_of_fov(method, truth, fov):
+def test_input_source_controls_loss(truth):
     from algorithm_inputs import fixed_limits
-    from test_static_constraints import wide_camera
+    from algorithm_inputs import wide_camera
     from test_pn_guidance import feed as truth_feed
     limits = fixed_limits()
-    limits['enable_fov_constraints'] = fov
-    limits['methods'][method]['truth'] = truth
-    g = Guidance(method=method, limits=limits, camera=wide_camera())
+    limits['methods']['pn']['truth'] = truth
+    g = Guidance(limits=limits, camera=wide_camera())
     if truth:
         truth_feed(g, T, True, r=(-10.,0.,10.))
     else:
@@ -244,9 +238,7 @@ def test_input_source_controls_loss_independently_of_fov(method, truth, fov):
     status, hb, sp, _ = tick(g, T)
     assert sp is not None
     if truth:
-        assert status.state == ('holding' if fov else 'tracking')
-        assert g.constraint_diagnostic['actual_loss']
-        assert g.constraint_diagnostic['fov_applied'] == fov
+        assert status.state == 'tracking'
     else:
         assert status.state == 'holding' and hb.position
         feed(g, T+20_000_000)

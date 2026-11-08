@@ -22,6 +22,8 @@ install(DIRECTORY ../environment DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY models DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+# Remove superseded installed entry points when updating an existing prefix.
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/config/parameter_baselines/custom_drone.yaml\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/parameter_baseline.py\")")
 install(DIRECTORY scripts DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
 install(DIRECTORY third_party DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
 
@@ -46,17 +48,18 @@ install(CODE
 )
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_vehicle_parameters test/test_vehicle_parameters.py)
+  ament_add_pytest_test(test_custom_airframe_install test/test_custom_airframe_install.py)
   ament_add_pytest_test(test_attitude_conversion test/test_attitude_conversion.py)
   ament_add_pytest_test(test_attitude_guidance test/test_attitude_guidance.py)
   ament_add_pytest_test(test_session_recording test/test_session_recording.py)
-  ament_add_pytest_test(test_acceleration_tracking test/test_acceleration_tracking.py)
   ament_add_pytest_test(test_configuration_contract test/test_configuration_contract.py)
-  ament_add_pytest_test(test_static_constraints test/test_static_constraints.py)
+  ament_add_pytest_test(test_camera_geometry test/test_camera_geometry.py)
+  ament_add_pytest_test(test_guidance_core test/test_guidance_core.py)
   ament_add_pytest_test(test_vehicle_performance test/test_vehicle_performance.py)
   ament_add_pytest_test(test_vehicle_identity test/test_vehicle_identity.py)
   ament_add_pytest_test(test_vehicle_bounds test/test_vehicle_bounds.py)
   ament_add_pytest_test(test_execution_mapping test/test_execution_mapping.py)
-  ament_add_pytest_test(test_execution_gate test/test_execution_gate.py TIMEOUT 60)
   ament_add_pytest_test(test_camera_fov_overlay test/test_camera_fov_overlay.py)
   ament_add_pytest_test(test_camera_up test/test_camera_up.py)
   ament_add_pytest_test(test_target_drone_trajectory test/test_target_drone_trajectory.py)
@@ -74,21 +77,37 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_aligned_evaluator test/test_aligned_evaluator.py)
   ament_add_pytest_test(test_plotting_probe test/test_plotting_probe.py)
   ament_add_pytest_test(test_plot_samples test/test_plot_samples.py)
-  ament_add_pytest_test(test_pursuit_configuration test/test_pursuit_configuration.py)
   ament_add_pytest_test(test_pn_configuration test/test_pn_configuration.py)
   ament_add_pytest_test(test_pn_allocation test/test_pn_allocation.py)
-  ament_add_pytest_test(test_tuning_campaign test/test_tuning_campaign.py)
-  ament_add_pytest_test(test_mapping_monitor test/test_mapping_monitor.py)
-  ament_add_pytest_test(test_mode_mapping test/test_mode_mapping.py)
   ament_add_pytest_test(test_landing_acceptance test/test_landing_acceptance.py)
-  ament_add_pytest_test(test_campaign_resume test/test_campaign_resume.py)
-  ament_add_pytest_test(test_campaign_health test/test_campaign_health.py)
   ament_add_pytest_test(test_trial_configuration test/test_trial_configuration.py)
   ament_add_pytest_test(test_pn_guidance test/test_pn_guidance.py)
   ament_add_pytest_test(test_guidance_targets test/test_guidance_targets.py)
   ament_add_pytest_test(test_los_estimator test/test_los_estimator.py)
   ament_add_pytest_test(test_los_guidance test/test_los_guidance.py)
-  ament_add_pytest_test(test_velocity_guidance test/test_velocity_guidance.py)
   ament_add_pytest_test(test_world_system_loader test/test_world_system_loader.py)
 endif()
 ament_package()
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/static_constraints.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/acceleration_tracking.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/px4_mapping_monitor.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/acceleration_interface_test.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/measure_performance_response.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/analyze_acceleration_tracking.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/analyze_static_guidance.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/audit_acceleration_drag.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/analyze_tuning_campaign.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/run_tuning_campaign.py\")")
+
+# Legacy installed Python target system has no source or active model reference.
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/target_drone_system.py\")")

@@ -6,7 +6,7 @@
 
 | 话题 / 变量 | 意义 | 数据源头 | 数据流向 |
 |---|---|---|---|
-| `/sim/guidance/acceleration_setpoint` → `vector/x,y,z` | NED 预期运动加速度；有选用解时取 selected，否则取 nominal，是预览量 | 导引公式 → 模长限幅 → 可选约束筛选 | guidance_node → Foxglove Bridge → PJ |
+| `/sim/guidance/acceleration_setpoint` → `vector/x,y,z` | NED PN 参考加速度，m/s²，不是融合后实际加速度 | PN 侧向优先预算分配 | guidance_node → Foxglove Bridge → PJ |
 | `/sim/guidance/acceleration_setpoint_frd` → `vector/x,y,z` | 上一向量在当前机体 FRD 的分量 | 上一向量与当前姿态，按 `Rᵀa` 旋转 | guidance_node → Bridge → PJ |
 | `/sim/truth/custom_drone_0/acceleration_ned` → `vector/x,y,z` | 飞机实际运动加速度，世界 NED | Gazebo 物理步 link 加速度，补偿到惯性质心 | truth_system → TruthSnapshot.custom_drone.acceleration.linear → sim_truth → Bridge → PJ |
 | `/sim/truth/custom_drone_0/acceleration_frd` → `vector/x,y,z` | 同一实际运动加速度在当前机体 FRD 的分量 | 同一步 NED 实际加速度与真值姿态，按 `Rᵀa` 旋转 | sim_truth → Bridge → PJ |
@@ -71,29 +71,17 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | 同上 → `heartbeat_published,setpoint_published` | 心跳/轨迹是否成功发布；不证明飞机已经跟随 | ROS 发布确认 | 同上 |
 | 同上 → `observation_age` | 当前控制时间减输入采样时间，s | 仿真时钟与输入时间 | 同上 |
 | 同上 → `state,reason` | preview/tracking/holding/fault、执行原因 | 制导状态机 | 同上 |
-| `/sim/guidance/constraints` → `data` | JSON 文本，下面各行为 JSON 键，普通 String 不自动形成 ROS 子字段 | 制导计算、筛选和发布确认 | guidance_node → Bridge / record_guidance_comparison；JSON 需解析后绘图 |
-| JSON `unsaturated,nominal,nominal_yaw` | 限幅前/后 NED 加速度 m/s²、名义航向 rad | 导引公式和模长限幅 | 诊断 JSON |
-| JSON `guidance_reference,selected,candidate,preview_source` | 制导参考（PJ 蓝线，筛选后/PI 前）、最终 float32 候选、诊断候选、预览来源；解为 N/E/D 加速度加航向 | StaticSelector/执行门 | 诊断 JSON |
-| JSON `execution.{input_feasible,output_feasible,projected,float32_adjusted,scale,limit_reasons,fallback}` | 最终执行门：输入/输出是否满足未饱和映射、倾角、推力、accel_max；`projected` 不含普通 float32 舍入；零向量 `scale=1`；原因含 mapping_invalid/tilt/thrust_min/thrust_max/command_norm/float32；fallback none/radial/hold | acceleration_tracking.limit_command + guidance_node | 诊断 JSON |
-| JSON `nominal_mapping_valid,nominal_mapping_reason,fov_retry_used,execution_seed_{feasible,checks,reason}` | 原始名义映射的独立检查；FOV 重试是否使用投影种子及其检查；不覆盖 `nominal_feasible/nominal_checks` | guidance_node | 诊断 JSON |
-| JSON `execution_constraints_checked,execution_validation` | tracking/preview 为 true/bool；holding/mapping_wait 为 false/null；不能用加速度包络概括位置保持或中性交接 | guidance_node | 诊断 JSON |
-| JSON `executed.{interface,position,acceleration,yaw,jerk_bypass}` | 成功发布的控制接口（tracking/holding/mapping_wait）、保持位置 m、加速度指令 m/s²、航向 rad、是否绕过正常 jerk 限制；不是实际运动，也不代表 PX4 已接收/执行 | PX4 轨迹 ROS 发布确认 | 诊断 JSON |
-| JSON `source,closing_speed_source,run_id,epoch,method` | 输入来源、接近速度来源、时间段和方法 | 导引输入 | 诊断 JSON |
-| JSON `method_parameters,common_parameters` | 实际算法与公共配置快照 | guidance.yaml、机体标定和会话配置合并 | 诊断 JSON |
-| JSON `mode,enable_fov_constraints,constraints_checked` | 选择器模式、筛选开关、是否检查 | 配置和执行路径 | 诊断 JSON |
-| JSON `stamp_ns,source_stamp_ns,control_stamp_ns,command_dt_s` | 输入时间 ns、控制时间 ns、距上次发布的间隔 s | 输入、仿真时钟、执行历史 | 诊断 JSON |
-| JSON `range_m,speed_m_s` | 距离 m（LOS 为 null）、本机速度模长 m/s | 导引输入 | 诊断 JSON |
-| JSON `saturation_ratio,allocation_limited,nominal_at_accel_limit` | `saturation_ratio` 当前为 null（legacy 整体缩放已删除）；`allocation_limited` 表示侧向/前向需求被额度削减；`nominal_at_accel_limit` 表示名义指令到达上限 | 导引限幅 | 诊断 JSON |
-| JSON `pn_allocation` | 当前唯一 `priority_allocation` 律的公式名、增益、accel_max、接近速度、前向需求/分配、侧向原始/分配、rate_radial 和分配受限情况 | pn_math.pn_acceleration（priority_allocation） | 诊断 JSON |
-| JSON `reason,feasible,nominal_feasible,selected_feasible,corrected` | 筛选原因、可行性、是否修正；未检查为 null | StaticSelector | 诊断 JSON |
-| JSON `residuals` | 深度/视场、加速度、倾角、推力、速度、jerk、航向约束余量，非负表示满足 | static_constraints.constraints | 诊断 JSON |
-| JSON `desired_tilt_rad,desired_thrust,attitude_model` | 指令映射期望倾角 rad、归一化推力及模型说明 | PX4 加速度到姿态/推力的数学映射 | 诊断 JSON |
-| JSON `actual,desired,candidate_projection,nominal_desired` | 当前/期望/候选/名义姿态下的视场投影；actual 不是加速度 | 相机几何投影；LOS actual 仅含 visible | 诊断 JSON |
-| 上述投影内 `depth,pixel,visible,margin_ok,margin_px` | 单位方向光轴深度、导引头虚拟平面像素、可见、裕量合格、左/右/上/下像素裕量 | camera_up 几何 | 诊断 JSON |
-| JSON `actual_loss,solver_failure,state,execution_reason` | 实际失视、筛选失败、执行状态和原因 | 筛选及门控 | 诊断 JSON |
-| JSON `elapsed_ms,cycle_compute_ms` | 选择器、周期计算的墙钟耗时 ms | perf_counter | 诊断 JSON |
+| `/sim/guidance/constraints` → `data` | JSON，需解析后绘图 | PN、姿态生成和发布确认 | guidance_node |
+| JSON `nominal,unsaturated,guidance_reference,pn_allocation` | PN NED 净加速度参考与分配；m/s²，不是实现值 | 同一次 PN 公式 | 诊断 JSON |
+| JSON `attitude_mode,blend_weight,blend_weight_effective` | 配置模式、配置/有效权重 | 唯一 guidance.yaml | 诊断 JSON |
+| JSON `q_pn,q_center` | 参考姿态，FRD→NED wxyz；pn 模式 center=null | 姿态生成 | 诊断 JSON |
+| JSON `optical_error_rad,centering_correction_rad` | 最终目标光轴误差、PN 到居中修正角；rad | 姿态几何，不是实际图像误差 | 诊断 JSON |
+| JSON `desired_tilt_rad,desired_thrust` | 最终目标倾角 rad、归一化推力 | 三模式生成 | 诊断 JSON |
+| JSON `executed` | 发布成功后姿态/推力或保持位置；不证明 PX4 接受 | 发布确认 | 诊断 JSON |
+| JSON `limited,degenerate,thrust_policy` | PN 推力限幅、比力退化、pn/max 策略；center limited=false 是策略选择 | 姿态生成 | 诊断 JSON |
+| JSON `state,execution_reason,cycle_compute_ms` | 运行状态、原因、墙钟计算耗时 | 节点 | 诊断 JSON |
 
-`mapping_wait` 的 `executed.acceleration` 为零加速度，不是制动或位置保持；恢复后的第一条 tracking 指令以该实际发送值为变化限制参考。
+旧 selector、execution 包络、solver、FOV 与 PI 字段已删除。状态与估计有效性独立查看 GuidanceStatus、LosEstimate。
 
 ## 图像和电机
 
@@ -120,18 +108,7 @@ PJ 两份布局的 `acceleration_comparison` 页面：左列 NED、右列 FRD；
 
 ## 加速度跟踪流向
 
-| 变量 / 话题 | 意义、源头与流向 |
-|---|---|
-| `/sim/guidance/acceleration_feedback_ned` | IMU FRD 比力经采样同步姿态旋转、加重力与低通后的 NED 运动加速度；base_link 惯性质心；原测量时间；进入 PI 误差 |
-| `/sim/guidance/acceleration_command_ned` | 未接管为筛选后开环预览；接管 tracking 成功发布后为实际 NED 指令；保持/故障无新样本；控制时间 |
-| `/sim/guidance/acceleration_command_frd` | 同一 command 以与蓝色参考一致的姿态转 FRD；用于显示，不回流控制 |
-| `constraints.acceleration_tracking` | 反馈时间/年龄、采样参考、误差、PI、积分、限幅及反算、提交状态；来自节点跟踪器 |
-
-原导引期望与 Gazebo 实际加速度含义不变。公式与状态处理见 [加速度跟踪设计](../design/acceleration_tracking.md)。
-
 ## attitude 指令模式
-
-constraints.command_mode 标明接口；guidance_reference 为 NED 参考运动加速度（m/s²），不能作为已执行加速度。executed.interface=attitude_tracking 时 quaternion 为 FRD→NED wxyz、thrust 为归一化推力、limited/degenerate 为推力限幅/近零比力标志。实际发出的指令直接记录 `/fmu/in/vehicle_attitude_setpoint_v1`，此模式未接管且输入有效时，通过 acceleration_command_ned/frd 发布筛选后的参考预览；tracking 时在姿态消息成功发布后发布本次转换前的加速度参考（m/s²）；FRD 需有可用的当前实际姿态。参考不代表推力限幅后或实际实现的加速度，仍不写 executed.acceleration。见[模式说明](../design/command_modes.md)。
 
 ## 角速率环调参（2026-11-06）
 
@@ -145,3 +122,6 @@ constraints.command_mode 标明接口；guidance_reference 为 NED 参考运动�
 角速度是刚体旋转向量，三个机体系通道不是欧拉角时间导数；WorldAngularVelocity 与姿态属于同一物理步，参考点平移不改变刚体角速度。无效真值不伪造零值。目标/反馈 DDS 发布上限各 100 Hz，真值物理采样 50 Hz；实际接收频率及 PJ 刷新频率另计。启动后的控制器 PID 参数不受这些显示和观测改动影响。
 
 本机 PJ 的消息时间戳设置及旧布局问题见 [布局说明](../../plotjuggler/README.md#第一视角与角速率调参)。
+
+
+`acceleration_command_ned/frd` 为未接管预览或 tracking 发布成功后的 PN 参考。FRD 使用当前可用姿态旋转，仅用于观测。实际控制以 `/fmu/in/vehicle_attitude_setpoint_v1` 为准；保持时只发位置轨迹。詳见[模式说明](../design/command_modes.md)。

@@ -13,6 +13,8 @@ PATCHES = (
     ('px4.patch', ''),
     ('gz-models.patch', 'Tools/simulation/gz'),
     ('px4-airborne-handover.patch', ''),
+    ('px4-imu-sample-time.patch', ''),
+    ('px4-rate-telemetry.patch', ''),
 )
 
 
@@ -95,6 +97,16 @@ def capture(px4, qgc=None, *, runtime=None, package_share=None, prefix=None):
             'installed_artifacts': _installed_artifacts(prefix, package_share, build_record),
             'source_checkout': 'not inspected at runtime',
         },
+        'custom_airframe': {
+            'source_sha256': sha256(package_share/'environment/px4/airframes/22000_gz_custom_drone'),
+            'installed_sha256': sha256(px4/'ROMFS/px4fmu_common/init.d-posix/airframes/22000_gz_custom_drone'),
+            'built_sha256': sha256(px4/'build/px4_sitl_default/etc/init.d-posix/airframes/22000_gz_custom_drone'),
+            'registration_count': sum(line.strip() == '22000_gz_custom_drone' for line in
+                (px4/'ROMFS/px4fmu_common/init.d-posix/airframes/CMakeLists.txt').read_text().splitlines())
+                if (px4/'ROMFS/px4fmu_common/init.d-posix/airframes/CMakeLists.txt').is_file() else 0,
+        },
+        'model_source': {'path': str(package_share/'models/custom_drone/model.sdf'),
+                         'sha256': sha256(package_share/'models/custom_drone/model.sdf')},
         'px4_path': str(px4),
         'px4_head': command(['git', 'rev-parse', 'HEAD'], px4),
         'px4_submodules': command(['git', 'submodule', 'status', '--recursive'], px4),
@@ -117,7 +129,7 @@ def capture(px4, qgc=None, *, runtime=None, package_share=None, prefix=None):
                          'PX4_SYS_AUTOSTART', 'PX4_SIM_SPEED_FACTOR')},
         'parameter_files': {str(p.relative_to(px4)): sha256(p) for pattern in
                             ('build/px4_sitl_default/rootfs/parameters*',
-                             'ROMFS/px4fmu_common/init.d-posix/airframes/4001*')
+                             'ROMFS/px4fmu_common/init.d-posix/airframes/22000*')
                             for p in px4.glob(pattern) if p.is_file()},
     }
     source = build_record.get('source', {})

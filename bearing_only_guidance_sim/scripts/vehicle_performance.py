@@ -1,25 +1,30 @@
-"""Optional equivalent performance model; never edits upstream PX4 assets."""
+"""Project self-contained performance model; never edits upstream PX4 assets."""
 import json
 import math
 from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
 import yaml
-from thrust_calibration import calibrate_x500, G
+from thrust_calibration import calibrate_model, G
 
 
 def load_performance(path):
     path = Path(path).resolve()
     config = yaml.safe_load(path.read_text())
+    if isinstance(config, dict) and 'rate_gain_initial' in config:
+        raise ValueError('rate_gain_initial 已迁移到 custom_drone.yaml 的 parameters')
     required = {'thrust_to_weight', 'level_speed_m_s', 'drag_coefficient', 'speed_max', 'tilt_max_deg', 'failure_angle_deg', 'thrust_min', 'thrust_max', 'speed_max_up', 'speed_max_down'}
-    if not isinstance(config, dict) or not required <= set(config) or set(config)-required-{'airframe', 'rate_gain_initial', 'moment_constant'}:
+    if not isinstance(config, dict) or not required <= set(config) or set(config)-required-{'airframe', 'moment_constant', 'parameters'}:
         raise ValueError('invalid vehicle performance fields')
-    if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for k, v in config.items() if k != 'airframe'):
+    if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for k, v in config.items() if k not in ('airframe', 'parameters')):
         raise ValueError('performance values must be finite and positive')
     if not (config['thrust_to_weight'] > 1 and 0 < config['tilt_max_deg'] < config['failure_angle_deg'] < 90
             and 0 < config['thrust_min'] < 1/config['thrust_to_weight'] < config['thrust_max'] <= 1
             and config['level_speed_m_s'] <= config['speed_max']):
         raise ValueError('invalid performance bounds')
+    if 'parameters' in config:
+        from vehicle_parameters import load_parameters
+        load_parameters(config)
     if 'airframe' in config:
         if not isinstance(config['airframe'], dict):
             raise ValueError('airframe must be a mapping')
@@ -29,21 +34,16 @@ def load_performance(path):
 
 def prepare_performance(px4_dir, overlay, config, plugin):
     overlay = Path(overlay)
-    overlay.mkdir(exist_ok=True)
-    source = Path(px4_dir)/'Tools/simulation/gz/models'
-    # Detach both model directories before modifying either SDF, including camera overlays.
-    for name in ('x500', 'x500_base'):
-        destination = overlay/name
-        if destination.is_symlink():
-            destination.unlink()
-        if not destination.exists():
-            shutil.copytree(source/name, destination)
-    model_path = overlay/'x500/model.sdf'
-    airframe = None
-    if config.get('airframe_config'):
-        from custom_airframe import apply_airframe
-        airframe = apply_airframe(overlay/'x500_base/model.sdf', model_path, config['airframe_config'])
-    original = calibrate_x500(px4_dir, overlay/'x500_base/model.sdf', model_path=model_path)
+    overlay.mkdir(parents=True, exist_ok=True)
+    source = Path(__file__).resolve().parents[1]/'models/custom_drone'
+    destination = overlay/'custom_drone'
+    shutil.copytree(source, destination)
+    model_path = destination/'model.sdf'
+    if not config.get('airframe_config'):
+        raise ValueError('custom_drone requires airframe configuration')
+    from custom_airframe import apply_airframe
+    airframe = apply_airframe(model_path, config['airframe_config'])
+    original = calibrate_model(model_path)
     tree = ET.parse(model_path)
     model = tree.getroot().find('model')
     thrust = original['mass_kg']*G*config['thrust_to_weight']
@@ -62,7 +62,7 @@ def prepare_performance(px4_dir, overlay, config, plugin):
     drag = ET.SubElement(model, 'plugin', filename=str(plugin), name='bearing_only_guidance::QuadraticDrag')
     ET.SubElement(drag, 'coefficient').text = str(config['drag_coefficient'])
     tree.write(model_path, encoding='unicode', xml_declaration=True)
-    calibration = calibrate_x500(overlay, overlay/'x500_base/model.sdf', model_path=model_path)
+    calibration = calibrate_model(model_path)
     moments = [float(m.findtext('momentConstant')) for m in model.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']")
                if m.find('momentConstant') is not None]
     if moments:

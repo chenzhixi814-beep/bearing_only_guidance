@@ -2,7 +2,7 @@
 
 # 加速度跟踪接入验证（2026-10-28）
 
-实现与参数语义见 [设计文档](../../design/acceleration_tracking.md)。日志、参数快照、对照数据与复现工具集中在 验证目录（`artifacts/2026-10-28-acceleration-tracking/`；原始产物已清理，仅保留报告）。未提交、未推送，未修改 PX4 源码或启动前已有会话。
+实现与参数语义见 [设计文档](../../history/2026-11-08-retired-acceleration_tracking.md)。日志、参数快照、对照数据与复现工具集中在 验证目录（`artifacts/2026-10-28-acceleration-tracking/`；原始产物已清理，仅保留报告）。未提交、未推送，未修改 PX4 源码或启动前已有会话。
 
 ## 数学与保护
 

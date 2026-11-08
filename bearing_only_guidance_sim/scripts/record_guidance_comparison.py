@@ -65,9 +65,9 @@ def main():
     summary=dict(parameter_snapshot=str(parameter_path), target=args.target,
                  stop_mode=args.stop_mode, wall_timeout_s=args.wall_timeout,
                  post_approach_sim_s=args.post_approach_seconds, source=None,active_samples=0,stop='wall_timeout',
-                 corrections=0,actual_loss=0,solver_failure=0,holding_samples=0,desired_loss=0,nominal_saturation=0,
-                 minimum_range_m=None,minimum_actual_margin_px=None,minimum_desired_margin_px=None,
-                 maximum_selector_ms=0.,maximum_compute_ms=0.,over_20ms=0)
+                 holding_samples=0,nominal_saturation=0,
+                 minimum_range_m=None,
+                 maximum_compute_ms=0.,over_20ms=0)
     approach = FirstApproach(args.post_approach_seconds)
     latest_los = None
     with output.open('x') as stream, output.with_suffix(output.suffix+'.los.jsonl').open('x') as los_stream:
@@ -105,7 +105,7 @@ def main():
             nonlocal start_stamp,segment,finished
             value=json.loads(msg.data)
             summary['source'] = value['source']
-            summary['command_mode'] = value.get('command_mode', 'acceleration')
+            summary['interface'] = value['interface']
             value['gate']=latest_status
             value['los_estimate']=latest_los if (value['method'].endswith('_los') or value['source']=='los_estimate') else None
             stream.write(json.dumps(value,allow_nan=False)+'\n');stream.flush()
@@ -114,26 +114,17 @@ def main():
             current_segment=(value['run_id'],value['epoch'])
             if start_stamp is None:
                 start_stamp=value['stamp_ns'];segment=current_segment
-                summary.update(run_id=segment[0],epoch=segment[1],method=value['method'],mode=value['mode'],active_start_ns=start_stamp)
+                summary.update(run_id=segment[0],epoch=segment[1],method=value['method'],mode=value['attitude_mode'],active_start_ns=start_stamp)
             if segment!=current_segment:
                 summary['stop']='segment_changed';finished=True;return
             elapsed=(value['stamp_ns']-start_stamp)/1e9
             summary['elapsed_sim_s']=elapsed
             summary['active_samples']+=1
-            summary['corrections']+=value['corrected']
-            summary['solver_failure']+=value['solver_failure']
             summary['holding_samples']+=value['state']=='holding'
-            summary['nominal_saturation']+=value['nominal_at_accel_limit']
+            summary['nominal_saturation']+=value['allocation_limited']
             if value['range_m'] is not None:
                 summary['minimum_range_m']=min(summary['minimum_range_m'] or math.inf,value['range_m'])
-            for kind in ('actual','desired'):
-                projection=value[kind]
-                if projection is None:continue
-                summary[kind+'_loss']+=not projection['visible']
-                if projection.get('margin_px') is not None:
-                    name='minimum_'+kind+'_margin_px'; margin=min(projection['margin_px'])
-                    summary[name]=margin if summary[name] is None else min(summary[name],margin)
-            summary['maximum_selector_ms']=max(summary['maximum_selector_ms'],value['elapsed_ms'])
+            summary['maximum_optical_error_rad'] = max(summary.get('maximum_optical_error_rad', 0.), value.get('optical_error_rad', 0.))
             summary['maximum_compute_ms']=max(summary['maximum_compute_ms'],value['cycle_compute_ms'])
             summary['over_20ms']+=value['cycle_compute_ms']>20
             if args.stop_mode == '10m' and value['range_m'] is not None and value['range_m']<=10:summary['stop']='10m';finished=True

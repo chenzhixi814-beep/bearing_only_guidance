@@ -49,7 +49,7 @@ uORB 原始时间字段通常为 PX4 启动后微秒。DDS 客户端可能根据
 
 精确离线评估入口为 [`aligned_evaluator.py`](../../bearing_only_guidance_sim/scripts/aligned_evaluator.py)。它读取归一化 JSONL 真值/估计记录、显式时间分段映射与空间标定，输出独立 JSONL 误差记录；不会订阅、改写或重发布既有曲线。映射段必须按已知初始化条件或独立标定产生，不能通过整段估计轨迹拟合得到。缺失段、超出标定区间、真值插值区间过大、PX4 重置计数不匹配及跨 `(run_id, epoch)` 配对均拒绝给出有效误差。接口和记录格式见 [`aligned_evaluator.md`](aligned_evaluator.md)。目前尚无经独立标定的本机时间映射和 `T_NG` 数值，故工具不会自行生成可用于实验结论的标定。
 
-当前已实现无噪声/延迟、零杆臂的有限矩形视场测角、独立 LOS 估计器、两类 LOS 加速度制导、三类同步真值加速度制导和目标相对位置评估。相机安装与视场参数共享，支持即时视场诊断/筛选；详见 [即时约束设计](static_fov_guidance.md)。遮挡、固定 F 系冻结、自动减速和预测控制留待后续。
+当前已实现无噪声/延迟、零杆臂的有限矩形视场测角、独立 LOS 估计器、两类 LOS 加速度制导、三类同步真值加速度制导和目标相对位置评估。相机安装与视场参数共享，支持即时视场诊断/筛选；详见 [即时约束设计](../history/2026-11-08-retired-static_fov_guidance.md)。遮挡、固定 F 系冻结、自动减速和预测控制留待后续。
 
 Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1Link.html)，速度检查在 PreUpdate 中启用。
 
@@ -64,14 +64,14 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 
 α–β 定义：azimuth=atan2(u_E,u_N)，elevation=atan2(-u_D,hypot(u_N,u_E))；第二帧以实际 dt 初始化速率，此后使用 alpha=0.85、beta≈0.182144335206（50 Hz 连续有效观测下，角速率相对真实连续导数的 −3 dB 带宽约 2 Hz），角速率修正 beta×残差/dt。方位环绕 ±π，导数由滤波角度和速率链式构造，与视线正交。dt 超过 100 ms 或水平分量≤1e-3 后重初始化；竖直区域仍保留解耦视线，但两种角速率与导数无效。
 
-LOS 制导仅订阅 LosEstimate、PX4 当前局部位置/速度和控制模式；真值方法仅订阅 TruthSnapshot、局部位置及控制模式。两者接入公共 acceleration_tick，复用名义公式、约束选择、位置保持和发布确认。tracking/preview 候选在发布前经过始终生效的最终执行门（`limit_command` 径向包线恢复，不重新分配侧向/前向）；holding 发布位置、mapping_wait 发布中性零加速度，二者不走加速度执行门。LOS 的实际可见性来自估计器状态，约束预测采用滤波视线和当前估计速度。pursuit 的阻尼使用当前速度；`pn`（truth=false）的接近速度近似为观测时刻速度点乘滤波视线，诊断来源 v_own_dot_u，距离为 null。
+LOS 制导订阅 LosEstimate、PX4 局部状态、姿态与控制模式；真值制导订阅同步快照和自身 PX4 状态。共用 attitude_tick，PN 是唯一名义律。tracking 发布姿态/推力，holding 发布位置；没有加速度 Offboard、FOV 求解、PI 或 mapping 交接。LOS 接近速度替代量为观测时刻自身速度点乘滤波 LOS，诊断来源 v_own_dot_u，距离为 null。
 
 普通失视和等待速率保持并自动恢复。LOS输入超时、RESET、无效数据或轨迹发布超过100 ms在接管中锁定；真值方法的短暂快照空窗先位置保持，超过最后有效快照0.5秒后锁定。人工真正切出 Offboard 后可重入；PX4 failsafe 的临时切模不清锁。保持位置/航向需当前有效且≤100 ms。控制模式≤1.2 s，轨迹发布间隔≤100 ms。SITL 真值继续生成模拟测角和时钟；这不等于 LOS 节点读取真值。local_ned 与 gazebo_world_ned 曲线在显式时间和旋转标定前不能直接作误差相减。
 
-完整字段、启动参数与 3 个方法名（5 种输入/执行组合）说明见[包 README](../../bearing_only_guidance_sim/README.md)。
+完整字段、启动参数与三种姿态模式说明见[包 README](../../bearing_only_guidance_sim/README.md)。
 
 单目标监视以独立 Gazebo stats 判定暂停；clock 和有效快照分别要求时间戳在 2 秒墙钟内推进，恢复宽限 2 秒。READY 同时要求主机、选中目标和时间流有效。退出记录的 first_failure 不被关闭覆盖，component_exits 持续记录关闭期间退出码，shutdown_errors 保存异常退出；component_states 记录每个受管组件的 pending/scheduled/running/exited/start_failed/canceled 状态，pending_components 列出未终止组件。stopped 只表示已请求关闭，shutdown_complete=true 才表示全部受管组件已退出；二者与 clean_shutdown 独立。
 
-### 可选姿态制导输入
+### 姿态制导接口
 
-`command_mode=attitude` 的 tracking 使用 `/fmu/in/vehicle_attitude_setpoint_v1`（px4_msgs/VehicleAttitudeSetpoint），q_d 为 FRD→NED wxyz，thrust_body=[0,0,−u]；OCM 仅 attitude=true。holding 复用位置轨迹且 OCM 仅 position=true。两接口不在同一 tracking 周期混发。见[模式说明](command_modes.md)。
+姿态/推力是唯一 tracking 接口；位置轨迹仅用于 holding。消息、坐标、模式、配置与诊断详见[姿态三模式](command_modes.md)。

@@ -82,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', default='/home/lazzzy/Projects/ros2_ws/experiment_data/performance_6to1_200kph')
     parser.add_argument('--campaign', required=True)
-    parser.add_argument('--trial', required=True, help='method_scene_repeat, e.g. pursuit_static_r01')
+    parser.add_argument('--trial', required=True, help='method_scene_repeat, e.g. pn_static_r01')
     parser.add_argument('--session-dir', required=True, type=Path)
     parser.add_argument('--launch-command', required=True)
     parser.add_argument('--target', choices=('target_point', 'target_drone'), default='target_point')

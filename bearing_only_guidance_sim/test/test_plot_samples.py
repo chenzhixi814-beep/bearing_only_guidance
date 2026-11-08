@@ -93,12 +93,9 @@ def test_fpv_layout_has_body_rate_comparison_and_preserves_source_time():
     import xml.etree.ElementTree as ET
     path = Path(__file__).resolve().parents[2] / 'plotjuggler/FPV_Rate_Tuning.pj4.xml'
     root = ET.parse(path).getroot()
-    split = root.find('.//Container/DockSplitter')
-    assert split.get('orientation') == '|'
-    left, right = list(split)
-    assert len(left.findall('.//plot')) == 3
-    assert right.find('.//scene2d/layer').get('topic_name') == '/sim/camera/up/image_fov'
-    assert len(right.findall('.//plot')) == 1
+    # User layout may change; protect the image/rate content, not pane orientation.
+    assert root.find('.//scene2d/layer').get('topic_name') == '/sim/camera/up/image_fov'
+    assert len(root.findall('.//plot')) == 4
     transforms = root.findall('data_processors/transform')
     rates = [t for t in transforms if t.get('id').startswith('body_rates/')]
     assert len(rates) == 9

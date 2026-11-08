@@ -11,7 +11,7 @@ import yaml
 PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE / 'scripts'))
 from camera_up import CameraModel, load_camera_config
-from static_constraints import load_limits
+from guidance_core import load_limits
 from vehicle_performance import load_performance
 from guidance_node import Guidance
 from los_estimator_core import LosEstimator, load_config
@@ -31,13 +31,11 @@ def test_current_user_configuration_propagates(tmp_path):
     for key in ('speed_max', 'tilt_max_deg', 'thrust_min', 'thrust_max'):
         assert limits[key] == vehicle[key]
     assert limits['hover_thrust'] == pytest.approx(1/vehicle['thrust_to_weight'])
-    for method, values in raw['methods'].items():
-        node = Guidance(method=method, camera=camera, limits=limits)
-        assert node.limits['methods'][method.split('_')[0] if method in ('pn_truth', 'pn_los', 'pursuit_truth', 'pursuit_los') else method] == values
-        assert node.speed == values.get('speed', values.get('closing_speed', 1.))
-        assert node.velocity_gain == values.get('velocity_gain', 1.)
-        assert node.camera.config == camera_config
-        assert node.enable_fov_constraints == raw['enable_fov_constraints']
+    node = Guidance(camera=camera, limits=limits)
+    assert node.limits['methods']['pn'] == raw['methods']['pn']
+    assert node.uses_truth is raw['methods']['pn']['truth']
+    assert node.attitude_mode == raw['attitude_guidance']['mode']
+    assert node.camera.config == camera_config
     for view in ('seeker', 'video'):
         model = CameraModel(camera_config, view=view)
         assert model.tilt == pytest.approx(math.radians(camera_config['tilt_deg']))
@@ -57,16 +55,15 @@ def test_current_user_configuration_propagates(tmp_path):
 def test_alternative_tuning_is_consumed(tmp_path, gain, angle):
     raw = yaml.safe_load((PACKAGE/'config/guidance.yaml').read_text())
     raw['methods']['pn']['gain'] = gain
-    raw['enable_fov_constraints'] = True
     path = tmp_path/'guidance.yaml'
     path.write_text(yaml.safe_dump(raw))
     limits = load_limits(path)
     camera_config = load_camera_config(PACKAGE/'config/camera_up.yaml')
     camera_config['tilt_deg'] = angle
-    node = Guidance(method='pn', limits=limits, camera=CameraModel(camera_config))
+    node = Guidance( limits=limits, camera=CameraModel(camera_config))
     assert node.limits['methods']['pn']['gain'] == gain
     assert node.camera.tilt == pytest.approx(math.radians(angle))
-    assert node.enable_fov_constraints
+    assert node.attitude_mode == raw['attitude_guidance']['mode']
 
 
 @pytest.mark.parametrize('value', [0, 1, 'false', None])

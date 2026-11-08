@@ -1,3 +1,5 @@
+> 历史实现：2026-11-08 起停止作为当前运行说明。当前实现见[姿态三模式](../design/command_modes.md)。
+
 # 加速度跟踪控制器
 
 `guidance_node` 内的低带宽 PI 用 PX4 IMU 反馈修正导引参考，通过原有 PX4 加速度接口输出。不增加节点，不修改 PX4，无阻力前馈。入口为 [acceleration_tracking.py](../../bearing_only_guidance_sim/scripts/acceleration_tracking.py)，生命周期与发布入口为 [guidance_node.py](../../bearing_only_guidance_sim/scripts/guidance_node.py)。
@@ -76,6 +78,6 @@ I_next = norm_limit(I_trial + (command - unlimited) dt_sample, integral_max)
 
 `guidance_reference` 是筛选后、PI 前的参考，也是 PJ 蓝线（制导期望）；`selected` 是最终 float32 候选，`executed` 是发布确认。最终执行门只对候选做径向包线恢复，不改变蓝线含义；`execution.projected` 不把普通 float32 舍入算作物理投影。`reference_at_sample` 是闭环误差实际使用的历史参考，`current_reference` 是本周期前馈。`limit_reasons` 分别记录积分模长、总补偿模长、发送模长、倾角、最小/最大推力或映射失效；这些是各级请求超限原因，并不等于 PX4 执行器饱和。`integration_reason`、`commit_reason`、`reset_reason` 解释积分时间与生命周期。`actual_command` 记录成功提交的 float32 指令。
 
-平方阻力增长审计见 [本轮验证](../verification/vehicle-control/2026-10-29-offboard-feedback.md)。简化模型中的恒定加速度要求速度持续增长，阻力随速度平方增加，不能用恒定扰动收敛测试证明这种工况无稳态误差。不得把 5 m/s² 基线结果用于当前 20 m/s² 工况。
+平方阻力增长审计见 [本轮验证](../design/../verification/vehicle-control/2026-10-29-offboard-feedback.md)。简化模型中的恒定加速度要求速度持续增长，阻力随速度平方增加，不能用恒定扰动收敛测试证明这种工况无稳态误差。不得把 5 m/s² 基线结果用于当前 20 m/s² 工况。
 
-`command_accel_max` 已删除；旧配置需移除该字段并使用公共 `accel_max`。计算与发送检查见 [公共预算说明](unified_acceleration_budget.md)。
+`command_accel_max` 已删除；旧配置需移除该字段并使用公共 `accel_max`。计算与发送检查见 [公共预算说明](2026-11-08-retired-unified_acceleration_budget.md)。

@@ -1,4 +1,4 @@
-"""Fail-closed calibration for the supported, merged X500 quadrotor SDF."""
+"""Fail-closed calibration for the self-contained project quadrotor SDF."""
 import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -6,19 +6,15 @@ import xml.etree.ElementTree as ET
 G = 9.80665
 
 
-def calibrate_x500(px4_dir, base_path=None, model_path=None):
-    models = Path(px4_dir) / 'Tools/simulation/gz/models'
-    model = ET.parse(model_path or models / 'x500/model.sdf').getroot().find('model')
-    base_path = Path(base_path) if base_path else models / 'x500_base/model.sdf'
-    base = ET.parse(base_path).getroot().find('model')
-    includes = model.findall('include')
-    if (len(includes) != 1 or includes[0].findtext('uri') != 'model://x500_base'
-            or includes[0].get('merge') != 'true' or base.findall('include')
-            or model.findall('link') or model.findall('model') or base.findall('model')):
-        raise ValueError('unsupported X500 model hierarchy for thrust calibration')
-    links = base.findall('link')
+def calibrate_model(model_path):
+    model_path = Path(model_path)
+    model = ET.parse(model_path).getroot().find('model')
+    base = model
+    if model is None or model.findall('include') or model.findall('model'):
+        raise ValueError('calibration requires one self-contained model')
+    links = model.findall('link')
     if {link.get('name') for link in links} != {'base_link', *(f'rotor_{i}' for i in range(4))}:
-        raise ValueError('unsupported X500 links for thrust calibration')
+        raise ValueError('unsupported model links for thrust calibration')
     def upright(element):
         pose = element.find('pose')
         if pose is None:
@@ -26,7 +22,7 @@ def calibrate_x500(px4_dir, base_path=None, model_path=None):
         values = tuple(map(float, (pose.text or '').split()))
         return (len(values) == 6 and all(math.isfinite(v) for v in values)
                 and not pose.attrib and all(abs(v) < 1e-9 for v in values[3:]))
-    if (not all(upright(e) for e in [model, base, includes[0], *links])
+    if (not all(upright(e) for e in [model, *links])
             or base.findtext('static', 'false') != 'false'
             or any(link.findtext('gravity', 'true') != 'true' for link in links)):
         raise ValueError('unsupported model orientation/static/gravity for calibration')
@@ -56,5 +52,5 @@ def calibrate_x500(px4_dir, base_path=None, model_path=None):
     if not 0 < hover < 1:
         raise ValueError('model cannot hover within normalized thrust bounds')
     return dict(mass_kg=mass, motor_constant=constants[0], max_rot_velocity=maxima[0],
-                hover_thrust=hover, base_sdf=str(base_path.resolve()),
+                hover_thrust=hover, base_sdf=str(model_path.resolve()),
                 thrust_model_factor=1., motor_min=0.)

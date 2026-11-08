@@ -32,10 +32,8 @@ def report():
     }
 
 
-def guidance(accel=30., integral=20., correction=20.):
-    return {'accel_max': accel, 'acceleration_tracking': {
-        'integral_max': integral,
-        'correction_max': correction}}
+def guidance(accel=30.):
+    return {'accel_max': accel}
 
 
 def test_derived_bounds():
@@ -51,7 +49,7 @@ def test_derived_bounds():
     assert d['accel_max_horizontal_tilt_deg'] == pytest.approx(71.9, abs=.1)
     assert d['accel_max_horizontal_thrust'] == pytest.approx(.5364, abs=1e-3)
     assert d['angular_accel_roll_rad_s2'] == pytest.approx(301.6, abs=1.)
-    assert result['warnings'] == ['integral_max is equal to or above correction_max']
+    assert result['warnings'] == []
 
 
 def test_bound_warnings():

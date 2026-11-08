@@ -13,11 +13,16 @@ tilt_max_deg: 82.0
 failure_angle_deg: 85.0
 thrust_min: 0.03
 thrust_max: 1.0
-# Initial roll/pitch/yaw rate K, applied at startup; flight validation still required.
-rate_gain_initial: 0.28
 
 # CAD geometry; relative mesh paths are relative to this YAML.
 airframe:
+  # Inherited rotor/motor approximations from PX4 gz X500, frozen 2026-11-08.
+  rotor_mass_kg: 0.016076923076923075
+  rotor_inertia_kg_m2: [3.8464910483993325e-07, 2.6115851691700804e-05, 2.649858234714004e-05]
+  motor_time_constant_up_s: 0.0125
+  motor_time_constant_down_s: 0.025
+  max_rot_velocity_rad_s: 1000.0
+  rotor_velocity_slowdown: 10
   # CAD screenshot + user-confirmed geometry, 2026-10-27.
   # CAD: origin at seeker tip; X right, Y rear, Z down. Units SI.
   mass_kg: 1.2309012

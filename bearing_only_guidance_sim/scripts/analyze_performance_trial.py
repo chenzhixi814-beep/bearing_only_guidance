@@ -57,8 +57,15 @@ def analyze(directory, target, active_start_ns=None, response=False):
     with (directory/'metrics.csv').open('w') as stream:
         writer = csv.writer(stream); writer.writerow(['stamp_ns','range_m','closing_m_s','own_horizontal_speed_m_s','own_vertical_speed_m_s','own_down_m']); writer.writerows(rows)
     snapshots = sorted((directory/'parameters').rglob('guidance.resolved.yaml'))
-    command_mode = (yaml.safe_load(snapshots[0].read_text()).get('command_mode', 'acceleration')
-                    if snapshots else 'acceleration')
+    interfaces = sorted((directory/'parameters').rglob('guidance_interface.resolved.json'))
+    legacy = sorted((directory/'parameters').rglob('command_mode.resolved.json'))
+    if interfaces:
+        command_mode = json.loads(interfaces[0].read_text())['interface']
+    elif legacy:
+        command_mode = json.loads(legacy[0].read_text())['command_mode']
+    else:
+        command_mode = (yaml.safe_load(snapshots[0].read_text()).get('command_mode', 'attitude')
+                        if snapshots else 'attitude')
     required = ['/clock','/sim/truth/snapshot','/fmu/out/vehicle_local_position_v1','/fmu/out/vehicle_attitude']
     if response:
         required += ['/fmu/out/vehicle_attitude_setpoint_v1']

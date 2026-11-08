@@ -1,16 +1,6 @@
-# PN: one lateral-priority law; truth selects synchronous truth or LOS observations.
-# Speeds: m/s; forward acceleration: m/s^2; gain dimensionless; closing_speed_gain: 1/s.
-# Rebuild and restart after editing source configuration.
-default_method: pn
-enable_fov_constraints: false
+# PN reference: NED net acceleration, m/s^2. Rebuild and restart after editing.
+# truth selects synchronized truth or seeker LOS; speeds m/s, gains dimensionless or 1/s.
 methods:
-  pursuit:
-    truth: true  # true: synchronized truth; false: filtered LOS and current PX4 velocity
-    speed: 20.0  # desired speed along LOS, m/s
-    velocity_gain: 3.0  # velocity-error gain, 1/s
-  parallel_truth:
-    closing_speed: 10.0
-    velocity_gain: 3.0
   pn:
     truth: true
     gain: 3.0
@@ -19,15 +9,7 @@ methods:
     forward_accel_min: 2.0
     startup_speed: 2.0
 accel_max: 60.0
-acceleration_decoupled: false
-jerk_max: 50.0
-yaw_rate_max: 1.5
-solver_budget_ratio: 0.9
-solver_maxiter: 40
-acceleration_tracking:
-  enabled: false
-  kp: 0.15
-  ki: 0.5
-  feedback_cutoff_hz: 2.0
-  correction_max: 20.0
-  integral_max: 20.0
+attitude_guidance:
+  mode: pn
+  blend_weight: 0.5
+# blend_weight: dimensionless [0,1]; center uses calibrated maximum thrust.

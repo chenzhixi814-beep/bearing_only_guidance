@@ -23,7 +23,6 @@ def main():
     streams = []
     for kind, topic in (
         (TruthSnapshot, '/sim/truth/snapshot'),
-        (Bool, '/sim/px4/offboard_mapping_ready'),
         (GuidanceStatus, '/sim/guidance/status'),
         (VehicleLandDetected, '/fmu/out/vehicle_land_detected'),
         (VehicleStatus, '/fmu/out/vehicle_status_v4'),

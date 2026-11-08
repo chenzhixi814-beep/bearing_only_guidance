@@ -1,3 +1,5 @@
+当前运行链及参数职责见[独立化设计](custom_drone_independence.md)，操作见[基线指南](../operations/custom_drone_configuration.md)。下方带日期的资料保留来源背景。
+
 # 自定义四旋翼 Gazebo 建模与闭环仿真输入需求
 
 本文用于逐项收集自定义四旋翼的数据、完善 Gazebo 整机模型并接入 PX4。已确认路线为**固定桨轴四旋翼、分阶段完善**。正文保留分阶段输入需求；当前已实现的模型及默认配置见附录 D 和[默认机体复核](../verification/vehicle-control/2026-10-27-default-airframe.md)。
@@ -131,8 +133,8 @@ SDFormat 的 `inertial/pose` 指定质心及惯性表达轴相对 link 的位姿
 
 [PX4 Gazebo 接入说明](https://docs.px4.io/main/en/sim_gazebo_gz/) 提供模型选择和仿真接入背景；实施时须匹配本机 PX4 源码版本。2026-10-26 只读核对得到：`gz sim --versions` 为 **10.5.0**，外部 PX4 的 `Tools/simulation/gz/models/x500/model.sdf` 和 `x500_base/model.sdf` 均声明 **SDF 1.9**，不是对所有上游版本的保证。
 
-- [sitl.launch.py](../../bearing_only_guidance_sim/launch/sitl.launch.py) 默认选择 `PX4_SIM_MODEL=gz_custom_drone` 和 `PX4_SYS_AUTOSTART=4001`，从 `x500/x500_base` 模板生成会话内 `custom_drone/custom_drone_base`，实例为 `custom_drone_0`。清空 vehicle_performance_config 时恢复原 X500 实体，公共观测接口仍使用 custom_drone。
-- [thrust_calibration.py](../../bearing_only_guidance_sim/scripts/thrust_calibration.py) 的 `calibrate_x500` 校验合并 include 层级、`base_link` 与 `rotor_0`～`rotor_3`、对应 joint、+Z 轴及姿态，并要求四个 `motorNumber`、相同推力常数及相同最大转速。非对称推进、不同名称或新层级须明确适配该标定流程。
+- [sitl.launch.py](../../bearing_only_guidance_sim/launch/sitl.launch.py) 默认选择 `PX4_SIM_MODEL=gz_custom_drone` 和 `PX4_SYS_AUTOSTART=22000`，复制项目自包含模板到会话内 `models/custom_drone`，实例为 `custom_drone_0`。空性能配置拒绝；原生 X500 使用外部 PX4 make 命令。
+- [thrust_calibration.py](../../bearing_only_guidance_sim/scripts/thrust_calibration.py) 的 `calibrate_model` 拒绝 include 和嵌套模型并校验自包含结构、`base_link` 与 `rotor_0`～`rotor_3`、对应 joint、+Z 轴及姿态，并要求四个 `motorNumber`、相同推力常数及相同最大转速。非对称推进、不同名称或新层级须明确适配该标定流程。
 - [motor_monitor.py](../../bearing_only_guidance_sim/scripts/motor_monitor.py) 固定订阅 `/custom_drone_0/command/motor_speed`，现有绘图也有 X500 名称/量程。该话题记录指令，不能当成实测转速或推力。
 - 上游 gz-sim10 优先使用 `actuator_number`，兼容但弃用 `motorNumber`；本机现有 SDF 及标定脚本仍使用后者。迁移字段时须同时核对实际插件与脚本，不能只改一个名称。
 
@@ -232,7 +234,7 @@ SDFormat 的 `inertial/pose` 指定质心及惯性表达轴相对 link 的位姿
 
 ### 6.3 配置方法与生效核对
 
-先建立自定义机型的空机默认配置（后续实施），按现有 X500 空机脚本的 `param set-default <参数名> <值>` 形式组织。会话内可通过 PX4 控制台 `param show <参数名>` 查看实际值，按需用 `param set <参数名> <值>` 修改，再按该参数要求重启并保存日志；不要批量照搬 X500。`set-default` 可能被已保存参数覆盖，最终以运行值为准。
+自定义空机默认配置现为 environment/px4/airframes/22000_gz_custom_drone，按现有 X500 空机脚本的 `param set-default <参数名> <值>` 形式组织。会话内可通过 PX4 控制台 `param show <参数名>` 查看实际值，按需用 `param set <参数名> <值>` 修改，再按该参数要求重启并保存日志；不要批量照搬 X500。`set-default` 可能被已保存参数覆盖，最终以运行值为准。
 
 当前项目还在 [sitl.launch.py](../../bearing_only_guidance_sim/launch/sitl.launch.py) 中通过 `PX4_PARAM_*` 提供启动覆盖，并在加速度实验分支设置 `THR_MDL_FAC`、`SIM_GZ_EC_MIN/MAX` 和 `MPC_THR_HOVER` 等。配置时需同时核对空机默认、持久化参数、启动覆盖及运行快照。`PX4_SIM_MODEL`、`PX4_GZ_WORLD`、`PX4_GZ_MODEL_POSE` 等是启动环境变量，不是 `param set` 参数；其生效方式另按启动脚本和 PX4 接入文档确认。
 
@@ -414,7 +416,7 @@ CCW 对应负角速度；插件参数名的 cw/ccw 含义还需结合实际关�
 ## 附录 D. 自定义机体参数接入状态（2026-10-27）
 
 附录 C 的整理阶段之后，已将参数接入会话 Gazebo 模型生成流程。入口为
-`bearing_only_guidance_sim/config/custom_drone.yaml`，物理参数位于 `airframe` 字段。启动默认加载该自定义配置，空值恢复原 X500；旧 X500 性能预设已删除，不修改外部 PX4 源模型。
+`bearing_only_guidance_sim/config/custom_drone.yaml`，物理参数位于 `airframe` 字段。启动仅加载自定义配置，空值拒绝；旧 X500 性能预设已删除，不修改外部 PX4 源模型。
 启动方式见[仿真包 README](../../bearing_only_guidance_sim/README.md)。
 
 新模型分配账本：机身质量约 1.1665935077 kg，加四个继承的 0.0160769231 kg 转子，
@@ -428,7 +430,7 @@ CCW 对应负角速度；插件参数名的 cw/ccw 含义还需结合实际关�
 
 电机位置从 CAD 转为 FLU 写入 SDF；相对整机质心的 FRD 位置、推力轴及与旋向匹配的
 反扭矩系数同时写入 PX4 控制分配。所有桨的气动力朝 FLU +Z，即 CAD −Z。
-继承的反扭矩系数 0.016 m 同时用于模型与分配，替代原分配中的 ±0.05。
+当前反扭矩系数 0.01 m 同时用于模型与分配，替代原分配中的 ±0.05。
 计算轴统一向上；物理输出轴向下的安装外观不在本次占位模型中重绘。
 
 碰撞体为显式近似圆柱，半径 35 mm、长度 344.5 mm，不作为真实尺寸资料。

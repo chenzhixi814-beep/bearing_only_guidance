@@ -24,9 +24,9 @@
 
 参数数值只在 `config/guidance.yaml` 维护。增益、期望速度、误差增益和低速阈值须有限且为正；额度须满足 0≤forward_accel_min≤accel_max。`forward_accel_max` 已删除，前向需求使用公共 A；旧字段报错提示迁移。速度门槛不随预留值自动变化。旧 CLI/launch 数值覆盖仍拒绝。
 
-名义分配仅使用软件球形合加速度额度，不建模重力、推力、倾角导致的动态能力边界。起步最低量仅对 nominal 成立。最终执行门（始终，tracking/preview）对候选调用 `limit_command()`：可行时只做 float32 归一，不可行时沿 hover→request 射线径向缩放，保留名义侧向/前向比例，不重新分配侧向/前向；投影会同时削弱侧向加速度，不保证最终执行量仍“侧向最大化”。FOV 筛选、PI 和 PX4 `_velocityControl()` 仍可能修改或限制指令。关闭 FOV 时仍检查公共预算与执行包络；PI 开启时保留其既有包线。closing_speed 控制相对径向速度，不是主机绝对速度限制；speed_max 作用不变。
+名义分配仅使用球形净加速度预算，不建模重力/推力/姿态过渡能力。参考随后由本项目转换为姿态与推力，再按模式进行居中修正或融合；推力可限幅，实际加速度可能偏离参考。没有 FOV 求解、PI 或执行包络恢复。
 
-诊断保持 unsaturated、nominal、selected、executed 四阶段；unsaturated 已包含前向需求上限，不表示未受任何配置约束的需求。PN 从同一次纯函数结果生成这两个阶段，saturation_ratio=null，allocation_limited 表示原始侧向或前向需求是否被额度削减。最终执行门另记 `execution`（input_feasible/output_feasible/projected/float32_adjusted/scale/limit_reasons/fallback）；`selected` 是最终 float32 候选，`executed` 是发布确认。pn_allocation 包括：
+诊断保留 unsaturated、nominal、guidance_reference 与发布后 executed；前两项来自同一次 PN 计算，saturation_ratio=null，allocation_limited 表示需求被预算削减。pn_allocation 包括：pn_allocation 包括：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -38,6 +38,4 @@
 | forward_desired / forward_reserve / forward_available / forward_allocated | 前向需求/预留/可用/已分配额度，m/s² |
 | allocation_limited | 侧向或前向需求被额度削减 |
 
-其他方法 saturation_ratio 保留整体比例缩放语义。在线诊断 executed 仅表示 ROS 发布确认，不能证明 PX4 空中采用指令或实际运动响应。离线 analyze_static_guidance 使用当前唯一分配公式。旧双律回放工具已删除。
-
-完整计算顺序、发送精度及部署验证见 [公共预算说明](unified_acceleration_budget.md)。
+ROS executed 只证明发布成功，不证明实际响应。执行数学与输入参考见[姿态接口](command_modes.md)。

@@ -2,7 +2,7 @@
 <package format="3">
   <name>bearing_only_guidance_sim</name>
   <version>0.0.1</version>
-  <description>Launch PX4 Gazebo X500 SITL and QGroundControl together.</description>
+  <description>Launch the independent custom_drone PX4 Gazebo SITL and QGroundControl.</description>
   <maintainer email="lazzzy@example.com">lazzzy</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

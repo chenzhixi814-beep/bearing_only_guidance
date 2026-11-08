@@ -14,6 +14,9 @@ def feed(g, t, offboard=False, armed=True):
     mode.flag_armed = armed
     mode.flag_control_offboard_enabled = offboard
     g.control_mode(mode)
+    from px4_msgs.msg import VehicleAttitude
+    actual=VehicleAttitude();actual.timestamp_sample=t//1000;actual.q=[1.,0.,0.,0.]
+    g.attitude(actual)
     if g.uses_truth:
         from px4_msgs.msg import VehicleLocalPosition
         local=VehicleLocalPosition(); local.timestamp_sample=t//1000
@@ -41,16 +44,14 @@ def feed(g, t, offboard=False, armed=True):
 
 
 @pytest.mark.parametrize('target', ['target_point', 'target_drone'])
-@pytest.mark.parametrize('method', ['pursuit_truth', 'pn_truth', 'parallel_truth'])
-def test_selection_and_lifecycle(target, method):
-    g = Guidance(method=method, tracked_target=target)
+def test_selection_and_lifecycle(target):
+    g = Guidance(truth=True, tracked_target=target)
     for t in range(10**9, 2_040_000_000, 20_000_000):
         feed(g, t)
         status, hb, sp, sight = g.tick(t)
         assert hb is not None and sp is None and sight is not None
         assert g.diagnostic.azimuth == pytest.approx(math.atan2(20, 100))
-        if method == 'pn_truth':
-            assert g.acceleration_preview is not None
+        assert g.acceleration_preview is not None
     assert status.ready
     feed(g, 2_040_000_000, True, False)
     assert g.tick(2_040_000_000)[2] is None
@@ -73,7 +74,7 @@ def test_selection_and_lifecycle(target, method):
 @pytest.mark.parametrize('target', ['target_point', 'target_drone'])
 @pytest.mark.parametrize('invalid', ['flag', 'position', 'velocity'])
 def test_selected_invalid_and_unselected_ignored(target, invalid):
-    g = Guidance(method='pn_truth', tracked_target=target)
+    g = Guidance(truth=True, tracked_target=target)
     s = feed(g, 10**9)
     other = 'target_drone' if target == 'target_point' else 'target_point'
     setattr(s, other + '_valid', False)
@@ -91,7 +92,7 @@ def test_selected_invalid_and_unselected_ignored(target, invalid):
 
 
 def test_moving_target_relative_velocity_and_common_translation():
-    g = Guidance(method='pn_truth', tracked_target='target_drone')
+    g = Guidance(truth=True, tracked_target='target_drone')
     s = feed(g, 10**9)
     s.custom_drone.twist.linear.x = 10.
     s.custom_drone.twist.linear.y = 0.

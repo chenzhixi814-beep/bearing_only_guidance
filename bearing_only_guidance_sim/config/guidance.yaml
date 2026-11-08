@@ -1,36 +1,15 @@
-# PX4 control interface; restart required. attitude requires FOV and acceleration PI off.
-command_mode: attitude
-# PN: one lateral-priority law; truth selects synchronous truth or LOS observations.
-# Speeds: m/s; forward acceleration: m/s^2; gain dimensionless; closing_speed_gain: 1/s.
-# Rebuild and restart after editing source configuration.
-default_method: pn
-enable_fov_constraints: false
+# PN reference: NED net acceleration, m/s^2. Rebuild and restart after editing.
+# truth selects synchronized truth or seeker LOS; speeds m/s, gains dimensionless or 1/s.
 methods:
-  pursuit:
-    truth: true  # true: synchronized truth; false: filtered LOS and current PX4 velocity
-    speed: 20.0  # desired speed along LOS, m/s
-    velocity_gain: 3.0  # velocity-error gain, 1/s
-  parallel_truth:
-    closing_speed: 10.0
-    velocity_gain: 3.0
   pn:
-    truth: true  # true: synchronous truth; false: LOS estimator and observation-time own velocity
-    gain: 6.0  # PN navigation coefficient, dimensionless
-    closing_speed: 100.0  # desired closing speed, m/s; LOS source uses a surrogate
-    closing_speed_gain: 3.0  # closing-speed error gain, 1/s
-    forward_accel_min: 5.0  # minimum reserve only at low-speed startup, m/s^2
-    startup_speed: 2.0  # own-speed norm threshold for startup reserve, m/s
-accel_max: 60.0  # NED command norm budget, m/s^2, excluding gravity; nominal and final
-acceleration_decoupled: false
-align_yaw_to_target: true  # false: latch PX4 heading on armed Offboard entry
-jerk_max: 50.0  # legacy m/s^3 field; unused by FOV-only command path
-yaw_rate_max: 1.5  # legacy rad/s field; unused by FOV-only command path
-solver_budget_ratio: 0.9  # fraction of 20 ms cycle; wall-clock acceptance budget
-solver_maxiter: 40
-acceleration_tracking:
-  enabled: false
-  kp: 0.15
-  ki: 0.5  # integral gain, 1/s
-  feedback_cutoff_hz: 2.0  # IMU acceleration low-pass cutoff, Hz
-  correction_max: 20.0
-  integral_max: 20.0
+    truth: false  # observation source; false uses seeker LOS, no target range
+    gain: 6.0  # dimensionless navigation coefficient
+    closing_speed: 100.0  # m/s, desired closing speed; surrogate in LOS mode
+    closing_speed_gain: 3.0  # 1/s, positive closing-speed error gain
+    forward_accel_min: 5.0  # m/s^2, reserve during low-speed startup
+    startup_speed: 2.0  # m/s, own-speed norm threshold
+accel_max: 60.0  # m/s^2, NED PN net acceleration norm budget, excluding gravity
+align_yaw_to_target: true  # false latches PX4 heading at armed Offboard entry
+attitude_guidance:
+  mode: blend  # pn | center | blend; center uses calibrated thrust_max
+  blend_weight: 0.5  # [0,1], dimensionless; 1 points like center but keeps PN thrust

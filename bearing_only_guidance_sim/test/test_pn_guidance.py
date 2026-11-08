@@ -56,6 +56,9 @@ def feed(g, t, offboard=False, r=(10.,0.,0.), v=(0.,0.,0.), epoch=0, run='test')
     m = VehicleControlMode(); m.timestamp=t//1000
     m.flag_armed=True; m.flag_control_offboard_enabled=offboard
     g.control_mode(m)
+    from px4_msgs.msg import VehicleAttitude
+    actual = VehicleAttitude(); actual.timestamp_sample=t//1000; actual.q=[1.,0.,0.,0.]
+    g.attitude(actual)
     local = VehicleLocalPosition(); local.timestamp_sample=t//1000
     local.xy_valid=local.z_valid=True; local.x=1.; local.y=2.; local.z=-3.
     g.position(local)
@@ -72,7 +75,11 @@ def feed(g, t, offboard=False, r=(10.,0.,0.), v=(0.,0.,0.), epoch=0, run='test')
 def tick(g, now):
     result = g.tick(now)
     if result[2] is not None:
-        g.published(result[2])
+        from px4_msgs.msg import VehicleAttitudeSetpoint
+        if isinstance(result[2], VehicleAttitudeSetpoint):
+            g.published_attitude(result[2])
+        else:
+            g.published(result[2])
     return result
 
 
@@ -80,7 +87,7 @@ def prime(g):
     for t in range(10**9,2_040_000_000,20_000_000):
         feed(g,t)
         status,hb,sp,sight=tick(g, t)
-        assert hb.acceleration and not any((hb.position,hb.velocity,hb.attitude,hb.body_rate,hb.thrust_and_torque,hb.direct_actuator))
+        assert hb.attitude and not any((hb.position,hb.velocity,hb.acceleration,hb.body_rate,hb.thrust_and_torque,hb.direct_actuator))
         assert sp is None
     assert status.ready
 
@@ -90,12 +97,12 @@ def test_manual_gate_nan_preview_and_crossing():
     limits=load_limits()
     limits['methods']['pn']=dict(gain=3.,closing_speed=10.,closing_speed_gain=1.,
         forward_accel_min=2.,startup_speed=2.)
-    g=Guidance(method='pn_truth',limits=limits); prime(g)
+    g=Guidance(truth=True,limits=limits); prime(g)
     feed(g,2_040_000_000,True)
     status,hb,sp,sight=tick(g, 2_040_000_000)
     assert status.setpoint_published
-    assert tuple(sp.acceleration)==pytest.approx((10,0,0))
-    assert all(math.isnan(x) for a in (sp.position,sp.velocity,sp.jerk) for x in a)
+    assert tuple(g.constraint_diagnostic['nominal'])==pytest.approx((10,0,0))
+    assert len(sp.q_d) == 4 and sp.thrust_body[2] < 0
     assert sight.header.frame_id=='gazebo_world_ned'
     assert g.diagnostic.header.stamp==sight.header.stamp
     feed(g,2_060_000_000,True,r=(0.,0.,0.))
@@ -103,15 +110,15 @@ def test_manual_gate_nan_preview_and_crossing():
     assert g.diagnostic.header.stamp.nanosec==40_000_000
     feed(g,2_080_000_000,True,r=(-1.,0.,0.),v=(-2.,0.,0.))
     sp=tick(g, 2_080_000_000)[2]
-    assert tuple(sp.acceleration)==pytest.approx((-12,0,0))
+    assert tuple(g.constraint_diagnostic['nominal'])==pytest.approx((-12,0,0))
     assert g.state=='tracking' and g.constraint_diagnostic['nominal_yaw']==pytest.approx(math.pi)
-    assert sp.yaw == pytest.approx(math.pi)
+    assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(math.pi)
     from rclpy.serialization import serialize_message
     for msg in (sp,g.diagnostic,g.acceleration_preview): assert serialize_message(msg)
 
 
 def test_short_truth_gap_holds_position_then_resumes_guidance():
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     feed(g,2_040_000_000,True); tick(g,2_040_000_000)
     for t in range(2_060_000_000,2_160_000_000,20_000_000):
         feed(g,t,True,r=(0.,0.,0.)); tick(g,t)
@@ -122,12 +129,12 @@ def test_short_truth_gap_holds_position_then_resumes_guidance():
     assert not g.locked
     feed(g,2_180_000_000,True)
     status,hb,sp,_=tick(g,2_180_000_000)
-    assert status.state=='tracking' and hb.acceleration
-    assert all(math.isfinite(x) for x in sp.acceleration)
+    assert status.state=='tracking' and hb.attitude
+    assert all(math.isfinite(x) for x in sp.q_d)
 
 
 def test_failsafe_mode_change_does_not_unlock_offboard_fault():
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     feed(g,2_040_000_000,True); tick(g,2_040_000_000)
     g.invalidate('injected input fault')
     status=VehicleStatus(); status.nav_state_user_intention=VehicleStatus.NAVIGATION_STATE_OFFBOARD
@@ -143,7 +150,7 @@ def test_failsafe_mode_change_does_not_unlock_offboard_fault():
 
 
 def test_disarmed_offboard_mode_does_not_latch_input_fault():
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     mode=VehicleControlMode(); mode.timestamp=2_040_000
     mode.flag_control_offboard_enabled=True; mode.flag_armed=False
     g.control_mode(mode)
@@ -152,7 +159,7 @@ def test_disarmed_offboard_mode_does_not_latch_input_fault():
 
 
 def test_estimator_reset_reports_its_cause_without_stale_mode_masking():
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     feed(g,2_040_000_000,True); tick(g,2_040_000_000)
     feed(g,2_060_000_000,True)
     local=VehicleLocalPosition(); local.timestamp_sample=2_060_000
@@ -165,7 +172,7 @@ def test_estimator_reset_reports_its_cause_without_stale_mode_masking():
 
 @pytest.mark.parametrize('fault',['stale','clock','epoch','run','sample_time','invalid'])
 def test_fault_latch(fault):
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     feed(g,2_040_000_000,True); tick(g, 2_040_000_000)
     t=2_060_000_000
     if fault=='stale':
@@ -185,18 +192,18 @@ def test_fault_latch(fault):
 
 
 def test_future_sample_deferred():
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     feed(g,2_040_000_000,r=(0.,10.,0.))
     assert tick(g, 2_036_000_000)[3].vector.x==pytest.approx(1)
     assert tick(g, 2_040_000_000)[3].vector.y==pytest.approx(1)
-    g=Guidance(method='pn_truth'); feed(g,10**9)
+    g=Guidance(truth=True); feed(g,10**9)
     assert tick(g, 900_000_000)[1] is None
     assert tick(g, 1_000_000_000)[1] is not None
 
 
 
 def test_vertical_holds_heading():
-    g=Guidance(method='pn_truth'); prime(g)
+    g=Guidance(truth=True); prime(g)
     feed(g,2_040_000_000,True,r=(0.,10.,0.)); tick(g, 2_040_000_000)
     feed(g,2_060_000_000,True,r=(0.,0.,-10.))
     assert tick(g, 2_060_000_000)[2] is not None
@@ -208,18 +215,18 @@ def test_disabled_target_yaw_latches_px4_heading_until_next_takeover():
     from algorithm_inputs import fixed_limits
     limits = fixed_limits()
     limits['align_yaw_to_target'] = False
-    g = Guidance(method='pn_truth', limits=limits)
+    g = Guidance(truth=True, limits=limits)
     prime(g)
     feed(g, 2_040_000_000, True, r=(0., 10., 0.))
     g.local_history[-1].heading = .4
     sp = tick(g, 2_040_000_000)[2]
-    assert sp.yaw == pytest.approx(.4)
+    assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
     assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
 
     feed(g, 2_060_000_000, True, r=(-10., 0., 0.))
     g.local_history[-1].heading = -.7
     sp = tick(g, 2_060_000_000)[2]
-    assert sp.yaw == pytest.approx(.4)
+    assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
     assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
 
     for t in range(2_080_000_000, 2_200_000_000, 20_000_000):
@@ -230,7 +237,7 @@ def test_disabled_target_yaw_latches_px4_heading_until_next_takeover():
     feed(g, 2_200_000_000, True, r=(0., -10., 0.))
     g.local_history[-1].heading = -.7
     status, _, sp, _ = tick(g, 2_200_000_000)
-    assert status.state == 'tracking' and sp.yaw == pytest.approx(.4)
+    assert status.state == 'tracking' and g.constraint_diagnostic['nominal_yaw'] == pytest.approx(.4)
 
     feed(g, 2_220_000_000, False)
     tick(g, 2_220_000_000)
@@ -238,7 +245,7 @@ def test_disabled_target_yaw_latches_px4_heading_until_next_takeover():
     feed(g, 2_240_000_000, True)
     g.local_history[-1].heading = -.7
     sp = tick(g, 2_240_000_000)[2]
-    assert sp.yaw == pytest.approx(-.7)
+    assert g.constraint_diagnostic['nominal_yaw'] == pytest.approx(-.7)
 
 
 def test_integrated_pn_layout():

@@ -36,6 +36,9 @@ def cleanup_group(child, grace=2.0, interrupted=lambda: False):
 
 
 def main(command=None):
+    command = command if command is not None else sys.argv[1:]
+    if not command:
+        raise ValueError('an explicit PX4 command is required')
     master = slave = terminal = output = None
     original_mode = None
     child = None
@@ -88,7 +91,7 @@ def main(command=None):
             return 0
         # Reopen to avoid changing the parent's shared stdout file flags.
         output = os.open('/proc/self/fd/1', os.O_WRONLY | os.O_NONBLOCK)
-        child = subprocess.Popen(command or sys.argv[1:] or ['make', 'px4_sitl', 'gz_x500'],
+        child = subprocess.Popen(command,
                                  stdin=slave, stdout=slave, stderr=slave,
                                  start_new_session=True)
         os.close(slave)

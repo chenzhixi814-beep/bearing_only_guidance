@@ -7,15 +7,13 @@ import pytest
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from algorithm_inputs import fixed_limits, make_guidance
-from static_constraints import load_limits
+from guidance_core import load_limits
 from test_pn_guidance import feed
 from px4_msgs.msg import VehicleAttitude, VehicleAttitudeSetpoint, TrajectorySetpoint
 
 
 def limits():
     c = fixed_limits()
-    c.update(command_mode='attitude', enable_fov_constraints=False)
-    c['acceleration_tracking']['enabled'] = False
     return c
 
 
@@ -24,21 +22,10 @@ def attitude(g,t,q=(1.,0.,0.,0.)):
     g.attitude(m)
 
 
-def test_config(tmp_path):
-    c = limits(); path=tmp_path/'config.yaml'
-    path.write_text(yaml.safe_dump(c))
-    assert load_limits(path)==c
-    del c['command_mode'];path.write_text(yaml.safe_dump(c))
-    assert load_limits(path)['command_mode']=='acceleration'
-    for mode,fov,pi in [('bad',False,False),('attitude',True,False),('attitude',False,True)]:
-        c.update(command_mode=mode,enable_fov_constraints=fov)
-        c['acceleration_tracking']['enabled']=pi
-        path.write_text(yaml.safe_dump(c))
-        with pytest.raises(ValueError):load_limits(path)
 
 
 def test_preview_tracking_ack_and_duplicate(monkeypatch):
-    g=make_guidance(method='pn_truth',limits=limits())
+    g=make_guidance(truth=True,limits=limits())
     t=10**9;feed(g,t)
     status,hb,sp,_=g.tick(t)
     assert hb.attitude and not any((hb.position,hb.velocity,hb.acceleration,hb.body_rate,hb.thrust_and_torque,hb.direct_actuator))
@@ -49,8 +36,6 @@ def test_preview_tracking_ack_and_duplicate(monkeypatch):
     assert hb.attitude and sp is None and not status.offboard_active
     # Neither the old upright mapping nor execution projection is permitted.
     import guidance_node
-    monkeypatch.setattr(guidance_node,'acceleration_attitude',lambda *a:pytest.fail('upright mapping used'))
-    monkeypatch.setattr(guidance_node,'limit_command',lambda *a:pytest.fail('execution gate used'))
     t+=20_000_000;feed(g,t,True);attitude(g,t)
     status,hb,sp,_=g.tick(t)
     assert isinstance(sp,VehicleAttitudeSetpoint) and hb.attitude and not hb.acceleration
@@ -72,14 +57,15 @@ def test_preview_tracking_ack_and_duplicate(monkeypatch):
 
 
 def test_initialization_fault():
-    g=make_guidance(method='pn_truth',limits=limits());t=10**9
+    g=make_guidance(truth=True,limits=limits());t=10**9
     feed(g,t,True)
+    g.attitude_history.clear()
     status,hb,sp,_=g.tick(t)
     assert hb is sp is None and status.state=='fault'
 
 
 def test_holding_reacquire():
-    g=make_guidance(method='pn_truth',limits=limits());t=10**9
+    g=make_guidance(truth=True,limits=limits());t=10**9
     feed(g,t,True);attitude(g,t)
     g.published_attitude(g.tick(t)[2])
     # Truth remains independent of simulated visibility, but a short truth gap holds.
@@ -97,7 +83,7 @@ def test_holding_reacquire():
 def test_los_loss_recovery_and_fault():
     from test_los_guidance import feed as los_feed
     from bearing_only_guidance_msgs.msg import LosEstimate
-    g=make_guidance(method='pn_los',limits=limits());t=10**9
+    g=make_guidance(truth=False,limits=limits());t=10**9
     los_feed(g,t);attitude(g,t)
     g.published_attitude(g.tick(t)[2])
     t+=20_000_000;los_feed(g,t,status=LosEstimate.TARGET_LOST)
@@ -119,7 +105,7 @@ def test_los_loss_recovery_and_fault():
 def test_transport_order_and_failure(failure, offboard):
     from types import SimpleNamespace
     from guidance_node import GuidanceNode
-    g=make_guidance(method='pn_truth',limits=limits());t=10**9
+    g=make_guidance(truth=True,limits=limits());t=10**9
     feed(g,t,offboard);attitude(g,t)
     events=[]
     class Output:
@@ -155,23 +141,8 @@ def test_transport_order_and_failure(failure, offboard):
         assert bool(node.attitude_publisher.messages) == offboard
 
 
-def test_launch_mode_contract():
-    source=(Path(__file__).resolve().parents[1]/'launch/sitl.launch.py').read_text()
-    assert "*(['--require-mapping-ready'] if limits['command_mode'] == 'acceleration' else [])" in source
-    assert "px4_parameter_overrides.update(PX4_PARAM_FD_FAIL_R='0', PX4_PARAM_FD_FAIL_P='0')" in source
-    assert "configured_failure_angle_deg=performance['failure_angle_deg']" in source
 
 
-def test_inverted_tracking_ignores_tilt_gate(monkeypatch):
-    import guidance_node
-    from attitude_conversion import quaternion_matrix
-    g=make_guidance(method='pursuit_truth',limits=limits());t=10**9
-    monkeypatch.setattr(guidance_node,'nominal',lambda *args:(0.,0.,20.))
-    feed(g,t,True);attitude(g,t)
-    s,hb,sp,_=g.tick(t)
-    assert s.state=='tracking' and isinstance(sp,VehicleAttitudeSetpoint)
-    assert quaternion_matrix(sp.q_d)[2,2] == pytest.approx(-1.)
-    assert g.constraint_diagnostic['desired_tilt_rad'] == pytest.approx(math.pi)
 
 
 @pytest.mark.parametrize('mode,response', [('acceleration',False),('attitude',False),('acceleration',True)])
@@ -192,3 +163,62 @@ def test_analysis_required_control_topic(tmp_path,monkeypatch,mode,response):
         assert '/fmu/out/vehicle_attitude_setpoint_v1' not in required
         topic='/fmu/in/vehicle_attitude_setpoint_v1' if mode=='attitude' else '/fmu/in/trajectory_setpoint'
         assert topic in required
+
+
+def test_frozen_worktree_pn_golden():
+    import json
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
+    from px4_msgs.msg import VehicleControlMode, VehicleLocalPosition
+    from camera_up import CameraModel
+    from algorithm_inputs import fixed_camera
+    golden=json.loads((Path(__file__).parent/'fixtures/algorithm/pn-attitude-golden.json').read_text())
+    config=fixed_camera().config;config['tilt_deg']=15.
+    g=make_guidance(limits=golden['limits'],camera=CameraModel(config))
+    t=10**9
+    mode=VehicleControlMode();mode.timestamp=t//1000;mode.flag_armed=mode.flag_control_offboard_enabled=True;g.control_mode(mode)
+    local=VehicleLocalPosition();local.timestamp_sample=t//1000;local.xy_valid=local.z_valid=True;g.position(local)
+    attitude(g,t)
+    truth=TruthSnapshot();truth.run_id='golden';truth.custom_drone_valid=truth.target_point_valid=True
+    truth.header.stamp.sec=1;truth.custom_drone.pose.orientation.w=1.
+    truth.target_point.pose.position.x=100.;truth.target_point.pose.position.y=5.;truth.target_point.pose.position.z=-50.
+    truth.custom_drone.twist.linear.x=10.;truth.target_point.twist.linear.y=2.;g.truth(truth)
+    _,hb,sp,_=g.tick(t)
+    assert hb.attitude
+    assert list(sp.q_d)==pytest.approx(golden['q_d'],abs=1e-6)
+    assert list(sp.thrust_body)==pytest.approx(golden['thrust_body'],abs=1e-6)
+    assert g.constraint_diagnostic['desired_tilt_rad']==pytest.approx(golden['desired_tilt_rad'],abs=1e-9)
+    assert g.constraint_diagnostic['desired_thrust']==pytest.approx(golden['desired_thrust'],abs=1e-9)
+
+
+@pytest.mark.parametrize('mode',['pn','center','blend'])
+def test_one_conversion_per_cycle_and_loss_never_commands_max(monkeypatch,mode):
+    import guidance_node
+    from test_los_guidance import feed as los_feed
+    from bearing_only_guidance_msgs.msg import LosEstimate
+    config=limits();config['attitude_guidance']['mode']=mode
+    g=make_guidance(truth=False,limits=config)
+    calls=[];original=guidance_node.convert_acceleration
+    def convert(*args,**kwargs):
+        calls.append(1)
+        return original(*args,**kwargs)
+    monkeypatch.setattr(guidance_node,'convert_acceleration',convert)
+    t=10**9;los_feed(g,t)
+    _,hb,sp,_=g.tick(t)
+    assert len(calls)==1 and isinstance(sp,VehicleAttitudeSetpoint)
+    g.published_attitude(sp)
+    assert g.constraint_diagnostic['attitude_mode']==mode
+    if mode=='center':assert -sp.thrust_body[2]==pytest.approx(config['thrust_max'])
+    t+=20_000_000;los_feed(g,t,status=LosEstimate.TARGET_LOST)
+    s,hb,sp,_=g.tick(t)
+    assert len(calls)==1 and s.state=='holding' and hb.position
+    assert isinstance(sp,TrajectorySetpoint) and g.last_attitude_command is None
+
+
+def test_pn_inverted_tracking_has_no_tilt_gate():
+    from attitude_conversion import quaternion_matrix
+    g=make_guidance(truth=True)
+    t=10**9;feed(g,t,True,r=(0.,0.,10.))
+    s,hb,sp,_=g.tick(t)
+    assert s.state=='tracking' and hb.attitude
+    assert quaternion_matrix(sp.q_d)[2,2]==pytest.approx(-1.)
+    assert g.constraint_diagnostic['desired_tilt_rad']==pytest.approx(math.pi)

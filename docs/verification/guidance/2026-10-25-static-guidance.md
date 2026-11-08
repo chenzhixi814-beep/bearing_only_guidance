@@ -8,7 +8,7 @@
 
 功能修改前，按要求将已有仿真源码、配置、测试和文档提交并推送 `origin/main`，完整哈希为 `27c23a4ad5b8a10ed8636c454335cc36b5f7e73b`；`git rev-parse HEAD` 与 `git ls-remote origin refs/heads/main` 核对一致。`structure/` 下模型、备份和网格未提交。之后功能改动保持未提交，不创建 worktree。
 
-已实现统一零杆臂针孔相机、有限矩形视场 seeker、三类同步真值加速度制导、四维 SLSQP 即时选择器、off/static_preview/static_filter 三模式、静态扫描/离线对照、只读人工试验记录器和设计/操作文档。实现与边界见 [设计说明](../../design/static_fov_guidance.md)。未添加预测窗口、姿态过渡模型、延迟补偿或纯方位状态估计。
+已实现统一零杆臂针孔相机、有限矩形视场 seeker、三类同步真值加速度制导、四维 SLSQP 即时选择器、off/static_preview/static_filter 三模式、静态扫描/离线对照、只读人工试验记录器和设计/操作文档。实现与边界见 [设计说明](../../history/2026-11-08-retired-static_fov_guidance.md)。未添加预测窗口、姿态过渡模型、延迟补偿或纯方位状态估计。
 
 ## 构建与数学回归
 

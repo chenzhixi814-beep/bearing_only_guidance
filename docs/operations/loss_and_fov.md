@@ -1,45 +1,14 @@
-# 仅 FOV 筛选的运行与诊断
+# 失锁、视场显示与姿态居中
 
-参数单位、参考点、公式和代码入口见 [设计说明](../design/static_fov_guidance.md)。
-保持三个独立开关、配置优先级和默认值；`enable_fov_constraints` 只控制 FOV 筛选。
-修改源码包 YAML 后，从工作空间构建，再在新终端 source install/setup.bash 并按原方式启动：
+有限视场观测和视频显示继续工作，旧静态 FOV 控制筛选已删除。camera_up.yaml 的 seeker_fov 控制观测有效性和参考框，video_fov 控制视频内参；安装角和位置由同一相机配置维护，修改后构建并重启。
 
-```bash
-source /opt/ros/lyrical/setup.bash
-colcon build --packages-up-to bearing_only_guidance_sim --cmake-args -DPYTHON_EXECUTABLE=/usr/bin/python3 -DPython3_EXECUTABLE=/usr/bin/python3
-source install/setup.bash
-ros2 launch bearing_only_guidance_sim sitl.launch.py
-```
-
-外部 `guidance_config:=/绝对路径/guidance.yaml` 只需重启，并核对会话 `guidance.resolved.yaml`。
-PI 开启时，原配置校验仍要求 `command_accel_max >= accel_max`；不满足时会拒绝加载。
-由用户根据实验目标选择相容参数，不能以绕过校验代替调参。
-
-| 输入 | FOV 开启 | FOV 关闭 |
+| 输入 | 目标不可见／输入等待 | 恢复 |
 |---|---|---|
-| seeker 有效 | 完整 FOV 筛选，PI 后复核 | 直接绕过 FOV |
-| seeker 失锁 | 保持，恢复后恢复制导 | 保持，恢复后恢复制导 |
-| 真值有效、可见或不可见 | 始终完整筛选；失败保持 | 直接绕过 FOV |
+| 模拟导引头 LOS 估计 | 位置 holding，不发姿态或 center 满推力 | 新鲜有效 LOS 与实际姿态到达后恢复 |
+| 同步真值 | 不受模拟导引头失视影响；短快照空窗先 holding | 新鲜快照恢复；超时按故障锁存 |
 
-真值缺失、非法输入、反馈故障、时间重置沿用原处理。没有非 FOV 重试或上一指令后备。
-实际失视不会单独清空真值制导；筛选失败造成的真正保持仍按原规则重置 PI。
+估计器 RESET/INPUT_TIMEOUT/INVALID_INPUT、时间回退、接管中发布空窗等沿用故障锁存；人工切出 Offboard 后才能重入。holding 需要新鲜有效局部位置。实际状态和原因查看 GuidanceStatus；LOS 是否有效查看 LosEstimate，图像框颜色不表示滤波器已恢复。
 
-在 `/sim/guidance/constraints` JSON 与 PJ 中核对：
+center 是目标姿态光轴对准 LOS；blend 是 PN 与居中的软折中。两者没有动态保视保证，实际姿态响应有延迟。图像、测角采样、DDS 接收、界面刷新频率分别统计。诊断光轴误差是目标姿态的几何误差，不是实际飞机图像误差。
 
-- `actual_visible/actual_loss`：实际 seeker 几何可见性。
-- `fov_applied`：本周期是否启用完整 FOV；不再有 `fov_fallback_reason`。
-- `nominal_fov_residuals`、`residuals`：名义及最终 FOV 余量。
-- `acceleration_deviation`：最终指令相对名义的差模长，m/s²。
-- `solver_converged`：求解器收敛，未调用为 null；可行未收敛单独标记。
-- `final_validation`、`reason`、`execution_reason`：最终验证与保持原因。
-- `execution`、`execution_constraints_checked`、`execution_validation`：tracking/preview 的始终生效执行门（未饱和映射/倾角/推力/accel_max/float32）；holding/mapping_wait 不适用时为 false/null。`execution.projected` 不含普通 float32 舍入。
-- `guidance_reference`、`selected`、`executed`：PJ 蓝线仍是 `guidance_reference`（筛选后/PI 前），`selected` 是最终 float32 候选，`executed` 只有实际成功发布后才填写；PI commit 也只在发布确认后执行。
-
-图像标注保持原 seeker 内绿、外红；黄色框、字号和快照匹配规则不变。
-图像颜色不表示估计器已恢复锁定。仿真采样、接收和界面刷新频率是不同量，不能互相替代。
-
-本阶段验收仅到静态数学、消息与构建。没有自动飞行、停止已有会话或 PJ 新会话验收。
-后续由用户结束旧会话后重启，对比解析配置与实际 PX4 映射参数；固定工况记录仿真时间、
-墙钟时间、首次接近最短距离、失视及推力／倾角饱和。测试通过不代表持续可见或闭环效果。
-
-本次构建、测试、安装审计及红绿示例见 [验证记录](../verification/camera-fov/2026-11-01-fov-only.md)。
+运行方式、满推力风险和非零杆臂限制见[模式说明](../design/command_modes.md)，当前验收见[本轮报告](../verification/guidance/2026-11-08-pn-attitude.md)。

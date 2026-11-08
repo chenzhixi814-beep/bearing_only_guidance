@@ -1,3 +1,5 @@
+> 历史实现：2026-11-08 起停止作为当前运行说明。当前实现见[姿态三模式](../design/command_modes.md)。
+
 # 速度追踪、比例导引与平行接近的区别
 
 本文讨论运动目标接近过程中的三种思路，数学表达使用 Markdown 的 LaTeX 公式（行内 `$...$`、独立公式 `$$...$$`），可在支持数学渲染的 Markdown 预览中阅读。分析采用理想质点模型；实际无人机还受加速度、速度、姿态、传感器视场和控制延迟约束。
@@ -279,7 +281,7 @@ PN 会向目标横向运动的一侧产生修正，逐步建立横向速度，�
 
 ### 7.2 `pn` 的 truth=true 与 truth=false
 
-PN 只有一条 `priority_allocation` 律，参数集中在 `methods.pn`；`law` 选择器已删除，参见 [PN 单一配置](pn_configuration.md)与 [PN 分配说明](pn_allocation.md)。truth=true 使用同步真值相对速度；truth=false 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离，Vc 是代理量而非真实距离变化率。两种输入源共享同一套增益与限制。
+PN 只有一条 `priority_allocation` 律，参数集中在 `methods.pn`；`law` 选择器已删除，参见 [PN 单一配置](../design/pn_configuration.md)与 [PN 分配说明](../design/pn_allocation.md)。truth=true 使用同步真值相对速度；truth=false 使用观测时刻本机速度点乘滤波视线的近似，不读取目标速度或距离，Vc 是代理量而非真实距离变化率。两种输入源共享同一套增益与限制。
 
 ### 7.3 parallel_truth
 
@@ -328,7 +330,7 @@ $$
 - 提前角、自身实际速度、加速度峰值和限幅持续时间。
 - 指令与实际响应误差、目标是否离开视场，以及到达后的行为。
 
-具体实现公式可继续阅读[真值 PN：NED 三轴加速度计算详解](../history/2026-10-23-pn-ned-acceleration-walkthrough.md)；纯方位信息与视场约束见[单目纯方位制导分析](monocular_bearing_only_guidance.md)。
+具体实现公式可继续阅读[真值 PN：NED 三轴加速度计算详解](../design/../history/2026-10-23-pn-ned-acceleration-walkthrough.md)；纯方位信息与视场约束见[单目纯方位制导分析](../design/monocular_bearing_only_guidance.md)。
 
 ## 当前实现的五种输入/执行组合（3 个方法名）
 

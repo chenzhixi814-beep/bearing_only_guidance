@@ -16,11 +16,19 @@ tilt_max_deg: 82.0
 failure_angle_deg: 85.0
 thrust_min: 0.03
 thrust_max: 1.0
-# Initial roll/pitch/yaw rate K, applied at startup; flight validation still required.
-rate_gain_initial: 0.28
 
 # CAD geometry; relative mesh paths are relative to this YAML.
 airframe:
+  # Inherited rotor/motor approximations from PX4 gz X500, frozen 2026-11-08.
+  # Per-rotor mass kg and principal inertia kg*m^2, in local rotor axes.
+  rotor_mass_kg: 0.016076923076923075
+  rotor_inertia_kg_m2: [3.8464910483993325e-07, 2.6115851691700804e-05, 2.649858234714004e-05]
+  # First-order motor response seconds; larger values slow speed changes.
+  motor_time_constant_up_s: 0.0125
+  motor_time_constant_down_s: 0.025
+  # Physical speed ceiling rad/s; slowdown is a positive visual/physics ratio.
+  max_rot_velocity_rad_s: 1000.0
+  rotor_velocity_slowdown: 10
   # CAD screenshot + user-confirmed geometry, 2026-10-27.
   # CAD: origin at seeker tip; X right, Y rear, Z down. Units SI.
   mass_kg: 1.2309012
@@ -46,3 +54,29 @@ airframe:
   # SITL contact approximation, not CAD landing gear; no added mass or inertia.
   # FLU box bottom aligns with the original cylinder bottom. Dimensions in metres.
   contact_support_size_m: [0.24, 0.24, 0.01]
+
+# PX4 controller and Acro settings; loaded with this vehicle configuration.
+parameters:
+  # Body-axis rate gains in PX4 convention; K multiplies P, I and D.
+  # Acro MAX: full-stick target angular rate, deg/s.
+
+  # Pitch / 俯仰
+  MC_PITCHRATE_K: 1.0
+  MC_PITCHRATE_P: 0.15
+  MC_PITCHRATE_I: 0.2
+  MC_PITCHRATE_D: 0.003
+  MC_ACRO_P_MAX: 166.0
+
+  # Roll / 滚转
+  MC_ROLLRATE_K: 1.0
+  MC_ROLLRATE_P: 0.15
+  MC_ROLLRATE_I: 0.2
+  MC_ROLLRATE_D: 0.003
+  MC_ACRO_R_MAX: 166.0
+
+  # Yaw / 偏航
+  MC_YAWRATE_K: 0.28
+  MC_YAWRATE_P: 0.2
+  MC_YAWRATE_I: 0.1
+  MC_YAWRATE_D: 0.0
+  MC_ACRO_Y_MAX: 100.0

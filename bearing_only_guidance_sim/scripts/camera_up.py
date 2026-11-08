@@ -113,14 +113,17 @@ def default_camera(*, view='seeker'):
     """Seeker by default; image consumers must explicitly select video."""
     return CameraModel(load_camera_config(Path(__file__).resolve().parents[1]/'config/camera_up.yaml'), view=view)
 
-def prepare_camera(px4_dir, run_dir, config_path):
+def prepare_camera(model_path, run_dir, config_path):
+    Path(run_dir).mkdir(parents=True, exist_ok=True)
     config = load_camera_config(config_path) if not isinstance(config_path, dict) else config_path
     validate_camera_config(config)
-    source = Path(px4_dir) / 'Tools/simulation/gz/models/x500_base'
-    tree = ET.parse(source / 'model.sdf')
+    tree = ET.parse(model_path)
     link = tree.getroot().find("model/link[@name='base_link']")
-    if link is None or link.find("sensor[@name='camera_up']") is not None:
-        raise RuntimeError('Expected upstream base_link without camera_up')
+    if link is None:
+        raise RuntimeError('Expected base_link')
+    previous = link.find("sensor[@name='camera_up']")
+    if previous is not None:
+        link.remove(previous)
     # Gazebo cameras look along local +X, with image right=-Y and down=-Z.
     # Pitch tilt-90 degrees implements the shared C axes in FLU.
     sensor = ET.SubElement(link, 'sensor', name='camera_up', type='camera')
@@ -152,14 +155,8 @@ def prepare_camera(px4_dir, run_dir, config_path):
     clip = ET.SubElement(camera, 'clip')
     for key in ('near', 'far'):
         put(clip, key, config[key])
-    overlay = Path(run_dir) / 'camera_models'
-    model = overlay / 'x500_base'
-    model.mkdir(parents=True)
-    tree.write(model / 'model.sdf', encoding='unicode', xml_declaration=True)
-    # Relative mesh/material URIs continue to resolve inside the overlay model.
-    for child in source.iterdir():
-        if child.name != 'model.sdf':
-            (model / child.name).symlink_to(child, target_is_directory=child.is_dir())
+    overlay = Path(model_path).parent.parent
+    tree.write(model_path, encoding='unicode', xml_declaration=True)
     bridge = []
     for suffix, ros_type, gz_type in [('camera_info', 'CameraInfo', 'CameraInfo')]:
         bridge.append(dict(ros_topic_name=f'/sim/camera/up/{suffix}',

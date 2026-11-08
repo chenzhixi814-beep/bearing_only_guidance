@@ -1,4 +1,4 @@
-"""Apply confirmed CAD properties to a session-local X500 shell, in FLU.
+"""Apply confirmed CAD properties to a session-local self-contained model, in FLU.
 
 Rotor mass/inertia remain inherited approximations. Total mass/COM are exact;
 CAD central inertia is used for the body as explicitly authorized by the user.
@@ -18,12 +18,14 @@ def put(parent, tag, value):
     return element
 
 
-def apply_airframe(base_path, model_path, config_path):
+def apply_airframe(model_path, config_path):
     config = yaml.safe_load(Path(config_path).read_text())
     if isinstance(config, dict) and 'airframe' in config:
         config = config['airframe']
     expected = {'mass_kg', 'com_cad_m', 'inertia_cad_kg_m2', 'rotor_plane_cad_z_m',
-                'opposite_rotor_distance_m', 'contact_radius_m', 'contact_length_m'}
+                'opposite_rotor_distance_m', 'contact_radius_m', 'contact_length_m',
+                'rotor_mass_kg', 'rotor_inertia_kg_m2', 'motor_time_constant_up_s',
+                'motor_time_constant_down_s', 'max_rot_velocity_rad_s', 'rotor_velocity_slowdown'}
     optional = {'visual_mesh', 'visual_scale', 'visual_pose', 'contact_support_size_m'}
     if not isinstance(config, dict) or not expected <= set(config) or set(config)-expected-optional:
         raise ValueError('invalid custom airframe fields')
@@ -38,9 +40,15 @@ def apply_airframe(base_path, model_path, config_path):
     moments = np.linalg.eigvalsh(inertia)
     if moments[0] <= 0 or moments[-1] > sum(moments[:2]):
         raise ValueError('nonphysical inertia tensor')
-    for key in expected-{'mass_kg', 'com_cad_m', 'inertia_cad_kg_m2'}:
+    for key in expected-{'mass_kg', 'com_cad_m', 'inertia_cad_kg_m2', 'rotor_inertia_kg_m2', 'rotor_velocity_slowdown'}:
         if type(config[key]) not in (int, float) or not math.isfinite(config[key]) or config[key] <= 0:
             raise ValueError('invalid airframe dimension: '+key)
+    rotor_inertia = np.asarray(config['rotor_inertia_kg_m2'], dtype=float)
+    if (rotor_inertia.shape != (3,) or not np.isfinite(rotor_inertia).all()
+            or np.min(rotor_inertia) <= 0 or 2*np.max(rotor_inertia) > sum(rotor_inertia)):
+        raise ValueError('nonphysical rotor inertia')
+    if type(config['rotor_velocity_slowdown']) is not int or config['rotor_velocity_slowdown'] <= 0:
+        raise ValueError('rotor_velocity_slowdown must be a positive integer')
     # CAD right/rear/down -> FLU front/left/up; keep the seeker tip as link origin.
     rotation = np.array([[0., -1., 0.], [-1., 0., 0.], [0., 0., -1.]])
     com = rotation @ com
@@ -50,14 +58,17 @@ def apply_airframe(base_path, model_path, config_path):
     # Numbering: FR, RL, FL, RR. Link +Z up: ccw positive / cw negative.
     positions = [np.array(p) for p in ((a,-a,z),(-a,a,z),(a,a,z),(-a,-a,z))]
     directions = ('ccw', 'ccw', 'cw', 'cw')
-    tree = ET.parse(base_path)
+    tree = ET.parse(model_path)
     base = tree.getroot().find('model')
     rotor_links = [base.find(f"link[@name='rotor_{i}']") for i in range(4)]
     if any(link is None for link in rotor_links):
         raise ValueError('custom airframe requires four rotor links')
-    rotor_masses = [float(link.findtext('inertial/mass', 'nan')) for link in rotor_links]
-    if not all(math.isfinite(m) and m > 0 for m in rotor_masses):
-        raise ValueError('invalid inherited rotor masses')
+    rotor_masses = [config['rotor_mass_kg']]*4
+    for link in rotor_links:
+        put(link.find('inertial'), 'mass', config['rotor_mass_kg'])
+        tensor = link.find('inertial/inertia')
+        for tag, value in zip(('ixx','iyy','izz','ixy','ixz','iyz'), (*rotor_inertia,0,0,0)):
+            put(tensor, tag, value)
     body_mass = mass-sum(rotor_masses)
     if body_mass <= 0:
         raise ValueError('total mass must exceed inherited rotor masses')
@@ -151,15 +162,18 @@ def apply_airframe(base_path, model_path, config_path):
                              rotor_visuals='temporary 160 mm two-blade visuals on driven rotor links; original STL blades remain static')
     elif optional & set(config):
         raise ValueError('visual scale/pose require visual_mesh')
-    tree.write(base_path, encoding='unicode', xml_declaration=True)
-    motor_tree = ET.parse(model_path)
-    motors = motor_tree.getroot().find('model').findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']")
+    motors = base.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']")
     if len(motors) != 4:
         raise ValueError('custom airframe requires four motor plugins')
     for motor in motors:
         i = int(motor.findtext('motorNumber'))
         put(motor, 'turningDirection', directions[i])
-    motor_tree.write(model_path, encoding='unicode', xml_declaration=True)
+        for tag, key in (('timeConstantUp', 'motor_time_constant_up_s'),
+                         ('timeConstantDown', 'motor_time_constant_down_s'),
+                         ('maxRotVelocity', 'max_rot_velocity_rad_s'),
+                         ('rotorVelocitySlowdownSim', 'rotor_velocity_slowdown')):
+            put(motor, tag, config[key])
+    tree.write(model_path, encoding='unicode', xml_declaration=True)
     return dict(source=str(Path(config_path).resolve()), config=config, total_mass_kg=mass,
                 body_mass_kg=body_mass, body_com_flu_m=body_com.tolist(),
                 total_com_flu_m=com.tolist(), body_central_inertia_flu_kg_m2=inertia.tolist(),
@@ -177,7 +191,7 @@ def allocation_parameters(airframe, moment_constant):
         for axis, value in zip('XYZ', (0,0,-1)):
             result[f'CA_ROTOR{i}_A{axis}'] = value
         # Common nondimensional effectiveness scale, inherited from PX4 X500.
-        # CT=1 with KM=.016 makes PX4's <=.05 weak-axis filter erase yaw.
+        # CT=1 with KM=.01 makes PX4's <=.05 weak-axis filter erase yaw.
         # Uniform scaling cancels in normalized allocation; KM stays physical.
         result[f'CA_ROTOR{i}_CT'] = 6.5
         # PX4 moment = position x (CT*axis) - CT*KM*axis.

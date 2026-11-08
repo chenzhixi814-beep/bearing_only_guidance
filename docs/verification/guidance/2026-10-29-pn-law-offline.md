@@ -2,7 +2,7 @@
 
 # PN 可选择律与离线筛选（2026-10-29）
 
-本轮按 astra 方案实现 PN 律的按方法选择，并完成离线回放、执行环表征与理想质点筛选。**默认律仍是 `legacy_fixed_forward`；未执行新的飞行验证。** 设计语义见 [PN 分配说明](../../design/pn_allocation.md)，执行环见 [加速度跟踪设计](../../design/acceleration_tracking.md)。
+本轮按 astra 方案实现 PN 律的按方法选择，并完成离线回放、执行环表征与理想质点筛选。**默认律仍是 `legacy_fixed_forward`；未执行新的飞行验证。** 设计语义见 [PN 分配说明](../../design/pn_allocation.md)，执行环见 [加速度跟踪设计](../../history/2026-11-08-retired-acceleration_tracking.md)。
 
 ## 参数与变更
 

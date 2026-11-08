@@ -134,7 +134,7 @@ def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
             assert (result.width, result.height, result.encoding, result.step, result.is_bigendian) == (
                 image.width, image.height, image.encoding, image.step, image.is_bigendian)
             from camera_fov_overlay import target_marker
-            assert bytes(result.data) == annotate(image, c, target_marker(truth, c, 'target_point'))
+            assert bytes(result.data) == annotate(image, c, target_marker(truth, c, 'target_point'), 'Min distance: --')
             assert not any(name == '/sim/camera/up/image_raw' for name, _ in node.get_topic_names_and_types())
             assert bytes(image.data) == bytes([80])*(image.step*image.height)
         finally:
@@ -178,15 +178,10 @@ def test_video_changes_do_not_change_seeker_or_guidance():
 
     distance = math.hypot(*sight)
     direction = tuple(v/distance for v in sight)
-    for method in ('pn_truth', 'pn_los'):
-        first = Guidance(camera=seeker, limits=load_limits(), method=method)
-        second = Guidance(camera=other, limits=load_limits(), method=method)
-        assert first.project_input(direction, q, distance) == second.project_input(direction, q, distance)
-        # Candidate FOV constraints use the seeker frustum for truth and measured LOS.
-        inputs = sight if method.endswith('_truth') else direction
-        checks = first.selector.constraints((0., 0., 0., 0.), inputs, (0., 0., 0.), .02)
-        assert checks == second.selector.constraints((0., 0., 0., 0.), inputs, (0., 0., 0.), .02)
-        assert checks['right'] < 0.
+    assert seeker.project(direction, q) == other.project(direction, q)
+    assert seeker.project_position(sight, q) == other.project_position(sight, q)
+    assert not seeker.project(direction, q)['visible']
+
 
 
 def test_seeker_changes_update_gate_and_box_but_not_video_intrinsics():
@@ -206,11 +201,11 @@ def test_sdf_and_camera_info_use_video_not_seeker(tmp_path):
     import xml.etree.ElementTree as ET
     from camera_up import prepare_camera, info_valid
     config = camera().config
-    base = tmp_path/'px4/Tools/simulation/gz/models/x500_base'
+    base = tmp_path/'session/models/custom_drone'
     base.mkdir(parents=True)
     (base/'model.sdf').write_text('<sdf><model><link name="base_link"/></model></sdf>')
-    overlay, _, _ = prepare_camera(tmp_path/'px4', tmp_path/'session', config)
-    sdf = ET.parse(overlay/'x500_base/model.sdf').find('.//camera')
+    overlay, _, _ = prepare_camera(base/'model.sdf', tmp_path/'session', config)
+    sdf = ET.parse(overlay/'custom_drone/model.sdf').find('.//camera')
     assert float(sdf.findtext('horizontal_fov')) == pytest.approx(math.pi/2)
     video, seeker = CameraModel(config, view='video'), CameraModel(config)
     assert float(sdf.findtext('lens/intrinsics/fx')) == pytest.approx(video.fx)

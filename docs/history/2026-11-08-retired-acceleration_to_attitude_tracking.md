@@ -1,8 +1,10 @@
+> 历史实现：2026-11-08 起停止作为当前运行说明。当前实现见[姿态三模式](../design/command_modes.md)。
+
 # 加速度指令到 PX4 姿态及实际运动加速度
 
 核对日期：2026-10-28。PX4 本地源码 HEAD：`605e82136daa6d30acc89af8f6f36e29c93037f3`。本文核对当前工作目录源码、安装配置和已有会话快照；没有修改控制参数、启动新仿真或进行飞行闭环验收。本地源码 HEAD 不能单独证明正在运行的二进制与源码完全一致。
 
-> 2026-11-04 更新：当前 `guidance.yaml` 已改为 `accel_max=60`、PN `gain=6`、`closing_speed=100`、`forward_accel_min=5`；下文表格中的 5/gain=1 是 2026-10-28 会话的冻结值，不是当前配置。最终执行门（`limit_command` 径向包线恢复）和残余 `_velocityControl`/姿态跟踪见 [统一预算说明](unified_acceleration_budget.md) 与 [PN 分配](pn_allocation.md)。
+> 2026-11-04 更新：当前 `guidance.yaml` 已改为 `accel_max=60`、PN `gain=6`、`closing_speed=100`、`forward_accel_min=5`；下文表格中的 5/gain=1 是 2026-10-28 会话的冻结值，不是当前配置。最终执行门（`limit_command` 径向包线恢复）和残余 `_velocityControl`/姿态跟踪见 [统一预算说明](2026-11-08-retired-unified_acceleration_budget.md) 与 [PN 分配](../design/pn_allocation.md)。
 
 ## 1. 当前配置与证据边界
 

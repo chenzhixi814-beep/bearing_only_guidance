@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(os.environ.get('GUIDANCE_SITL_TEST') != '1', rea
 
 
 @pytest.mark.parametrize('target', ['target_point', 'target_drone'])
-@pytest.mark.parametrize('vehicle', ['custom_drone', 'x500'])
+@pytest.mark.parametrize('vehicle', ['custom_drone'])
 @pytest.mark.parametrize('finish', ['interrupt', 'delete'])
 def test_single_target_session(tmp_path, monkeypatch, target, finish, vehicle):
     import rclpy
@@ -52,8 +52,7 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish, vehicle):
     log = log_path.open('w')
     process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
         'world:=default', f'target:={target}', 'enable_qgc:=false', 'enable_bridge:=false',
-        'enable_gui:=false', 'enable_camera:=true', 'enable_seeker:=true']
-        + (['vehicle_performance_config:=\"\"'] if vehicle == 'x500' else []),
+        'enable_gui:=false', 'enable_camera:=true', 'enable_seeker:=true'],
         stdout=log, stderr=log, start_new_session=True)
 
     def spin(seconds):
@@ -132,12 +131,10 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish, vehicle):
 
 
 @pytest.mark.parametrize('target,path', [('target_point', ''), ('target_drone', 'straight'), ('target_drone', 'sine')])
-@pytest.mark.parametrize('method,enable_fov_constraints', [(m,c) for m in ('pursuit_los','pn_los','pursuit_truth','pn_truth','parallel_truth') for c in (False,True)])
-def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fov_constraints):
+@pytest.mark.parametrize('truth', [True,False])
+@pytest.mark.parametrize('attitude_mode', ['pn','center','blend'])
+def test_guidance_session(tmp_path, monkeypatch, target, path, truth, attitude_mode):
     """Independent unarmed sessions; finite seeker may reject the initial target."""
-    wire_method = 'pn' if method in ('pn_truth', 'pn_los') else method
-    if method in ('pursuit_truth', 'pursuit_los'):
-        wire_method = 'pursuit'
     import math
     import rclpy
     from rclpy.context import Context
@@ -176,13 +173,12 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
     with log_path.open('w') as log:
         import yaml
         config = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config/guidance.yaml').read_text())
-        config['enable_fov_constraints'] = enable_fov_constraints
-        if wire_method == 'pn': config['methods']['pn']['truth'] = method == 'pn_truth'
-        if wire_method == 'pursuit': config['methods']['pursuit']['truth'] = method == 'pursuit_truth'
+        config['methods']['pn']['truth'] = truth
+        config['attitude_guidance']['mode'] = attitude_mode
         (tmp_path / 'guidance.yaml').write_text(yaml.safe_dump(config))
         args = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
                 'world:=default', f'target:={target}', 'enable_guidance:=true',
-                f'guidance_method:={wire_method}', f'guidance_config:={tmp_path / "guidance.yaml"}', 'enable_qgc:=false', 'enable_bridge:=false',
+                f'guidance_config:={tmp_path / "guidance.yaml"}', 'enable_qgc:=false', 'enable_bridge:=false',
                 'enable_gui:=false', 'enable_camera:=true']
         if path:
             args.append(f'target_path:={path}')
@@ -192,39 +188,32 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
             while time.monotonic() < deadline:
                 executor.spin_once(timeout_sec=.1)
                 assert process.poll() is None, log_path.read_text()
-                if '[READY]' in log_path.read_text() and ((any(s.ready for s in statuses) and len(previews) >= 20) or (method.endswith('_los') and len(statuses) >= 100)):
+                if '[READY]' in log_path.read_text() and ((any(s.ready for s in statuses) and len(previews) >= 20) or (not truth and len(statuses) >= 100)):
                     break
             assert '[READY]' in log_path.read_text(), log_path.read_text()
-            assert f'guidance target={target} method={wire_method}' in log_path.read_text()
-            if method.endswith('_truth'):
+            assert f'guidance target={target} method=pn' in log_path.read_text()
+            if truth:
                 assert any(s.ready for s in statuses), log_path.read_text()
                 assert heartbeats and previews
             assert all(math.isfinite(v) for p in previews for v in (p.vector.x, p.vector.y, p.vector.z))
             for heartbeat in heartbeats:
                 assert not heartbeat.velocity
-                assert heartbeat.acceleration
-                assert not any((heartbeat.position, heartbeat.attitude, heartbeat.body_rate,
+                assert heartbeat.attitude
+                assert not any((heartbeat.position, heartbeat.acceleration, heartbeat.body_rate,
                                 heartbeat.thrust_and_torque, heartbeat.direct_actuator))
             diagnostics=[json.loads(msg.data) for msg in constraints]
             resolved=next((tmp_path/'ros').rglob('guidance.resolved.yaml'))
             resolved_config=yaml.safe_load(resolved.read_text())
-            assert resolved_config['enable_fov_constraints']==enable_fov_constraints
-            if wire_method == 'pursuit':
-                assert resolved_config['methods']['pursuit']['truth'] is (method == 'pursuit_truth')
-            if method.endswith('_truth'):
+            assert resolved_config['attitude_guidance']['mode']==attitude_mode
+            if truth:
                 assert diagnostics
-                assert all(d['source']=='synchronous_gazebo_truth' and d['method']==wire_method for d in diagnostics)
-                assert all(d['enable_fov_constraints']==enable_fov_constraints and 'run_id' in d for d in diagnostics)
+                assert all(d['source']=='synchronous_gazebo_truth' and d['method']=='pn' for d in diagnostics)
+                assert all(d['attitude_mode']==attitude_mode and 'run_id' in d for d in diagnostics)
                 # Truth computation can precede the first PX4 mode sample at startup.
                 assert all(d['state'] in ('preview','fault') and d['executed'] is None for d in diagnostics)
                 assert any(d['state']=='preview' for d in diagnostics)
                 assert all(d['control_stamp_ns']>=d['source_stamp_ns'] for d in diagnostics)
-                if enable_fov_constraints:
-                    assert all(d['selected_feasible'] for d in diagnostics if d['selected'] is not None)
-                else:
-                    assert all(not d['constraints_checked'] and d['selected_feasible'] is None
-                               and d['residuals']=={} and d['elapsed_ms']==0. for d in diagnostics)
-                if method=='pn_truth':
+                if truth:
                     for d in diagnostics:
                         pn=d['pn_allocation']
                         assert pn['formula'] == 'priority_allocation'
@@ -232,7 +221,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                         assert d['allocation_limited']==pn['allocation_limited']
                         assert math.hypot(*d['nominal'])<=pn['accel_max']+1e-7
                         assert d['saturation_ratio'] is None
-                assert 'enable_fov_constraints' in log_path.read_text()
+                assert 'attitude_guidance' in log_path.read_text()
                 parameter_file=next((tmp_path/'ros').rglob('px4_parameters.requested.json'))
                 requested=json.loads(parameter_file.read_text())
                 actual=dict(line.split() for line in parameter_file.with_name('px4_parameters.actual.tsv').read_text().splitlines())
@@ -261,14 +250,13 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, method, enable_fo
                     continue
             assert not remaining, remaining
             (tmp_path / 'guidance-acceptance.json').write_text(json.dumps(dict(
-                target=target, path=path, method=method, enable_fov_constraints=enable_fov_constraints, ready=any(s.ready for s in statuses),
+                target=target, path=path, truth=truth, attitude_mode=attitude_mode, ready=any(s.ready for s in statuses),
                 previews=len(previews), heartbeats=len(heartbeats), trajectories=len(trajectories),
                 shutdown_seconds=shutdown_seconds, session=session,
                 diagnostic_samples=len(diagnostics),
                 last_diagnostic=diagnostics[-1] if diagnostics else None,
                 last_ros_preview=[previews[-1].vector.x,previews[-1].vector.y,previews[-1].vector.z] if previews else None,
-                max_compute_ms=max((d['cycle_compute_ms'] for d in diagnostics),default=None),
-                max_selector_ms=max((d['elapsed_ms'] for d in diagnostics),default=None)), indent=2))
+                max_compute_ms=max((d['cycle_compute_ms'] for d in diagnostics),default=None)), indent=2))
         finally:
             if process.poll() is None:
                 process.send_signal(signal.SIGINT)
@@ -374,66 +362,6 @@ def test_terminal_shutdown(tmp_path, monkeypatch, camera, stage):
         os.close(slave)
 
 
-def test_interface_tool_unarmed_and_mapping_monitor(tmp_path, monkeypatch):
-    """Synthetic monitor input exercises readback; it is not a hardware joystick test."""
-    import rclpy
-    from rclpy.context import Context
-    from geometry_msgs.msg import Vector3
-    from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, ManualControlSetpoint
-    partition='interface_' + uuid.uuid4().hex
-    monkeypatch.setenv('GZ_PARTITION',partition)
-    monkeypatch.setenv('ROS_DOMAIN_ID','184')
-    monkeypatch.setenv('ROS_LOG_DIR',str(tmp_path/'ros'))
-    context=Context();rclpy.init(context=context)
-    node=rclpy.create_node('interface_acceptance',context=context)
-    executor=rclpy.executors.SingleThreadedExecutor(context=context);executor.add_node(node)
-    heartbeats=[];trajectories=[]
-    node.create_subscription(OffboardControlMode,'/fmu/in/offboard_control_mode',heartbeats.append,10)
-    node.create_subscription(TrajectorySetpoint,'/fmu/in/trajectory_setpoint',trajectories.append,10)
-    command=node.create_publisher(Vector3,'/sim/interface_test/command',10)
-    synthetic=node.create_publisher(ManualControlSetpoint,'/fmu/out/manual_control_setpoint',10)
-    log_path=tmp_path/'launch.log'
-    with log_path.open('w') as log:
-        process=subprocess.Popen(['ros2','launch','bearing_only_guidance_sim','sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
-            'world:=default','enable_guidance:=true','guidance_interface_test:=true',
-            'enable_qgc:=false','enable_bridge:=false','enable_gui:=false','enable_camera:=false'],
-            stdout=log,stderr=log,start_new_session=True)
-        try:
-            deadline=time.monotonic()+180
-            while time.monotonic()<deadline:
-                executor.spin_once(timeout_sec=.1)
-                assert process.poll() is None,log_path.read_text()
-                if '[READY]' in log_path.read_text() and node.count_subscribers('/sim/interface_test/command'): break
-            assert '[READY]' in log_path.read_text(),log_path.read_text()
-            # Before an operator command the tool sends no heartbeat or trajectory.
-            assert not heartbeats and not trajectories
-            command.publish(Vector3())
-            msg=ManualControlSetpoint();msg.valid=True;msg.data_source=ManualControlSetpoint.SOURCE_MAVLINK_0
-            synthetic.publish(msg)
-            deadline=time.monotonic()+15
-            audits=[]
-            while time.monotonic()<deadline:
-                executor.spin_once(timeout_sec=.1)
-                assert process.poll() is None,log_path.read_text()
-                audits=list((tmp_path/'ros').rglob('px4_parameters.after_joystick.json'))
-                if audits and len(heartbeats)>20: break
-            assert heartbeats and all(h.acceleration and not h.position and not h.velocity for h in heartbeats)
-            assert not trajectories
-            assert len(audits)==1
-            audit=json.loads(audits[0].read_text())
-            assert audit['actual']['MC_AIRMODE']==2 and audit['actual']['MAN_ARM_GESTURE']==0
-            assert audit['actual']['THR_MDL_FAC']==1 and audit['actual']['SIM_GZ_EC_MIN1']==0
-            assert not node.count_publishers('/sim/guidance/constraints')
-            assert list((tmp_path/'ros').rglob('interface-test.jsonl'))
-            (tmp_path/'interface-acceptance.json').write_text(json.dumps(dict(
-                synthetic_joystick_monitor_trigger=True,hardware_joystick_test=False,
-                heartbeats=len(heartbeats),trajectories=len(trajectories),audit=audit),indent=2))
-        finally:
-            process.send_signal(signal.SIGINT)
-            try: process.wait(timeout=25)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid,signal.SIGKILL);process.wait(timeout=5)
-            executor.shutdown();node.destroy_node();rclpy.shutdown(context=context)
 
 
 @pytest.mark.parametrize('required', [True, False])
@@ -462,7 +390,7 @@ def test_los_estimator_exit_policy(tmp_path, monkeypatch, required):
         process = subprocess.Popen(['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py', f'data_dir:={tmp_path / "ros"}',
             'world:=default', 'target:=target_point', 'enable_gui:=false', 'enable_qgc:=false',
             'enable_bridge:=false', 'enable_camera:=false', 'enable_guidance:=true',
-            'enable_los_estimator:=true', 'guidance_method:=pn', 'guidance_config:='+str(config_path)],
+            'enable_los_estimator:=true', 'guidance_config:='+str(config_path)],
             stdout=log, stderr=log, start_new_session=True)
         try:
             deadline = time.monotonic()+100

@@ -251,10 +251,3 @@ def test_invalid_receipt_cannot_be_silently_skipped(tmp_path, kind, receipt):
     result = evaluate_landing(write(tmp_path, rows), 12*S, 5*S)
     assert not result['acceptance_passed']
     assert result['detail'] == f'invalid_{kind}_receipt'
-
-
-def test_guidance_mapping_remains_coupled():
-    import yaml
-    package = Path(__file__).resolve().parents[1]
-    limits = yaml.safe_load((package/'config/guidance.yaml').read_text())
-    assert limits['acceleration_decoupled'] is False

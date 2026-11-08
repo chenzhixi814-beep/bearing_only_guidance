@@ -7,6 +7,7 @@ import os
 import socket
 import time
 import signal
+from pathlib import Path
 import rclpy
 from rclpy.signals import SignalHandlerOptions
 from rclpy.executors import ExternalShutdownException
@@ -138,6 +139,7 @@ def main():
     clock_ns = None
     plotting_received = set()
     ready = False
+    parameters_verified = False
     epoch = None
     reset_reason = None
     truth_progress = TimeProgress()
@@ -263,14 +265,19 @@ def main():
             clocks = node.count_publishers('/clock')
             if clocks > 1:
                 raise RuntimeError(f'{clocks} /clock publishers; exactly one is allowed')
+            if not parameters_verified:
+                from vehicle_parameters import verify_startup
+                parameters_verified = verify_startup(args.log_dir)
             missing = [topic for topic in OUTPUT_TYPES if topic not in plotting_received]
+            if not parameters_verified:
+                missing.append('verified startup vehicle parameters')
             stats_timeout = max(args.imu_timeout, 2.0)
             stats_fresh = (world_stats_received is not None
                            and now - world_stats_received <= stats_timeout)
             if not stats_fresh: missing.append('fresh Gazebo world statistics')
             imu_ready = imu_progress_received is not None
             if not imu_ready: missing.append('PX4 IMU')
-            if sample is None: missing.append('valid X500 + ' + args.target + ' truth / world system')
+            if sample is None: missing.append('valid vehicle + ' + args.target + ' truth / world system')
             if clock_ns is None or clocks != 1: missing.append('Gazebo ROS clock')
             if not bridge_ok: missing.append('Foxglove WebSocket handshake')
             if args.enable_camera and not camera_matched:

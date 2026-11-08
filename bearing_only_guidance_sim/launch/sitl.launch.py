@@ -36,11 +36,12 @@ from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle, write_status
 from tracked_process import TrackedExecuteProcess
 from camera_up import prepare_camera, load_camera_config, resolve_camera_geometry, CameraModel
-from static_constraints import load_limits
-from thrust_calibration import calibrate_x500
+from guidance_core import load_limits
 from vehicle_performance import load_performance, prepare_performance
 from guidance_math import camera_optical_quaternion
-from vehicle_identity import MODEL_NAME, ENTITY_NAME, UPSTREAM_ENTITY_NAME, export_custom_model
+from vehicle_identity import MODEL_NAME, ENTITY_NAME, AIRFRAME_ID
+from vehicle_parameters import load_parameters, snapshot_vehicle, sha256
+from install_custom_airframe import check_built, NAME as AIRFRAME_NAME
 
 
 # SDL's default gamepad mapping treats the TX16S throttle (a2) as a trigger.
@@ -123,41 +124,30 @@ def _start_session(context):
     enable_gui = enabled('enable_gui')
     enable_camera = enabled('enable_camera')
     enable_guidance = enabled('enable_guidance')
-    interface_test = enabled('guidance_interface_test')
     enable_seeker = enabled('enable_seeker')
-    legacy = {'guidance_speed': 'methods.<method>.speed / closing_speed',
-              'constraint_mode': 'enable_fov_constraints', 'pn_gain': 'methods.pn.gain',
-              'pn_forward_accel': 'accel_max', 'pn_accel_max': 'accel_max'}
-    for name, field in legacy.items():
-        if LaunchConfiguration(name).perform(context):
-            raise RuntimeError(f'{name} is retired; set {field} in guidance_config YAML')
+    for name in ('guidance_method', 'guidance_speed', 'guidance_interface_test',
+                 'constraint_mode', 'pn_gain', 'pn_forward_accel', 'pn_accel_max'):
+        if name in context.launch_configurations:
+            raise RuntimeError(f'{name} is retired; use guidance_config YAML (PN attitude only)')
+    if 'parameter_baseline' in context.launch_configurations:
+        raise ValueError('parameter_baseline 已移除；请使用 vehicle_performance_config 指定完整机型配置')
     performance_path = LaunchConfiguration('vehicle_performance_config').perform(context)
     # ros2 launch rejects a bare name:=; accept a literal quoted empty value.
     if performance_path in ("''", '""'):
         performance_path = ''
         context.launch_configurations['vehicle_performance_config'] = ''
-    performance = load_performance(performance_path) if performance_path else None
-    limits = load_limits(LaunchConfiguration('guidance_config').perform(context), vehicle=performance or False)
-    if limits['acceleration_decoupled']:
-        raise RuntimeError('Offboard guidance requires acceleration_decoupled=false; non-Offboard mapping is managed automatically')
-    guidance_method = LaunchConfiguration('guidance_method').perform(context) or limits['default_method']
-    if guidance_method in ('pursuit_los', 'pursuit_truth'):
-        raise RuntimeError('pursuit_los/pursuit_truth removed; use guidance_method:=pursuit and methods.pursuit.truth')
-    if guidance_method == 'velocity_los':
-        raise RuntimeError('velocity_los 已移除，pursuit 使用加速度接口及对应 PX4 标定路径。')
-    if guidance_method not in limits['methods']:
-        raise RuntimeError('unknown guidance_method')
-    limits['default_method'] = guidance_method
-    acceleration_experiment = enable_guidance or performance is not None
-    los_required = enable_guidance and (guidance_method in ('pn', 'pursuit') and not limits['methods'][guidance_method]['truth'])
+    if not performance_path:
+        raise ValueError('vehicle_performance_config cannot be empty; use native make px4_sitl gz_x500 for X500')
+    performance = load_performance(performance_path)
+    check_built(px4_dir, package_share / 'environment/px4/airframes' / AIRFRAME_NAME)
+    limits = load_limits(LaunchConfiguration('guidance_config').perform(context), vehicle=performance)
+    los_required = enable_guidance and not limits['methods']['pn']['truth']
     enable_los_estimator = enabled('enable_los_estimator') or los_required
     enable_seeker = enable_seeker or enable_los_estimator
     los_config = LaunchConfiguration('los_estimator_config').perform(context)
     from los_estimator_core import load_config as load_los_config
     if enable_los_estimator:
         estimator_config = load_los_config(los_config)
-    if interface_test and not acceleration_experiment:
-        raise RuntimeError('guidance_interface_test requires enable_guidance and an acceleration method')
     world_timeout = LaunchConfiguration('world_timeout').perform(context)
     init_timeout = LaunchConfiguration('init_timeout').perform(context)
     imu_timeout = LaunchConfiguration('imu_timeout').perform(context)
@@ -207,8 +197,17 @@ def _start_session(context):
     status_path = run_dir / 'session-status.json'
     write_status(status_path, lifecycle.status())
 
+    overlay = run_dir / 'models'
+    calibration = prepare_performance(px4_dir, overlay, performance,
+        Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib/libguidance_quadratic_drag.so')
+    final_base = overlay / MODEL_NAME / 'model.sdf'
+    limits['hover_thrust'] = calibration['hover_thrust']
+    limits['thrust_calibration'] = calibration
+    if not limits['thrust_min'] < limits['hover_thrust'] < limits['thrust_max']:
+        raise RuntimeError('calibrated hover thrust is outside configured thrust bounds')
+    vehicle_model, vehicle_entity = MODEL_NAME, ENTITY_NAME
     camera_processes = []
-    camera_env = {}
+    camera_env = {'GZ_SIM_RESOURCE_PATH': os.pathsep.join([str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])}
     camera_dds_env = {}
     if enable_camera:
         bridge_exe = Path(get_package_prefix('ros_gz_bridge')) / 'lib/ros_gz_bridge/parameter_bridge'
@@ -216,7 +215,7 @@ def _start_session(context):
         for executable in (bridge_exe, tf_exe):
             if not executable.is_file():
                 raise RuntimeError(f'Camera dependency missing: {executable}')
-        overlay, bridge_config, camera_config = prepare_camera(px4_dir, run_dir, camera_config)
+        overlay, bridge_config, camera_config = prepare_camera(final_base, run_dir, camera_config)
         camera_env = {'GZ_SIM_RESOURCE_PATH': os.pathsep.join([
             str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])}
         # Fast DDS defaults to a ~512 KiB SHM segment, smaller than one RGB frame.
@@ -252,36 +251,6 @@ def _start_session(context):
         px4_dir, qgc_appimage, runtime=runtime,
         package_share=package_share, prefix=get_package_prefix('bearing_only_guidance_sim')),
         indent=2))
-    if acceleration_experiment:
-        if enable_camera:
-            (overlay / 'x500').symlink_to(px4_dir / 'Tools/simulation/gz/models/x500', target_is_directory=True)
-        else:
-            overlay = run_dir / 'calibrated_models'
-            overlay.mkdir()
-            for name in ('x500', 'x500_base'):
-                (overlay / name).symlink_to(px4_dir / 'Tools/simulation/gz/models' / name, target_is_directory=True)
-            camera_env['GZ_SIM_RESOURCE_PATH'] = os.pathsep.join([
-                str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])
-        base = overlay / 'x500_base/model.sdf'
-        if performance:
-            calibration = prepare_performance(px4_dir, overlay, performance,
-                Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib/libguidance_quadratic_drag.so')
-        else:
-            calibration = calibrate_x500(px4_dir, base)
-        limits['hover_thrust'] = calibration['hover_thrust']
-        limits['thrust_calibration'] = calibration
-        if not limits['thrust_min'] < limits['hover_thrust'] < limits['thrust_max']:
-            raise RuntimeError('calibrated hover thrust is outside configured thrust bounds')
-    vehicle_model = MODEL_NAME if performance else 'x500'
-    vehicle_entity = ENTITY_NAME if performance else UPSTREAM_ENTITY_NAME
-    if performance:
-        export_custom_model(px4_dir, overlay)
-    final_base = (overlay / 'x500_base/model.sdf' if enable_camera or acceleration_experiment
-                  else px4_dir / 'Tools/simulation/gz/models/x500_base/model.sdf')
-    if enable_guidance and limits['acceleration_tracking']['enabled']:
-        from acceleration_tracking import verify_sensor_origin
-        (run_dir / 'acceleration_tracking_origin.json').write_text(
-            json.dumps(verify_sensor_origin(final_base), indent=2))
     camera_config = resolve_camera_geometry(camera_config, final_base)
     Path(camera_path).write_text(yaml.safe_dump(camera_config))
     (run_dir / 'camera.resolved.json').write_text(json.dumps(camera_config, indent=2))
@@ -290,6 +259,9 @@ def _start_session(context):
     Path(guidance_path).write_text(yaml.safe_dump(limits))
     print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
+        'PX4_PARAM_SYS_AUTOSTART': str(AIRFRAME_ID),
+        'PX4_PARAM_MAV_SYS_ID': '1',
+        'PX4_PARAM_MAV_COMP_ID': '1',
         'PX4_PARAM_UXRCE_DDS_SYNCT': '0',
         # Gazebo GPS is sampled at publish time. Without this, PX4 back-dates
         # timestamp_sample by SENS_GPS0_DELAY (default 110 ms), which biases
@@ -312,45 +284,47 @@ def _start_session(context):
         px4_parameter_overrides.update({
             'PX4_PARAM_FD_FAIL_R': str(performance['failure_angle_deg']),
             'PX4_PARAM_FD_FAIL_P': str(performance['failure_angle_deg'])})
-    if limits['command_mode'] == 'attitude':
-        px4_parameter_overrides.update(PX4_PARAM_FD_FAIL_R='0', PX4_PARAM_FD_FAIL_P='0')
-    (run_dir / 'command_mode.resolved.json').write_text(json.dumps(dict(
-        command_mode=limits['command_mode'],
+    px4_parameter_overrides.update(PX4_PARAM_FD_FAIL_R='0', PX4_PARAM_FD_FAIL_P='0')
+    (run_dir / 'guidance_interface.resolved.json').write_text(json.dumps(dict(
+        interface='attitude', attitude_mode=limits['attitude_guidance']['mode'],
+        blend_weight=limits['attitude_guidance']['blend_weight'],
+        blend_weight_effective={'pn':0., 'center':1., 'blend':limits['attitude_guidance']['blend_weight']}[limits['attitude_guidance']['mode']],
         configured_failure_angle_deg=performance['failure_angle_deg'] if performance else None,
         effective_fd_request={k: v for k, v in px4_parameter_overrides.items() if 'FD_FAIL_' in k}), indent=2))
     if performance and calibration.get('allocation_parameters'):
         px4_parameter_overrides.update({'PX4_PARAM_'+name: str(value)
             for name, value in calibration['allocation_parameters'].items()})
-    if performance and 'rate_gain_initial' in performance:
-        for axis in ('ROLL', 'PITCH', 'YAW'):
-            px4_parameter_overrides[f'PX4_PARAM_MC_{axis}RATE_K'] = str(performance['rate_gain_initial'])
-    if acceleration_experiment:
-        px4_parameter_overrides.update({'PX4_PARAM_THR_MDL_FAC': '1'})
-        for i in range(1, 5):
-            px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MIN{i}'] = '0'
-            px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MAX{i}'] = str(calibration['max_rot_velocity'])
-        px4_parameter_overrides.update({
-            'PX4_PARAM_MPC_ACC_DECOUPLE': '1',
-            'PX4_PARAM_MPC_THR_HOVER': str(limits['hover_thrust']),
-            'PX4_PARAM_MPC_THR_MIN': str(limits['thrust_min']),
-            'PX4_PARAM_MPC_THR_MAX': str(limits['thrust_max']),
-            'PX4_PARAM_MPC_TILTMAX_AIR': str(limits['tilt_max_deg']),
-        })
+    px4_parameter_overrides.update({'PX4_PARAM_THR_MDL_FAC': '1'})
+    for i in range(1, 5):
+        px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MIN{i}'] = '0'
+        px4_parameter_overrides[f'PX4_PARAM_SIM_GZ_EC_MAX{i}'] = str(calibration['max_rot_velocity'])
+    px4_parameter_overrides.update({
+        'PX4_PARAM_MPC_ACC_DECOUPLE': '1',
+        'PX4_PARAM_MPC_THR_HOVER': str(limits['hover_thrust']),
+        'PX4_PARAM_MPC_THR_MIN': str(limits['thrust_min']),
+        'PX4_PARAM_MPC_THR_MAX': str(limits['thrust_max']),
+        'PX4_PARAM_MPC_TILTMAX_AIR': str(limits['tilt_max_deg']),
+    })
+    parameters = load_parameters(performance,
+        forced={key.removeprefix('PX4_PARAM_') for key in px4_parameter_overrides})
+    snapshot_vehicle(performance_path, run_dir)
+    import subprocess
+    record = dict(path=str(Path(performance_path).resolve()), config_sha256=sha256(performance_path),
+        vehicle=MODEL_NAME, airframe_id=AIRFRAME_ID, parameters=parameters, vehicle_id=1, component_id=1,
+        px4_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=px4_dir, text=True).strip())
+    (run_dir / 'vehicle_parameters.resolved.json').write_text(json.dumps(record, indent=2))
+    px4_parameter_overrides.update({'PX4_PARAM_'+name: str(value) for name,value in parameters.items()})
     (run_dir / 'launch.resolved.json').write_text(json.dumps({
         name: LaunchConfiguration(name).perform(context) for name in (
             'record_data', 'data_dir', 'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
-            'enable_los_estimator', 'los_estimator_config', 'enable_guidance', 'guidance_interface_test', 'vehicle_performance_config', 'guidance_config', 'guidance_speed', 'guidance_method', 'constraint_mode',
-            'pn_gain', 'pn_forward_accel', 'pn_accel_max', 'enable_camera')
+            'enable_los_estimator', 'los_estimator_config', 'enable_guidance', 'vehicle_performance_config', 'guidance_config',
+            'enable_camera')
         } | px4_parameter_overrides, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
     parameter_dir.mkdir(exist_ok=True)
-    for pattern in ('build/px4_sitl_default/rootfs/parameters*',
-                    'ROMFS/px4fmu_common/init.d-posix/airframes/4001*'):
-        for path in px4_dir.glob(pattern):
-            if path.is_file():
-                shutil.copy2(path, parameter_dir / path.name)
+    shutil.copy2(package_share / 'environment/px4/airframes' / AIRFRAME_NAME, parameter_dir / AIRFRAME_NAME)
 
     qgc_env = {'SDL_GAMECONTROLLERCONFIG': LaunchConfiguration('joystick_mapping').perform(context)}
     if qgc_display_backend == 'wayland' or (
@@ -390,37 +364,30 @@ def _start_session(context):
     )
     px4_command = [sys.executable, str(package_share / 'scripts/px4_terminal.py')]
     px4_cwd = px4_dir
-    if acceleration_experiment:
-        # No MPC_USE_HTE switch in this revision. Stop HTE after rcS, before
-        # the interactive shell is available; preserve upstream source scripts.
-        startup = run_dir / 'px4_guidance_startup.sh'
-        requested = {key.removeprefix('PX4_PARAM_'): value for key, value in px4_parameter_overrides.items()}
-        (run_dir / 'px4_parameters.requested.json').write_text(json.dumps(requested, indent=2))
-        # Read live values; metadata bounds cannot establish runtime clipping.
-        actual_path = shlex.quote(str(run_dir / 'px4_parameters.actual.tsv'))
-        hte_path = shlex.quote(str(run_dir / 'px4_hte.actual.txt'))
-        checks = [f'printf "{name}\\t" >> {actual_path}\nparam show -q {name} >> {actual_path}'
-                  for name in requested]
-        startup.write_text('. etc/init.d-posix/rcS\nmc_hover_thrust_estimator stop\n'
-                           + f': > {actual_path}\n' + '\n'.join(checks)
-                           + f'\nmc_hover_thrust_estimator status > {hte_path} 2>&1\n'
-                           + f'cat {actual_path} {hte_path}\n')
-        px4_build = px4_dir / 'build/px4_sitl_default'
-        px4_cwd = run_dir / 'px4_rootfs'
-        px4_cwd.mkdir()
-        # Keep calibrations, but contain experiment parameter writes in this session.
-        for path in parameter_dir.glob('parameters*'):
-            shutil.copy2(path, px4_cwd / path.name)
-        if performance:
-            # PX4 spawns the selected model via an absolute PX4_GZ_MODELS URI.
-            # Override only after sourcing its generated environment script.
-            (px4_cwd / 'gz_env.sh').write_text(
-                '. ' + shlex.quote(str(px4_build / 'rootfs/gz_env.sh')) + '\n'
-                + 'export PX4_GZ_MODELS=' + shlex.quote(str(overlay)) + '\n')
-        else:
-            (px4_cwd / 'gz_env.sh').symlink_to(px4_build / 'rootfs/gz_env.sh')
-        px4_command += [str(px4_build / 'bin/px4'), '-w', str(px4_cwd),
-                        '-s', str(startup), str(px4_build / 'etc')]
+    # No MPC_USE_HTE switch in this revision. Stop HTE after rcS, before
+    # the interactive shell is available; preserve upstream source scripts.
+    startup = run_dir / 'px4_guidance_startup.sh'
+    requested = {key.removeprefix('PX4_PARAM_'): value for key, value in px4_parameter_overrides.items()}
+    (run_dir / 'px4_parameters.requested.json').write_text(json.dumps(requested, indent=2))
+    # Read live values; metadata bounds cannot establish runtime clipping.
+    actual_path = shlex.quote(str(run_dir / 'px4_parameters.actual.tsv'))
+    hte_path = shlex.quote(str(run_dir / 'px4_hte.actual.txt'))
+    checks = [f'printf "{name}\\t" >> {actual_path}\nparam show -q {name} >> {actual_path}'
+              for name in requested]
+    startup.write_text('. etc/init.d-posix/rcS\nmc_hover_thrust_estimator stop\n'
+                       + f': > {actual_path}\n' + '\n'.join(checks)
+                       + f'\nmc_hover_thrust_estimator status > {hte_path} 2>&1\n'
+                       + f'cat {actual_path} {hte_path}\n'
+                       + 'echo complete > ' + shlex.quote(str(run_dir / 'px4_parameters.initial.complete')) + '\n')
+    px4_build = px4_dir / 'build/px4_sitl_default'
+    px4_cwd = run_dir / 'px4_rootfs'
+    px4_cwd.mkdir()
+    # Fresh rootfs: rcS supplies SITL calibration IDs; never inherit shared BSON.
+    (px4_cwd / 'gz_env.sh').write_text(
+        '. ' + shlex.quote(str(px4_build / 'rootfs/gz_env.sh')) + '\n'
+        + 'export PX4_GZ_MODELS=' + shlex.quote(str(overlay)) + '\n')
+    px4_command += [str(px4_build / 'bin/px4'), '-w', str(px4_cwd),
+                    '-s', str(startup), str(px4_build / 'etc')]
     px4 = TrackedExecuteProcess(
         cmd=px4_command,
         cwd=str(px4_cwd),
@@ -428,7 +395,8 @@ def _start_session(context):
         status_path=status_path,
         additional_env={
             'PX4_SIM_MODEL': 'gz_' + vehicle_model,
-            'PX4_SYS_AUTOSTART': '4001',
+            'PX4_SYS_AUTOSTART': str(AIRFRAME_ID),
+            'PX4_GZ_MODELS': str(overlay),
             'GZ_IP': '127.0.0.1',
             # follow_camera.py owns the follow request. PX4's built-in request
             # would otherwise set a rigid (-2,-2,2) offset with unity gains.
@@ -570,25 +538,10 @@ def _start_session(context):
 
     guidance = TrackedExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/guidance_node.py'),
                                    '--target-config', target_config_path,
-                                   '--method', guidance_method,
                                    '--camera-config', camera_path, '--guidance-config', guidance_path,
-                                   *(['--require-mapping-ready'] if limits['command_mode'] == 'acceleration' else []),
                                    ], output='both',
                                    lifecycle=lifecycle, component_name='guidance_node',
                                    tracked=enable_guidance, status_path=status_path)
-
-    if interface_test:
-        guidance = TrackedExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/acceleration_interface_test.py'),
-                                      '--output', str(run_dir / 'interface-test.jsonl'), '--require-mapping-ready'], output='both',
-                                      lifecycle=lifecycle, component_name='guidance_node',
-                                      tracked=enable_guidance, status_path=status_path)
-
-    mapping_monitor = TrackedExecuteProcess(
-        cmd=[sys.executable, str(package_share / 'scripts/px4_mapping_monitor.py'),
-             '--px4-param', str(px4_dir / 'build/px4_sitl_default/bin/px4-param'),
-             '--log-dir', str(run_dir)], output='both',
-        lifecycle=lifecycle, component_name='PX4 mapping monitor',
-        tracked=acceleration_experiment, status_path=status_path)
 
     motors = TrackedExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/motor_monitor.py'), vehicle_entity], output='both',
@@ -606,7 +559,7 @@ def _start_session(context):
     all_components = [
         *camera_processes, agent, foxglove, px4, target, drone, world_system,
         truth, plotting, *camera_action, qgc, monitor, seeker, estimator,
-        guidance, mapping_monitor, motors,
+        guidance, motors,
         *([recorder] if recorder is not None else []),
     ]
     announce = {'MicroXRCEAgent', 'Foxglove Bridge', 'QGC'}
@@ -633,7 +586,7 @@ def _start_session(context):
                                           *([seeker] if enable_seeker else []),
                                           *([estimator] if enable_los_estimator else []),
                                           *([guidance] if enable_guidance else []),
-                                          *([mapping_monitor] if acceleration_experiment else []), *camera_action]),
+                                          *camera_action]),
     ]
 
 
@@ -663,20 +616,12 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_seeker', default_value='true'),
         DeclareLaunchArgument('enable_los_estimator', default_value='true'),
         DeclareLaunchArgument('los_estimator_config', default_value=str(get_package_share_directory('bearing_only_guidance_sim') + '/config/los_estimator.yaml')),
-        DeclareLaunchArgument('guidance_interface_test', default_value='false',
-                              description='Replace guidance with operator-triggered acceleration steps'),
         DeclareLaunchArgument('enable_guidance', default_value='true',
-                              description='Start guidance and finite-FOV seeker; select interface with guidance_method'),
+                              description='Start PN attitude guidance and finite-FOV seeker'),
         DeclareLaunchArgument('vehicle_performance_config',
                               default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim')) / 'config/custom_drone.yaml'),
-                              description='Vehicle performance YAML; empty restores the original X500 baseline'),
+                              description='Required custom_drone physical configuration'),
         DeclareLaunchArgument('guidance_config', default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim')) / 'config/guidance.yaml')),
-        DeclareLaunchArgument('guidance_speed', default_value=''),
-        DeclareLaunchArgument('guidance_method', default_value=''),
-        DeclareLaunchArgument('constraint_mode', default_value=''),
-        DeclareLaunchArgument('pn_gain', default_value=''),
-        DeclareLaunchArgument('pn_forward_accel', default_value=''),
-        DeclareLaunchArgument('pn_accel_max', default_value=''),
         DeclareLaunchArgument('world_timeout', default_value='600'),
         DeclareLaunchArgument('init_timeout', default_value='30'),
         DeclareLaunchArgument('imu_timeout', default_value='2',

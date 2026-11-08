@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Explicit isolated SITL trial: arms, takes off, gates takeover, enters Offboard, lands.
+"""PN trial: arms, takes off, enters Offboard from the current state, then lands.
 
 Run only with no other PX4 session. Uses ROS domain 183 and a dedicated GZ partition.
 --target-point keeps the historical static-point smoke path; --target-drone supports
-straight/sine motion with a release gate and frozen takeover tolerances.
---loss-recovery moves the simulated target_point outside the FOV and back.
+straight/sine motion with an optional release gate. Initial state is recorded, not constrained.
 """
 import argparse
 import hashlib
@@ -20,7 +19,6 @@ from pathlib import Path
 import rclpy
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from analyze_tuning_campaign import load_manifest, verify_campaign, safe_analyze
 from first_approach import FirstApproach
 from rclpy.qos import qos_profile_sensor_data
 from bearing_only_guidance_msgs.msg import LosEstimate, GuidanceStatus, TruthSnapshot
@@ -39,10 +37,6 @@ def git_commit(base):
                                        text=True, stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):
         return None
-
-
-def wrap(angle):
-    return math.atan2(math.sin(angle), math.cos(angle))
 
 
 def target_config(base, args):
@@ -85,10 +79,7 @@ def resolved_config(out, requested):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('method', choices=['pursuit', 'pn'])
     parser.add_argument('output', type=Path)
-    parser.add_argument('--loss-recovery', action='store_true')
-    parser.add_argument('--tracking', choices=['on', 'off'])
     parser.add_argument('--guidance-config', type=Path)
     parser.add_argument('--flight-seconds', type=float, default=5.)
     parser.add_argument('--stop-at-first-approach', action='store_true',
@@ -108,20 +99,11 @@ def main():
     parser.add_argument('--release-gate', action='store_true',
                         help='hold target_drone at phase 0 until after Offboard takeover')
     parser.add_argument('--takeoff-altitude-m', type=float, default=10.)
-    parser.add_argument('--takeover-hold-seconds', type=float, default=1.)
-    parser.add_argument('--takeover-timeout', type=float, default=30.)
-    parser.add_argument('--takeover-max-position-error', type=float, default=.5)
-    parser.add_argument('--takeover-max-speed', type=float, default=.5)
-    parser.add_argument('--takeover-max-heading-deg', type=float, default=5.)
-    parser.add_argument('--takeover-heading-deg', type=float, default=0.)
-    parser.add_argument('--command-heading', action='store_true')
-    parser.add_argument('--takeover-max-target-phase-m', type=float, default=1.)
     parser.add_argument('--camera-config', type=Path)
     parser.add_argument('--vehicle-config', type=Path)
     parser.add_argument('--scenario-id')
     parser.add_argument('--trial-id')
     parser.add_argument('--config-tag')
-    parser.add_argument('--campaign-manifest', type=Path)
     parser.add_argument('--parameter-delta')
     parser.add_argument('--comparison-id')
     parser.add_argument('--repeat', type=int)
@@ -131,30 +113,21 @@ def main():
     if not math.isfinite(args.landing_timeout) or args.landing_timeout <= 0:
         parser.error('--landing-timeout must be positive and finite')
     args.target_point = tuple(args.target_point)
-    if args.loss_recovery and args.target != 'target_point':
-        parser.error('--loss-recovery is supported only for target_point')
     if args.release_gate and args.target != 'target_drone':
         parser.error('--release-gate requires --target target_drone')
-    if args.campaign_manifest and args.target == 'target_drone' and not args.release_gate:
-        parser.error('campaign moving targets require --release-gate')
-    if args.campaign_manifest:
-        manifest = load_manifest(args.campaign_manifest)
-        errors = verify_campaign(manifest, args.campaign_manifest.parent)
-        if errors:
-            parser.error('; '.join(errors))
-        scenario = manifest['scenarios'].get(args.scenario_id)
-        if not scenario or args.method != manifest.get('method'):
-            parser.error('scenario or method mismatch')
-        if args.target != scenario['target'] or args.flight_seconds != scenario['seconds']:
-            parser.error('target or duration mismatch')
-        if args.target == 'target_drone':
-            actual = dict(start_distance=args.target_start_distance, route_offset=args.target_route_offset,
-                          amplitude=args.target_amplitude, wavelength=args.target_wavelength)
-            if actual != scenario['geometry'] or args.target_path != scenario['motion'] or args.target_speed != scenario['speed']:
-                parser.error('target geometry/motion mismatch')
-        if not args.comparison_id or not args.repeat or args.side is None:
-            parser.error('campaign requires comparison-id, positive repeat, and side')
-    method = args.method
+    # Single-instance runner: never compete with an existing user simulation.
+    processes = subprocess.check_output(['ps', '-eo', 'comm='], text=True).splitlines()
+    if any(name.strip() in ('px4', 'MicroXRCEAgent', 'gzserver') for name in processes):
+        parser.error('existing simulation process; flight validation deferred')
+    import socket
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.bind(('0.0.0.0', 8888))
+    except OSError:
+        parser.error('UDP 8888 is occupied; flight validation deferred')
+    finally:
+        probe.close()
+    method = 'pn'
     out = args.output.resolve(); out.mkdir(parents=True, exist_ok=False)
     os.environ['ROS_DOMAIN_ID'] = '183'; os.environ['GZ_PARTITION'] = 'los_probe_'+method
     os.environ['ROS_LOG_DIR'] = str(out/'ros')
@@ -164,17 +137,12 @@ def main():
     (out/'targets.requested.yaml').write_text(yaml.safe_dump(config))
     limits = yaml.safe_load((args.guidance_config or base/'config/guidance.yaml').read_text())
     uses_truth = limits['methods'][method]['truth']
-    if args.loss_recovery and limits.get('command_mode', 'acceleration') == 'acceleration':
-        limits['enable_fov_constraints'] = True
-    if args.tracking is not None:
-        limits['acceleration_tracking']['enabled'] = args.tracking == 'on'
     camera_source = args.camera_config or base/'config/camera_up.yaml'
     (out/'camera.yaml').write_bytes(camera_source.read_bytes())
     (out/'vehicle.yaml').write_bytes((args.vehicle_config or base/'config/custom_drone.yaml').read_bytes())
     args.camera_config = out/'camera.yaml'
     (out/'guidance.yaml').write_text(yaml.safe_dump(limits))
     requested_sha = sha256(out/'guidance.yaml')
-    campaign_sha = sha256(args.campaign_manifest) if args.campaign_manifest else None
     rclpy.init()
     node = rclpy.create_node('los_flight_probe', parameter_overrides=[
         rclpy.parameter.Parameter('use_sim_time', value=True)])
@@ -214,7 +182,8 @@ def main():
             target_velocity_ned=[getattr(target.twist.linear, a) for a in 'xyz'])
         truth_samples.append(row)
         start_ns = takeover.get('takeover_ns')
-        if args.stop_at_first_approach and start_ns is not None and row['stamp_ns'] >= start_ns:
+        if (start_ns is not None and row['stamp_ns'] >= start_ns
+                and samples['mode'] and samples['mode'][-1].flag_control_offboard_enabled):
             first_approach.update(row['stamp_ns'], row['relative_position'],
                                   row['relative_velocity'], (row['run_id'], row['epoch']))
         target_samples.append(dict(stamp_ns=row['stamp_ns'], target=name,
@@ -224,7 +193,6 @@ def main():
         if msg.state == 'tracking' and msg.setpoint_published and not any(
                 row['state'] == 'tracking' and row['setpoint_published'] for row in status_samples):
             first_tracking_state.update(own=own_state(), target=target_state(),
-                                        own_ok=own_ok(), target_ok=target_ok(),
                                         observed_sim_ns=node.get_clock().now().nanoseconds)
         status_samples.append(dict(stamp_ns=stamp_ns(msg), state=msg.state, reason=msg.reason,
             ready=msg.ready, offboard_active=msg.offboard_active,
@@ -285,50 +253,11 @@ def main():
         return dict(position_ned=row['position_ned'], velocity_ned=row['velocity_ned'],
                     speed=math.hypot(*row['velocity_ned']), stamp_ns=row['stamp_ns'])
 
-    def own_ok():
-        state = own_state()
-        if state is None or not (0 <= node.get_clock().now().nanoseconds-state['stamp_ns'] <= 500_000_000) or not all(math.isfinite(v) for v in
-                                    (*state['position_ned'], state['speed'], state['heading'])):
-            return False
-        return (abs(state['position_ned'][0]) <= args.takeover_max_position_error and
-                abs(state['position_ned'][1]) <= args.takeover_max_position_error and
-                abs(state['position_ned'][2]+args.takeoff_altitude_m) <= args.takeover_max_position_error and
-                state['speed'] <= args.takeover_max_speed and
-                abs(wrap(state['heading']-math.radians(args.takeover_heading_deg))) <=
-                math.radians(args.takeover_max_heading_deg))
-
-    def target_ok():
-        if args.target != 'target_drone':
-            return True
-        state = target_state()
-        if state is None or not (0 <= node.get_clock().now().nanoseconds-state['stamp_ns'] <= 500_000_000):
-            return False
-        position = config['targets']['target_drone']['position']
-        start = (position['y'], position['x'], -position['z'])   # ENU (200,0,50) in NED
-        return (abs(state['position_ned'][0]-start[0]) <= args.takeover_max_target_phase_m and
-                abs(state['position_ned'][1]-start[1]) <= args.takeover_max_target_phase_m and
-                abs(state['position_ned'][2]-start[2]) <= .1 and
-                (state['speed'] <= .01 if args.release_gate else
-                 abs(state['speed']-args.target_speed) <= .02*args.target_speed))
-
-    def stable(pred, seconds):
-        end = time.monotonic()+args.takeover_timeout
-        since = None
-        while time.monotonic() < end:
-            if pred():
-                since = since or time.monotonic()
-                if time.monotonic()-since >= seconds:
-                    return True
-            else:
-                since = None
-            spin(.05)
-        return False
-
     logpath = out/'launch.log'; log = logpath.open('w')
     launch = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
-              'world:=default', 'enable_gui:=false', 'enable_qgc:=false',
+              'world:=default', 'enable_gui:=false', 'enable_qgc:=false', 'data_dir:='+str(out/'ros'),
               'enable_bridge:=false', 'enable_camera:=false', 'enable_guidance:=true',
-              'guidance_method:='+method, 'target_config:='+str(out/'targets.yaml'),
+              'target_config:='+str(out/'targets.yaml'),
               'vehicle_performance_config:='+str((args.vehicle_config or base/'config/custom_drone.yaml').resolve()),
               'guidance_config:='+str(out/'guidance.yaml'), 'target:='+args.target]
     if args.target == 'target_drone':
@@ -340,18 +269,18 @@ def main():
     if args.camera_config is not None:
         launch.append('camera_config:='+str(args.camera_config))
     proc = subprocess.Popen(launch, stdout=log, stderr=log, start_new_session=True)
-    report = dict(method=method, closed_loop=False, tracking_override=args.tracking,
+    report = dict(method=method, closed_loop=False,
                   flight_seconds=args.flight_seconds, target=args.target,
                   scenario_id=args.scenario_id, trial_id=args.trial_id,
-                  config_tag=args.config_tag, campaign_sha=campaign_sha,
+                  config_tag=args.config_tag,
                   requested_config_sha=requested_sha, parameter_delta=args.parameter_delta,
                   release_gate=args.release_gate, commit=git_commit(base))
     takeover = dict(scenario_id=args.scenario_id, trial_id=args.trial_id,
-                    campaign_sha=campaign_sha, requested_config_sha=requested_sha,
+                    requested_config_sha=requested_sha,
                     release_gate=args.release_gate, valid=False)
     try:
         assert wait(lambda: samples['status'] and samples['status'][-1].ready and
-                    (uses_truth or (samples['estimate'] and (method == 'pursuit' or samples['estimate'][-1].rate_valid))),
+                    (uses_truth or (samples['estimate'] and samples['estimate'][-1].rate_valid)),
                     100), 'no ready estimator'
         print('READY', method, flush=True)
         report.update(ready=True, valid_estimates=sum(m.rate_valid for m in samples['estimate']))
@@ -367,48 +296,25 @@ def main():
         assert wait(lambda: samples['local'] and
                     samples['local'][-1].z < -(args.takeoff_altitude_m-2), 20), 'takeoff failed'
         print('AIRBORNE', method, flush=True)
-        if args.command_heading:
-            command(179, param1=args.takeover_heading_deg, param2=30., param3=1., param4=0.)
-        if args.target == 'target_drone' and not args.release_gate:
-            assert stable(target_ok, 0), 'target phase gate failed (no release gate)'
-        assert stable(own_ok, args.takeover_hold_seconds), 'own takeover state gate failed'
-        takeover.update(own=own_state(), target=target_state(), own_stable_seconds=args.takeover_hold_seconds)
+        takeover.update(own=own_state(), target=target_state())
         command(176, param1=1, param2=6)
         assert wait(lambda: samples['status'] and samples['status'][-1].offboard_active and
                     samples['status'][-1].state == 'tracking', 8), 'tracking failed'
         # The target is still held here; record its phase before releasing it.
-        target_phase_ok = bool(first_tracking_state.get('target_ok') and first_tracking_state.get('own_ok'))
-        takeover['target_phase_ok'] = target_phase_ok
         takeover['own_at_takeover'] = first_tracking_state.get('own')
         takeover['target_at_takeover'] = first_tracking_state.get('target')
         takeover['state_observed_sim_ns'] = first_tracking_state.get('observed_sim_ns')
-        if not target_phase_ok:
-            raise RuntimeError('first tracking state out of tolerance')
         if args.release_gate:
             publish_release()
             # Command and observed motion timestamps are recorded separately.
         first = next((s for s in status_samples if s['state'] == 'tracking' and
                       s['setpoint_published']), None)
         takeover['takeover_ns'] = None if first is None else first['stamp_ns']
-        takeover['valid'] = first is not None and target_phase_ok
+        takeover['valid'] = first is not None
         if not takeover['valid']:
-            takeover['invalid_reason'] = 'takeover state or target phase out of tolerance'
+            takeover['invalid_reason'] = 'no published tracking sample observed'
             raise RuntimeError(takeover['invalid_reason'])
         (out/'takeover.json').write_text(json.dumps(takeover, indent=2)+'\n')
-        if args.loss_recovery:
-            def move(x):
-                result = subprocess.run(['gz', 'service', '-s', '/world/default/set_pose',
-                    '--reqtype', 'gz.msgs.Pose', '--reptype', 'gz.msgs.Boolean',
-                    '--timeout', '3000', '--req',
-                    f'name: "target_point", position: {{x: {x}, y: 0, z: 60}}'],
-                    capture_output=True, text=True, check=True)
-                assert 'true' in result.stdout, result.stdout
-            move(-60)
-            assert wait(lambda: samples['status'][-1].state == 'holding', 5), 'no hold on target loss'
-            spin(1)
-            move(60)
-            assert wait(lambda: samples['status'][-1].state == 'tracking', 8), 'no automatic recovery'
-            report['loss_recovery'] = True
         start = takeover['takeover_ns']; z0 = samples['local'][-1].z
         if args.stop_at_first_approach:
             assert wait(lambda: first_approach.crossing_ns is not None or
@@ -473,11 +379,17 @@ def main():
                 proc.wait(timeout=20)
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL); proc.wait()
+        diagnostics = [json.loads(m.data) for m in samples['constraints']]
+        report['first_approach'] = first_approach.result()
+        report['attitude_mode'] = limits.get('attitude_guidance', {}).get('mode', 'pn')
+        report['optical_error_rad'] = [d['optical_error_rad'] for d in diagnostics if d.get('state') == 'tracking' and d.get('optical_error_rad') is not None]
+        report['command_thrust'] = [d['executed']['thrust'] for d in diagnostics if (d.get('executed') or {}).get('interface') == 'attitude_tracking']
+        report['degenerate_samples'] = sum(bool(d.get('degenerate')) for d in diagnostics)
         report['launch_returncode'] = proc.returncode
         if proc.returncode:
             report['failure_kind'] = 'cleanup'
             report['failure_reason'] = 'launch did not exit cleanly'
-        if report.get('faults') or report.get('holding_samples', 0) and not args.loss_recovery:
+        if report.get('faults') or report.get('holding_samples', 0):
             report.setdefault('failure_kind', 'performance')
             report.setdefault('failure_reason', 'fault or holding after takeover')
         resolved_path, resolved_sha, matches = resolved_config(out, limits)
@@ -500,7 +412,7 @@ def main():
             comparison_id=args.comparison_id, repeat=args.repeat, side=args.side, attempt=args.attempt,
             method=method, release_gate=args.release_gate,
             target_config=config,
-            campaign_sha=campaign_sha, scenario_id=args.scenario_id, trial_id=args.trial_id,
+            scenario_id=args.scenario_id, trial_id=args.trial_id,
             config_tag=args.config_tag, parameter_delta=args.parameter_delta,
             requested_config_sha=requested_sha, resolved_config_sha=resolved_sha,
             resolved_matches_requested=matches, target=args.target,
@@ -519,23 +431,6 @@ def main():
         (out/'takeover.json').write_text(json.dumps(takeover, indent=2)+'\n')
         with (out/'constraints.jsonl').open('w') as f:
             for msg in samples['constraints']: f.write(msg.data+'\n')
-        if args.campaign_manifest and report.get('closed_loop'):
-            analysis = safe_analyze(out)
-            if analysis.get('error'):
-                report.setdefault('failure_kind', 'infrastructure')
-                report.setdefault('failure_reason', analysis['error'])
-            elif analysis.get('first_approach_seconds') is None:
-                report.setdefault('failure_kind', 'performance')
-                report.setdefault('failure_reason', 'no first approach within trial window')
-            elif analysis.get('miss_interpolated_m') is None:
-                report.setdefault('failure_kind', 'infrastructure')
-                report.setdefault('failure_reason', 'missing interpolated miss')
-            (out/'result.json').write_text(json.dumps(report, indent=2)+'\n')
-        node.destroy_node(); rclpy.shutdown(); log.close()
-    print(json.dumps(report), flush=True)
-    if (report.get('failure_kind') or not report['closed_loop'] or report.get('faults') or report['launch_returncode'] or
-            not takeover.get('valid', False)):
-        raise SystemExit(1)
 
 
 if __name__ == '__main__':

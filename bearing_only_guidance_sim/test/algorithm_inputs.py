@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from camera_up import CameraModel, load_camera_config
-from static_constraints import load_limits as read_limits
+from guidance_core import load_limits as read_limits
 from vehicle_performance import load_performance
 from guidance_node import Guidance
 
@@ -23,15 +23,20 @@ def fixed_limits(path=None, vehicle=None):
     return read_limits(CONFIG / 'guidance.yaml', vehicle=vehicle)
 
 
-def make_guidance(*args, **kwargs):
+def make_guidance(*, truth=None, **kwargs):
+    import copy
     kwargs.setdefault('limits', fixed_limits())
     kwargs.setdefault('camera', fixed_camera())
-    # Test scenarios retain descriptive truth/LOS names, but production has one method per algorithm.
-    import copy
-    method = kwargs.get('method')
-    if method in ('pn_truth', 'pn_los', 'pursuit_truth', 'pursuit_los'):
-        base = 'pn' if method.startswith('pn') else 'pursuit'
-        kwargs['method'] = base
+    if truth is not None:
         kwargs['limits'] = copy.deepcopy(kwargs['limits'])
-        kwargs['limits']['methods'][base]['truth'] = method.endswith('_truth')
-    return Guidance(*args, **kwargs)
+        kwargs['limits']['methods']['pn']['truth'] = truth
+    return Guidance(**kwargs)
+
+
+def wide_camera():
+    import math
+    config = fixed_camera().config
+    config.update(tilt_deg=45., width=640, height=480)
+    config['video_fov'] = config['seeker_fov'] = dict(horizontal_fov_deg=90.,
+        vertical_fov_deg=math.degrees(2*math.atan(.75)))
+    return CameraModel(config)

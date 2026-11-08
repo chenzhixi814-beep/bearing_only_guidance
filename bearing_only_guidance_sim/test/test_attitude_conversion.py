@@ -66,3 +66,55 @@ def test_invalid(a,h,previous,actual):
 def test_upper_clip():
     assert convert_acceleration((100,0,0),0,LIMITS).limited
     assert convert_acceleration((100,0,0),0,LIMITS).thrust == 1
+
+
+@pytest.mark.parametrize('tilt', [0, 15, 45])
+@pytest.mark.parametrize('weight', [0., .5, 1.])
+def test_pointing_modes(tilt, weight):
+    from attitude_conversion import apply_attitude_guidance
+    from guidance_math import camera_axes
+    command = convert_acceleration([2., 1., 0.], .2, LIMITS)
+    axis = np.array(camera_axes(math.radians(tilt))[0])
+    los = np.array([1., 2., -3.]); los /= np.linalg.norm(los)
+    center = apply_attitude_guidance(command, axis, los, mode='center', weight=weight, limits=LIMITS)
+    assert center.matrix @ axis == pytest.approx(los, abs=1e-12)
+    assert center.thrust == LIMITS['thrust_max']
+    blend = apply_attitude_guidance(command, axis, los, mode='blend', weight=weight, limits=LIMITS)
+    assert blend.thrust == command.thrust
+    assert blend.matrix.T @ blend.matrix == pytest.approx(np.eye(3), abs=1e-12)
+    if weight == 0:
+        assert blend.quaternion == command.quaternion
+    if weight == 1:
+        assert blend.matrix == pytest.approx(center.matrix)
+
+
+def test_antiparallel_pointing():
+    from attitude_conversion import apply_attitude_guidance
+    command = convert_acceleration([0., 0., 0.], 0., LIMITS)
+    result = apply_attitude_guidance(command, [0., 0., -1.], [0., 0., 1.],
+        mode='center', weight=.5, limits=LIMITS, previous=command.quaternion)
+    assert result.matrix @ [0., 0., -1.] == pytest.approx([0., 0., 1.], abs=1e-12)
+    assert result.centering_correction_rad == pytest.approx(math.pi)
+
+
+@pytest.mark.parametrize('mode',['pn','center','blend'])
+@pytest.mark.parametrize('direction',[[0.,0.,0.],[math.nan,0.,1.],[math.inf,1.,0.],[1.,0.]])
+def test_pointing_rejects_invalid_directions(mode,direction):
+    from attitude_conversion import apply_attitude_guidance
+    command=convert_acceleration([0.,0.,0.],0.,LIMITS)
+    with pytest.raises(ValueError):
+        apply_attitude_guidance(command,[0.,0.,-1.],direction,mode=mode,weight=.5,limits=LIMITS)
+
+
+@pytest.mark.parametrize('mode',['pn','center','blend'])
+def test_pointing_sign_continuity_and_degenerate(mode):
+    from attitude_conversion import apply_attitude_guidance
+    previous=(0.,1.,0.,0.)
+    command=convert_acceleration([0.,0.,G],0.,LIMITS,previous=previous)
+    result=apply_attitude_guidance(command,[0.,0.,-1.],[0.,0.,2.],
+        mode=mode,weight=.5,limits=LIMITS,previous=previous)
+    assert result.degenerate and np.dot(result.quaternion,previous)>=0
+    assert np.isfinite(result.matrix).all()
+    other=apply_attitude_guidance(command,[0.,0.,-1.],[0.,0.,2.],
+        mode=mode,weight=.5,limits=LIMITS,previous=tuple(-v for v in previous))
+    assert result.matrix==pytest.approx(other.matrix)

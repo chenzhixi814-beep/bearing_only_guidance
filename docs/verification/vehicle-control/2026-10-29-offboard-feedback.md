@@ -2,7 +2,7 @@
 
 # Offboard 反馈门控与加速度衰减复查（2026-10-29）
 
-实现入口：[guidance_node.py](../../../bearing_only_guidance_sim/scripts/guidance_node.py)、[acceleration_tracking.py](../../../bearing_only_guidance_sim/scripts/acceleration_tracking.py)。参数、公式和状态机见 [设计文档](../../design/acceleration_tracking.md)。原始日志、配置与复算脚本集中于 本轮产物（`artifacts/2026-10-29-offboard-feedback/`；原始产物已清理，仅保留报告）（仅本地归档，未纳入版本库）。验证时未提交、未推送，未修改 PX4、PN 公式或阻力模型，也未增加阻力前馈。
+实现入口：[guidance_node.py](../../../bearing_only_guidance_sim/scripts/guidance_node.py)、[acceleration_tracking.py](../../../bearing_only_guidance_sim/scripts/acceleration_tracking.py)。参数、公式和状态机见 [设计文档](../../history/2026-11-08-retired-acceleration_tracking.md)。原始日志、配置与复算脚本集中于 本轮产物（`artifacts/2026-10-29-offboard-feedback/`；原始产物已清理，仅保留报告）（仅本地归档，未纳入版本库）。验证时未提交、未推送，未修改 PX4、PN 公式或阻力模型，也未增加阻力前馈。
 
 ## 如何使用和判断生效
 

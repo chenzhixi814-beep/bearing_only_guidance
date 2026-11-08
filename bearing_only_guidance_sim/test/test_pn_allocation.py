@@ -8,7 +8,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pn_math import acceleration, geometry
-from static_constraints import nominal
 
 A = 30.
 CONFIG = dict(gain=6., closing_speed=30., closing_speed_gain=1.,
@@ -92,13 +91,6 @@ def test_allocation_diagnostics_are_json_safe():
     json.loads(json.dumps(d, allow_nan=False))
 
 
-def test_nominal_dispatches_both_pn_methods():
-    geo = geometry((10, 0, 0), (-5, 4, 0))
-    own = (5., -4., 0.)
-    truth = nominal('pn', geo, own, (0., 0., 0.), 1., 1., A, ALLOCATED)
-    los = nominal('pn', geo, own, (0., 0., 0.), 1., 1., A, ALLOCATED)
-    assert truth == pytest.approx(los)
-    assert truth == pytest.approx(acceleration(geo, own, ALLOCATED, A)[0])
 
 
 def test_guidance_node_reports_allocated_law():
@@ -107,7 +99,7 @@ def test_guidance_node_reports_allocated_law():
     from test_pn_guidance import feed
     limits = load_limits()
     limits['methods']['pn']['truth'] = True
-    g = Guidance(method='pn_truth', limits=limits)
+    g = Guidance(truth=True, limits=limits)
     feed(g, 10**9, True, r=(10., 0., -10.))
     status, _, sp, _ = g.tick(10**9)
     assert status.state == 'tracking' and sp is not None
@@ -115,7 +107,7 @@ def test_guidance_node_reports_allocated_law():
     assert d['pn_law'] == 'priority_allocation'
     assert d['pn_allocation']['formula'] == 'priority_allocation'
     assert d['saturation_ratio'] is None
-    g.published(sp)
+    g.published_attitude(sp)
     assert json.loads(json.dumps(d, allow_nan=False))['executed'] is not None
 
 

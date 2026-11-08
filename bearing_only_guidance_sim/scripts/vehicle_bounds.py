@@ -217,13 +217,10 @@ def bounds(airframe, report, guidance=None):
         warnings.append('theoretical drag coefficient differs from configured drag')
     if guidance is not None:
         accel_max = float(guidance['accel_max'])
-        tracking = guidance['acceleration_tracking']
         if accel_max > a_xy:
             warnings.append('accel_max exceeds the horizontal thrust bound')
         if accel_max > a_up:
             warnings.append('accel_max exceeds the upward thrust bound')
-        if tracking['integral_max'] >= tracking['correction_max']:
-            warnings.append('integral_max is equal to or above correction_max')
     return dict(model='calibrated airframe; static bounds ignore attitude/motor transients',
                 derived=derived, warnings=warnings)
 

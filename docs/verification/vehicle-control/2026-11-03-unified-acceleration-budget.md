@@ -1,6 +1,6 @@
 # 公共加速度预算验证（2026-11-03）
 
-本轮在现有 checkout 修改，保留既有未提交工作，未提交、未推送。历史报告和会话未修改。入口与运行方法见 [设计说明](../../design/unified_acceleration_budget.md)。
+本轮在现有 checkout 修改，保留既有未提交工作，未提交、未推送。历史报告和会话未修改。入口与运行方法见 [设计说明](../../history/2026-11-08-retired-unified_acceleration_budget.md)。
 
 ## 配置与行为
 

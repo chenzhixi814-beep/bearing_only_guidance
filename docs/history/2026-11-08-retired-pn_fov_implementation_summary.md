@@ -1,3 +1,5 @@
+> 历史实现：2026-11-08 起停止作为当前运行说明。当前实现见[姿态三模式](../design/command_modes.md)。
+
 # 视场约束下比例导引的当前实现原理
 
 > 2026-11-04 注：本文描述 2026-10-26 的旧实现（`acceleration_legacy`、`law` 选择器、旧增益）。当前实现以 `pn_configuration.md`、`pn_allocation.md` 和源码为准；本文仅作历史设计记录。
@@ -239,4 +241,4 @@ $$
 5. `static_constraints.py::select()`：直接通过、优化修正和后备复核。
 6. `guidance_node.py::truth_tick()` 的执行分支及 `published()`：保持、恢复和历史更新。
 
-配置见 [guidance.yaml](../../bearing_only_guidance_sim/config/guidance.yaml)。更多执行细节见 [即时视场设计说明](static_fov_guidance.md)。PN 公式现由 `methods.<method>.law` 选择：默认仍为 `acceleration_legacy()` 的固定前向、合成后整体缩放；`law=priority_allocation` 时使用本页的侧向优先分配，两者由 `pn_acceleration()` 分派。
+配置见 [guidance.yaml](../../bearing_only_guidance_sim/config/guidance.yaml)。更多执行细节见 [即时视场设计说明](2026-11-08-retired-static_fov_guidance.md)。PN 公式现由 `methods.<method>.law` 选择：默认仍为 `acceleration_legacy()` 的固定前向、合成后整体缩放；`law=priority_allocation` 时使用本页的侧向优先分配，两者由 `pn_acceleration()` 分派。

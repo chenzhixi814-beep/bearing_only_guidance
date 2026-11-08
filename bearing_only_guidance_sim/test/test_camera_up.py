@@ -26,13 +26,13 @@ def with_fov(config, **updates):
 
 
 def test_overlay_preserves_original_model(tmp_path):
-    source = tmp_path / 'px4/Tools/simulation/gz/models/x500_base'
+    source = tmp_path / 'session/models/custom_drone'
     source.mkdir(parents=True)
-    original = '<sdf version="1.9"><model name="x500_base"><link name="base_link"><inertial><mass>2</mass></inertial><sensor name="imu" type="imu"/></link><joint name="rotor" type="revolute"/></model></sdf>'
+    original = '<sdf version="1.9"><model name="custom_drone"><link name="base_link"><inertial><mass>2</mass></inertial><sensor name="imu" type="imu"/></link><joint name="rotor" type="revolute"/></model></sdf>'
     (source / 'model.sdf').write_text(original)
     (source / 'meshes').mkdir()
-    overlay, bridge_path, config = prepare_camera(tmp_path / 'px4', tmp_path / 'session', with_fov(yaml.safe_load((ALGORITHM_CONFIG / 'camera_up.yaml').read_text()), width=640, height=480, horizontal_fov_deg=90., vertical_fov_deg=math.degrees(2*math.atan(.75))))
-    root = ET.parse(overlay / 'x500_base/model.sdf').getroot()
+    overlay, bridge_path, config = prepare_camera(source / 'model.sdf', tmp_path / 'session', with_fov(yaml.safe_load((ALGORITHM_CONFIG / 'camera_up.yaml').read_text()), width=640, height=480, horizontal_fov_deg=90., vertical_fov_deg=math.degrees(2*math.atan(.75))))
+    root = ET.parse(overlay / 'custom_drone/model.sdf').getroot()
     link = root.find('model/link')
     sensor = link.find("sensor[@name='camera_up']")
     assert list(map(float, sensor.findtext('pose').split()[:3])) == [0., 0., 0.]
@@ -51,8 +51,6 @@ def test_overlay_preserves_original_model(tmp_path):
     link.remove(sensor)
     assert link.find("visual[@name='camera_up_housing']") is None
     assert ET.tostring(root) == ET.tostring(ET.fromstring(original))
-    assert (source / 'model.sdf').read_text() == original
-    assert (overlay / 'x500_base/meshes').resolve() == source / 'meshes'
     bridge = yaml.safe_load(bridge_path.read_text())
     assert {b['ros_topic_name'] for b in bridge} == {'/sim/camera/up/camera_info'}
     assert all(b['direction'] == 'GZ_TO_ROS' and b['qos_profile'] == 'SENSOR_DATA' for b in bridge)
@@ -79,15 +77,15 @@ def test_mount_geometry_and_roundtrip(tmp_path, degrees):
     # Optical right/down/forward in FRD and then FLU.
     optical = [axes[2], tuple(-v for v in axes[1]), axes[0]]
     q = camera_optical_quaternion(tilt)
-    source = tmp_path / 'px4/Tools/simulation/gz/models/x500_base'
+    source = tmp_path / 'session/models/custom_drone'
     source.mkdir(parents=True)
     (source / 'model.sdf').write_text('<sdf><model><link name="base_link"/></model></sdf>')
     config = yaml.safe_load((ALGORITHM_CONFIG / 'camera_up.yaml').read_text())
     config['tilt_deg'] = degrees
     path = tmp_path / 'camera.yaml'
     path.write_text(yaml.safe_dump(config))
-    overlay, _, _ = prepare_camera(tmp_path / 'px4', tmp_path / 'run', path)
-    sensor = ET.parse(overlay / 'x500_base/model.sdf').find(".//sensor[@name='camera_up']")
+    overlay, _, _ = prepare_camera(source / 'model.sdf', tmp_path / 'run', path)
+    sensor = ET.parse(overlay / 'custom_drone/model.sdf').find(".//sensor[@name='camera_up']")
     pitch = float(sensor.findtext('pose').split()[4])
     gz_q = (math.cos(pitch/2), 0, math.sin(pitch/2), 0)
     for optical_axis, expected, gz_axis in zip(
@@ -185,7 +183,10 @@ def test_rendered_marker_matches_optical_projection(tmp_path, monkeypatch, rpy, 
     from gz.msgs.camera_info_pb2 import CameraInfo
     from camera_up import CameraModel
     from algorithm_inputs import fixed_camera as default_camera
-    from static_constraints import attitude_quaternion
+    from scipy.spatial.transform import Rotation
+    def attitude_quaternion(matrix):
+        q = Rotation.from_matrix(matrix).as_quat()
+        return (q[3], *q[:3])
 
     monkeypatch.setenv('GZ_PARTITION', 'camera_origin_' + uuid.uuid4().hex)
     roll, pitch, yaw = rpy
@@ -248,11 +249,11 @@ def test_rendered_marker_matches_optical_projection(tmp_path, monkeypatch, rpy, 
         <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse><emissive>1 0 0 1</emissive></material></visual>
       </link></model></world></sdf>""")
     # Exercise the production SDF generator with fx != fy.
-    source = tmp_path/'px4/Tools/simulation/gz/models/x500_base'
+    source = tmp_path/'session/models/custom_drone'
     source.mkdir(parents=True)
     (source/'model.sdf').write_text('<sdf><model><link name="base_link"/></model></sdf>')
-    overlay, _, _ = prepare_camera(tmp_path/'px4', tmp_path/'session', camera.config)
-    generated = ET.parse(overlay/'x500_base/model.sdf').find(".//sensor")
+    overlay, _, _ = prepare_camera(source/'model.sdf', tmp_path/'session', camera.config)
+    generated = ET.parse(overlay/'custom_drone/model.sdf').find(".//sensor")
     generated.find('topic').text = '/camera_test/image'
     tree = ET.parse(world)
     link = tree.find(".//model[@name='body']/link")
@@ -334,15 +335,10 @@ def test_truth_and_direction_interfaces(tmp_path):
     distance = math.hypot(*relative)
     direction = tuple(v/distance for v in relative)
     q = (1, 0, 0, 0)
-    truth = Guidance(camera=camera, limits=limits, method='pn_truth')
-    los = Guidance(camera=camera, limits=limits, method='pn_los')
-    assert truth.project_input(direction, q, distance) == camera.project_position(relative, q)
-    assert los.project_input(direction, q, distance) == camera.project(direction, q)
-    selector = truth.selector
-    assert selector.position_input
-    checks = selector.constraints((0, 0, 0, 0), relative, (0, 0, 0), .02)
     optical = camera.relative_from_com(relative, q)
-    assert checks['depth'] == pytest.approx(-optical[2]/math.hypot(*optical)-1e-6)
+    assert camera.project_position(relative, q) == camera.project(optical, q)
+    assert camera.coordinates(direction, q) == pytest.approx(camera.coordinates(relative, q))
+
 
 
 @pytest.mark.parametrize('value', [None, [0, 0], [0, 0, True], [0, math.inf, 0], '0 0 0'])

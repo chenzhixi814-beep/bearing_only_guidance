@@ -14,7 +14,7 @@
 
 确认实际仍为 ACRO，没有 Offboard 接管。关闭显示用相对时间偏移，启用消息 header 时间；缓存覆盖整段工况。按正常流程完成起飞，稳定后开始计分。ACRO 的零角速度不等于水平自稳，也不保高度；必须区分角速率停止与姿态回正。
 
-参数基线导出 `.params`，记录 K/P/I/D、Expo、最大角速度、模型与会话路径。日志记录实际参数值，不只写“加了10%”。新会话的三轴 K 仍会被现有 rate_gain_initial 初始化，不能假定 QGC 改值跨会话保留。
+参数基线导出 `.params`，记录 K/P/I/D、Expo、最大角速度、模型与会话路径。日志记录实际参数值，不只写“加了10%”。新会话的三轴 K 从 custom_drone.yaml parameters 加载；QGC 临时改值仅在显式导出并保存机型配置后继承，见[操作指南](../operations/custom_drone_configuration.md)。
 
 ## 工况顺序
 

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import math
 import numpy as np
-from scipy.spatial.transform import Rotation
+from scipy.spatial.transform import Rotation, Slerp
 from thrust_calibration import G
 
 
@@ -14,6 +14,10 @@ class AttitudeCommand:
     thrust: float
     limited: bool
     degenerate: bool
+    pn_quaternion: tuple | None = None
+    center_quaternion: tuple | None = None
+    optical_error_rad: float | None = None
+    centering_correction_rad: float | None = None
 
 
 def normalized_quaternion(value):
@@ -80,3 +84,66 @@ def convert_acceleration(acceleration, heading, limits, previous=None, actual=No
         q = -q
     return AttitudeCommand(matrix, tuple(map(float, q)), math.acos(float(np.clip(matrix[2, 2], -1, 1))),
                            thrust, thrust != unbounded, degenerate)
+
+
+def apply_attitude_guidance(command, optical_axis_frd, los_ned, *,
+                            mode, weight, limits, previous=None):
+    """Soft pointing correction; does not guarantee dynamic FOV containment."""
+    from guidance_math import unit
+    if mode not in ('pn', 'center', 'blend'):
+        raise ValueError('invalid attitude guidance mode')
+    if type(weight) not in (int, float) or not math.isfinite(weight) or not 0 <= weight <= 1:
+        raise ValueError('invalid blend weight')
+    axis, los = np.asarray(optical_axis_frd), np.asarray(los_ned)
+    if axis.shape != (3,) or los.shape != (3,):
+        raise ValueError('expected three-dimensional directions')
+    axis, los = np.asarray(unit(axis)), np.asarray(unit(los))
+    pn = quaternion_matrix(command.quaternion)
+    pointing = pn @ axis
+    dot = float(np.clip(np.dot(pointing, los), -1., 1.))
+    cross = np.cross(pointing, los)
+    length = np.linalg.norm(cross)
+    angle = math.atan2(float(length), dot)
+    center = None
+    matrix = pn
+    if mode != 'pn':
+        if length > 1e-12:
+            rotation_axis = cross / length
+        elif dot < 0:
+            candidates = []
+            if previous is not None:
+                prior = quaternion_matrix(previous)
+                candidates.extend((prior[:, 0], prior[:, 1]))
+            candidates.append(np.eye(3)[np.argmin(np.abs(pointing))])
+            for candidate in candidates:
+                projected = candidate - np.dot(candidate, pointing) * pointing
+                if np.linalg.norm(projected) > 1e-12:
+                    rotation_axis = projected / np.linalg.norm(projected)
+                    break
+        else:
+            rotation_axis = np.array([1., 0., 0.])
+        center = Rotation.from_rotvec(rotation_axis * angle).as_matrix() @ pn
+        effective = 1. if mode == 'center' else weight
+        if effective == 1:
+            matrix = center
+        elif effective != 0:
+            matrix = Slerp([0., 1.], Rotation.from_matrix(np.stack((pn, center))))([effective]).as_matrix()[0]
+    xyzw = Rotation.from_matrix(matrix).as_quat()
+    q = normalized_quaternion([xyzw[3], *xyzw[:3]])
+    if previous is not None and np.dot(q, normalized_quaternion(previous)) < 0:
+        q = -q
+    if mode == 'pn' or (mode == 'blend' and weight == 0):
+        q = normalized_quaternion(command.quaternion)
+        if previous is not None and np.dot(q, normalized_quaternion(previous)) < 0:
+            q = -q
+    result = AttitudeCommand(matrix, tuple(map(float, q)),
+        math.acos(float(np.clip(matrix[2, 2], -1., 1.))),
+        limits['thrust_max'] if mode == 'center' else command.thrust,
+        False if mode == 'center' else command.limited, command.degenerate)
+    result.pn_quaternion = command.quaternion
+    if center is not None:
+        cq = Rotation.from_matrix(center).as_quat()
+        result.center_quaternion = tuple([float(cq[3]), *map(float, cq[:3])])
+    result.optical_error_rad = math.acos(float(np.clip(np.dot(matrix @ axis, los), -1., 1.)))
+    result.centering_correction_rad = angle
+    return result
