@@ -186,7 +186,7 @@ def test_only_selected_target_loss_stops_target_monitoring():
     node = SimpleNamespace(
         tracked_target='target_point', target_publisher=Publisher(),
         target_relative_publisher=Publisher(),
-        local_publisher=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
+        local_publisher=Publisher(), angular_rate_output=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
         last_alignment_status=None,
         get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
     msg = snapshot_at((0., 0., 0.), stamp_ns=1_000_000_000)
@@ -218,7 +218,7 @@ def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
     frame.set_reference(reference_at(1_000_000_000))
     node = SimpleNamespace(
         tracked_target=selected, target_publisher=Publisher(), target_relative_publisher=Publisher(),
-        local_publisher=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
+        local_publisher=Publisher(), angular_rate_output=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
         last_alignment_status=None,
         get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
     msg = snapshot_at((100., 200., -50.), stamp_ns=1_000_000_000)
@@ -247,7 +247,7 @@ def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
 
 def test_layout_target_bindings_do_not_depend_on_target_model_name():
     from xml.etree import ElementTree
-    for path in (Path(__file__).resolve().parents[2] / 'plotjuggler').glob('*.pj4.xml'):
+    for path in (Path(__file__).resolve().parents[2] / 'plotjuggler').glob('IMU_Data*.pj4.xml'):
         root = ElementTree.parse(path).getroot()
         transform = root.find("data_processors/transform[@id='target_distance']")
         assert transform is not None
@@ -354,3 +354,21 @@ def test_motion_acceleration_is_same_step_and_rotated_not_differentiated():
     assert frd.header.frame_id == 'base_link_frd'
     state.acceleration.linear.x = math.nan
     assert acceleration_samples(state) == ()
+
+
+@pytest.mark.parametrize('yaw', [0., math.pi/2, -math.pi/2, math.pi])
+def test_truth_angular_rate_world_ned_to_body_frd(yaw):
+    from sim_truth import angular_rate_sample
+    msg = snapshot_at((0., 0., 0.)).custom_drone
+    msg.pose.orientation.w = math.cos(yaw/2)
+    msg.pose.orientation.z = math.sin(yaw/2)
+    # Body rate [1, 2, -3] expressed in the world NED frame.
+    msg.twist.angular.x = math.cos(yaw) - 2*math.sin(yaw)
+    msg.twist.angular.y = math.sin(yaw) + 2*math.cos(yaw)
+    msg.twist.angular.z = -3.
+    out = angular_rate_sample(msg)
+    assert out.header.stamp == msg.header.stamp
+    assert out.header.frame_id == 'base_link_frd'
+    assert (out.vector.x, out.vector.y, out.vector.z) == pytest.approx((1., 2., -3.))
+    msg.twist.angular.x = math.nan
+    assert angular_rate_sample(msg) is None

@@ -1,4 +1,6 @@
 <?xml version="1.0" ?>
+<!-- Time contract: Foxglove Bridge use_timestamp=true; absolute sample-time axis.
+     Clear buffered data collected with receive timestamps before comparisons. -->
 <root binding="source" format="PlotJuggler" pj4_version="4">
   <tabbed_widget id="" name="main" parent="main_window">
     <Tab containers="1" id="a88218e8-5dfd-41e5-8222-a370fa8022a9" tab_name="IMU_X">

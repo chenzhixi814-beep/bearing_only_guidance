@@ -105,6 +105,7 @@ def main():
             nonlocal start_stamp,segment,finished
             value=json.loads(msg.data)
             summary['source'] = value['source']
+            summary['command_mode'] = value.get('command_mode', 'acceleration')
             value['gate']=latest_status
             value['los_estimate']=latest_los if (value['method'].endswith('_los') or value['source']=='los_estimate') else None
             stream.write(json.dumps(value,allow_nan=False)+'\n');stream.flush()

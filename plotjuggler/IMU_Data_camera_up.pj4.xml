@@ -1,4 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- Time contract: Foxglove Bridge use_timestamp=true; absolute sample-time axis.
+     Clear buffered data collected with receive timestamps before comparisons. -->
 <root binding="source" format="PlotJuggler" pj4_version="4">
   <tabbed_widget id="" name="main" parent="main_window">
     <Tab containers="1" id="5993001f-4986-46ce-a3af-476b09d2795f" tab_name="yaw_pitch_roll">
@@ -302,13 +304,13 @@
         <DockSplitter count="2" orientation="-" sizes="0.50000000;0.50000000">
           <DockSplitter count="2" orientation="|" sizes="0.50000000;0.50000000">
             <DockArea id="ee846c5e-eb99-49be-b9df-d853a664b29e" name="motor_0">
-              <plot id="df79718a-89b6-4264-b1d7-2ea3e306939d" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 0 speed command [rad/s], limit 1000" tracker_enabled="true">
+              <plot id="df79718a-89b6-4264-b1d7-2ea3e306939d" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 0 speed command [rad/s], limit 1000 | RECEIPT time only" tracker_enabled="true">
                 <range bottom="-0.100000" left="70.312000" left_ns="70312000000" right="75.300000" right_ns="75300000000" top="0.100000" x_basis="absolute"/>
                 <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="motor_0/velocity" markers_visible="true" topic="/sim/motors/speed_command" visible="true"/>
               </plot>
             </DockArea>
             <DockArea id="32f5144c-1a83-4f67-973d-af6edbdb491b" name="motor_1">
-              <plot id="b4783726-760d-450f-8fe2-f669c00aac02" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 1 speed command [rad/s], limit 1000" tracker_enabled="true">
+              <plot id="b4783726-760d-450f-8fe2-f669c00aac02" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 1 speed command [rad/s], limit 1000 | RECEIPT time only" tracker_enabled="true">
                 <range bottom="-0.100000" left="70.312000" left_ns="70312000000" right="75.300000" right_ns="75300000000" top="0.100000" x_basis="absolute"/>
                 <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="motor_1/velocity" markers_visible="true" topic="/sim/motors/speed_command" visible="true"/>
               </plot>
@@ -316,13 +318,13 @@
           </DockSplitter>
           <DockSplitter count="2" orientation="|" sizes="0.50000000;0.50000000">
             <DockArea id="9d061bf1-1957-49fa-9671-fc39341bcf99" name="motor_2">
-              <plot id="0e559ec9-0188-47bc-b1c7-94f1a72546d8" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 2 speed command [rad/s], limit 1000" tracker_enabled="true">
+              <plot id="0e559ec9-0188-47bc-b1c7-94f1a72546d8" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 2 speed command [rad/s], limit 1000 | RECEIPT time only" tracker_enabled="true">
                 <range bottom="-0.100000" left="70.312000" left_ns="70312000000" right="75.300000" right_ns="75300000000" top="0.100000" x_basis="absolute"/>
                 <curve color="#1ac938" dataset_source="[stream] Foxglove Bridge" field="motor_2/velocity" markers_visible="true" topic="/sim/motors/speed_command" visible="true"/>
               </plot>
             </DockArea>
             <DockArea id="d1ffc4e8-ac82-42b5-b938-ec4897db21e2" name="motor_3">
-              <plot id="b302d425-4e86-4b52-8a82-3c86b72f8a45" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 3 speed command [rad/s], limit 1000" tracker_enabled="true">
+              <plot id="b302d425-4e86-4b52-8a82-3c86b72f8a45" line_width="1.0" mode="TimeSeries" style="Lines" title="Motor 3 speed command [rad/s], limit 1000 | RECEIPT time only" tracker_enabled="true">
                 <range bottom="-0.100000" left="70.312000" left_ns="70312000000" right="75.300000" right_ns="75300000000" top="0.100000" x_basis="absolute"/>
                 <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="motor_3/velocity" markers_visible="true" topic="/sim/motors/speed_command" visible="true"/>
               </plot>

@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import math
+import yaml
 from pathlib import Path
 import rosbag2_py
 from rclpy.serialization import deserialize_message
@@ -55,8 +56,16 @@ def analyze(directory, target, active_start_ns=None, response=False):
             except ValueError as exc: errors.append(str(exc))
     with (directory/'metrics.csv').open('w') as stream:
         writer = csv.writer(stream); writer.writerow(['stamp_ns','range_m','closing_m_s','own_horizontal_speed_m_s','own_vertical_speed_m_s','own_down_m']); writer.writerows(rows)
-    required = ['/clock','/sim/truth/snapshot','/fmu/out/vehicle_local_position_v1','/fmu/out/vehicle_attitude','/fmu/out/vehicle_attitude_setpoint_v1']
-    if not response: required += ['/sim/guidance/status','/sim/guidance/constraints','/fmu/in/offboard_control_mode','/fmu/in/trajectory_setpoint']
+    snapshots = sorted((directory/'parameters').rglob('guidance.resolved.yaml'))
+    command_mode = (yaml.safe_load(snapshots[0].read_text()).get('command_mode', 'acceleration')
+                    if snapshots else 'acceleration')
+    required = ['/clock','/sim/truth/snapshot','/fmu/out/vehicle_local_position_v1','/fmu/out/vehicle_attitude']
+    if response:
+        required += ['/fmu/out/vehicle_attitude_setpoint_v1']
+    else:
+        control_topic = ('/fmu/in/vehicle_attitude_setpoint_v1' if command_mode == 'attitude'
+                         else '/fmu/in/trajectory_setpoint')
+        required += ['/sim/guidance/status','/sim/guidance/constraints','/fmu/in/offboard_control_mode',control_topic]
     ulogs = []
     for path in directory.rglob('*.ulg'):
         item = dict(path=str(path.relative_to(directory)), parsed=False)
@@ -74,7 +83,7 @@ def analyze(directory, target, active_start_ns=None, response=False):
         ulogs.append(item)
     snapshot_path = directory/'parameters/snapshot.json'
     parameter_snapshot = json.loads(snapshot_path.read_text()) if snapshot_path.is_file() else dict(complete=False, missing=['parameters/snapshot.json'])
-    result = dict(parameter_snapshot=parameter_snapshot, acceptance_passed=False, reason='offline_data_validation_only', topic_counts=counts,
+    result = dict(command_mode=command_mode, parameter_snapshot=parameter_snapshot, acceptance_passed=False, reason='offline_data_validation_only', topic_counts=counts,
                   topic_types=types, receipt_coverage_ns=coverage, simulation_coverage_ns=sim_coverage, missing_topics=[t for t in required if not counts.get(t)],
                   invalid_truth_samples=missing_truth, errors=errors, ulogs=ulogs,
                   first_approach=approach.result() if active_start_ns is not None else None,

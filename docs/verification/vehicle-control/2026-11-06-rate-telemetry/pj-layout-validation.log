@@ -1,0 +1,10 @@
+pj.app_core.extensions: Scanning 21 plugin folder(s); install dir "/home/lazzzy/.local/share/PlotJuggler/PlotJuggler4/extensions"
+[ros2.proxy] dlopen failed for /home/lazzzy/.local/share/PlotJuggler/PlotJuggler4/extensions/ros2-topic-subscriber/dist/lyrical/libros2_stream_plugin-lyrical.pjros2: liblibstatistics_collector.so: cannot open shared object file: No such file or directory
+pj.diagnostics: ExtensionCatalogService ros2-topic-subscriber /home/lazzzy/.local/share/PlotJuggler/PlotJuggler4/extensions/ros2-topic-subscriber/libros2_stream_plugin.so: plugin instance creation failed (create() returned null)
+pj.diagnostics: ExtensionCatalogService ros2-topic-subscriber /home/lazzzy/.local/share/PlotJuggler/PlotJuggler4/extensions/ros2-topic-subscriber/libros2_stream_plugin.so: failed to load data_source plugin
+pj.runtime.ingest: source requested an orderly stop: "import complete"
+pj.graphics: "scene2dMediaViewer": OpenGL, QRhiDriverInfo(deviceName="NVIDIA Corporation NVIDIA GeForce RTX 5090 D/PCIe/SSE2 4.6.0 NVIDIA 595.99.02" deviceId=0x0 vendorId=0x0 deviceType=Unknown)
+pj.app.fileloader: [ingest] begin "Importing MCAP" total= 2493 (determinate) cancellable= true
+QProcess: Destroyed while process ("apt-cache") is still running.
+[exit-after-layout] layout restore settled: success
+[dump-diagnostics] wrote 42 record(s): /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/vehicle-control/2026-11-06-rate-telemetry/pj-diagnostics.json

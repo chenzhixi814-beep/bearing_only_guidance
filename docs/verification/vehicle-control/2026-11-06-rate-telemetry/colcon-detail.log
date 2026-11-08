@@ -1,0 +1,156 @@
+SetCTestConfiguration:BuildDirectory:/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+UpdateCTestConfiguration  from :/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/CTestConfiguration.ini
+Parse Config file:/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/CTestConfiguration.ini
+SetCMakeVariable:CTEST_SITE:lazzy
+SetCMakeVariable:CTEST_SOURCE_DIRECTORY:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim
+SetCMakeVariable:CTEST_BINARY_DIRECTORY:/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+SetCMakeVariable:CTEST_CONFIGURE_COMMAND:"/usr/bin/cmake" "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim"
+SetCMakeVariable:CTEST_TEST_TIMEOUT:10000000
+UpdateCTestConfiguration  from :/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/CTestConfiguration.ini
+Parse Config file:/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/CTestConfiguration.ini
+SetCMakeVariable:CTEST_SITE:lazzy
+SetCMakeVariable:CTEST_SOURCE_DIRECTORY:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim
+SetCMakeVariable:CTEST_BINARY_DIRECTORY:/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+SetCMakeVariable:CTEST_CONFIGURE_COMMAND:"/usr/bin/cmake" "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim"
+SetCTestConfiguration:BuildDirectory:/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+SetCTestConfiguration:SourceDirectory:/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim
+Test project /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 19
+    Start 19: test_sim_truth
+
+19: Test command: /usr/bin/python3 "-u" "/opt/ros/lyrical/share/ament_cmake_test/cmake/run_test.py" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_sim_truth.xunit.xml" "--package-name" "bearing_only_guidance_sim" "--output-file" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_sim_truth.txt" "--env" "PYTHONDONTWRITEBYTECODE=1" "--command" "/usr/bin/python3" "-u" "-m" "pytest" "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_sim_truth.py" "-o" "cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_sim_truth/.cache" "--junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_sim_truth.xunit.xml" "--junit-prefix=bearing_only_guidance_sim"
+19: Working Directory: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+19: Test timeout computed to be: 60
+19: -- run_test.py: extra environment variables:
+19:  - PYTHONDONTWRITEBYTECODE=1
+19: -- run_test.py: invoking following command in '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim':
+19:  - /usr/bin/python3 -u -m pytest /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_sim_truth.py -o cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_sim_truth/.cache --junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_sim_truth.xunit.xml --junit-prefix=bearing_only_guidance_sim
+19: ============================= test session starts ==============================
+19: platform linux -- Python 3.14.4, pytest-9.0.2, pluggy-1.6.0
+19: cachedir: build/bearing_only_guidance_sim/ament_cmake_pytest/test_sim_truth/.cache
+19: rootdir: /home/lazzzy/Projects/ros2_ws
+19: plugins: launch_testing_ros-0.29.9, ament_mypy-0.20.6, ament_flake8-0.20.6, ament_pep257-0.20.6, launch_testing-3.9.8, ament_xmllint-0.20.6, ament_lint-0.20.6, ament_copyright-0.20.6, cov-5.0.0, typeguard-4.4.4, colcon-core-0.21.3
+19: collected 26 items
+19: 
+19: ../../src/bearing_only_guidance/bearing_only_guidance_sim/test/test_sim_truth.py . [  3%]
+19: .........................                                                [100%]
+19: 
+19: =============================== warnings summary ===============================
+19: ../../../../../../usr/lib/python3/dist-packages/google/protobuf/internal/well_known_types.py:91
+19:   Warning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+19: 
+19: -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+19: - generated xml file: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_sim_truth.xunit.xml -
+19: ======================== 26 passed, 1 warning in 0.62s =========================
+19: -- run_test.py: return code 0
+19: -- run_test.py: verify result file '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_sim_truth.xunit.xml'
+1/4 Test #19: test_sim_truth ...................   Passed    1.36 sec
+test 20
+    Start 20: test_runtime
+
+20: Test command: /usr/bin/python3 "-u" "/opt/ros/lyrical/share/ament_cmake_test/cmake/run_test.py" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_runtime.xunit.xml" "--package-name" "bearing_only_guidance_sim" "--output-file" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_runtime.txt" "--env" "PYTHONDONTWRITEBYTECODE=1" "--command" "/usr/bin/python3" "-u" "-m" "pytest" "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_runtime.py" "-o" "cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_runtime/.cache" "--junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_runtime.xunit.xml" "--junit-prefix=bearing_only_guidance_sim"
+20: Working Directory: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+20: Test timeout computed to be: 60
+20: -- run_test.py: extra environment variables:
+20:  - PYTHONDONTWRITEBYTECODE=1
+20: -- run_test.py: invoking following command in '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim':
+20:  - /usr/bin/python3 -u -m pytest /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_runtime.py -o cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_runtime/.cache --junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_runtime.xunit.xml --junit-prefix=bearing_only_guidance_sim
+20: ============================= test session starts ==============================
+20: platform linux -- Python 3.14.4, pytest-9.0.2, pluggy-1.6.0
+20: cachedir: build/bearing_only_guidance_sim/ament_cmake_pytest/test_runtime/.cache
+20: rootdir: /home/lazzzy/Projects/ros2_ws
+20: plugins: launch_testing_ros-0.29.9, ament_mypy-0.20.6, ament_flake8-0.20.6, ament_pep257-0.20.6, launch_testing-3.9.8, ament_xmllint-0.20.6, ament_lint-0.20.6, ament_copyright-0.20.6, cov-5.0.0, typeguard-4.4.4, colcon-core-0.21.3
+20: collected 14 items
+20: 
+20: ../../src/bearing_only_guidance/bearing_only_guidance_sim/test/test_runtime.py . [  7%]
+20: .............                                                            [100%]
+20: 
+20: =============================== warnings summary ===============================
+20: ../../../../../../usr/lib/python3/dist-packages/google/protobuf/internal/well_known_types.py:91
+20:   Warning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+20: 
+20: -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+20: - generated xml file: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_runtime.xunit.xml -
+20: ======================== 14 passed, 1 warning in 0.72s =========================
+20: -- run_test.py: return code 0
+20: -- run_test.py: verify result file '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_runtime.xunit.xml'
+2/4 Test #20: test_runtime .....................   Passed    1.35 sec
+test 22
+    Start 22: test_startup
+
+22: Test command: /usr/bin/python3 "-u" "/opt/ros/lyrical/share/ament_cmake_test/cmake/run_test.py" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_startup.xunit.xml" "--package-name" "bearing_only_guidance_sim" "--output-file" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_startup.txt" "--env" "PYTHONDONTWRITEBYTECODE=1" "--command" "/usr/bin/python3" "-u" "-m" "pytest" "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_startup.py" "-o" "cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_startup/.cache" "--junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_startup.xunit.xml" "--junit-prefix=bearing_only_guidance_sim"
+22: Working Directory: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+22: Test timeout computed to be: 60
+22: -- run_test.py: extra environment variables:
+22:  - PYTHONDONTWRITEBYTECODE=1
+22: -- run_test.py: invoking following command in '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim':
+22:  - /usr/bin/python3 -u -m pytest /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_startup.py -o cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_startup/.cache --junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_startup.xunit.xml --junit-prefix=bearing_only_guidance_sim
+22: ============================= test session starts ==============================
+22: platform linux -- Python 3.14.4, pytest-9.0.2, pluggy-1.6.0
+22: cachedir: build/bearing_only_guidance_sim/ament_cmake_pytest/test_startup/.cache
+22: rootdir: /home/lazzzy/Projects/ros2_ws
+22: plugins: launch_testing_ros-0.29.9, ament_mypy-0.20.6, ament_flake8-0.20.6, ament_pep257-0.20.6, launch_testing-3.9.8, ament_xmllint-0.20.6, ament_lint-0.20.6, ament_copyright-0.20.6, cov-5.0.0, typeguard-4.4.4, colcon-core-0.21.3
+22: collected 20 items
+22: 
+22: ../../src/bearing_only_guidance/bearing_only_guidance_sim/test/test_startup.py . [  5%]
+22: ...................                                                      [100%]
+22: 
+22: =============================== warnings summary ===============================
+22: ../../../../../../usr/lib/python3/dist-packages/google/protobuf/internal/well_known_types.py:91
+22:   Warning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+22: 
+22: -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+22: - generated xml file: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_startup.xunit.xml -
+22: ======================== 20 passed, 1 warning in 2.63s =========================
+22: -- run_test.py: return code 0
+22: -- run_test.py: verify result file '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_startup.xunit.xml'
+3/4 Test #22: test_startup .....................   Passed    3.11 sec
+test 28
+    Start 28: test_plot_samples
+
+28: Test command: /usr/bin/python3 "-u" "/opt/ros/lyrical/share/ament_cmake_test/cmake/run_test.py" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_plot_samples.xunit.xml" "--package-name" "bearing_only_guidance_sim" "--output-file" "/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_plot_samples.txt" "--env" "PYTHONDONTWRITEBYTECODE=1" "--command" "/usr/bin/python3" "-u" "-m" "pytest" "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_plot_samples.py" "-o" "cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_plot_samples/.cache" "--junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_plot_samples.xunit.xml" "--junit-prefix=bearing_only_guidance_sim"
+28: Working Directory: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim
+28: Test timeout computed to be: 60
+28: -- run_test.py: extra environment variables:
+28:  - PYTHONDONTWRITEBYTECODE=1
+28: -- run_test.py: invoking following command in '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim':
+28:  - /usr/bin/python3 -u -m pytest /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/bearing_only_guidance_sim/test/test_plot_samples.py -o cache_dir=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/ament_cmake_pytest/test_plot_samples/.cache --junit-xml=/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_plot_samples.xunit.xml --junit-prefix=bearing_only_guidance_sim
+28: ============================= test session starts ==============================
+28: platform linux -- Python 3.14.4, pytest-9.0.2, pluggy-1.6.0
+28: cachedir: build/bearing_only_guidance_sim/ament_cmake_pytest/test_plot_samples/.cache
+28: rootdir: /home/lazzzy/Projects/ros2_ws
+28: plugins: launch_testing_ros-0.29.9, ament_mypy-0.20.6, ament_flake8-0.20.6, ament_pep257-0.20.6, launch_testing-3.9.8, ament_xmllint-0.20.6, ament_lint-0.20.6, ament_copyright-0.20.6, cov-5.0.0, typeguard-4.4.4, colcon-core-0.21.3
+28: collected 15 items
+28: 
+28: ../../src/bearing_only_guidance/bearing_only_guidance_sim/test/test_plot_samples.py . [  6%]
+28: ..............                                                           [100%]
+28: 
+28: =============================== warnings summary ===============================
+28: ../../../../../../usr/lib/python3/dist-packages/google/protobuf/internal/well_known_types.py:91
+28:   Warning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+28: 
+28: -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+28: - generated xml file: /home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_plot_samples.xunit.xml -
+28: ======================== 15 passed, 1 warning in 0.51s =========================
+28: -- run_test.py: return code 0
+28: -- run_test.py: verify result file '/home/lazzzy/Projects/ros2_ws/build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_plot_samples.xunit.xml'
+4/4 Test #28: test_plot_samples ................   Passed    0.97 sec
+
+The following tests passed:
+	test_sim_truth
+	test_runtime
+	test_startup
+	test_plot_samples
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+pytest    =   6.79 sec*proc (4 tests)
+
+Total Test time (real) =   6.79 sec

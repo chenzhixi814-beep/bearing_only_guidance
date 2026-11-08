@@ -121,6 +121,22 @@ def acceleration_samples(state):
     return samples
 
 
+def angular_rate_sample(state):
+    """Rotate same-step world NED angular velocity into body FRD (rad/s)."""
+    a, q = state.twist.angular, state.pose.orientation
+    if not all(math.isfinite(v) for v in (a.x, a.y, a.z, q.w, q.x, q.y, q.z)):
+        return None
+    try:
+        body = rotate((q.w, -q.x, -q.y, -q.z), (a.x, a.y, a.z))
+    except ValueError:
+        return None
+    sample = Vector3Stamped()
+    sample.header = deepcopy(state.header)
+    sample.header.frame_id = 'base_link_frd'
+    sample.vector.x, sample.vector.y, sample.vector.z = body
+    return sample
+
+
 class SimTruth(Node):
     def __init__(self, tracked_target="target_point"):
         super().__init__('sim_truth', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
@@ -130,6 +146,8 @@ class SimTruth(Node):
             Vector3Stamped, '/sim/evaluation/target/relative_position', 10)
         self.acceleration_outputs = [self.create_publisher(Vector3Stamped, topic, 10) for topic in (
             '/sim/truth/custom_drone_0/acceleration_ned', '/sim/truth/custom_drone_0/acceleration_frd')]
+        self.angular_rate_output = self.create_publisher(
+            Vector3Stamped, '/sim/truth/custom_drone_0/angular_velocity_frd', 10)
         self.local_frame = EkfRelativeTruth()
         self.last_alignment_status = None
         self.local_publisher = self.create_publisher(
@@ -154,6 +172,9 @@ class SimTruth(Node):
             return
         for output, sample in zip(self.acceleration_outputs, acceleration_samples(msg.custom_drone)):
             output.publish(sample)
+        angular = angular_rate_sample(msg.custom_drone)
+        if angular is not None:
+            self.angular_rate_output.publish(angular)
         relative = self.local_frame.convert(msg)
         if self.local_frame.status != self.last_alignment_status:
             log = self.get_logger().error if self.local_frame.invalid else self.get_logger().info

@@ -1,0 +1,17 @@
+stdin is not a terminal device. Keyboard handling disabled.[INFO] [1793929635.040551891] [rosbag2_recorder]: Press SPACE for pausing/resuming
+[INFO] [1793929635.040560205] [rosbag2_recorder]: Event publisher thread: Started
+[INFO] [1793929635.045593757] [rosbag2_recorder]: Starting recording to 'src/bearing_only_guidance/docs/verification/vehicle-control/2026-11-06-rate-telemetry/pj-recording'
+[WARN] [1793929635.045639141] [rosbag2_recorder]: No input serialization format specified, using default rmw serialization format: 'cdr'.
+[INFO] [1793929635.048189403] [rosbag2_recorder]: Listening for topics...
+[INFO] [1793929635.048212157] [rosbag2_recorder]: Recording...
+[INFO] [1793929635.048232081] [rosbag2_recorder]: Topics discovery started.
+[INFO] [1793929636.481844697] [rosbag2_recorder]: Subscribed to topic '/sim/evaluation/target/relative_position'
+[INFO] [1793929636.483436585] [rosbag2_recorder]: Subscribed to topic '/sim/camera/up/image_fov'
+[INFO] [1793929636.483846046] [rosbag2_recorder]: Subscribed to topic '/sim/control/body_rates_setpoint'
+[INFO] [1793929636.484172477] [rosbag2_recorder]: Subscribed to topic '/sim/estimate/custom_drone_0/angular_velocity_frd'
+[INFO] [1793929636.484496633] [rosbag2_recorder]: Subscribed to topic '/sim/truth/custom_drone_0/angular_velocity_frd'
+[INFO] [1793929636.484508787] [rosbag2_recorder]: All requested topics are subscribed. Stopping discovery...
+[INFO] [1793929636.484513089] [rosbag2_recorder]: Topics discovery stopped.
+[INFO] [1793929644.784524117] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1793929644.786464439] [rosbag2_recorder]: Recording stopped
+[INFO] [1793929644.787075966] [rosbag2_recorder]: Event publisher thread: Exited

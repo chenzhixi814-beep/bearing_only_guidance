@@ -1,0 +1,14 @@
+{
+  "previous_use_timestamp": true,
+  "use_timestamp": true,
+  "useTimeOffset": false,
+  "required_topics": [
+    "/sim/camera/up/image_fov",
+    "/sim/control/body_rates_setpoint",
+    "/sim/estimate/custom_drone_0/angular_velocity_frd",
+    "/sim/evaluation/target/relative_position",
+    "/sim/truth/custom_drone_0/angular_velocity_frd"
+  ],
+  "settings_path": "/home/lazzzy/.config/PlotJuggler/PlotJuggler4.conf",
+  "backup_path": "/home/lazzzy/.config/PlotJuggler/PlotJuggler4.conf.before-rate-tuning"
+}

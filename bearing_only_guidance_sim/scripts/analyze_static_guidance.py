@@ -115,6 +115,8 @@ def main():
     args=parser.parse_args()
     output=Path(args.output);output.mkdir(parents=True,exist_ok=True)
     camera,limits=default_camera(),load_limits(args.guidance_config)
+    if limits.get('command_mode', 'acceleration') == 'attitude':
+        parser.error('attitude mode has no executed acceleration records; this ideal acceleration analysis is unsupported')
     static=scan(output,camera,limits)
     results=[compare(camera,limits,scenario,speed,method,mode)
              for scenario,speed in [('point',0),('straight',10),('straight',20),('sine',10),('sine',20)]

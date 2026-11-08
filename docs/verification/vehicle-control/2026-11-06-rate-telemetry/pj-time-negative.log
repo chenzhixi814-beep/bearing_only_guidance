@@ -1,0 +1,13 @@
+pj.app_core.extensions: Scanning 21 plugin folder(s); install dir "/home/lazzzy/.local/share/PlotJuggler/PlotJuggler4/extensions"
+pj.runtime.ingest: source requested an orderly stop: "import complete"
+pj.graphics: "scene2dMediaViewer": OpenGL, QRhiDriverInfo(deviceName="NVIDIA Corporation NVIDIA GeForce RTX 5090 D/PCIe/SSE2 4.6.0 NVIDIA 595.99.02" deviceId=0x0 vendorId=0x0 deviceType=Unknown)
+pj.app.fileloader: [ingest] begin "Importing MCAP" total= 1638 (determinate) cancellable= true
+pj.diagnostics: Layout transform-restore-failed Could not restore transform 'toolbox-transform-editor/time_audit/0': filter:7: PJ_SAMPLE_INTERVAL_MISMATCH
+pj.diagnostics: Layout transform-restore-failed Could not restore transform 'toolbox-transform-editor/time_audit/1': filter:7: PJ_SAMPLE_INTERVAL_MISMATCH
+pj.diagnostics: Layout transform-restore-failed Could not restore transform 'toolbox-transform-editor/time_audit/2': filter:7: PJ_SAMPLE_INTERVAL_MISMATCH
+pj.diagnostics: Layout transform-restore-failed Could not restore transform 'toolbox-transform-editor/time_audit/3': filter:7: PJ_SAMPLE_INTERVAL_MISMATCH
+pj.diagnostics: Layout transform-restore-failed Could not restore transform 'toolbox-transform-editor/time_audit/4': filter:7: PJ_SAMPLE_INTERVAL_MISMATCH
+pj.diagnostics: Layout processor-restore-failed A saved data processor could not be restored; the previous workspace was restored.
+[exit-after-layout] layout load FAILED
+QProcess: Destroyed while process ("apt-cache") is still running.
+[dump-diagnostics] wrote 47 record(s): /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/vehicle-control/2026-11-06-rate-telemetry/pj-time-negative-diagnostics.json

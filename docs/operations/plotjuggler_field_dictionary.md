@@ -21,7 +21,8 @@
 | 同上 → `twist/linear/x,y,z` |主机NED 速度，m/s，原点平移不改变它 | Gazebo 同一步质心速度，含杆臂速度项 | 同上 |
 | 同上 → `pose/orientation/x,y,z,w` | FRD 到 NED 的 Hamilton 四元数，无量纲 | Gazebo 姿态由 FLU/ENU 转为 FRD/NED | 同上 |
 | 同上 → `acceleration/linear/x,y,z` | 世界 NED 实际运动加速度，与独立 acceleration_ned 话题同源 | Gazebo 同一步物理加速度 | 同上 |
-| 同上 → `twist/angular/x,y,z`, `acceleration/angular/x,y,z` | 未提供的角速度/角加速度，NaN | 当前接口留空 | 同上；不作为有效曲线 |
+| 同上 → `twist/angular/x,y,z` | 世界 NED 角速度，rad/s；不是机体 p/q/r | Gazebo 同一步 WorldAngularVelocity，ENU→NED | 同上 |
+| 同上 → `acceleration/angular/x,y,z` | 未提供的角加速度，NaN | 当前接口留空 | 同上；不作为有效曲线 |
 | `/sim/estimate/custom_drone_0/position` → `point/x,y,z` | PX4 估计局部 NED 位置，m | VehicleLocalPosition.x/y/z；位置有效才转发 | PX4 → DDS → plot_samples → Bridge → PJ |
 | `/sim/estimate/custom_drone_0/velocity` → `vector/x,y,z` | PX4 估计 NED 速度，m/s | VehicleLocalPosition.vx/vy/vz；速度有效才转发 | 同上 |
 | `/sim/estimate/custom_drone_0/attitude` → `quaternion/x,y,z,w` | PX4 估计 FRD 到 NED 姿态 | VehicleAttitude.q（原始 wxyz → ROS xyzw） | 同上 |
@@ -127,3 +128,20 @@ PJ 两份布局的 `acceleration_comparison` 页面：左列 NED、右列 FRD；
 | `constraints.acceleration_tracking` | 反馈时间/年龄、采样参考、误差、PI、积分、限幅及反算、提交状态；来自节点跟踪器 |
 
 原导引期望与 Gazebo 实际加速度含义不变。公式与状态处理见 [加速度跟踪设计](../design/acceleration_tracking.md)。
+
+## attitude 指令模式
+
+constraints.command_mode 标明接口；guidance_reference 为 NED 参考运动加速度（m/s²），不能作为已执行加速度。executed.interface=attitude_tracking 时 quaternion 为 FRD→NED wxyz、thrust 为归一化推力、limited/degenerate 为推力限幅/近零比力标志。实际发出的指令直接记录 `/fmu/in/vehicle_attitude_setpoint_v1`，此模式未接管且输入有效时，通过 acceleration_command_ned/frd 发布筛选后的参考预览；tracking 时在姿态消息成功发布后发布本次转换前的加速度参考（m/s²）；FRD 需有可用的当前实际姿态。参考不代表推力限幅后或实际实现的加速度，仍不写 executed.acceleration。见[模式说明](../design/command_modes.md)。
+
+## 角速率环调参（2026-11-06）
+
+| 话题 / 字段 | 类型、单位与坐标 | 唯一数据源 / 时间 |
+|---|---|---|
+| `/sim/control/body_rates_setpoint/vector/x,y,z` | 观测控制器目标，rad/s，FRD p/q/r | `/fmu/out/vehicle_rates_setpoint` 的 roll/pitch/yaw；PX4 timestamp 为生成时刻 |
+| `/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x,y,z` | 观测实际反馈，rad/s，FRD p/q/r；不是原始陀螺 | `/fmu/out/vehicle_angular_velocity.xyz`；timestamp_sample 为采样时刻 |
+| `/sim/truth/custom_drone_0/angular_velocity_frd/vector/x,y,z` | 观测真值，rad/s，FRD p/q/r | 同一步 WorldAngularVelocity 由 ENU→NED，再用同一步姿态转 FRD；保持 snapshot 时间 |
+| PJ `body_rates/{target,feedback,truth}/{x,y,z}_deg_s` | 仅显示，deg/s，FRD | 每条独立 `math.deg(value)`，不修改输入时间；无对应 ROS 话题 |
+
+角速度是刚体旋转向量，三个机体系通道不是欧拉角时间导数；WorldAngularVelocity 与姿态属于同一物理步，参考点平移不改变刚体角速度。无效真值不伪造零值。目标/反馈 DDS 发布上限各 100 Hz，真值物理采样 50 Hz；实际接收频率及 PJ 刷新频率另计。启动后的控制器 PID 参数不受这些显示和观测改动影响。
+
+本机 PJ 的消息时间戳设置及旧布局问题见 [布局说明](../../plotjuggler/README.md#第一视角与角速率调参)。

@@ -66,7 +66,8 @@ def test_no_first_approach_when_already_receding():
     assert trial.result()['crossing_ns'] is None
 
 
-def test_custom_airframe_mass_com_inertia_and_allocation(tmp_path):
+@pytest.mark.parametrize('moment_constant', [None, .020])
+def test_custom_airframe_mass_com_inertia_and_allocation(tmp_path, moment_constant):
     import numpy as np
     base = model_fixture(tmp_path)
     upstream = base.read_bytes()
@@ -93,6 +94,8 @@ def test_custom_airframe_mass_com_inertia_and_allocation(tmp_path):
     tree.write(base)
     upstream = base.read_bytes()
     config = load_performance(ALGORITHM_CONFIG/'custom_drone.yaml')
+    if moment_constant is not None:
+        config['moment_constant'] = moment_constant
     overlay = tmp_path/'overlay'
     result = prepare_performance(tmp_path, overlay, config, '/tmp/plugin.so')
     assert base.read_bytes() == upstream
@@ -129,7 +132,7 @@ def test_custom_airframe_mass_com_inertia_and_allocation(tmp_path):
         arm = np.array([params[f'CA_ROTOR{i}_P{axis}'] for axis in 'XYZ'])
         moment = np.cross(arm,force)-params[f'CA_ROTOR{i}_KM']*force
         # FR/RL ccw -> positive body-down reaction; FL/RR opposite.
-        assert moment[2]/ct == pytest.approx(.016 if i < 2 else -.016)
+        assert moment[2]/ct == pytest.approx((moment_constant or .016)*(1 if i < 2 else -1))
         assert abs(moment[2]) > .05
         assert params[f'CA_ROTOR{i}_AZ'] == -1
     assert final.find("link[@name='base_link']/collision").get('name') == 'custom_body_contact_approximation'
@@ -195,7 +198,7 @@ def test_custom_allocation_survives_px4_weak_axis_filter():
         for i,(p,d) in enumerate(zip(
             ((a,a,.0825561),(-a,-a,.0825561),(a,-a,.0825561),(-a,a,.0825561)),
             ('ccw','ccw','cw','cw')))])
-    params = allocation_parameters(airframe, .016)
+    params = allocation_parameters(airframe, .020)
     matrix = np.zeros((6,4))
     for i in range(4):
         axis = np.array([params[f'CA_ROTOR{i}_A{k}'] for k in 'XYZ'])
@@ -243,6 +246,7 @@ def test_support_configuration_only_adds_contact_geometry(tmp_path):
     original = yaml.safe_load((Path(__file__).resolve().parent/'fixtures/vehicle-performance/2026-10-29-custom-drone.yaml').read_text())
     supported = yaml.safe_load((source/'custom_drone.yaml').read_text())
     size = supported['airframe'].pop('contact_support_size_m')
+    assert supported.pop('moment_constant') == .020
     assert supported == original
     assert size == [.24, .24, .01]
     supported['airframe']['contact_support_size_m'] = size
@@ -266,3 +270,49 @@ def test_support_configuration_only_adds_contact_geometry(tmp_path):
     assert support is not None
     pose = list(map(float, support.findtext('pose').split()))
     assert pose[2]-size[2]/2 == pytest.approx(-original['airframe']['contact_length_m'])
+
+@pytest.mark.parametrize('value', [.020, 0, -1, True, False, float('nan'), float('inf'), '0.020'])
+def test_moment_constant_validation(tmp_path, value):
+    import yaml
+    document = yaml.safe_load((ALGORITHM_CONFIG/'custom_drone.yaml').read_text())
+    document['moment_constant'] = value
+    path = tmp_path/'vehicle.yaml'
+    path.write_text(yaml.safe_dump(document))
+    if type(value) in (int, float) and math.isfinite(value) and value > 0:
+        assert load_performance(path)['moment_constant'] == value
+    else:
+        with pytest.raises(ValueError, match='finite and positive'):
+            load_performance(path)
+
+
+def test_moment_override_and_legacy_physics(tmp_path):
+    import json
+    base = model_fixture(tmp_path)
+    model = base.parent.parent/'x500/model.sdf'
+    tree = ET.parse(model)
+    for motor in tree.findall('.//plugin'):
+        ET.SubElement(motor, 'momentConstant').text = '.016'
+    tree.write(model)
+    upstream = model.read_bytes()
+    config = load_performance(ALGORITHM_CONFIG/'custom_drone.yaml')
+    config.pop('airframe_config')
+    config['moment_constant'] = .020
+    legacy = dict(config)
+    legacy.pop('moment_constant')
+    (tmp_path/'old').mkdir()
+    (tmp_path/'new').mkdir()
+    old = prepare_performance(tmp_path, tmp_path/'old/models', legacy, '/tmp/plugin.so')
+    new = prepare_performance(tmp_path, tmp_path/'new/models', config, '/tmp/plugin.so')
+    assert model.read_bytes() == upstream
+    assert old['moment_constant'] == .016
+    assert new['moment_constant'] == .020
+    for key in ('mass_kg', 'motor_constant', 'max_rot_velocity', 'hover_thrust'):
+        assert new[key] == old[key]
+    for name in ('x500_base/model.sdf',):
+        assert (tmp_path/'old/models'/name).read_bytes() == (tmp_path/'new/models'/name).read_bytes()
+    for tag in ('motorConstant', 'maxRotVelocity', 'timeConstantUp', 'timeConstantDown'):
+        assert [m.text for m in ET.parse(tmp_path/'old/models/x500/model.sdf').findall('.//'+tag)] == [
+            m.text for m in ET.parse(tmp_path/'new/models/x500/model.sdf').findall('.//'+tag)]
+    assert [float(m.text) for m in ET.parse(tmp_path/'new/models/x500/model.sdf').findall('.//momentConstant')] == [.020]*4
+    report = json.loads((tmp_path/'new/vehicle_performance.resolved.json').read_text())
+    assert report['calibration']['moment_constant'] == .020

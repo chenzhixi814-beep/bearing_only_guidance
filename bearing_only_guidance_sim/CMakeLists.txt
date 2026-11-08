@@ -46,6 +46,8 @@ install(CODE
 )
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_attitude_conversion test/test_attitude_conversion.py)
+  ament_add_pytest_test(test_attitude_guidance test/test_attitude_guidance.py)
   ament_add_pytest_test(test_session_recording test/test_session_recording.py)
   ament_add_pytest_test(test_acceleration_tracking test/test_acceleration_tracking.py)
   ament_add_pytest_test(test_configuration_contract test/test_configuration_contract.py)

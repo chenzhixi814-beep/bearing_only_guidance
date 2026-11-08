@@ -269,7 +269,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py vehicle_performance_config:
 外观使用 `models/custom_drone/meshes/demo_drone_mesh.stl`，按网格 X 前、Y 上、Z 右转换，
 以网格中的导引头顶点 `(0,162,0) mm` 对齐物理模型原点。旧外观和重复转子外观已隐藏，
 整机 STL 内的桨叶暂不旋转，四个转子另保留临时旋转桨叶，机身保持深红色。碰撞使用半径 35 mm、长度 344.5 mm 的近似圆柱；
-长度对齐网格尾端，半径仍为占位近似，不是完整 CAD 碰撞模型。旋翼质量/惯量、电机响应和反扭矩系数暂时继承 X500。
+长度对齐网格尾端，半径仍为占位近似，不是完整 CAD 碰撞模型。旋翼质量/惯量和电机响应继承 X500。反扭矩/推力比由顶层 `moment_constant` 配置（m，四电机共用），生成模型和 PX4 分配参数同步采用该值；省略时继承 X500。修改后构建、source 并重启会话。
 按用户允许的近似，把 CAD 整机中心惯量用于机身，因此加入旋翼后实际汇总惯量会更大；
 最终数值均写入会话 `vehicle_performance.resolved.json`。传感器暂共点放在机身质心，
 安装外参待后续完善；当前真值仍按物理 base_link 质心采样，与整机汇总质心有约 4.55 mm
@@ -279,7 +279,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py vehicle_performance_config:
 [自定义机体接入验证](../docs/verification/vehicle-control/2026-10-27-custom-airframe.md)。
 
 自定义机体偏航分配已修复：四个 `CA_ROTOR*_CT` 使用共同尺度 6.5，
-KM 保持 ±0.016，避免本地 PX4 的弱效能阈值将偏航控制轴清零。
+KM 随 `moment_constant` 同步为 ±0.020（0/1 正，2/3 负），避免本地 PX4 的弱效能阈值将偏航控制轴清零。
 更新后须重建并重启；详见[偏航失效诊断](../docs/verification/vehicle-control/2026-10-27-yaw-allocation.md)。
 响应工具支持 `--performance-config <配置路径> --axis yaw`，用于独立的 ±10° 偏航试验；
 该工具会解锁、起飞、请求降落，原始日志永久保存在指定的 `--root` 目录。
@@ -702,3 +702,7 @@ truth 只能在 YAML 中配置，启动时冻结，运行中不热切换。false
 唯一模型标识来源为 `scripts/vehicle_identity.py`，启动流程传递实体名给真值插件、跟随相机及电机监视。单位、NED/FRD、世界原点与质心定义、动力学和频率不变。没有旧话题别名；旧录包不迁移，也不保证消息直接兼容。显式 `vehicle_performance_config:=\"\"` 恢复 `x500_0` 实体和原电机话题，公共观测话题及快照字段仍使用新名。
 
 公共 `accel_max` 用于名义、FOV 求解及 PI 指令限幅，不受 PI/FOV 开关影响。旧 `methods.pn.forward_accel_max` 和 `acceleration_tracking.command_accel_max` 必须删除。包内 YAML 修改后重建、source 并重启；外部 `guidance_config` 修改后重启。核对新会话 `guidance.resolved.yaml` ；发送前不以 float32 预算舍入误差触发保持；指令预算不等于机体可实现能力。计算顺序、边界及验证说明见 [统一加速度预算](../docs/design/unified_acceleration_budget.md)。
+
+### 制导指令接口选择
+
+`config/guidance.yaml` 的 `command_mode: acceleration` 保持原接口；改为 `attitude` 后须关闭 FOV 和加速度 PI，再构建并重启会话。姿态模式可产生超过 90°的目标姿态，并将 FD_FAIL_R/P 有效请求设为 0；holding 仍走位置控制。运行、参数来源、公式及验收见[模式说明](../docs/design/command_modes.md)。

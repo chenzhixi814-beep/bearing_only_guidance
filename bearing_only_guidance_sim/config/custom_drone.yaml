@@ -1,6 +1,9 @@
 # Default vehicle: performance/control limits and CAD airframe in one file.
 # Top-level: performance and PX4 limits; SI units unless explicitly degrees.
 thrust_to_weight: 6.0
+# Rotor reaction torque / thrust, m; shared by all four motors.
+# Increasing this strengthens yaw torque at the same differential thrust.
+moment_constant: 0.01
 # Theoretical reference only; does NOT recompute drag_coefficient.
 level_speed_m_s: 55.55555555555556
 # Actual quadratic drag: F = -coefficient * |v| * v, N/(m/s)^2.

@@ -12,7 +12,7 @@ def load_performance(path):
     path = Path(path).resolve()
     config = yaml.safe_load(path.read_text())
     required = {'thrust_to_weight', 'level_speed_m_s', 'drag_coefficient', 'speed_max', 'tilt_max_deg', 'failure_angle_deg', 'thrust_min', 'thrust_max', 'speed_max_up', 'speed_max_down'}
-    if not isinstance(config, dict) or not required <= set(config) or set(config)-required-{'airframe', 'rate_gain_initial'}:
+    if not isinstance(config, dict) or not required <= set(config) or set(config)-required-{'airframe', 'rate_gain_initial', 'moment_constant'}:
         raise ValueError('invalid vehicle performance fields')
     if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for k, v in config.items() if k != 'airframe'):
         raise ValueError('performance values must be finite and positive')
@@ -50,6 +50,11 @@ def prepare_performance(px4_dir, overlay, config, plugin):
     constant = thrust/(4*original['max_rot_velocity']**2)
     for motor in model.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']"):
         motor.find('motorConstant').text = str(constant)
+        if 'moment_constant' in config:
+            moment = motor.find('momentConstant')
+            if moment is None:
+                moment = ET.SubElement(motor, 'momentConstant')
+            moment.text = str(config['moment_constant'])
         for tag in ('rotorDragCoefficient', 'rollingMomentCoefficient'):
             element = motor.find(tag)
             if element is not None:
@@ -58,11 +63,16 @@ def prepare_performance(px4_dir, overlay, config, plugin):
     ET.SubElement(drag, 'coefficient').text = str(config['drag_coefficient'])
     tree.write(model_path, encoding='unicode', xml_declaration=True)
     calibration = calibrate_x500(overlay, overlay/'x500_base/model.sdf', model_path=model_path)
+    moments = [float(m.findtext('momentConstant')) for m in model.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']")
+               if m.find('momentConstant') is not None]
+    if moments:
+        if len(moments) != 4 or len(set(moments)) != 1 or not math.isfinite(moments[0]) or moments[0] <= 0:
+            raise ValueError('custom allocation requires identical positive moment constants')
+        calibration['moment_constant'] = moments[0]
     if airframe:
         from custom_airframe import allocation_parameters
-        moments = [float(m.findtext('momentConstant')) for m in model.findall("plugin[@name='gz::sim::systems::MulticopterMotorModel']")]
-        if len(set(moments)) != 1 or not math.isfinite(moments[0]) or moments[0] <= 0:
-            raise ValueError('custom allocation requires identical positive moment constants')
+        if not moments:
+            raise ValueError('custom allocation requires moment constants')
         calibration['airframe'] = airframe
         calibration['allocation_parameters'] = allocation_parameters(airframe, moments[0])
     report = dict(config=config, calibration=calibration, maximum_thrust_n=thrust,

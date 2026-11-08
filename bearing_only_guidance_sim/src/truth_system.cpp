@@ -278,6 +278,12 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
       auto a = link.WorldLinearAcceleration(ecm);
       auto alpha = link.WorldAngularAcceleration(ecm);
       auto omega = link.WorldAngularVelocity(ecm);
+      // EntityState twist uses the header's world NED frame, not body axes.
+      if (omega && omega->IsFinite()) {
+        msg.custom_drone.twist.angular.x = omega->Y();
+        msg.custom_drone.twist.angular.y = omega->X();
+        msg.custom_drone.twist.angular.z = -omega->Z();
+      }
       if (a && alpha && omega) {
         const auto r = pose->Rot().RotateVector(offset);
         const auto com_a = *a + alpha->Cross(r) + omega->Cross(omega->Cross(r));

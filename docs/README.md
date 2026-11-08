@@ -8,6 +8,10 @@
 4. **追溯与学习**：查阅[历史记录](history/README.md)与[参考资料](references/README.md)。旧代码讲解和旧运行说明不作为当前操作依据。
 本次目录变更见[整理记录](history/2026-11-01-docs-reorganization.md)。
 
+## 当前机体调参
+
+控制调参过程、候选值和最新完整参数读回记录集中在[调参记录目录](tuning/README.md)。
+
 ## 维护约定
 
 - `docs/` 保存 Markdown 报告与参考论文；运行日志、图片、录包、配置快照、分析输出和生成模型放在现有忽略目录 `data/`，按日期和场景管理。会话路径与操作见[会话数据与完整录制](../bearing_only_guidance_sim/README.md#会话数据与完整录制)。

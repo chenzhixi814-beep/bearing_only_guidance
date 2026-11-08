@@ -12,6 +12,9 @@ from first_approach import FirstApproach
 def analyze(directory):
     directory = Path(directory)
     rows = [json.loads(line) for line in (directory/'constraints.jsonl').read_text().splitlines()]
+    if any(r.get('command_mode', 'acceleration') == 'attitude' for r in rows):
+        return dict(directory=str(directory), command_mode='attitude',
+                    error='attitude mode has no executed acceleration records; reference is not execution')
     truth = [json.loads(line) for line in (directory/'truth.jsonl').read_text().splitlines()]
     rows = [r for r in rows if (r.get('executed') or {}).get('interface') == 'tracking']
     if not rows:

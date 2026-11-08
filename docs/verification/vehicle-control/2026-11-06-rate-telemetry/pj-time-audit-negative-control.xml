@@ -1,0 +1,285 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root binding="source" format="PlotJuggler" pj4_version="4">
+  <tabbed_widget id="" name="main" parent="main_window">
+    <Tab containers="1" id="fpv-rate-tuning" tab_name="FPV + Rate Tuning">
+      <Container>
+        <DockSplitter count="2" orientation="|" sizes="0.48;0.52">
+          <DockSplitter count="3" orientation="-" sizes="0.33333333;0.33333333;0.33333334">
+            <DockArea id="rate-x" name="Roll / p [deg/s]">
+              <plot id="rate-plot-x" line_width="1.5" mode="TimeSeries" style="Lines" title="Roll / p [deg/s] | blue: target, green: PX4, red: truth" tracker_enabled="true">
+                <range bottom="-120" top="120" left="127.076" right="132.996" left_ns="127076000000" right_ns="132996000000" x_basis="absolute" />
+                <curve color="#1f77b4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/target/x_deg_s" visible="true" />
+                <curve color="#2ca02c" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/feedback/x_deg_s" visible="true" />
+                <curve color="#d62728" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/truth/x_deg_s" visible="true" />
+              </plot>
+            </DockArea>
+            <DockArea id="rate-y" name="Pitch / q [deg/s]">
+              <plot id="rate-plot-y" line_width="1.5" mode="TimeSeries" style="Lines" title="Pitch / q [deg/s] | blue: target, green: PX4, red: truth" tracker_enabled="true">
+                <range bottom="-120" top="120" left="127.076" right="132.996" left_ns="127076000000" right_ns="132996000000" x_basis="absolute" />
+                <curve color="#1f77b4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/target/y_deg_s" visible="true" />
+                <curve color="#2ca02c" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/feedback/y_deg_s" visible="true" />
+                <curve color="#d62728" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/truth/y_deg_s" visible="true" />
+              </plot>
+            </DockArea>
+            <DockArea id="rate-z" name="Yaw / r [deg/s]">
+              <plot id="rate-plot-z" line_width="1.5" mode="TimeSeries" style="Lines" title="Yaw / r [deg/s] | blue: target, green: PX4, red: truth" tracker_enabled="true">
+                <range bottom="-120" top="120" left="127.076" right="132.996" left_ns="127076000000" right_ns="132996000000" x_basis="absolute" />
+                <curve color="#1f77b4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/target/z_deg_s" visible="true" />
+                <curve color="#2ca02c" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/feedback/z_deg_s" visible="true" />
+                <curve color="#d62728" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="body_rates/truth/z_deg_s" visible="true" />
+              </plot>
+            </DockArea>
+          </DockSplitter>
+          <DockSplitter count="2" orientation="-" sizes="0.75;0.25">
+            <DockArea id="fpv-camera" name="FPV image_fov">
+              <scene2d version="1">
+                <layer dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" topic_name="/sim/camera/up/image_fov" object_type="kImage" display_name="FPV image_fov" visible="true" order="0" layer_kind="image">
+                  <scene2d_layer rectify_enabled="false" />
+                </layer>
+                <view pan_x="0" pan_y="0" rotation="0" zoom="1" />
+              </scene2d>
+            </DockArea>
+            <DockArea id="fpv-distance" name="Target distance [m]">
+              <plot id="distance-plot" line_width="1.5" mode="TimeSeries" style="Lines" title="Target distance [m] (truth)" tracker_enabled="true">
+                <range bottom="0" top="160" left="127.076" right="132.996" left_ns="127076000000" right_ns="132996000000" x_basis="absolute" />
+                <curve color="#ff7f0e" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="target_distance" visible="true" />
+              </plot>
+            </DockArea>
+          </DockSplitter>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab containers="1" id="time-audit" tab_name="Time audit (verification only)">
+      <Container>
+        <DockSplitter count="1" orientation="|" sizes="1">
+          <DockArea id="clock-error-area" name="Embedded timestamp audit">
+            <plot id="clock-error" line_width="1" mode="TimeSeries" style="Lines" title="PJ x minus message header stamp [s] (must be zero)" tracker_enabled="true">
+              <range left="127.076" right="132.996" bottom="-0.01" top="0.01" left_ns="127076000000" right_ns="132996000000" x_basis="absolute" />
+              <curve color="#1f77b4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="time_audit/0" visible="true" />
+              <curve color="#2ca02c" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="time_audit/1" visible="true" />
+              <curve color="#d62728" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="time_audit/2" visible="true" />
+              <curve color="#ff7f0e" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="time_audit/3" visible="true" />
+              <curve color="#9467bd" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="value" markers_visible="false" topic="time_audit/4" visible="true" />
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+  </tabbed_widget>
+  <data_processors>
+    <transform api_version="1" backend="luau" id="body_rates/target/x_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/x" name="/sim/control/body_rates_setpoint/vector/x" topic="/sim/control/body_rates_setpoint" />
+      <output name="body_rates/target/x_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/target/x_deg_s", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/vector/x", "sources": ["/sim/control/body_rates_setpoint/vector/x"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/target/x_deg_s", name = "body_rates/target/x_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/feedback/x_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/x" name="/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x" topic="/sim/estimate/custom_drone_0/angular_velocity_frd" />
+      <output name="body_rates/feedback/x_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/feedback/x_deg_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/feedback/x_deg_s", name = "body_rates/feedback/x_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/truth/x_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/x" name="/sim/truth/custom_drone_0/angular_velocity_frd/vector/x" topic="/sim/truth/custom_drone_0/angular_velocity_frd" />
+      <output name="body_rates/truth/x_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/truth/x_deg_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/vector/x", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/vector/x"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/truth/x_deg_s", name = "body_rates/truth/x_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/target/y_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="5" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/y" name="/sim/control/body_rates_setpoint/vector/y" topic="/sim/control/body_rates_setpoint" />
+      <output name="body_rates/target/y_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/target/y_deg_s", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/vector/y", "sources": ["/sim/control/body_rates_setpoint/vector/y"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/target/y_deg_s", name = "body_rates/target/y_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/feedback/y_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="5" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/y" name="/sim/estimate/custom_drone_0/angular_velocity_frd/vector/y" topic="/sim/estimate/custom_drone_0/angular_velocity_frd" />
+      <output name="body_rates/feedback/y_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/feedback/y_deg_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/vector/y", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/vector/y"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/feedback/y_deg_s", name = "body_rates/feedback/y_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/truth/y_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="5" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/y" name="/sim/truth/custom_drone_0/angular_velocity_frd/vector/y" topic="/sim/truth/custom_drone_0/angular_velocity_frd" />
+      <output name="body_rates/truth/y_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/truth/y_deg_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/vector/y", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/vector/y"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/truth/y_deg_s", name = "body_rates/truth/y_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/target/z_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/z" name="/sim/control/body_rates_setpoint/vector/z" topic="/sim/control/body_rates_setpoint" />
+      <output name="body_rates/target/z_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/target/z_deg_s", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/vector/z", "sources": ["/sim/control/body_rates_setpoint/vector/z"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/target/z_deg_s", name = "body_rates/target/z_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/feedback/z_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/z" name="/sim/estimate/custom_drone_0/angular_velocity_frd/vector/z" topic="/sim/estimate/custom_drone_0/angular_velocity_frd" />
+      <output name="body_rates/feedback/z_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/feedback/z_deg_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/vector/z", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/vector/z"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/feedback/z_deg_s", name = "body_rates/feedback/z_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/truth/z_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/z" name="/sim/truth/custom_drone_0/angular_velocity_frd/vector/z" topic="/sim/truth/custom_drone_0/angular_velocity_frd" />
+      <output name="body_rates/truth/z_deg_s" />
+      <params>{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/truth/z_deg_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/vector/z", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/vector/z"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "body_rates/truth/z_deg_s", name = "body_rates/truth/z_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="target_distance" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/x" name="/sim/evaluation/target/relative_position/vector/x" topic="/sim/evaluation/target/relative_position" />
+      <input column="5" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/y" name="/sim/evaluation/target/relative_position/vector/y" topic="/sim/evaluation/target/relative_position" />
+      <input column="6" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="vector/z" name="/sim/evaluation/target/relative_position/vector/z" topic="/sim/evaluation/target/relative_position" />
+      <output name="target_distance" />
+      <params>{"extra_sources": ["/sim/evaluation/target/relative_position/vector/y", "/sim/evaluation/target/relative_position/vector/z"], "function_body": "return math.sqrt(value*value + v1*v1 + v2*v2)", "global_code": "", "language": "luau", "mode": "single", "output_name": "target_distance", "primary_index": 0, "source_series": "/sim/evaluation/target/relative_position/vector/x", "sources": ["/sim/evaluation/target/relative_position/vector/x", "/sim/evaluation/target/relative_position/vector/y", "/sim/evaluation/target/relative_position/vector/z"]}</params>
+      <script>-- pj-script: luau
+local T = { id = "target_distance", name = "target_distance", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value, v1, v2)
+return math.sqrt(value*value + v1*v1 + v2*v2)
+end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="time_audit/0" owner_plugin="toolbox-transform-editor">
+      <input column="0" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="header/stamp" name="/sim/control/body_rates_setpoint/header/stamp" topic="/sim/control/body_rates_setpoint" />
+      <output name="time_audit/0" />
+      <params>{"extra_sources": [], "function_body": "if self.origin == nil then self.origin = value-time end\nif math.abs(time+self.origin-value) &gt; 0.000001 then error(\"PJ_SAMPLE_INTERVAL_MISMATCH\") end\nreturn time+self.origin-value", "global_code": "", "language": "luau", "mode": "single", "output_name": "time_audit/0", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/header/stamp", "sources": ["/sim/control/body_rates_setpoint/header/stamp"]}</params>
+      <script>-- pj-script: luau
+local T = { id="time_audit/0", name="time_audit/0", output="double" }
+T.__index=T
+function T.create(_) return setmetatable({},T) end
+function T:calculate(time,value)
+if self.origin == nil then self.origin = value-time end
+if math.abs(time+self.origin-value) &gt; 0.000001 then error("PJ_SAMPLE_INTERVAL_MISMATCH") end
+return time+self.origin-value
+end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="time_audit/1" owner_plugin="toolbox-transform-editor">
+      <input column="0" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="header/stamp" name="/sim/estimate/custom_drone_0/angular_velocity_frd/header/stamp" topic="/sim/estimate/custom_drone_0/angular_velocity_frd" />
+      <output name="time_audit/1" />
+      <params>{"extra_sources": [], "function_body": "if self.origin == nil then self.origin = value-time end\nif math.abs(time+self.origin-value) &gt; 0.000001 then error(\"PJ_SAMPLE_INTERVAL_MISMATCH\") end\nreturn time+self.origin-value", "global_code": "", "language": "luau", "mode": "single", "output_name": "time_audit/1", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/header/stamp", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/header/stamp"]}</params>
+      <script>-- pj-script: luau
+local T = { id="time_audit/1", name="time_audit/1", output="double" }
+T.__index=T
+function T.create(_) return setmetatable({},T) end
+function T:calculate(time,value)
+if self.origin == nil then self.origin = value-time end
+if math.abs(time+self.origin-value) &gt; 0.000001 then error("PJ_SAMPLE_INTERVAL_MISMATCH") end
+return time+self.origin-value
+end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="time_audit/2" owner_plugin="toolbox-transform-editor">
+      <input column="0" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="header/stamp" name="/sim/truth/custom_drone_0/angular_velocity_frd/header/stamp" topic="/sim/truth/custom_drone_0/angular_velocity_frd" />
+      <output name="time_audit/2" />
+      <params>{"extra_sources": [], "function_body": "if self.origin == nil then self.origin = value-time end\nif math.abs(time+self.origin-value) &gt; 0.000001 then error(\"PJ_SAMPLE_INTERVAL_MISMATCH\") end\nreturn time+self.origin-value", "global_code": "", "language": "luau", "mode": "single", "output_name": "time_audit/2", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/header/stamp", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/header/stamp"]}</params>
+      <script>-- pj-script: luau
+local T = { id="time_audit/2", name="time_audit/2", output="double" }
+T.__index=T
+function T.create(_) return setmetatable({},T) end
+function T:calculate(time,value)
+if self.origin == nil then self.origin = value-time end
+if math.abs(time+self.origin-value) &gt; 0.000001 then error("PJ_SAMPLE_INTERVAL_MISMATCH") end
+return time+self.origin-value
+end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="time_audit/3" owner_plugin="toolbox-transform-editor">
+      <input column="0" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="header/stamp" name="/sim/evaluation/target/relative_position/header/stamp" topic="/sim/evaluation/target/relative_position" />
+      <output name="time_audit/3" />
+      <params>{"extra_sources": [], "function_body": "if self.origin == nil then self.origin = value-time end\nif math.abs(time+self.origin-value) &gt; 0.000001 then error(\"PJ_SAMPLE_INTERVAL_MISMATCH\") end\nreturn time+self.origin-value", "global_code": "", "language": "luau", "mode": "single", "output_name": "time_audit/3", "primary_index": 0, "source_series": "/sim/evaluation/target/relative_position/header/stamp", "sources": ["/sim/evaluation/target/relative_position/header/stamp"]}</params>
+      <script>-- pj-script: luau
+local T = { id="time_audit/3", name="time_audit/3", output="double" }
+T.__index=T
+function T.create(_) return setmetatable({},T) end
+function T:calculate(time,value)
+if self.origin == nil then self.origin = value-time end
+if math.abs(time+self.origin-value) &gt; 0.000001 then error("PJ_SAMPLE_INTERVAL_MISMATCH") end
+return time+self.origin-value
+end
+return T
+</script>
+    </transform>
+    <transform api_version="1" backend="luau" id="time_audit/4" owner_plugin="toolbox-transform-editor">
+      <input column="0" dataset_source="0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" field="header/stamp" name="/sim/camera/up/image_fov/header/stamp" topic="/sim/camera/up/image_fov" />
+      <output name="time_audit/4" />
+      <params>{"extra_sources": [], "function_body": "if self.origin == nil then self.origin = value-time end\nif math.abs(time+self.origin-value) &gt; 0.000001 then error(\"PJ_SAMPLE_INTERVAL_MISMATCH\") end\nreturn time+self.origin-value", "global_code": "", "language": "luau", "mode": "single", "output_name": "time_audit/4", "primary_index": 0, "source_series": "/sim/camera/up/image_fov/header/stamp", "sources": ["/sim/camera/up/image_fov/header/stamp"]}</params>
+      <script>-- pj-script: luau
+local T = { id="time_audit/4", name="time_audit/4", output="double" }
+T.__index=T
+function T.create(_) return setmetatable({},T) end
+function T:calculate(time,value)
+if self.origin == nil then self.origin = value-time end
+if math.abs(time+self.origin-value) &gt; 0.000001 then error("PJ_SAMPLE_INTERVAL_MISMATCH") end
+return time+self.origin-value
+end
+return T
+</script>
+    </transform>
+  </data_processors>
+  <right_panel_state splitter_sizes="1600,0" style="0" width="1" />
+  <left_panel_state sources_tab="stream" streaming_buffer="15" streaming_source="Foxglove Bridge" />
+  <curve_list_state custom_filter="" datasets_filter="" show_topics="false" show_values="false" />
+  <chrome_state main_splitter_sizes="260,1660" />
+  <pinned_toolboxes />
+  <previouslyLoaded_Datafiles>
+    <fileInfo filename="/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/vehicle-control/2026-11-06-rate-telemetry/pj-physical-preview-v2/0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap" prefix="">
+      <plugin ID="MCAP Loader" manifest_id="mcap-loader">{"filepath": "/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/docs/verification/vehicle-control/2026-11-06-rate-telemetry/pj-physical-preview-v2/0_pj-physical-preview-v2_2026_11_06-11_02_33.mcap", "use_timestamp": false, "use_header_timestamp": false, "use_log_time": true, "clamp_large_arrays": true, "max_array_size": 500, "selected_topics": ["/sim/evaluation/target/relative_position", "/sim/camera/up/image_fov", "/sim/control/body_rates_setpoint", "/sim/estimate/custom_drone_0/angular_velocity_frd", "/sim/truth/custom_drone_0/angular_velocity_frd"]}</plugin>
+    </fileInfo>
+  </previouslyLoaded_Datafiles>
+</root>

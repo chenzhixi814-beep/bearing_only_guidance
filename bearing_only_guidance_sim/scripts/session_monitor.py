@@ -294,7 +294,7 @@ def main():
                 raise RuntimeError(reason)
             if not missing and not ready:
                 ready = True
-                print('[READY] Complete session: IMU, targets/motion, synchronous truth, clock, five plotting sample streams and enabled Bridge', flush=True)
+                print(f'[READY] Complete session: IMU, targets/motion, synchronous truth, clock, {len(OUTPUT_TYPES)} plotting sample streams and enabled Bridge', flush=True)
     except (KeyboardInterrupt, ExternalShutdownException):
         return 0
     except Exception as exc:

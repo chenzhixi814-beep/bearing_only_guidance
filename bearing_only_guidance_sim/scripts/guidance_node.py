@@ -17,12 +17,13 @@ from geometry_msgs.msg import Vector3Stamped
 from std_msgs.msg import String, Bool
 from bearing_only_guidance_msgs.msg import GuidanceStatus, TruthSnapshot, LosRateNed, LosEstimate
 from px4_msgs.msg import VehicleLocalPosition, VehicleControlMode, VehicleStatus
-from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude, SensorCombined
+from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleAttitude, SensorCombined, VehicleAttitudeSetpoint
 from target_config import load_target_config
 from pn_math import geometry, acceleration as pn_acceleration
 from camera_up import CameraModel, load_camera_config, default_camera
 from static_constraints import GUIDANCE_PERIOD_S, Selection, StaticSelector, load_limits, nominal, acceleration_attitude, attitude_quaternion
 from guidance_math import yaw, rotate
+from attitude_conversion import convert_acceleration, normalized_quaternion
 from acceleration_tracking import AccelerationTracking, envelope_reasons, limit_command
 
 
@@ -79,6 +80,11 @@ class Guidance:
             raise ValueError('tracked_target must be target_point or target_drone')
         self.camera = camera or default_camera()
         self.limits = limits or load_limits()
+        self.command_mode = self.limits.get('command_mode', 'acceleration')
+        self.attitude_history = deque(maxlen=100)
+        self.last_attitude_command = None
+        self.pending_attitude = None
+        self.pending_acceleration_reference = None
         values = self.limits['methods'][method]
         self.uses_truth = values['truth'] if method in ('pn', 'pursuit') else method.endswith('_truth')
         self.pn_law = 'priority_allocation' if method == 'pn' else None
@@ -199,6 +205,9 @@ class Guidance:
     def clear_execution(self):
         """Only published accelerations may constrain the next acceleration."""
         self.selector.reset()
+        self.last_attitude_command = None
+        self.pending_attitude = None
+        self.pending_acceleration_reference = None
         self.last_acceleration_time = self.last_publish_time = None
         self.hold = None
 
@@ -220,6 +229,7 @@ class Guidance:
         self.local_history.append(msg)
 
     def attitude(self, msg):
+        self.attitude_history.append(msg)
         if self.tracking_enabled:
             try:
                 self.tracking.attitude(msg)
@@ -282,6 +292,7 @@ class Guidance:
             self.clear_execution()
             self.seen_visible = False
         status = GuidanceStatus()
+        self.publish_status = status
         status.header.stamp.sec, status.header.stamp.nanosec = divmod(now, 1_000_000_000)
         status.header.frame_id = 'local_ned'
         status.observation_age = math.nan
@@ -396,10 +407,24 @@ class Guidance:
             relative = tuple(v*distance for v in relative)
         return project(relative, attitude)
 
+    def actual_attitude(self, now):
+        msg = next((m for m in reversed(self.attitude_history)
+                    if 0 <= now-m.timestamp_sample*1000 <= 100_000_000), None)
+        if msg is None:
+            raise ValueError('missing or stale actual attitude for initialization or fallback')
+        return tuple(normalized_quaternion(msg.q))
+
+    def mapped_attitude(self, acceleration, heading):
+        if self.command_mode == 'acceleration':
+            return acceleration_attitude(acceleration, heading, self.limits)
+        result = convert_acceleration(acceleration, heading, self.limits,
+            self.last_attitude_command, lambda: self.actual_attitude(self.last_now))
+        return result.matrix, result.tilt, result.thrust
+
     def nominal_projection(self, raw, heading, sight, distance=None):
         """Unsaturated nominal attitude remains diagnostic even without a candidate."""
         try:
-            matrix, _, _ = acceleration_attitude(raw, heading, self.limits)
+            matrix, _, _ = self.mapped_attitude(raw, heading)
             return self.project_input(sight, attitude_quaternion(matrix), distance)
         except ValueError:
             return None
@@ -443,7 +468,7 @@ class Guidance:
             nominal_mapping_valid = True
             nominal_mapping_reason = None
             try:
-                acceleration_attitude(raw, heading, self.limits)
+                self.mapped_attitude(raw, heading)
             except (ValueError, FloatingPointError, OverflowError, TypeError) as exc:
                 nominal_mapping_valid = False
                 nominal_mapping_reason = str(exc)
@@ -534,7 +559,7 @@ class Guidance:
                         selection = Selection(final, 'tracking command limited', None, True,
                             selection.elapsed_ms, {})
             execution = None
-            if selection.command is not None:
+            if selection.command is not None and self.command_mode == 'acceleration':
                 candidate = tuple(map(float, selection.command))
                 input_reasons = envelope_reasons(candidate[:3], candidate[3],
                                                  self.limits, self.limits['accel_max'])
@@ -613,15 +638,16 @@ class Guidance:
             desired_tilt = desired_thrust = None
             if selection.command is not None:
                 try:
-                    matrix, desired_tilt, desired_thrust = acceleration_attitude(selection.command[:3], selection.command[3], self.limits)
+                    matrix, desired_tilt, desired_thrust = self.mapped_attitude(selection.command[:3], selection.command[3])
                     desired = self.project_input(inputs.geo[0], attitude_quaternion(matrix), inputs.distance)
                 except ValueError:
                     pass
                 self.acceleration_preview = vector(now, guidance_reference[:3])
             if selection.candidate is not None:
-                matrix, _, _ = acceleration_attitude(selection.candidate[:3], selection.candidate[3], self.limits)
+                matrix, _, _ = self.mapped_attitude(selection.candidate[:3], selection.candidate[3])
                 candidate_projection = self.project_input(inputs.geo[0], attitude_quaternion(matrix), inputs.distance)
             self.constraint_diagnostic = dict(
+                command_mode=self.command_mode,
                 tracking_proposal=tracking_proposal, tracking_before_hold=tracking_before_hold,
                 source='los_estimate' if (not self.uses_truth) else 'synchronous_gazebo_truth',
                 closing_speed_source='v_own_dot_u' if (not self.uses_truth) else 'synchronous_truth', run_id=inputs.run_id, epoch=inputs.epoch,
@@ -658,7 +684,8 @@ class Guidance:
                 corrected=selection.corrected, elapsed_ms=selection.elapsed_ms, residuals=selection.checks,
                 desired_tilt_rad=desired_tilt, desired_thrust=desired_thrust,
                 nominal_at_accel_limit=math.hypot(*raw)>=(pn_diagnostic.get('accel_max', self.limits['accel_max']) if pn_diagnostic is not None else self.limits['accel_max'])-1e-6,
-                attitude_model='unsaturated PX4 mapping; requires matching parameters; no attitude transition model',
+                attitude_model=('full-sphere specific force; no attitude transition model' if self.command_mode == 'attitude'
+                                else 'unsaturated PX4 mapping; requires matching parameters; no attitude transition model'),
                 actual=actual, desired=desired, candidate_projection=candidate_projection,
                 nominal_desired=self.nominal_projection(raw, heading, inputs.geo[0], inputs.distance),
                 actual_loss=not actual['visible'],
@@ -693,7 +720,8 @@ class Guidance:
         status.ready = now-self.since > 1_000_000_000
         hb = OffboardControlMode()
         hb.timestamp = now//1000
-        hb.acceleration = True
+        hb.acceleration = self.command_mode == 'acceleration'
+        hb.attitude = self.command_mode == 'attitude'
         status.heartbeat_published = True
         self.state = 'preview'
         reason = 'ready: switch to Offboard using the mode switch' if status.ready else 'priming heartbeat (>1 s)'
@@ -711,6 +739,9 @@ class Guidance:
                 self.seen_visible = True
             if holding_reason:
                 self.selector.reset()
+                self.last_attitude_command = None
+                self.pending_attitude = None
+                self.pending_acceleration_reference = None
                 self.last_acceleration_time = None
                 if (local is None or now-local.timestamp_sample*1000 > 100_000_000
                         or not local.xy_valid or not local.z_valid
@@ -722,6 +753,7 @@ class Guidance:
                 if self.hold is None:
                     self.hold = ((local.x, local.y, local.z), local.heading)
                 hb.acceleration = False
+                hb.attitude = False
                 hb.position = True
                 self.tracking.clear_control('holding: '+holding_reason)
                 self.state, reason = 'holding', holding_reason
@@ -732,21 +764,41 @@ class Guidance:
                         self.constraint_diagnostic['execution']['checked'] = False
             else:
                 self.hold = None
-                self.state, reason = 'tracking', 'acceleration Offboard active ('+self.method+')'
+                self.state, reason = 'tracking', self.command_mode+' Offboard active ('+self.method+')'
             # A repeated physical timestamp must not advance the publication history.
             if self.last_publish_time != now:
-                sp = TrajectorySetpoint()
-                sp.timestamp = now//1000
-                sp.position = sp.velocity = sp.acceleration = sp.jerk = [math.nan]*3
-                if self.state == 'holding':
-                    sp.position = list(self.hold[0])
-                    sp.yaw = self.fixed_heading if not self.align_yaw_to_target else self.hold[1]
+                if self.state == 'tracking' and self.command_mode == 'attitude':
+                    try:
+                        reference = finite_vector(selection.command[:3])
+                        if reference is None or math.hypot(*reference) > self.limits['accel_max']+1e-6 or not math.isfinite(selection.command[3]):
+                            raise ValueError('invalid attitude guidance reference')
+                        previous = self.last_attitude_command
+                        if previous is None:
+                            previous = self.actual_attitude(now)
+                        result = convert_acceleration(reference, selection.command[3], self.limits,
+                            previous, lambda: self.actual_attitude(now))
+                    except (ValueError, OverflowError) as exc:
+                        self.invalidate(str(exc))
+                        self.state = 'fault'
+                        return None, None, sight, str(exc)
+                    sp = VehicleAttitudeSetpoint()
+                    sp.timestamp = now//1000
+                    sp.q_d = list(result.quaternion)
+                    sp.thrust_body = [0., 0., -result.thrust]
+                    sp.yaw_sp_move_rate = 0.
+                    self.pending_attitude = result
+                    self.pending_acceleration_reference = reference
                 else:
-                    sp.acceleration = list(selection.command[:3])
-                    sp.yaw = self.heading = selection.command[3]
-                sp.yawspeed = math.nan
-                # Publication is acknowledged by the ROS transport after publish() returns.
-                self.active = status.setpoint_published = True
+                    sp = TrajectorySetpoint()
+                    sp.timestamp = now//1000
+                    sp.position = sp.velocity = sp.acceleration = sp.jerk = [math.nan]*3
+                    if self.state == 'holding':
+                        sp.position = list(self.hold[0])
+                        sp.yaw = self.fixed_heading if not self.align_yaw_to_target else self.hold[1]
+                    else:
+                        sp.acceleration = list(selection.command[:3])
+                        sp.yaw = self.heading = selection.command[3]
+                    sp.yawspeed = math.nan
         elif selection is not None and selection.command is not None:
             self.command_output = vector(now, selection.command[:3])
         if self.constraint_diagnostic is not None:
@@ -756,8 +808,10 @@ class Guidance:
 
     def published(self, setpoint):
         """Acknowledge successful trajectory publication, never a preview."""
+        self.publish_status.setpoint_published = True
         now = setpoint.timestamp * 1000
         self.last_publish_time = now
+        self.active = True
         if self.constraint_diagnostic is not None:
             self.constraint_diagnostic['executed'] = dict(interface=self.state,
                 # ROS float32 arrays expose numpy.float32 elements; JSON needs native floats.
@@ -774,8 +828,26 @@ class Guidance:
             self.selector.record_execution((*map(float, setpoint.acceleration), float(setpoint.yaw)))
             self.last_acceleration_time = now
 
+    def published_attitude(self, setpoint):
+        """Commit only after ROS publish succeeds; this is not PX4 acceptance."""
+        self.publish_status.setpoint_published = True
+        self.last_publish_time = self.last_acceleration_time = setpoint.timestamp*1000
+        self.active = True
+        self.last_attitude_command = tuple(map(float, setpoint.q_d))
+        # Reference used by this conversion, not acceleration achieved after thrust limiting.
+        self.command_output = vector(setpoint.timestamp*1000, self.pending_acceleration_reference)
+        if self.constraint_diagnostic is not None:
+            result = self.pending_attitude
+            self.constraint_diagnostic['executed'] = dict(interface='attitude_tracking',
+                quaternion=list(self.last_attitude_command), thrust=-float(setpoint.thrust_body[2]),
+                limited=result.limited, degenerate=result.degenerate)
+            self.constraint_diagnostic['command_source'] = 'attitude_execution'
+        self.pending_attitude = None
+        self.pending_acceleration_reference = None
+
     def mapping_wait_published(self, setpoint):
         """Acknowledge neutral handover telemetry without committing PI."""
+        self.publish_status.setpoint_published = True
         now = setpoint.timestamp * 1000
         self.last_publish_time = now
         self.last_acceleration_time = now
@@ -825,6 +897,9 @@ class GuidanceNode(Node):
         if require_mapping_ready:
             self.create_subscription(Bool, '/sim/px4/offboard_mapping_ready', mapping_status, 10)
         self.guidance = Guidance(speed, method, tracked_target=tracked_target, **pn)
+        if require_mapping_ready and self.guidance.command_mode == 'attitude':
+            raise ValueError('attitude command_mode cannot require mapping ready')
+        self.attitude_publisher = self.create_publisher(VehicleAttitudeSetpoint, '/fmu/in/vehicle_attitude_setpoint_v1', 10)
         self.get_logger().info(f'guidance target={tracked_target} method={method}')
         # 发布器顺序必须与 Guidance.tick() 返回元组一致。
         self.outputs = [self.create_publisher(kind, topic, 10) for kind, topic in (
@@ -903,22 +978,35 @@ class GuidanceNode(Node):
                 mapping_neutral = True
             elif status.offboard_active:
                 status.ready = False
-        # 按 outputs 顺序先发布 Offboard 心跳，再发布轨迹指令。
-        for index, (output, msg) in enumerate(zip(self.outputs, messages)):
-            if msg is not None:
-                try:
-                    output.publish(msg)
-                except Exception:
-                    if index <= 2:  # Later monitor failure cannot undo a sent trajectory.
-                        self.guidance.tracking.pending = None
-                        if self.guidance.tracking.diagnostic is not None:
-                            self.guidance.tracking.diagnostic['commit_reason'] = 'publication failed'
-                    raise
-                if output is self.outputs[2]:
-                    if mapping_neutral:
-                        self.guidance.mapping_wait_published(msg)
-                    elif not mapping_blocked:
-                        self.guidance.published(msg)
+        # Heartbeat, selected control interface, then status and monitor data.
+        messages[0].heartbeat_published = False
+        messages[0].setpoint_published = False
+        for index in (1, 2, 0, 3):
+            msg = messages[index]
+            if msg is None:
+                continue
+            output = (self.attitude_publisher if index == 2 and isinstance(msg, VehicleAttitudeSetpoint)
+                      else self.outputs[index])
+            try:
+                output.publish(msg)
+            except Exception:
+                if index in (1, 2):
+                    self.guidance.tracking.pending = None
+                    self.guidance.pending_attitude = None
+                    self.guidance.pending_acceleration_reference = None
+                    if self.guidance.tracking.diagnostic is not None:
+                        self.guidance.tracking.diagnostic['commit_reason'] = 'publication failed'
+                raise
+            if index == 1:
+                messages[0].heartbeat_published = True
+            elif index == 2:
+                messages[0].setpoint_published = True
+                if isinstance(msg, VehicleAttitudeSetpoint):
+                    self.guidance.published_attitude(msg)
+                elif mapping_neutral:
+                    self.guidance.mapping_wait_published(msg)
+                elif not mapping_blocked:
+                    self.guidance.published(msg)
         feedback = self.guidance.feedback_output
         if feedback is not None:
             self.feedback_publisher.publish(feedback)
@@ -1004,6 +1092,8 @@ def main():
         if getattr(args, name) is not None:
             parser.error(f'--{name.replace("_", "-")} is retired; set {field} in guidance YAML')
     limits = load_limits(args.guidance_config)
+    if limits['command_mode'] == 'attitude' and args.require_mapping_ready:
+        parser.error('attitude command_mode cannot require mapping ready')
     method = args.method or limits['default_method']
     values = limits['methods'][method]
     speed = values.get('speed', values.get('closing_speed', 1.))

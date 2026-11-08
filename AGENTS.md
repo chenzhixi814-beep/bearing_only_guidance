@@ -6,9 +6,12 @@
 
 ## Build, Test, and Development Commands
 
-Run these from the workspace root (`/home/lazzzy/Projects/ros2_ws`) after sourcing ROS 2 Lyrical:
+All `colcon` commands, including `build`, `test`, and `test-result`, MUST run with working directory `/home/lazzzy/Projects/ros2_ws`. This repository (`/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance`) is a source checkout, not the build workspace. Never run `colcon` from this repository or its package subdirectories; never create `build/`, `install/`, or `log/` here. Set the command tool's `workdir` explicitly to the workspace root, and verify `pwd` before running colcon rather than relying on an inherited shell directory.
+
+Run these from the workspace root after sourcing ROS 2 Lyrical:
 
 ```bash
+cd /home/lazzzy/Projects/ros2_ws
 source /opt/ros/lyrical/setup.bash
 colcon build --packages-up-to bearing_only_guidance_sim --cmake-args -DPYTHON_EXECUTABLE=/usr/bin/python3 -DPython3_EXECUTABLE=/usr/bin/python3
 source install/setup.bash

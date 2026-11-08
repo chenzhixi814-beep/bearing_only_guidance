@@ -17,10 +17,12 @@ pytestmark = pytest.mark.skipif(os.environ.get('GUIDANCE_GZ_TEST') != '1', reaso
 
 
 @pytest.mark.parametrize('mode,rate,speed,offset', [
-    ('hover', 1, 2, 0), ('freefall', 100, 2, 0), ('line', 1, 2, 0), ('circle', .5, 2, 0),
+    ('hover', 1, 2, 0), ('spin', 1, 2, 0), ('freefall', 100, 2, 0), ('line', 1, 2, 0), ('circle', .5, 2, 0),
     ('circle', 1, 2, 0), ('circle', 2, 2, 0),
     *[(m, 100, v, o) for m in ('straight', 'sine') for v in (10, 20) for o in (0, 400)], ('wrong_start', 100, 10, 0)])
 def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_property):
+    spinning = mode == 'spin'
+    if spinning: mode = 'hover'
     freefall = mode == 'freefall'
     if freefall: mode = 'hover'
     wrong_start = mode == 'wrong_start'
@@ -51,6 +53,11 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
       <model name="target_point"><static>true</static><pose>0 0 20 0 0 0</pose><link name="link"/></model>
 
 </world></sdf>''')
+    if spinning:
+        sdf.write_text(sdf.read_text().replace('</link></model>',
+            '</link><plugin filename="gz-sim-velocity-control-system" '
+            'name="gz::sim::systems::VelocityControl"><initial_angular>0.3 -0.2 0.4</initial_angular>'
+            '</plugin></model>', 1))
     log = (tmp_path / 'gazebo.log').open('w')
     import yaml
     package = Path(__file__).resolve().parents[1]
@@ -145,9 +152,10 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         for msg in active:
             assert msg.custom_drone_valid and not msg.target_point_valid and msg.target_drone_valid
             assert all(s.header == msg.header for s in (msg.custom_drone, msg.target_point, msg.target_drone))
-            assert math.isnan(msg.custom_drone.twist.angular.x)
+            assert math.isfinite(msg.custom_drone.twist.angular.x)
             a = msg.custom_drone.acceleration.linear
-            assert (a.x, a.y, a.z) == pytest.approx((0., 0., 9.8 if freefall else 0.), abs=1e-5)
+            if not spinning:
+                assert (a.x, a.y, a.z) == pytest.approx((0., 0., 9.8 if freefall else 0.), abs=1e-5)
             p, v = msg.target_drone.pose.position, msg.target_drone.twist.linear
             # Velocity agrees with the actual curve/heading, including line reversals.
             if mode == 'hover': assert (p.x, p.y, p.z, v.x, v.y, v.z) == pytest.approx((0,20,-20,0,0,0))
@@ -185,8 +193,14 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         from gz.math import Quaterniond, Vector3d
         offset = Quaterniond(.4, -.6, 1.2).rotate_vector(Vector3d(.2, .3, .4))
         p = active[-1].custom_drone.pose.position
-        if not freefall:
+        if not freefall and not spinning:
             assert (p.x, p.y, p.z) == pytest.approx((2+offset.y(), 1+offset.x(), -3-offset.z()), abs=1e-5)
+        if spinning:
+            from sim_truth import angular_rate_sample
+            for sample in active:
+                body = angular_rate_sample(sample.custom_drone)
+                # VelocityControl is body FLU; the plotting topic must be body FRD.
+                assert (body.vector.x, body.vector.y, body.vector.z) == pytest.approx((.3, .2, -.4), abs=1e-5)
         control(pause=True); spin(.3); count = len(samples); spin(.4)
         assert len(samples) == count
         old = samples[-1]

@@ -58,3 +58,54 @@ def test_imu_relative(relative, expected):
     else:
         assert (acceleration.header.stamp.sec, acceleration.header.stamp.nanosec) == expected
         assert (acceleration.vector.x, acceleration.vector.y, acceleration.vector.z) == tuple(msg.accelerometer_m_s2)
+
+
+def test_body_rate_feedback_preserves_acquisition_time_and_frd():
+    from px4_msgs.msg import VehicleAngularVelocity
+    from plot_samples import angular_velocity_sample
+    msg = VehicleAngularVelocity()
+    msg.timestamp, msg.timestamp_sample = 9_000_000, 1_234_567
+    msg.xyz = [1., -2., 3.]
+    out = angular_velocity_sample(msg)
+    assert (out.header.stamp.sec, out.header.stamp.nanosec) == (1, 234567000)
+    assert out.header.frame_id == 'base_link_frd'
+    assert (out.vector.x, out.vector.y, out.vector.z) == (1., -2., 3.)
+    msg.xyz[1] = float('nan')
+    assert angular_velocity_sample(msg) is None
+
+
+def test_rate_target_uses_px4_output_timestamp_and_signed_axes():
+    from px4_msgs.msg import VehicleRatesSetpoint
+    from plot_samples import rate_setpoint_sample
+    msg = VehicleRatesSetpoint()
+    msg.timestamp = 2_000_123
+    msg.roll, msg.pitch, msg.yaw = .5, -1., 2.
+    out = rate_setpoint_sample(msg)
+    assert (out.header.stamp.sec, out.header.stamp.nanosec) == (2, 123000)
+    assert out.header.frame_id == 'base_link_frd'
+    assert (out.vector.x, out.vector.y, out.vector.z) == (.5, -1., 2.)
+    msg.timestamp = 0
+    assert rate_setpoint_sample(msg) is None
+
+
+def test_fpv_layout_has_body_rate_comparison_and_preserves_source_time():
+    import json
+    import xml.etree.ElementTree as ET
+    path = Path(__file__).resolve().parents[2] / 'plotjuggler/FPV_Rate_Tuning.pj4.xml'
+    root = ET.parse(path).getroot()
+    split = root.find('.//Container/DockSplitter')
+    assert split.get('orientation') == '|'
+    left, right = list(split)
+    assert len(left.findall('.//plot')) == 3
+    assert right.find('.//scene2d/layer').get('topic_name') == '/sim/camera/up/image_fov'
+    assert len(right.findall('.//plot')) == 1
+    transforms = root.findall('data_processors/transform')
+    rates = [t for t in transforms if t.get('id').startswith('body_rates/')]
+    assert len(rates) == 9
+    for t in rates:
+        assert len(t.findall('input')) == 1
+        assert json.loads(t.findtext('params'))['function_body'] == 'return math.deg(value)'
+        # Single result: PJ retains the source sample's time, with no retiming.
+        assert 'return math.deg(value)' in t.findtext('script')
+    for plot in root.findall('.//plot'):
+        assert plot.find('range').get('x_basis') == 'absolute'

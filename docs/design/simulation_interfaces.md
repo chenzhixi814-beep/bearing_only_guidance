@@ -12,7 +12,7 @@
 
 采样按仿真时间 20 ms 截止点调度，使用实际物理步时间，步长不整除时有至多一步量化误差；不补造遗漏样本。墙钟传输延迟不会改写采样时间。暂停不新增样本；重置递增 `epoch`，清空轨迹/采样时间并重新发现实体；插件重启改变 `run_id`。消费者只能在相同 `(run_id, epoch)` 内配对，且仍应检查采样时间新鲜度。
 
-快照 header 与三个 EntityState header 完全相同。`header.frame_id=gazebo_world_ned`，原点是 Gazebo 世界原点，轴为 NED，单位 m、m/s。姿态为机体 FRD 到世界 NED 的 Hamilton 四元数，geometry_msgs 顺序 xyzw。主机线加速度取同一步 Gazebo 物理值并补偿到惯性质心，拆分为 NED/FRD 监视话题；未知角速度、角加速度及目标加速度仍填 NaN。
+快照 header 与三个 EntityState header 完全相同。`header.frame_id=gazebo_world_ned`，原点是 Gazebo 世界原点，轴为 NED，单位 m、m/s。姿态为机体 FRD 到世界 NED 的 Hamilton 四元数，geometry_msgs 顺序 xyzw。主机线加速度取同一步 Gazebo 物理值并补偿到惯性质心，拆分为 NED/FRD 监视话题；主机角速度取同一步 WorldAngularVelocity 并转为世界 NED，另输出机体 FRD 角速度供角速率环比较；角加速度及目标角速度/加速度仍填 NaN。
 
 主机的位置参考点为物理 `base_link` 惯性参数中的质心，姿态保留 base_link 轴（FLU 转 FRD）。位置加上旋转后的惯性偏移；速度使用 Gazebo link 的偏移点速度 API，包含角速度叉乘杆臂项。当前主机的惯性偏移以会话生成的模型为准；这里不把包含旋翼的整机多刚体质心冒充 base_link 质心。若将来模型改变，需要重新确认该机体系参考点。
 
@@ -71,3 +71,7 @@ LOS 制导仅订阅 LosEstimate、PX4 当前局部位置/速度和控制模式�
 完整字段、启动参数与 3 个方法名（5 种输入/执行组合）说明见[包 README](../../bearing_only_guidance_sim/README.md)。
 
 单目标监视以独立 Gazebo stats 判定暂停；clock 和有效快照分别要求时间戳在 2 秒墙钟内推进，恢复宽限 2 秒。READY 同时要求主机、选中目标和时间流有效。退出记录的 first_failure 不被关闭覆盖，component_exits 持续记录关闭期间退出码，shutdown_errors 保存异常退出；component_states 记录每个受管组件的 pending/scheduled/running/exited/start_failed/canceled 状态，pending_components 列出未终止组件。stopped 只表示已请求关闭，shutdown_complete=true 才表示全部受管组件已退出；二者与 clean_shutdown 独立。
+
+### 可选姿态制导输入
+
+`command_mode=attitude` 的 tracking 使用 `/fmu/in/vehicle_attitude_setpoint_v1`（px4_msgs/VehicleAttitudeSetpoint），q_d 为 FRD→NED wxyz，thrust_body=[0,0,−u]；OCM 仅 attitude=true。holding 复用位置轨迹且 OCM 仅 position=true。两接口不在同一 tracking 周期混发。见[模式说明](command_modes.md)。

@@ -16,3 +16,7 @@
 
 # Local session logs, ULogs and raw MCAP recordings.
 /data/
+
+# Raw recordings and generated session models for rate telemetry verification.
+/docs/verification/vehicle-control/2026-11-06-rate-telemetry/runtime*/
+/docs/verification/vehicle-control/2026-11-06-rate-telemetry/pj-*/

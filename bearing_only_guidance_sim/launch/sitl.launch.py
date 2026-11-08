@@ -312,6 +312,12 @@ def _start_session(context):
         px4_parameter_overrides.update({
             'PX4_PARAM_FD_FAIL_R': str(performance['failure_angle_deg']),
             'PX4_PARAM_FD_FAIL_P': str(performance['failure_angle_deg'])})
+    if limits['command_mode'] == 'attitude':
+        px4_parameter_overrides.update(PX4_PARAM_FD_FAIL_R='0', PX4_PARAM_FD_FAIL_P='0')
+    (run_dir / 'command_mode.resolved.json').write_text(json.dumps(dict(
+        command_mode=limits['command_mode'],
+        configured_failure_angle_deg=performance['failure_angle_deg'] if performance else None,
+        effective_fd_request={k: v for k, v in px4_parameter_overrides.items() if 'FD_FAIL_' in k}), indent=2))
     if performance and calibration.get('allocation_parameters'):
         px4_parameter_overrides.update({'PX4_PARAM_'+name: str(value)
             for name, value in calibration['allocation_parameters'].items()})
@@ -566,7 +572,7 @@ def _start_session(context):
                                    '--target-config', target_config_path,
                                    '--method', guidance_method,
                                    '--camera-config', camera_path, '--guidance-config', guidance_path,
-                                   '--require-mapping-ready',
+                                   *(['--require-mapping-ready'] if limits['command_mode'] == 'acceleration' else []),
                                    ], output='both',
                                    lifecycle=lifecycle, component_name='guidance_node',
                                    tracked=enable_guidance, status_path=status_path)

@@ -1,0 +1,188 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root binding="source" format="PlotJuggler" pj4_version="4">
+  <tabbed_widget id="" name="main" parent="main_window">
+    <Tab containers="1" id="fpv-rate-tuning" tab_name="FPV + Rate Tuning">
+      <Container>
+        <DockSplitter count="1" orientation="-" sizes="1.00000000">
+          <DockSplitter count="2" orientation="|" sizes="0.25501560;0.74498440">
+            <DockSplitter count="3" orientation="-" sizes="0.33307633;0.33384734;0.33307633">
+              <DockArea id="rate-x" name="Roll / p [deg/s]">
+                <plot id="rate-plot-x" line_width="1.5" mode="TimeSeries" style="Lines" title="Roll / p [deg/s] | blue: target, green: PX4, red: truth" tracker_enabled="true">
+                  <range bottom="-1.271375" left="67.700000" left_ns="67700000000" right="72.708000" right_ns="72708000000" top="47.886166" x_basis="absolute"/>
+                  <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/target/x_deg_s" visible="true"/>
+                  <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/feedback/x_deg_s" visible="true"/>
+                  <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/truth/x_deg_s" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="rate-y" name="Pitch / q [deg/s]">
+                <plot id="rate-plot-y" line_width="1.5" mode="TimeSeries" style="Lines" title="Pitch / q [deg/s] | blue: target, green: PX4, red: truth" tracker_enabled="true">
+                  <range bottom="-0.315042" left="67.700000" left_ns="67700000000" right="72.708000" right_ns="72708000000" top="9.565807" x_basis="absolute"/>
+                  <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/target/y_deg_s" visible="true"/>
+                  <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/feedback/y_deg_s" visible="true"/>
+                  <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/truth/y_deg_s" visible="true"/>
+                </plot>
+              </DockArea>
+              <DockArea id="rate-z" name="Yaw / r [deg/s]">
+                <plot id="rate-plot-z" line_width="1.5" mode="TimeSeries" style="Lines" title="Yaw / r [deg/s] | blue: target, green: PX4, red: truth" tracker_enabled="true">
+                  <range bottom="-0.728330" left="67.700000" left_ns="67700000000" right="72.708000" right_ns="72708000000" top="0.092808" x_basis="absolute"/>
+                  <curve color="#1f77b4" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/target/z_deg_s" visible="true"/>
+                  <curve color="#2ca02c" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/feedback/z_deg_s" visible="true"/>
+                  <curve color="#d62728" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="body_rates/truth/z_deg_s" visible="true"/>
+                </plot>
+              </DockArea>
+            </DockSplitter>
+            <DockSplitter count="2" orientation="-" sizes="0.75038521;0.24961479">
+              <DockArea id="fpv-camera" name="FPV image_fov">
+                <scene2d version="1">
+                  <layer dataset_id="1" dataset_source="[stream] Foxglove Bridge" display_name="/sim/camera/up/image_fov" layer_kind="image" object_type="kImage" order="0" topic_name="/sim/camera/up/image_fov" visible="true">
+                    <scene2d_layer rectify_enabled="true"/>
+                  </layer>
+                  <view pan_x="0" pan_y="0" rotation="0" zoom="1"/>
+                </scene2d>
+              </DockArea>
+              <DockArea id="fpv-distance" name="Target distance [m]">
+                <plot id="distance-plot" line_width="1.5" mode="TimeSeries" style="Lines" title="Target distance [m] (truth)" tracker_enabled="true">
+                  <range bottom="113.704645" left="67.700000" left_ns="67700000000" right="72.700000" right_ns="72700000000" top="150.336864" x_basis="absolute"/>
+                  <curve color="#ff7f0e" dataset_source="[stream] Foxglove Bridge" field="value" markers_visible="false" topic="target_distance" visible="true"/>
+                </plot>
+              </DockArea>
+            </DockSplitter>
+          </DockSplitter>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <currentTabIndex index="0"/>
+  </tabbed_widget>
+  <data_processors>
+    <transform api_version="1" backend="luau" id="target_distance" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/evaluation/target/relative_position/vector/x" topic="/sim/evaluation/target/relative_position"/>
+      <input column="5" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/evaluation/target/relative_position/vector/y" topic="/sim/evaluation/target/relative_position"/>
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/evaluation/target/relative_position/vector/z" topic="/sim/evaluation/target/relative_position"/>
+      <output name="target_distance"/>
+      <params><![CDATA[{"extra_sources": ["/sim/evaluation/target/relative_position/vector/y", "/sim/evaluation/target/relative_position/vector/z"], "function_body": "return math.sqrt(value*value + v1*v1 + v2*v2)", "global_code": "", "language": "luau", "mode": "single", "output_name": "target_distance", "primary_index": 0, "source_series": "/sim/evaluation/target/relative_position/vector/x", "sources": ["/sim/evaluation/target/relative_position/vector/x", "/sim/evaluation/target/relative_position/vector/y", "/sim/evaluation/target/relative_position/vector/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "target_distance", name = "target_distance", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(time, value, v1, v2)
+return math.sqrt(value*value + v1*v1 + v2*v2)
+end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/feedback/z_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/estimate/custom_drone_0/angular_velocity_frd/vector/z" topic="/sim/estimate/custom_drone_0/angular_velocity_frd"/>
+      <output name="body_rates/feedback/z_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/feedback/z_deg_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/vector/z", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/vector/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/feedback/z_deg_s", name = "body_rates/feedback/z_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/target/z_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/control/body_rates_setpoint/vector/z" topic="/sim/control/body_rates_setpoint"/>
+      <output name="body_rates/target/z_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/target/z_deg_s", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/vector/z", "sources": ["/sim/control/body_rates_setpoint/vector/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/target/z_deg_s", name = "body_rates/target/z_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/truth/y_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="5" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/truth/custom_drone_0/angular_velocity_frd/vector/y" topic="/sim/truth/custom_drone_0/angular_velocity_frd"/>
+      <output name="body_rates/truth/y_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/truth/y_deg_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/vector/y", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/vector/y"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/truth/y_deg_s", name = "body_rates/truth/y_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/feedback/y_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="5" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/estimate/custom_drone_0/angular_velocity_frd/vector/y" topic="/sim/estimate/custom_drone_0/angular_velocity_frd"/>
+      <output name="body_rates/feedback/y_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/feedback/y_deg_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/vector/y", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/vector/y"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/feedback/y_deg_s", name = "body_rates/feedback/y_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/target/y_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="5" dataset_source="[stream] Foxglove Bridge" field="vector/y" name="/sim/control/body_rates_setpoint/vector/y" topic="/sim/control/body_rates_setpoint"/>
+      <output name="body_rates/target/y_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/target/y_deg_s", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/vector/y", "sources": ["/sim/control/body_rates_setpoint/vector/y"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/target/y_deg_s", name = "body_rates/target/y_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/truth/x_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/truth/custom_drone_0/angular_velocity_frd/vector/x" topic="/sim/truth/custom_drone_0/angular_velocity_frd"/>
+      <output name="body_rates/truth/x_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/truth/x_deg_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/vector/x", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/vector/x"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/truth/x_deg_s", name = "body_rates/truth/x_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/feedback/x_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x" topic="/sim/estimate/custom_drone_0/angular_velocity_frd"/>
+      <output name="body_rates/feedback/x_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/feedback/x_deg_s", "primary_index": 0, "source_series": "/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x", "sources": ["/sim/estimate/custom_drone_0/angular_velocity_frd/vector/x"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/feedback/x_deg_s", name = "body_rates/feedback/x_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/truth/z_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="6" dataset_source="[stream] Foxglove Bridge" field="vector/z" name="/sim/truth/custom_drone_0/angular_velocity_frd/vector/z" topic="/sim/truth/custom_drone_0/angular_velocity_frd"/>
+      <output name="body_rates/truth/z_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/truth/z_deg_s", "primary_index": 0, "source_series": "/sim/truth/custom_drone_0/angular_velocity_frd/vector/z", "sources": ["/sim/truth/custom_drone_0/angular_velocity_frd/vector/z"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/truth/z_deg_s", name = "body_rates/truth/z_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+    <transform api_version="1" backend="luau" id="body_rates/target/x_deg_s" owner_plugin="toolbox-transform-editor">
+      <input column="4" dataset_source="[stream] Foxglove Bridge" field="vector/x" name="/sim/control/body_rates_setpoint/vector/x" topic="/sim/control/body_rates_setpoint"/>
+      <output name="body_rates/target/x_deg_s"/>
+      <params><![CDATA[{"extra_sources": [], "function_body": "return math.deg(value)", "global_code": "", "language": "luau", "mode": "single", "output_name": "body_rates/target/x_deg_s", "primary_index": 0, "source_series": "/sim/control/body_rates_setpoint/vector/x", "sources": ["/sim/control/body_rates_setpoint/vector/x"]}]]></params>
+      <script><![CDATA[-- pj-script: luau
+local T = { id = "body_rates/target/x_deg_s", name = "body_rates/target/x_deg_s", output = "double" }
+T.__index = T
+function T.create(_) return setmetatable({}, T) end
+function T:calculate(t, value) return math.deg(value) end
+return T
+]]></script>
+    </transform>
+  </data_processors>
+  <right_panel_state splitter_sizes="2558,0" style="0" width="1.5"/>
+  <left_panel_state sources_tab="stream" streaming_buffer="15" streaming_source="Foxglove Bridge"/>
+  <curve_list_state custom_filter="" datasets_filter="" show_topics="false" show_values="false"/>
+  <chrome_state main_splitter_sizes="280,2244"/>
+  <source_timeline name_column_width="49" scroll_left_ns="38620000000" scroll_top_px="0" snap="true" zoom="9.9999999999999995e-08"/>
+  <pinned_toolboxes/>
+</root>

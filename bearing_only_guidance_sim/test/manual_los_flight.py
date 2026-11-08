@@ -164,7 +164,7 @@ def main():
     (out/'targets.requested.yaml').write_text(yaml.safe_dump(config))
     limits = yaml.safe_load((args.guidance_config or base/'config/guidance.yaml').read_text())
     uses_truth = limits['methods'][method]['truth']
-    if args.loss_recovery:
+    if args.loss_recovery and limits.get('command_mode', 'acceleration') == 'acceleration':
         limits['enable_fov_constraints'] = True
     if args.tracking is not None:
         limits['acceleration_tracking']['enabled'] = args.tracking == 'on'

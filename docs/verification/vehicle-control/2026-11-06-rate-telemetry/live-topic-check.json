@@ -1,0 +1,34 @@
+{
+  "/sim/control/body_rates_setpoint": {
+    "count": 829,
+    "received_hz_per_sim_second": 100.0,
+    "first_sample_ns": 139820000000,
+    "last_sample_ns": 148100000000,
+    "frame": "base_link_frd",
+    "all_values_finite": true
+  },
+  "/sim/estimate/custom_drone_0/angular_velocity_frd": {
+    "count": 829,
+    "received_hz_per_sim_second": 100.0,
+    "first_sample_ns": 139820000000,
+    "last_sample_ns": 148100000000,
+    "frame": "base_link_frd",
+    "all_values_finite": true
+  },
+  "/sim/evaluation/target/relative_position": {
+    "count": 415,
+    "received_hz_per_sim_second": 50.0,
+    "first_sample_ns": 139824000000,
+    "last_sample_ns": 148104000000,
+    "frame": "gazebo_world_ned",
+    "all_values_finite": true
+  },
+  "/sim/truth/custom_drone_0/angular_velocity_frd": {
+    "count": 415,
+    "received_hz_per_sim_second": 50.0,
+    "first_sample_ns": 139824000000,
+    "last_sample_ns": 148104000000,
+    "frame": "base_link_frd",
+    "all_values_finite": true
+  }
+}

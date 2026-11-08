@@ -1,0 +1,20 @@
+build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_configuration_contract.xunit.xml: 9 tests, 0 errors, 2 failures, 0 skipped
+- bearing_only_guidance_sim.src.bearing_only_guidance.bearing_only_guidance_sim.test.test_configuration_contract test_alternative_tuning_is_consumed[1.7--20.0]
+  <<< failure message
+    ValueError: attitude command_mode requires FOV and acceleration PI disabled
+  >>>
+- bearing_only_guidance_sim.src.bearing_only_guidance.bearing_only_guidance_sim.test.test_configuration_contract test_alternative_tuning_is_consumed[4.2-75.0]
+  <<< failure message
+    ValueError: attitude command_mode requires FOV and acceleration PI disabled
+  >>>
+build/bearing_only_guidance_sim/test_results/bearing_only_guidance_sim/test_execution_gate.xunit.xml: 9 tests, 0 errors, 2 failures, 0 skipped
+- bearing_only_guidance_sim.src.bearing_only_guidance.bearing_only_guidance_sim.test.test_execution_gate test_execution_gate_projects_infeasible_pn_and_marks_diagnostic
+  <<< failure message
+    assert None is not None
+  >>>
+- bearing_only_guidance_sim.src.bearing_only_guidance.bearing_only_guidance_sim.test.test_execution_gate test_execution_gate_noop_and_float32_only
+  <<< failure message
+    assert None is not None
+  >>>
+
+Summary: 968 tests, 0 errors, 4 failures, 68 skipped

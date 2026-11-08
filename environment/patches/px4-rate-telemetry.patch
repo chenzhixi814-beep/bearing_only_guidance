@@ -1,0 +1,19 @@
+diff --git a/src/modules/uxrce_dds_client/dds_topics.yaml b/src/modules/uxrce_dds_client/dds_topics.yaml
+--- a/src/modules/uxrce_dds_client/dds_topics.yaml
++++ b/src/modules/uxrce_dds_client/dds_topics.yaml
+@@ -53,8 +53,13 @@
+   - topic: /fmu/out/transponder_report
+     type: px4_msgs::msg::TransponderReport
+ 
+-  # - topic: /fmu/out/vehicle_angular_velocity
+-  #   type: px4_msgs::msg::VehicleAngularVelocity
++  - topic: /fmu/out/vehicle_angular_velocity
++    type: px4_msgs::msg::VehicleAngularVelocity
++    rate_limit: 100.
++
++  - topic: /fmu/out/vehicle_rates_setpoint
++    type: px4_msgs::msg::VehicleRatesSetpoint
++    rate_limit: 100.
+ 
+   - topic: /fmu/out/vehicle_land_detected
+     type: px4_msgs::msg::VehicleLandDetected

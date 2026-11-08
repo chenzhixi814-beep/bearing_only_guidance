@@ -1,3 +1,5 @@
+# PX4 control interface; restart required. attitude requires FOV and acceleration PI off.
+command_mode: attitude
 # PN: one lateral-priority law; truth selects synchronous truth or LOS observations.
 # Speeds: m/s; forward acceleration: m/s^2; gain dimensionless; closing_speed_gain: 1/s.
 # Rebuild and restart after editing source configuration.

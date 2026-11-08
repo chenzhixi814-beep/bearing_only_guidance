@@ -1,0 +1,13 @@
+make: Entering directory '/home/lazzzy/Projects/PX4-Autopilot'
+[1/11] Generating px4 event json file from source
+[2/11] Generating combined event json file
+[3/11] Generating component_general.json and checksums.h
+[4/11] Building CXX object src/modules/logger/CMakeFiles/modules__logger.dir/logger.cpp.o
+[5/11] Building CXX object src/modules/mavlink/CMakeFiles/modules__mavlink.dir/mavlink_messages.cpp.o
+[6/11] Linking CXX static library src/modules/logger/libmodules__logger.a
+[7/11] ROMFS: copying extras
+[8/11] Linking CXX static library src/modules/mavlink/libmodules__mavlink.a
+[9/11] Building CXX object src/modules/simulation/gz_bridge/CMakeFiles/modules__simulation__gz_bridge.dir/GZBridge.cpp.o
+[10/11] Linking CXX static library src/modules/simulation/gz_bridge/libmodules__simulation__gz_bridge.a
+[11/11] Linking CXX executable bin/px4
+make: Leaving directory '/home/lazzzy/Projects/PX4-Autopilot'

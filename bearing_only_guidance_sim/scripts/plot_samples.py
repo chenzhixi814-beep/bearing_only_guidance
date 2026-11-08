@@ -9,9 +9,11 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import PointStamped, Vector3Stamped, QuaternionStamped
-from px4_msgs.msg import VehicleLocalPosition, VehicleAttitude, SensorCombined
+from px4_msgs.msg import VehicleLocalPosition, VehicleAttitude, SensorCombined, VehicleAngularVelocity, VehicleRatesSetpoint
 
 OUTPUT_TYPES = {
+    '/sim/control/body_rates_setpoint': Vector3Stamped,
+    '/sim/estimate/custom_drone_0/angular_velocity_frd': Vector3Stamped,
     '/sim/estimate/custom_drone_0/position': PointStamped,
     '/sim/estimate/custom_drone_0/velocity': Vector3Stamped,
     '/sim/estimate/custom_drone_0/attitude': QuaternionStamped,
@@ -54,12 +56,25 @@ def imu_samples(msg):
     return gyro, acceleration
 
 
+def rate_setpoint_sample(msg):
+    return stamped(Vector3Stamped, msg.timestamp, (msg.roll, msg.pitch, msg.yaw),
+                   'vector', 'base_link_frd')
+
+
+def angular_velocity_sample(msg):
+    return stamped(Vector3Stamped, msg.timestamp_sample, msg.xyz, 'vector', 'base_link_frd')
+
+
 class PlotSamples(Node):
     def __init__(self):
         super().__init__('plot_samples')
         self.outputs = {topic: self.create_publisher(kind, topic, 10) for topic, kind in OUTPUT_TYPES.items()}
         self.create_subscription(VehicleLocalPosition, '/fmu/out/vehicle_local_position_v1', self.local, qos_profile_sensor_data)
         self.create_subscription(VehicleAttitude, '/fmu/out/vehicle_attitude', self.attitude, qos_profile_sensor_data)
+        self.create_subscription(VehicleRatesSetpoint, '/fmu/out/vehicle_rates_setpoint',
+                                 lambda msg: self.publish('/sim/control/body_rates_setpoint', rate_setpoint_sample(msg)), qos_profile_sensor_data)
+        self.create_subscription(VehicleAngularVelocity, '/fmu/out/vehicle_angular_velocity',
+                                 lambda msg: self.publish('/sim/estimate/custom_drone_0/angular_velocity_frd', angular_velocity_sample(msg)), qos_profile_sensor_data)
         self.create_subscription(SensorCombined, '/fmu/out/sensor_combined', self.imu, qos_profile_sensor_data)
 
     def publish(self, topic, msg):
