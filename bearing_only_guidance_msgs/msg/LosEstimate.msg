@@ -1,5 +1,8 @@
 # Sampling time; frame_id=local_ned. Invalid floating fields are NaN.
 std_msgs/Header header
+# Observation receipt at the estimator, in the same simulation clock domain.
+builtin_interfaces/Time receive_stamp
+# Estimator computation/publication time; transport receipt remains separate.
 builtin_interfaces/Time publish_stamp
 string run_id
 uint64 epoch

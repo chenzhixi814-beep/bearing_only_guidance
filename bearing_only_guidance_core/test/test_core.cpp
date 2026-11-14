@@ -1,0 +1,300 @@
+#include "bearing_only_guidance_core/guidance.hpp"
+#include <iostream>
+#include <stdexcept>
+using namespace bog;
+void check(bool value, const char *reason) {
+  if (!value)
+    throw std::runtime_error(reason);
+}
+GuidanceConfig config() {
+  return {{3, 30, 1, 2, 2, 60},
+          {1. / 6, .03, 1},
+          false,
+          true,
+          "pn",
+          .5,
+          0,
+          3000000000};
+}
+Estimate sample(Time t, Status status = OK) {
+  Estimate e;
+  e.stamp = e.publish_stamp = e.velocity_stamp = t;
+  e.run_id = "test";
+  e.los = Vec(1, 0, 0);
+  e.rate = Vec(0, .1, 0);
+  e.velocity = Vec(5, 0, 0);
+  e.los_valid = status == OK;
+  e.rate_valid = e.velocity_valid = true;
+  e.status = status;
+  e.reason = "test";
+  return e;
+}
+void feed(Guidance &g, Time t, Status status = OK, double x = 0,
+          bool offboard = true) {
+  g.position({t, {x, 0, -10}, {2, 0, 0}, .4, true, true, {0, 0, 0, 0, 0}});
+  g.mode({t, true, offboard});
+  g.attitude(t, Quat::Identity());
+  g.estimate(sample(t, status));
+}
+void loss_test(const std::string &mode) {
+  auto c = config();
+  c.attitude_mode = mode;
+  Guidance g(c);
+  Time start = 1000000000;
+  feed(g, start);
+  auto initial = g.tick(start);
+  check(initial.send && initial.state == "tracking", "initial tracking");
+  g.published(initial);
+  std::cout << "mode=" << mode << " initial_tilt_rad=" << initial.attitude->tilt
+            << " initial_thrust=" << initial.attitude->thrust
+            << " position_interface_at_ns=" << start + 3020000000LL << "\n";
+  for (int i = 1; i <= 170; ++i) {
+    Time t = start + i * 20000000LL;
+    feed(g, t, TARGET_LOST, i);
+    auto o = g.tick(t);
+    check(!g.locked(), "loss is not a fault");
+    if (i <= 150) {
+      check(o.state == "holding_last_command" &&
+                o.interface == Interface::attitude && o.send,
+            "inclusive 3 s grace");
+      check(o.attitude->quaternion.angularDistance(
+                initial.attitude->quaternion) < 1e-12,
+            "repeat published attitude");
+      check(o.attitude->thrust == initial.attitude->thrust,
+            "repeat published thrust");
+    } else {
+      check(o.state == "holding" && o.interface == Interface::position &&
+                o.send && !o.attitude,
+            "position hold after boundary");
+      check(o.position.x() == 151 && o.heading == .4, "hold latch");
+    }
+    g.published(o);
+  }
+  Time t = start + 171 * 20000000LL;
+  feed(g, t);
+  auto o = g.tick(t);
+  check(o.state == "tracking" && o.interface == Interface::attitude,
+        "automatic recovery");
+  g.published(o);
+  for (int i = 172; i <= 322; ++i) {
+    t = start + i * 20000000LL;
+    feed(g, t, TARGET_LOST);
+    o = g.tick(t);
+    check(o.state == (i <= 321 ? "holding_last_command" : "holding"),
+          "new loss interval starts at recovered sample");
+    g.published(o);
+  }
+}
+void split_state_tests() {
+  check(!TrackingState{}.valid && !HoldState{}.valid, "new states default invalid");
+  const Time start = 1000000000;
+  const std::vector<int> resets{0,0,0,0,0};
+  // No position samples at all: tracking and the complete inclusive grace work.
+  {
+    Guidance g(config());
+    for (int i=0;i<=151;++i) {
+      Time t=start+i*20000000LL;
+      g.tracking({t,{2,0,0},.4,true,resets});
+      g.mode({t,true,true}); g.attitude(t,Quat::Identity());
+      g.estimate(sample(t,i==0?OK:TARGET_LOST));
+      auto o=g.tick(t);
+      if(i==151) check(o.state=="fault" && !o.send && g.locked(),
+                       "loss without hold position faults after grace");
+      else {
+        check(o.state==(i==0?"tracking":"holding_last_command"),
+              "position-free tracking and grace");
+        g.published(o);
+      }
+    }
+  }
+  {
+    Guidance g(config());
+    g.hold_position({start,{1,2,-3},.4,true,resets});
+    g.mode({start,true,true});g.attitude(start,Quat::Identity());g.estimate(sample(start));
+    check(!g.tick(start).heartbeat,"position cannot substitute for missing velocity");
+  }
+  {
+    Guidance g(config());feed(g,start);g.published(g.tick(start));
+    Time t=start+20000000;feed(g,t);auto e=sample(t);e.velocity_valid=false;g.estimate(e);
+    check(!g.tick(t).heartbeat && g.locked(),"current velocity cannot substitute for observation velocity");
+  }
+  // Hold is independent of motion freshness, but its own position must remain fresh.
+  {
+    Guidance g(config());
+    g.hold_position({start,{1,2,-3},.4,true,resets});
+    for(int i=0;i<=6;++i){
+      Time t=start+i*20000000LL;
+      g.mode({t,true,true}); g.estimate(sample(t,TARGET_LOST));
+      auto o=g.tick(t);
+      if(i<6){check(o.state=="holding" && o.position.x()==1,
+                   "hold only needs fresh hold state");g.published(o);}
+      else check(o.state=="fault" && g.locked(),"stale hold position faults");
+    }
+  }
+  {
+    Guidance g(config());feed(g,start);g.published(g.tick(start));
+    g.tracking({start+20000000,{2,0,0},.4,false,resets});
+    check(!g.tick(start+20000000).send && g.locked(),"invalid velocity faults");
+  }
+  for(bool backward : {false,true}){
+    Guidance g(config());feed(g,start);g.published(g.tick(start));
+    auto changed=resets;if(!backward)changed[0]=1;
+    g.hold_position({start+(backward?-1:20000000),{0,0,0},.4,true,changed});
+    check(!g.tick(start+20000000).send && g.locked(),
+          "hold continuity faults even during tracking");
+  }
+}
+int main() {
+  try {
+    split_state_tests();
+    for (auto mode : {"pn", "center", "blend"})
+      loss_test(mode);
+    {
+      LosEstimator e(0, .85, .182144335206);
+      e.attitude(1000000000, Quat::Identity());
+      e.velocity(1000000000, {1, 0, 0});
+      e.observe({1000000000, .2, .3, true, "receipt", 0, 0, "", 1000000003});
+      auto r = e.tick(1000000005);
+      check(r.stamp == 1000000000 && r.receive_stamp == 1000000003 &&
+                r.publish_stamp == 1000000005,
+            "sample, receipt and compute/publication times stay separate");
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      for (int i = 0; i <= 51; ++i) {
+        Time n = t + i * 20000000LL;
+        feed(g, n, OK, 0, false);
+        auto o = g.tick(n);
+        check(o.ready == (i > 50),
+              "ready requires strictly more than one simulation second");
+        check(!o.send, "unengaged preview cannot send a control setpoint");
+      }
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      g.mode({t + 40000000, true, false});
+      g.intention(t + 40000000, true);
+      auto o = g.tick(t + 20000000);
+      check(o.engaged && o.state == "tracking",
+            "future mode is not current mode");
+    }
+    // Explicit estimator faults never receive a target-loss grace period.
+    for (auto status : {RESET, INPUT_TIMEOUT, INVALID_INPUT}) {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      feed(g, t + 20000000LL, status);
+      auto o = g.tick(t + 20000000LL);
+      check(!o.heartbeat && !o.send && g.locked(), "fault latch");
+      feed(g, t + 40000000);
+      check(!g.tick(t + 40000000).heartbeat, "fault remains latched");
+      feed(g, t + 60000000, OK, 0, false);
+      check(g.tick(t + 60000000).heartbeat && !g.locked(),
+            "manual exit clears latch");
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t, TARGET_LOST);
+      auto o = g.tick(t);
+      check(o.state == "holding" && o.interface == Interface::position,
+            "no historical attitude holds immediately");
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      for (int i = 1; i <= 6; ++i) {
+        feed(g, t + i * 20000000LL);
+        auto o = g.tick(t + i * 20000000LL);
+        if (i == 6)
+          check(!o.heartbeat && g.locked(),
+                "failed publication must not advance published time");
+      }
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      feed(g, t - 20000000LL);
+      check(!g.tick(t - 20000000LL).heartbeat && g.locked(), "time reversal");
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      feed(g, t + 20000000LL);
+      g.attitude(t + 20000000LL, Quat::Identity(), 1);
+      check(!g.tick(t + 20000000LL).heartbeat && g.locked(),
+            "attitude reset faults immediately");
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      feed(g, t + 20000000LL);
+      g.position({t + 20000000LL,
+                  {0, 0, 0},
+                  {0, 0, 0},
+                  0,
+                  false,
+                  true,
+                  {0, 0, 0, 0, 0}});
+      check(g.tick(t + 20000000LL).state == "tracking" && !g.locked(),
+            "invalid position does not block tracking");
+    }
+    // Republished old samples retain their source timestamp; do not refresh
+    // loss timer.
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      feed(g, t);
+      g.published(g.tick(t));
+      for (int i = 1; i <= 5; ++i) {
+        Time n = t + i * 20000000LL;
+        feed(g, n);
+        auto e = sample(t);
+        e.publish_stamp = n;
+        g.estimate(e);
+        auto o = g.tick(n);
+        check(o.state == "tracking", "old sample still fresh");
+        g.published(o);
+      }
+      for (int i = 6; i <= 151; ++i) {
+        Time n = t + i * 20000000LL;
+        feed(g, n, TARGET_LOST);
+        auto o = g.tick(n);
+        check(o.state == (i <= 150 ? "holding_last_command" : "holding"),
+              "loss age uses source sample");
+        g.published(o);
+      }
+    }
+    {
+      auto c = config(); c.truth = true;
+      c.pn.closing_speed = 9.80665; c.pn.maximum = 9.80665;
+      c.pn.forward_accel_min = 0;
+      Guidance g(c);
+      Time t = 1000000000;
+      g.mode({t, false, false});
+      g.truth({t, geometry(Vec(0,0,10), Vec::Zero()), 0,
+               Vec::Zero(), Quat::Identity(), 10, "test", 0});
+      auto o = g.tick(t);
+      check(!o.engaged && !o.preview_error.empty() && !o.attitude,
+            "failed preview must not provide an attitude command");
+    }
+    std::cout << "loss boundary, latch, recovery, faults and publication "
+                 "acknowledgement passed\n";
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}

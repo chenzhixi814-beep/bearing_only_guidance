@@ -1,0 +1,16 @@
+@PACKAGE_INIT@
+# 先恢复传递依赖，再加载 bearing_only_guidance_core::core 目标。
+include(CMakeFindDependencyMacro)
+find_dependency(Eigen3 3.3 NO_MODULE)
+include("${CMAKE_CURRENT_LIST_DIR}/coreTargets.cmake")
+
+foreach(component IN LISTS bearing_only_guidance_core_FIND_COMPONENTS)
+  if(component STREQUAL "runtime")
+    find_dependency(nlohmann_json 3.2)
+    include("${CMAKE_CURRENT_LIST_DIR}/runtimeTargets.cmake")
+    set(bearing_only_guidance_core_runtime_FOUND TRUE)
+  else()
+    set(bearing_only_guidance_core_${component}_FOUND FALSE)
+  endif()
+endforeach()
+check_required_components(bearing_only_guidance_core)

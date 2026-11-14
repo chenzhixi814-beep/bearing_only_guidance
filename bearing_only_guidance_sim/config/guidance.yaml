@@ -11,5 +11,8 @@ methods:
 accel_max: 60.0  # m/s^2, NED PN net acceleration norm budget, excluding gravity
 align_yaw_to_target: true  # false latches PX4 heading at armed Offboard entry
 attitude_guidance:
-  mode: blend  # pn | center | blend; center uses calibrated thrust_max
-  blend_weight: 0.5  # [0,1], dimensionless; 1 points like center but keeps PN thrust
+  mode: pn  # pn | center | blend; center uses calibrated thrust_max
+  blend_weight: 0.0  # [0,1], dimensionless; 1 points like center but keeps PN thrust
+
+# s from last valid LOS sample; stale republishing does not restart this timer.
+target_loss_hold_timeout_s: 1.0

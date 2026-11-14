@@ -1,0 +1,6 @@
+Starting >>> bearing_only_guidance_core
+Finished <<< bearing_only_guidance_core [0.47s]
+Starting >>> bearing_only_guidance_sim
+Finished <<< bearing_only_guidance_sim [52.5s]
+
+Summary: 2 packages finished [53.3s]

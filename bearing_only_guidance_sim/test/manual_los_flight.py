@@ -23,7 +23,7 @@ from first_approach import FirstApproach
 from rclpy.qos import qos_profile_sensor_data
 from bearing_only_guidance_msgs.msg import LosEstimate, GuidanceStatus, TruthSnapshot
 from px4_msgs.msg import (VehicleLocalPosition, VehicleGlobalPosition, VehicleCommand,
-                          VehicleControlMode)
+                          VehicleControlMode, VehicleAttitudeSetpoint, TrajectorySetpoint, OffboardControlMode)
 from std_msgs.msg import Bool, String
 
 
@@ -81,6 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--guidance-config', type=Path)
+    parser.add_argument('--test-loss-cycle', action='store_true', help='C++ observation gate: lose for >3 sim seconds, hold and recover')
     parser.add_argument('--flight-seconds', type=float, default=5.)
     parser.add_argument('--stop-at-first-approach', action='store_true',
                         help='Stop the SITL session once the first closest approach is measured')
@@ -137,6 +138,10 @@ def main():
     (out/'targets.requested.yaml').write_text(yaml.safe_dump(config))
     limits = yaml.safe_load((args.guidance_config or base/'config/guidance.yaml').read_text())
     uses_truth = limits['methods'][method]['truth']
+    if args.test_loss_cycle:
+        if uses_truth:
+            parser.error('--test-loss-cycle requires LOS mode')
+        os.environ['BOG_TEST_OBSERVATION_GATE'] = '1'
     camera_source = args.camera_config or base/'config/camera_up.yaml'
     (out/'camera.yaml').write_bytes(camera_source.read_bytes())
     (out/'vehicle.yaml').write_bytes((args.vehicle_config or base/'config/custom_drone.yaml').read_bytes())
@@ -146,6 +151,7 @@ def main():
     rclpy.init()
     node = rclpy.create_node('los_flight_probe', parameter_overrides=[
         rclpy.parameter.Parameter('use_sim_time', value=True)])
+    gate = node.create_publisher(Bool, '/sim/test/target_visible', 10) if args.test_loss_cycle else None
     samples = {key: [] for key in ('estimate', 'status', 'local', 'global', 'mode', 'constraints')}
     for kind, topic, key in (
             (LosEstimate, '/sim/guidance/los_estimate', 'estimate'),
@@ -155,6 +161,20 @@ def main():
             (VehicleControlMode, '/fmu/out/vehicle_control_mode', 'mode'),
             (String, '/sim/guidance/constraints', 'constraints')):
         node.create_subscription(kind, topic, samples[key].append, qos_profile_sensor_data)
+    control_messages = []
+    def control_message(m, kind):
+        row = dict(type=kind, stamp_ns=int(m.timestamp)*1000)
+        if kind == 'attitude':
+            row.update(quaternion=list(map(float,m.q_d)), thrust=-float(m.thrust_body[2]))
+        elif kind == 'position':
+            row.update(position=list(map(float,m.position)), yaw=float(m.yaw))
+        else:
+            row.update(attitude=bool(m.attitude), position=bool(m.position))
+        control_messages.append(row)
+    for kind, topic, key in ((VehicleAttitudeSetpoint, '/fmu/in/vehicle_attitude_setpoint_v1', 'attitude'),
+            (TrajectorySetpoint, '/fmu/in/trajectory_setpoint', 'position'),
+            (OffboardControlMode, '/fmu/in/offboard_control_mode', 'heartbeat')):
+        node.create_subscription(kind,topic,lambda m,k=key:control_message(m,k),qos_profile_sensor_data)
     truth_samples = []
     target_samples = []
     status_samples = []
@@ -183,7 +203,9 @@ def main():
         truth_samples.append(row)
         start_ns = takeover.get('takeover_ns')
         if (start_ns is not None and row['stamp_ns'] >= start_ns
-                and samples['mode'] and samples['mode'][-1].flag_control_offboard_enabled):
+                and (takeover.get('evaluation_end_ns') is None or row['stamp_ns'] <= takeover['evaluation_end_ns'])
+                and samples['mode'] and samples['mode'][-1].flag_armed
+                and samples['mode'][-1].flag_control_offboard_enabled):
             first_approach.update(row['stamp_ns'], row['relative_position'],
                                   row['relative_velocity'], (row['run_id'], row['epoch']))
         target_samples.append(dict(stamp_ns=row['stamp_ns'], target=name,
@@ -215,6 +237,25 @@ def main():
                 raise RuntimeError('launch exited: '+logpath.read_text()[-3000:])
             spin(.1)
         return pred()
+
+    def wait_sim(pred, timeout):
+        start = last = node.get_clock().now().nanoseconds
+        progressed = time.monotonic()
+        while not pred():
+            now = node.get_clock().now().nanoseconds
+            if now < last:
+                raise RuntimeError('simulation clock reset during loss cycle')
+            if now > last:
+                progressed = time.monotonic()
+            if time.monotonic() - progressed > 30:
+                raise RuntimeError('simulation clock stalled during loss cycle')
+            if now - start > timeout * 1e9:
+                return False
+            last = now
+            if proc.poll() is not None:
+                raise RuntimeError('launch exited during loss cycle')
+            spin(.02)
+        return True
 
     def command(cmd, **params):
         m = VehicleCommand(); m.timestamp = node.get_clock().now().nanoseconds//1000
@@ -260,6 +301,8 @@ def main():
               'target_config:='+str(out/'targets.yaml'),
               'vehicle_performance_config:='+str((args.vehicle_config or base/'config/custom_drone.yaml').resolve()),
               'guidance_config:='+str(out/'guidance.yaml'), 'target:='+args.target]
+    if args.test_loss_cycle:
+        launch.append('record_data:=true')
     if args.target == 'target_drone':
         launch += ['target_path:='+args.target_path,
                    'target_speed:=%g' % args.target_speed,
@@ -315,7 +358,17 @@ def main():
             takeover['invalid_reason'] = 'no published tracking sample observed'
             raise RuntimeError(takeover['invalid_reason'])
         (out/'takeover.json').write_text(json.dumps(takeover, indent=2)+'\n')
+        observation_wall_start = time.monotonic()
         start = takeover['takeover_ns']; z0 = samples['local'][-1].z
+        if args.test_loss_cycle:
+            loss_start = node.get_clock().now().nanoseconds
+            gate.publish(Bool(data=False))
+            assert wait_sim(lambda: samples['status'][-1].state == 'holding_last_command', 5), 'missing grace state'
+            assert wait_sim(lambda: samples['status'][-1].state == 'holding', yaml.safe_load(next((out/'ros').rglob('guidance.resolved.yaml')).read_text())['target_loss_hold_timeout_s'] + 5), 'missing position hold'
+            report['loss_hold_sim_s'] = (node.get_clock().now().nanoseconds-loss_start)/1e9
+            gate.publish(Bool(data=True))
+            assert wait_sim(lambda: samples['status'][-1].state == 'tracking', 8), 'missing automatic recovery'
+            report['loss_cycle_passed'] = True
         if args.stop_at_first_approach:
             assert wait(lambda: first_approach.crossing_ns is not None or
                         node.get_clock().now().nanoseconds-start >= args.flight_seconds*1e9,
@@ -325,6 +378,10 @@ def main():
         else:
             assert wait(lambda: node.get_clock().now().nanoseconds-start >= args.flight_seconds*1e9,
                         max(15., args.flight_seconds*3))
+        takeover['evaluation_end_ns'] = node.get_clock().now().nanoseconds
+        report['control_observation_wall_s'] = time.monotonic()-observation_wall_start
+        report['control_window_sim_s'] = (takeover['evaluation_end_ns']-start)/1e9
+        (out/'takeover.json').write_text(json.dumps(takeover,indent=2)+'\n')
         active = [s for s in samples['status'] if s.setpoint_published]
         report.update(closed_loop=True,
             tracking_samples=sum(s.state == 'tracking' for s in active),
@@ -358,6 +415,7 @@ def main():
         report['failure_reason'] = str(exc)
         report['last_status'] = [(m.state, m.reason) for m in samples['status'][-5:]]
     finally:
+        takeover.setdefault('evaluation_end_ns', node.get_clock().now().nanoseconds)
         if (not args.stop_at_first_approach and proc.poll() is None and samples['mode'] and samples['mode'][-1].flag_armed
                 and report.get('landing_outcome') != 'not_observed_to_completion'):
             command(20 if args.end_command == 'return' else 21)
@@ -379,7 +437,29 @@ def main():
                 proc.wait(timeout=20)
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL); proc.wait()
+        (out/'control_messages.jsonl').write_text(''.join(json.dumps(m)+'\n' for m in control_messages))
         diagnostics = [json.loads(m.data) for m in samples['constraints']]
+        if args.test_loss_cycle and report.get('loss_cycle_passed'):
+            hold_stamps = [s['stamp_ns']//1000*1000 for s in status_samples if s['state'] == 'holding' and s['setpoint_published']]
+            grace_stamps = [s['stamp_ns']//1000*1000 for s in status_samples if s['state'] == 'holding_last_command' and s['setpoint_published']]
+            by_type = {kind:{m['stamp_ns']:m for m in control_messages if m['type']==kind} for kind in ('attitude','position','heartbeat')}
+            hold_ok = bool(hold_stamps) and all(t in by_type['position'] and t not in by_type['attitude'] and
+                by_type['heartbeat'].get(t,{}).get('position') and not by_type['heartbeat'][t]['attitude'] for t in hold_stamps)
+            held = [by_type['position'][t]['position'] for t in hold_stamps if t in by_type['position']]
+            latch_ok = bool(held) and all(p == held[0] for p in held)
+            grace_commands = [by_type['attitude'][t] for t in grace_stamps if t in by_type['attitude']]
+            tracking = [s['stamp_ns']//1000*1000 for s in status_samples
+                        if s['state'] == 'tracking' and s['setpoint_published']
+                        and grace_stamps and s['stamp_ns']//1000*1000 < grace_stamps[0]]
+            last_tracking = by_type['attitude'].get(tracking[-1]) if tracking else None
+            unique_keys = all(len([m for m in control_messages if m['type'] == kind]) == len(by_type[kind])
+                              for kind in by_type)
+            repeat_ok = unique_keys and last_tracking is not None and len(grace_commands)==len(grace_stamps) and bool(grace_commands) and all(
+                m['quaternion']==last_tracking['quaternion'] and m['thrust']==last_tracking['thrust'] for m in grace_commands)
+            report['loss_message_checks'] = dict(position_interface=hold_ok,hold_point_latched=latch_ok,repeat_attitude_thrust=repeat_ok)
+            if not all(report['loss_message_checks'].values()):
+                report['failure_kind']='message_contract';report['failure_reason']='loss messages did not satisfy interface contract'
+
         report['first_approach'] = first_approach.result()
         report['attitude_mode'] = limits.get('attitude_guidance', {}).get('mode', 'pn')
         report['optical_error_rad'] = [d['optical_error_rad'] for d in diagnostics if d.get('state') == 'tracking' and d.get('optical_error_rad') is not None]
@@ -389,7 +469,7 @@ def main():
         if proc.returncode:
             report['failure_kind'] = 'cleanup'
             report['failure_reason'] = 'launch did not exit cleanly'
-        if report.get('faults') or report.get('holding_samples', 0):
+        if report.get('faults') or (report.get('holding_samples', 0) and not args.test_loss_cycle):
             report.setdefault('failure_kind', 'performance')
             report.setdefault('failure_reason', 'fault or holding after takeover')
         resolved_path, resolved_sha, matches = resolved_config(out, limits)

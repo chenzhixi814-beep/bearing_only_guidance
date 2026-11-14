@@ -88,9 +88,9 @@ def test_los_loss_recovery_and_fault():
     g.published_attitude(g.tick(t)[2])
     t+=20_000_000;los_feed(g,t,status=LosEstimate.TARGET_LOST)
     s,hb,sp,_=g.tick(t)
-    assert s.state=='holding' and hb.position and not hb.attitude and not hb.acceleration
-    assert g.last_attitude_command is None and not g.locked
-    g.published(sp)
+    assert s.state=='holding_last_command' and hb.attitude and not hb.position
+    assert g.last_attitude_command is not None and not g.locked
+    g.published_attitude(sp)
     t+=20_000_000;los_feed(g,t);attitude(g,t)
     s,hb,sp,_=g.tick(t)
     assert s.state=='tracking' and isinstance(sp,VehicleAttitudeSetpoint)
@@ -191,7 +191,7 @@ def test_frozen_worktree_pn_golden():
 
 
 @pytest.mark.parametrize('mode',['pn','center','blend'])
-def test_one_conversion_per_cycle_and_loss_never_commands_max(monkeypatch,mode):
+def test_one_conversion_per_cycle_and_loss_repeats_published_command(monkeypatch,mode):
     import guidance_node
     from test_los_guidance import feed as los_feed
     from bearing_only_guidance_msgs.msg import LosEstimate
@@ -210,8 +210,8 @@ def test_one_conversion_per_cycle_and_loss_never_commands_max(monkeypatch,mode):
     if mode=='center':assert -sp.thrust_body[2]==pytest.approx(config['thrust_max'])
     t+=20_000_000;los_feed(g,t,status=LosEstimate.TARGET_LOST)
     s,hb,sp,_=g.tick(t)
-    assert len(calls)==1 and s.state=='holding' and hb.position
-    assert isinstance(sp,TrajectorySetpoint) and g.last_attitude_command is None
+    assert len(calls)==1 and s.state=='holding_last_command' and hb.attitude
+    assert isinstance(sp,VehicleAttitudeSetpoint) and g.last_attitude_command is not None
 
 
 def test_pn_inverted_tracking_has_no_tilt_gate():

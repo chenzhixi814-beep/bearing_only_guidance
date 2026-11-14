@@ -1,5 +1,7 @@
 # PN 姿态接口与三模式
 
+> 当前运行入口为 C++ [独立核心与 ROS 适配器](independent_guidance_core.md)；下文 Python 入口保留为算法测试参考。
+
 2026-11-08：只有 PN 与姿态推力 tracking 接口；旧加速度执行、FOV 求解、PI、动态 mapping monitor 和其他制导律已退役。
 
 ## 配置与数据流

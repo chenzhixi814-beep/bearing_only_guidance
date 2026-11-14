@@ -1,0 +1,565 @@
+{"type": "mode", "stamp": 1000000000, "armed": true, "offboard": false}
+{"type": "attitude", "stamp": 1000000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1000000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1000000000, "relative_position": [10.0, 0.0, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1000000000}
+{"type": "mode", "stamp": 1020000000, "armed": true, "offboard": false}
+{"type": "attitude", "stamp": 1020000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1020000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1020000000, "relative_position": [10.0, 0.03, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1020000000}
+{"type": "mode", "stamp": 1040000000, "armed": true, "offboard": false}
+{"type": "attitude", "stamp": 1040000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1040000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1040000000, "relative_position": [10.0, 0.06, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1040000000}
+{"type": "mode", "stamp": 1060000000, "armed": true, "offboard": false}
+{"type": "attitude", "stamp": 1060000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1060000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1060000000, "relative_position": [10.0, 0.09, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1060000000}
+{"type": "mode", "stamp": 1080000000, "armed": true, "offboard": false}
+{"type": "attitude", "stamp": 1080000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1080000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1080000000, "relative_position": [10.0, 0.12, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1080000000}
+{"type": "mode", "stamp": 1100000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1100000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1100000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1100000000, "relative_position": [10.0, 0.15, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1100000000}
+{"type": "published", "stamp": 1100000000}
+{"type": "mode", "stamp": 1120000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1120000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1120000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1120000000, "relative_position": [10.0, 0.18, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1120000000}
+{"type": "published", "stamp": 1120000000}
+{"type": "mode", "stamp": 1140000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1140000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1140000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1140000000, "relative_position": [10.0, 0.21, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1140000000}
+{"type": "published", "stamp": 1140000000}
+{"type": "mode", "stamp": 1160000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1160000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1160000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1160000000, "relative_position": [10.0, 0.24, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1160000000}
+{"type": "published", "stamp": 1160000000}
+{"type": "mode", "stamp": 1180000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1180000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1180000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1180000000, "relative_position": [10.0, 0.27, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1180000000}
+{"type": "published", "stamp": 1180000000}
+{"type": "mode", "stamp": 1200000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1200000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1200000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1200000000, "relative_position": [10.0, 0.3, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1200000000}
+{"type": "published", "stamp": 1200000000}
+{"type": "mode", "stamp": 1220000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1220000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1220000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1220000000, "relative_position": [10.0, 0.32999999999999996, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1220000000}
+{"type": "published", "stamp": 1220000000}
+{"type": "mode", "stamp": 1240000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1240000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1240000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1240000000, "relative_position": [10.0, 0.36, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1240000000}
+{"type": "published", "stamp": 1240000000}
+{"type": "mode", "stamp": 1260000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1260000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1260000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1260000000, "relative_position": [10.0, 0.39, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1260000000}
+{"type": "published", "stamp": 1260000000}
+{"type": "mode", "stamp": 1280000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1280000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1280000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1280000000, "relative_position": [10.0, 0.42, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1280000000}
+{"type": "published", "stamp": 1280000000}
+{"type": "mode", "stamp": 1300000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1300000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1300000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1300000000, "relative_position": [10.0, 0.44999999999999996, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1300000000}
+{"type": "published", "stamp": 1300000000}
+{"type": "mode", "stamp": 1320000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1320000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1320000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1320000000, "relative_position": [10.0, 0.48, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1320000000}
+{"type": "published", "stamp": 1320000000}
+{"type": "mode", "stamp": 1340000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1340000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1340000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1340000000, "relative_position": [10.0, 0.51, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1340000000}
+{"type": "published", "stamp": 1340000000}
+{"type": "mode", "stamp": 1360000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1360000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1360000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1360000000, "relative_position": [10.0, 0.54, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1360000000}
+{"type": "published", "stamp": 1360000000}
+{"type": "mode", "stamp": 1380000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1380000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1380000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1380000000, "relative_position": [10.0, 0.57, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1380000000}
+{"type": "published", "stamp": 1380000000}
+{"type": "mode", "stamp": 1400000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1400000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1400000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1400000000}
+{"type": "published", "stamp": 1400000000}
+{"type": "mode", "stamp": 1420000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1420000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1420000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1420000000}
+{"type": "published", "stamp": 1420000000}
+{"type": "mode", "stamp": 1440000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1440000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1440000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1440000000}
+{"type": "published", "stamp": 1440000000}
+{"type": "mode", "stamp": 1460000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1460000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1460000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1460000000}
+{"type": "published", "stamp": 1460000000}
+{"type": "mode", "stamp": 1480000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1480000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1480000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1480000000}
+{"type": "published", "stamp": 1480000000}
+{"type": "mode", "stamp": 1500000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1500000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1500000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1500000000}
+{"type": "published", "stamp": 1500000000}
+{"type": "mode", "stamp": 1520000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1520000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1520000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1520000000}
+{"type": "published", "stamp": 1520000000}
+{"type": "mode", "stamp": 1540000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1540000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1540000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1540000000}
+{"type": "published", "stamp": 1540000000}
+{"type": "mode", "stamp": 1560000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1560000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1560000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1560000000}
+{"type": "published", "stamp": 1560000000}
+{"type": "mode", "stamp": 1580000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1580000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1580000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "tick", "now": 1580000000}
+{"type": "published", "stamp": 1580000000}
+{"type": "mode", "stamp": 1600000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1600000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1600000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1600000000, "relative_position": [10.0, 0.8999999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1600000000}
+{"type": "published", "stamp": 1600000000}
+{"type": "mode", "stamp": 1620000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1620000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1620000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1620000000, "relative_position": [10.0, 0.9299999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1620000000}
+{"type": "published", "stamp": 1620000000}
+{"type": "mode", "stamp": 1640000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1640000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1640000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1640000000, "relative_position": [10.0, 0.96, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1640000000}
+{"type": "published", "stamp": 1640000000}
+{"type": "mode", "stamp": 1660000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1660000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1660000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1660000000, "relative_position": [10.0, 0.99, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1660000000}
+{"type": "published", "stamp": 1660000000}
+{"type": "mode", "stamp": 1680000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1680000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1680000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1680000000, "relative_position": [10.0, 1.02, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1680000000}
+{"type": "published", "stamp": 1680000000}
+{"type": "mode", "stamp": 1700000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1700000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1700000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1700000000, "relative_position": [10.0, 1.05, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1700000000}
+{"type": "published", "stamp": 1700000000}
+{"type": "mode", "stamp": 1720000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1720000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1720000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1720000000, "relative_position": [10.0, 1.08, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1720000000}
+{"type": "published", "stamp": 1720000000}
+{"type": "mode", "stamp": 1740000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1740000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1740000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1740000000, "relative_position": [10.0, 1.1099999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1740000000}
+{"type": "published", "stamp": 1740000000}
+{"type": "mode", "stamp": 1760000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1760000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1760000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1760000000, "relative_position": [10.0, 1.14, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1760000000}
+{"type": "published", "stamp": 1760000000}
+{"type": "mode", "stamp": 1780000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1780000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1780000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1780000000, "relative_position": [10.0, 1.17, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1780000000}
+{"type": "published", "stamp": 1780000000}
+{"type": "mode", "stamp": 1800000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1800000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1800000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1800000000, "relative_position": [10.0, 1.2, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1800000000}
+{"type": "published", "stamp": 1800000000}
+{"type": "mode", "stamp": 1820000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1820000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1820000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1820000000, "relative_position": [10.0, 1.23, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1820000000}
+{"type": "published", "stamp": 1820000000}
+{"type": "mode", "stamp": 1840000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1840000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1840000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1840000000, "relative_position": [10.0, 1.26, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1840000000}
+{"type": "published", "stamp": 1840000000}
+{"type": "mode", "stamp": 1860000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1860000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1860000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1860000000, "relative_position": [10.0, 1.29, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1860000000}
+{"type": "published", "stamp": 1860000000}
+{"type": "mode", "stamp": 1880000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1880000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1880000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1880000000, "relative_position": [10.0, 1.3199999999999998, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1880000000}
+{"type": "published", "stamp": 1880000000}
+{"type": "mode", "stamp": 1900000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1900000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1900000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1900000000, "relative_position": [10.0, 1.3499999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1900000000}
+{"type": "published", "stamp": 1900000000}
+{"type": "mode", "stamp": 1920000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1920000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1920000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1920000000, "relative_position": [10.0, 1.38, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1920000000}
+{"type": "published", "stamp": 1920000000}
+{"type": "mode", "stamp": 1940000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1940000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1940000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1940000000, "relative_position": [10.0, 1.41, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1940000000}
+{"type": "published", "stamp": 1940000000}
+{"type": "mode", "stamp": 1960000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1960000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1960000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1960000000, "relative_position": [10.0, 1.44, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1960000000}
+{"type": "published", "stamp": 1960000000}
+{"type": "mode", "stamp": 1980000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 1980000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 1980000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 1980000000, "relative_position": [10.0, 1.47, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 1980000000}
+{"type": "published", "stamp": 1980000000}
+{"type": "mode", "stamp": 2000000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2000000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2000000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2000000000, "relative_position": [10.0, 1.5, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2000000000}
+{"type": "published", "stamp": 2000000000}
+{"type": "mode", "stamp": 2020000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2020000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2020000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2020000000, "relative_position": [10.0, 1.53, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2020000000}
+{"type": "published", "stamp": 2020000000}
+{"type": "mode", "stamp": 2040000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2040000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2040000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2040000000, "relative_position": [10.0, 1.56, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2040000000}
+{"type": "published", "stamp": 2040000000}
+{"type": "mode", "stamp": 2060000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2060000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2060000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2060000000, "relative_position": [10.0, 1.5899999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2060000000}
+{"type": "published", "stamp": 2060000000}
+{"type": "mode", "stamp": 2080000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2080000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2080000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2080000000, "relative_position": [10.0, 1.6199999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2080000000}
+{"type": "published", "stamp": 2080000000}
+{"type": "mode", "stamp": 2100000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2100000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2100000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2100000000, "relative_position": [10.0, 1.65, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2100000000}
+{"type": "published", "stamp": 2100000000}
+{"type": "mode", "stamp": 2120000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2120000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2120000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2120000000, "relative_position": [10.0, 1.68, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2120000000}
+{"type": "published", "stamp": 2120000000}
+{"type": "mode", "stamp": 2140000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2140000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2140000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2140000000, "relative_position": [10.0, 1.71, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2140000000}
+{"type": "published", "stamp": 2140000000}
+{"type": "mode", "stamp": 2160000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2160000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2160000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2160000000, "relative_position": [10.0, 1.74, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2160000000}
+{"type": "published", "stamp": 2160000000}
+{"type": "mode", "stamp": 2180000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2180000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2180000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2180000000, "relative_position": [10.0, 1.77, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2180000000}
+{"type": "published", "stamp": 2180000000}
+{"type": "mode", "stamp": 2200000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2200000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2200000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2200000000, "relative_position": [10.0, 1.7999999999999998, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2200000000}
+{"type": "published", "stamp": 2200000000}
+{"type": "mode", "stamp": 2220000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2220000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2220000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2220000000, "relative_position": [10.0, 1.8299999999999998, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2220000000}
+{"type": "published", "stamp": 2220000000}
+{"type": "mode", "stamp": 2240000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2240000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2240000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2240000000, "relative_position": [10.0, 1.8599999999999999, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2240000000}
+{"type": "published", "stamp": 2240000000}
+{"type": "mode", "stamp": 2260000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2260000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2260000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2260000000, "relative_position": [10.0, 1.89, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2260000000}
+{"type": "published", "stamp": 2260000000}
+{"type": "mode", "stamp": 2280000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2280000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2280000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2280000000, "relative_position": [10.0, 1.92, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2280000000}
+{"type": "published", "stamp": 2280000000}
+{"type": "mode", "stamp": 2300000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2300000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2300000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2300000000, "relative_position": [10.0, 1.95, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2300000000}
+{"type": "published", "stamp": 2300000000}
+{"type": "mode", "stamp": 2320000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2320000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2320000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2320000000, "relative_position": [10.0, 1.98, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2320000000}
+{"type": "published", "stamp": 2320000000}
+{"type": "mode", "stamp": 2340000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2340000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2340000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2340000000, "relative_position": [10.0, 2.01, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2340000000}
+{"type": "published", "stamp": 2340000000}
+{"type": "mode", "stamp": 2360000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2360000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2360000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2360000000, "relative_position": [10.0, 2.04, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2360000000}
+{"type": "published", "stamp": 2360000000}
+{"type": "mode", "stamp": 2380000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2380000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2380000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2380000000, "relative_position": [10.0, 2.07, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2380000000}
+{"type": "published", "stamp": 2380000000}
+{"type": "mode", "stamp": 2400000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2400000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2400000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2400000000, "relative_position": [10.0, 2.1, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2400000000}
+{"type": "published", "stamp": 2400000000}
+{"type": "mode", "stamp": 2420000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2420000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2420000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2420000000, "relative_position": [10.0, 2.13, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2420000000}
+{"type": "published", "stamp": 2420000000}
+{"type": "mode", "stamp": 2440000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2440000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2440000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2440000000, "relative_position": [10.0, 2.16, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2440000000}
+{"type": "published", "stamp": 2440000000}
+{"type": "mode", "stamp": 2460000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2460000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2460000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2460000000, "relative_position": [10.0, 2.19, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2460000000}
+{"type": "published", "stamp": 2460000000}
+{"type": "mode", "stamp": 2480000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2480000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2480000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2480000000, "relative_position": [10.0, 2.2199999999999998, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2480000000}
+{"type": "published", "stamp": 2480000000}
+{"type": "mode", "stamp": 2500000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2500000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2500000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2500000000, "relative_position": [10.0, 2.25, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2500000000}
+{"type": "published", "stamp": 2500000000}
+{"type": "mode", "stamp": 2520000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2520000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2520000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2520000000, "relative_position": [10.0, 2.28, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2520000000}
+{"type": "published", "stamp": 2520000000}
+{"type": "mode", "stamp": 2540000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2540000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2540000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2540000000, "relative_position": [10.0, 2.31, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2540000000}
+{"type": "published", "stamp": 2540000000}
+{"type": "mode", "stamp": 2560000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2560000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2560000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2560000000, "relative_position": [10.0, 2.34, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2560000000}
+{"type": "published", "stamp": 2560000000}
+{"type": "mode", "stamp": 2580000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2580000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2580000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2580000000, "relative_position": [10.0, 2.37, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 0}
+{"type": "tick", "now": 2580000000}
+{"type": "published", "stamp": 2580000000}
+{"type": "mode", "stamp": 2600000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2600000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2600000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2600000000, "relative_position": [10.0, 2.4, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2600000000}
+{"type": "mode", "stamp": 2620000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2620000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2620000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2620000000, "relative_position": [10.0, 2.4299999999999997, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2620000000}
+{"type": "mode", "stamp": 2640000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2640000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2640000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2640000000, "relative_position": [10.0, 2.46, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2640000000}
+{"type": "mode", "stamp": 2660000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2660000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2660000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2660000000, "relative_position": [10.0, 2.4899999999999998, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2660000000}
+{"type": "mode", "stamp": 2680000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2680000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2680000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2680000000, "relative_position": [10.0, 2.52, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2680000000}
+{"type": "mode", "stamp": 2700000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2700000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2700000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2700000000, "relative_position": [10.0, 2.55, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2700000000}
+{"type": "mode", "stamp": 2720000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2720000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2720000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2720000000, "relative_position": [10.0, 2.58, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2720000000}
+{"type": "mode", "stamp": 2740000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2740000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2740000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2740000000, "relative_position": [10.0, 2.61, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2740000000}
+{"type": "mode", "stamp": 2760000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2760000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2760000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2760000000, "relative_position": [10.0, 2.6399999999999997, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2760000000}
+{"type": "mode", "stamp": 2780000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2780000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2780000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2780000000, "relative_position": [10.0, 2.67, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2780000000}
+{"type": "mode", "stamp": 2800000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2800000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2800000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2800000000, "relative_position": [10.0, 2.6999999999999997, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2800000000}
+{"type": "mode", "stamp": 2820000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2820000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2820000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2820000000, "relative_position": [10.0, 2.73, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2820000000}
+{"type": "mode", "stamp": 2840000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2840000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2840000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2840000000, "relative_position": [10.0, 2.76, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2840000000}
+{"type": "mode", "stamp": 2860000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2860000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2860000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2860000000, "relative_position": [10.0, 2.79, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2860000000}
+{"type": "mode", "stamp": 2880000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2880000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2880000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2880000000, "relative_position": [10.0, 2.82, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2880000000}
+{"type": "mode", "stamp": 2900000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2900000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2900000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2900000000, "relative_position": [10.0, 2.85, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2900000000}
+{"type": "mode", "stamp": 2920000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2920000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2920000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2920000000, "relative_position": [10.0, 2.88, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2920000000}
+{"type": "mode", "stamp": 2940000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2940000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2940000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2940000000, "relative_position": [10.0, 2.9099999999999997, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2940000000}
+{"type": "mode", "stamp": 2960000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2960000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2960000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2960000000, "relative_position": [10.0, 2.94, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2960000000}
+{"type": "mode", "stamp": 2980000000, "armed": true, "offboard": true}
+{"type": "attitude", "stamp": 2980000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 0}
+{"type": "local", "stamp": 2980000000, "position": [1, 2, -3], "velocity": [0, 0, 0], "heading": 0.0, "position_valid": true, "velocity_valid": false, "reset_counters": [0, 0, 0, 0, 0]}
+{"type": "truth", "stamp": 2980000000, "relative_position": [10.0, 2.9699999999999998, -2.0], "relative_velocity": [-2.0, 0.2, 0.0], "own_velocity": [2.0, -0.2, -0.0], "q": [1.0, 0.0, 0.0, 0.0], "run_id": "test", "epoch": 1}
+{"type": "tick", "now": 2980000000}

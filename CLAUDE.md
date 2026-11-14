@@ -6,8 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository shape
 
+- `bearing_only_guidance_core/` — independent C++ algorithms, JSON replay/runtime adapter and CTest suites.
+
 - `bearing_only_guidance_msgs/` — ROS 2 interface package for project messages (`TruthSnapshot`, `BearingObservation`, `GuidanceStatus`, `LosRateNed`, `LosEstimate`). The `.msg` list in `CMakeLists.txt` is explicit; adding a file is not enough.
-- `bearing_only_guidance_sim/` — `ament_cmake` package containing the launch file, C++ Gazebo truth plugin, Python nodes, configs, and pytest suites. `scripts/` is installed wholesale; there is no `ament_python` entry-point mechanism.
+- `bearing_only_guidance_sim/` — `ament_cmake` package containing the launch file, C++ Gazebo truth plugin, C++ ROS adapters, Python support nodes, configs, and pytest suites. `scripts/` support tools are installed except the frozen `guidance_node.py` and `los_estimator.py` entrypoints; there is no `ament_python` entry-point mechanism.
 - `docs/` — design, operations, references, and dated verification reports. Verification reports are historical snapshots; add a new dated report rather than rewriting old ones.
 - `plotjuggler/` — manually loaded layouts, not installed package assets; layout contracts are asserted by tests.
 - `px4_msgs/` and `third_party/` — vendored sources. Avoid editing them as project code.
@@ -29,7 +31,7 @@ source install/setup.bash
 Full test run:
 
 ```bash
-colcon test --packages-select bearing_only_guidance_sim
+colcon test --packages-select bearing_only_guidance_core bearing_only_guidance_sim
 colcon test-result --verbose
 ```
 
@@ -52,7 +54,7 @@ GUIDANCE_SITL_TEST=1 python3 -m pytest -q src/bearing_only_guidance/bearing_only
 Start the simulation:
 
 ```bash
-# Defaults: custom airframe, seeker/LOS estimator/guidance on, pn (truth=true).
+# PN input selection follows guidance YAML; LOS guidance requires the estimator.
 ros2 launch bearing_only_guidance_sim sitl.launch.py
 # Manual flight without guidance.
 ros2 launch bearing_only_guidance_sim sitl.launch.py enable_guidance:=false
@@ -70,8 +72,8 @@ Gazebo physics
        -> /clock
        -> /sim/truth/snapshot  (TruthSnapshot, gazebo_world_ned)
   -> sim_seeker.py            -> /seeker/observation (BearingObservation, body_guidance_c)
-  -> los_estimator.py         -> /sim/guidance/los_estimate (LosEstimate, local_ned)
-  -> guidance_node.py         -> /fmu/in/offboard_control_mode, /fmu/in/trajectory_setpoint
+  -> core_nodes estimator         -> /sim/guidance/los_estimate (LosEstimate, local_ned)
+  -> core_nodes guidance         -> /fmu/in/offboard_control_mode, /fmu/in/trajectory_setpoint
                               -> /sim/guidance/{status,los_ned,los_rate_ned,acceleration_*,
                                                constraints}
   -> sim_truth.py             -> plotting/evaluation truth topics
@@ -79,28 +81,7 @@ Gazebo physics
   -> plot_samples.py / motor_monitor.py -> PlotJuggler-facing topics
 ```
 
-`guidance_node.py` contains both the ROS transport (`GuidanceNode`) and the `Guidance` state machine. It runs at 50 Hz simulation time on a single-threaded executor, never arms, takes off, or switches PX4 modes. It publishes heartbeat and setpoints after manual Offboard entry; acceleration methods do not require a separate ready gate. `enable_fov_constraints` activates the `static_filter` selector for truth/LOS acceleration methods, including fixed-position holding when the target is not visible or no candidate is feasible. A final execution gate (`acceleration_tracking.limit_command`) always checks tracking/preview candidates against the unsaturated mapping, tilt, thrust, `accel_max`, and the wire float32 values; it is a radial envelope recovery and does not reallocate lateral/forward. Holding and mapping_wait bypass it and keep their own position/neutral interfaces.
-
-Guidance methods and interfaces:
-
-| Method | Input | PX4 command |
-|---|---|---|
-| `pn`, truth=false | estimated LOS/rate + observation-time velocity | lateral-priority PN with own-speed closing surrogate |
-| `pursuit` | truth=true: synchronized truth; false: filtered LOS + current PX4 velocity | acceleration = `velocity_gain * (speed*u - v_own)` |
-| `parallel_truth` | truth LOS, own and target velocity | acceleration from `v_des = v_target + closing_speed*u` |
-| `pn`, truth=true | truth relative position/velocity | lateral-priority PN |
-
-Default method is `pn`; `methods.pn.truth` selects the input source. Read current YAML for the FOV switch. `velocity_los` is removed and rejected by launch, config, and CLI.
-
-Pure math and configuration live outside the node:
-
-- `scripts/guidance_math.py` — C-frame bearing ↔ NED LOS, quaternion rotation, `AttitudeBuffer` (2 s cache, SLERP only when the bracket is ≤100 ms, no extrapolation).
-- `scripts/pn_math.py` — truth geometry (`u`, `u_dot`, `Vc`, NED angle rates) and the single lateral-priority PN formula. PN parameters live in `methods.pn`; no law selector.
-- `scripts/static_constraints.py` — strict YAML loading, nominal pursuit/parallel formulas, PX4 acceleration-to-attitude/thrust mapping, FOV/capability filtering with SLSQP fallback.
-- `scripts/acceleration_tracking.py` — transactional PI plus the shared `limit_command`/`envelope_reasons` execution envelope recovery (radial; no lateral/forward reallocation).
-- `scripts/camera_up.py` — camera model and finite-FOV projection.
-
-`config/guidance.yaml` is the single source of method gains, limits, and `enable_fov_constraints`; `config/camera_up.yaml` supplies the camera tilt and FOV. The launch file resolves both into the session log directory and passes the resolved paths to the nodes. `load_limits()` rejects unknown methods/top-level fields, so config schema changes must update both the loader and tests.
+`core_nodes guidance` owns ROS transport and scheduling; the independent C++ core owns the PN state machine and math. Tracking publishes attitude/thrust, holding publishes position. Runtime never arms or switches modes. Python algorithm files are frozen regression references, not runtime entrypoints. PN is the only nominal law; truth selection and gains come from guidance YAML, resolved once per session.
 
 ## Frames and time
 
@@ -121,12 +102,15 @@ Pure math and configuration live outside the node:
 
 - Pure unit tests import the scripts directly; ROS message-level tests use `rclpy.serialization.serialize_message`. Full SITL sessions are opt-in and expensive.
 - Adding a custom message requires: the `.msg` file, the explicit list in `bearing_only_guidance_msgs/CMakeLists.txt`, and usually `runtime_preflight.py` plus `test_startup.py`'s expected serialized-message set. Current known gap: `GuidanceStatus` is not yet in that set.
-- Adding a node requires a script under `scripts/`, an `ExecuteProcess` in `sitl.launch.py`, and an `OnProcessExit` handler in `process_handlers`. Use `parameter_overrides=[Parameter('use_sim_time', value=True)]` and a single-threaded executor to match the existing nodes.
+- Adding a node requires an installed C++ executable or Python script, an `ExecuteProcess` in `sitl.launch.py`, and an `OnProcessExit` handler in `process_handlers`. Use `parameter_overrides=[Parameter('use_sim_time', value=True)]` and a single-threaded executor to match the existing nodes.
 - Adding a topic to PlotJuggler requires editing the layout XML and the layout-contract tests. Foxglove Bridge only exposes topics matching `^/(fmu|sim|seeker)/.*$`; a new diagnostic topic outside those prefixes needs a launch whitelist change.
 - `sim_seeker.py` synthesizes observations from `/sim/truth/snapshot`; truth must not be used as a control input for bearing-only methods, only as the simulated sensor and for isolated evaluation.
 - Test registration is explicit in `bearing_only_guidance_sim/CMakeLists.txt`; new pytest files need an `ament_add_pytest_test` entry with an appropriate timeout.
 
 ## Where to read next
+
+- `docs/design/independent_guidance_core.md` — C++ runtime architecture and reference boundary.
+- `docs/design/px4_navigation_frames.md` — PX4 navigation frame conventions.
 
 - `bearing_only_guidance_sim/README.md` — launch arguments, prerequisites, operational workflow (current entry point).
 - `docs/design/simulation_interfaces.md` — topic/message/frame registry and timing rules.
@@ -138,3 +122,5 @@ Pure math and configuration live outside the node:
 - `docs/operations/plotjuggler_field_dictionary.md` — PlotJuggler/JSON field semantics.
 - `docs/verification/camera-fov/2026-10-31-fov-constraint-validation/README.md` — current FOV validation baseline and pre-registered criteria.
 - `docs/history/sitl_runtime_details.md` — observed PX4 rates and historical diagnostics; some sections describe removed velocity/camera behavior.
+
+当前运行算法位于 bearing_only_guidance_core，ROS 适配位于 src/core_nodes.cpp；Python 算法仅作为冻结测试参考。新增运行节点按实际实现选择 C++ target 或 Python 脚本，并登记安装与生命周期。LosEstimate.receive_stamp 是估计器收到观测的仿真时刻，与 header.stamp（采样）和 publish_stamp（处理）不同。

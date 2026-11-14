@@ -1,0 +1,24 @@
+import os,pty,subprocess,time,struct,select
+from pathlib import Path
+root=Path.cwd();exe=str(root/'rk3588_onboard/artifacts/build/mavlink_probe_host')
+def crc(data):
+ c=65535
+ for b in data:
+  t=b^(c&255);t^=(t<<4)&255;c=((c>>8)^(t<<8)^(t<<3)^(t>>4))&65535
+ return c
+payload=struct.pack('<IBBBBB',0,2,12,0,3,3)
+header=bytes([9,0,1,1,0]);frame=b'\xfe'+header+payload+struct.pack('<H',crc(header+payload+bytes([50])))
+m,s=pty.openpty();before=__import__('termios').tcgetattr(s)
+p=subprocess.Popen([exe,os.ttyname(s),'3','57600'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+time.sleep(.2);bad=bytearray(frame);bad[-1]^=1;os.write(m,bad);time.sleep(.15)
+assert not select.select([m],[],[],0)[0], 'transmitted before valid heartbeat'
+os.write(m,frame[:6]);time.sleep(.05);os.write(m,frame[6:]);time.sleep(1.2)
+assert select.select([m],[],[],1)[0], 'no outbound heartbeat'
+out=os.read(m,1024);assert out[0] in (253,254)
+stdout,stderr=p.communicate(timeout=5);assert p.returncode==0,(stdout,stderr)
+assert 'heartbeat=1' in stdout and 'comp=1 autopilot=12' in stdout
+assert __import__('termios').tcgetattr(s)==before
+print('PASS: bad CRC rejected; fragmented PX4 heartbeat decoded; heartbeat transmitted; settings restored')
+os.close(m);os.close(s)
+m,s=pty.openpty();p=subprocess.run([exe,os.ttyname(s),'1'],capture_output=True,text=True);assert p.returncode==3 and 'tx_heartbeat=0' in p.stdout;os.close(m);os.close(s)
+print('PASS: no-data timeout returns 3 and transmits nothing')

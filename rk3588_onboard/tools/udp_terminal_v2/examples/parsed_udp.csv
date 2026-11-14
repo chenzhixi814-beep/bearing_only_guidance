@@ -1,0 +1,2 @@
+packet_id,timestamp_utc,monotonic_us,dt_ms,source_ip,source_port,length,valid,error,header_ok,checksum_ok,checksum_received_hex,checksum_calculated_hex,info1_hex,video_flag_is_1,track_not_standby,info2_hex,recording,mode_hex,mode_known,video_flag_from_mode,pip,mode_flag_consistent,x_raw,y_raw,errx,erry,reserved_nonzero
+1,2026-10-23T07:56:14.782770Z,514304514,0.000,127.0.0.1,44274,32,1,OK,1,1,F1,F1,04,0,1,00,0,00,1,2,0,1,28,-50,0.28,-0.50,0

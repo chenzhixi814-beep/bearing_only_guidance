@@ -61,6 +61,10 @@ def probe(prefix):
         details['sampler_library'] = str(library)
         if not library.is_file():
             raise FileNotFoundError(f'Missing sampler library: {library}')
+        details['stage'] = 'C++ runtime executable'
+        executable = Path(prefix) / 'lib/bearing_only_guidance_sim/core_nodes'
+        if not executable.is_file() or not os.access(executable, os.X_OK):
+            raise RuntimeError(f'Missing or non-executable runtime: {executable}; rebuild bearing_only_guidance_sim')
         details.update(ok=True, stage='complete')
     except Exception as exc:
         details['error_type'] = type(exc).__name__

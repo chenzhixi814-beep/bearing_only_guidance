@@ -24,11 +24,23 @@ install(DIRECTORY models DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 # Remove superseded installed entry points when updating an existing prefix.
 install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/config/parameter_baselines/custom_drone.yaml\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/parameter_baseline.py\")")
-install(DIRECTORY scripts DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
+# Python nodes are retained in the checkout as the frozen test reference only.
+install(DIRECTORY scripts DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS
+  PATTERN "guidance_node.py" EXCLUDE PATTERN "los_estimator.py" EXCLUDE)
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/guidance_node.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/los_estimator.py\")")
 install(DIRECTORY third_party DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
 
-# Capture source identity at build time; the installed launch files cannot infer
-# the checkout path reliably once they live under install/.
+
+find_package(bearing_only_guidance_core REQUIRED COMPONENTS runtime)
+find_package(px4_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nlohmann_json REQUIRED)
+add_executable(core_nodes src/core_nodes.cpp)
+target_link_libraries(core_nodes PRIVATE bearing_only_guidance_core::runtime nlohmann_json::nlohmann_json
+  rclcpp::rclcpp ${bearing_only_guidance_msgs_TARGETS} ${px4_msgs_TARGETS} ${geometry_msgs_TARGETS} ${std_msgs_TARGETS})
+install(TARGETS core_nodes RUNTIME DESTINATION lib/${PROJECT_NAME})
+
+# Capture both algorithm source identity and the actual native executable.
 set(BUILD_PROVENANCE_FILE "${CMAKE_CURRENT_BINARY_DIR}/build_provenance.json")
 add_custom_target(build_provenance ALL
   COMMAND "${Python3_EXECUTABLE}"
@@ -38,13 +50,14 @@ add_custom_target(build_provenance ALL
     --output "${BUILD_PROVENANCE_FILE}"
     --plugin "$<TARGET_FILE:guidance_truth_system>"
     --drag-plugin "$<TARGET_FILE:guidance_quadratic_drag>"
-  DEPENDS guidance_truth_system guidance_quadratic_drag
+    --core-node "$<TARGET_FILE:core_nodes>"
+  DEPENDS guidance_truth_system guidance_quadratic_drag core_nodes
     "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py"
   VERBATIM
 )
 install(FILES "${BUILD_PROVENANCE_FILE}" DESTINATION share/${PROJECT_NAME})
 install(CODE
-  "execute_process(COMMAND \"${Python3_EXECUTABLE}\" \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py\" --source-root \"${CMAKE_CURRENT_SOURCE_DIR}/..\" --package-root \"${CMAKE_CURRENT_SOURCE_DIR}\" --output \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/build_provenance.json\" --plugin \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_truth_system.so\" --drag-plugin \"\\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_quadratic_drag.so\" RESULT_VARIABLE provenance_result)\nif(NOT provenance_result EQUAL 0)\n  message(FATAL_ERROR \"Failed to write installed build provenance\")\nendif()"
+  "execute_process(COMMAND \"${Python3_EXECUTABLE}\" \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_build_provenance.py\" --source-root \"${CMAKE_CURRENT_SOURCE_DIR}/..\" --package-root \"${CMAKE_CURRENT_SOURCE_DIR}\" --output \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/build_provenance.json\" --plugin \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_truth_system.so\" --drag-plugin \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/libguidance_quadratic_drag.so\" --core-node \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/bearing_only_guidance_sim/core_nodes\" RESULT_VARIABLE provenance_result)\nif(NOT provenance_result EQUAL 0)\n  message(FATAL_ERROR \"Failed to write installed build provenance\")\nendif()"
 )
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
@@ -56,6 +69,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_configuration_contract test/test_configuration_contract.py)
   ament_add_pytest_test(test_camera_geometry test/test_camera_geometry.py)
   ament_add_pytest_test(test_guidance_core test/test_guidance_core.py)
+  ament_add_pytest_test(test_resolved_core_config test/test_resolved_core_config.py)
   ament_add_pytest_test(test_vehicle_performance test/test_vehicle_performance.py)
   ament_add_pytest_test(test_vehicle_identity test/test_vehicle_identity.py)
   ament_add_pytest_test(test_vehicle_bounds test/test_vehicle_bounds.py)

@@ -191,7 +191,7 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, truth, attitude_m
                 if '[READY]' in log_path.read_text() and ((any(s.ready for s in statuses) and len(previews) >= 20) or (not truth and len(statuses) >= 100)):
                     break
             assert '[READY]' in log_path.read_text(), log_path.read_text()
-            assert f'guidance target={target} method=pn' in log_path.read_text()
+            assert 'C++ core config:' in log_path.read_text()
             if truth:
                 assert any(s.ready for s in statuses), log_path.read_text()
                 assert heartbeats and previews
@@ -404,7 +404,7 @@ def test_los_estimator_exit_policy(tmp_path, monkeypatch, required):
                 try:
                     command = (entry/'cmdline').read_bytes().split(b'\0')
                     env = (entry/'environ').read_bytes().split(b'\0')
-                    if any(arg.endswith(b'/scripts/los_estimator.py') for arg in command) and f'GZ_PARTITION={partition}'.encode() in env:
+                    if len(command) >= 3 and Path(command[0].decode()).name == 'core_nodes' and command[1] == b'estimator' and Path(command[2].decode()).resolve().is_relative_to((tmp_path/'ros').resolve()) and f'GZ_PARTITION={partition}'.encode() in env:
                         candidates.append(int(entry.name))
                 except (OSError, PermissionError):
                     pass

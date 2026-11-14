@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>bearing_only_guidance_core</name>
+  <version>1.0.0</version>
+  <description>ROS-independent bearing-only guidance algorithms.</description>
+  <maintainer email="lazzzy@example.com">lazzzy</maintainer>
+  <license>Apache-2.0</license>
+  <!-- 使用普通 CMake 构建；算法库不依赖 ROS 运行时。 -->
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>eigen</depend>
+  <build_depend>nlohmann-json-dev</build_depend>
+  <build_export_depend>nlohmann-json-dev</build_export_depend>
+  <export><build_type>cmake</build_type></export>
+</package>

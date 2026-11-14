@@ -418,3 +418,24 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py record_data:=true
 这里不并行启动另一套 JSONL 记录器。启动终端 `[SESSION DATA]` 显示真实保存位置。
 
 最小距离显示在 `/sim/camera/up/image_fov` 的 Az/El 下方，使用同步真值的质心三维距离（m），不参与 LOS 控制。每次已解锁进入 Offboard 重置，失视继续统计，退出后保留 Last min distance。详见 [行为及验证](../docs/verification/guidance/2026-11-08-loss-minimum.md)。
+
+### Independent C++ guidance
+
+The standard launch now runs native `guidance_node` and `los_estimator` through
+`lib/bearing_only_guidance_sim/core_nodes`. There is no implementation selector.
+Python node sources remain the test reference and are excluded from installation.
+A new session exports `core.resolved.json` from the same validated objects as the
+resolved YAML files. Rebuild from `/home/lazzzy/Projects/ros2_ws` after editing source
+configuration, then start a fresh session to apply it.
+
+`target_loss_hold_timeout_s` in `config/guidance.yaml` is measured from the last valid
+LOS sample. The default 3 s grace repeats the last published attitude and thrust;
+the first later control cycle switches to latched NED position/yaw hold. Valid LOS,
+angular rate and required telemetry automatically restore tracking. Communication
+faults and resets still fault immediately. No tilt limit was added.
+
+See [the core build/replay instructions](../bearing_only_guidance_core/README.md),
+[interfaces and equations](../docs/design/independent_guidance_core.md), and
+[acceptance evidence and limits](../docs/verification/core/2026-11-08-core-migration.md).
+`test/manual_los_flight.py --test-loss-cycle` is an explicit armed SITL test; it enables
+only the test observation gate and records the position/attitude interface checks.

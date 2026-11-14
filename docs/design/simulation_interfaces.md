@@ -56,7 +56,7 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 
 ## LOS 估计器与制导接口
 
-`los_estimator.py` 仅订阅 `/seeker/observation`、`/fmu/out/vehicle_attitude` 和 `/fmu/out/vehicle_local_position_v1`。纯计算类为 `los_estimator_core.LosEstimator`，不依赖 ROS。相机安装配置与导引头相同。
+`core_nodes estimator` 仅订阅 `/seeker/observation`、`/fmu/out/vehicle_attitude` 和 `/fmu/out/vehicle_local_position_v1`。运行时纯计算类为 C++ `bog::LosEstimator`（Python `los_estimator_core.LosEstimator` 仅作冻结测试参考），不依赖 ROS。相机安装配置与导引头相同。
 
 输出 `/sim/guidance/los_estimate`（LosEstimate，local_ned）：header 为测角采样时间，publish_stamp 为状态处理时间，继承 run_id/epoch；包含滤波单位视线、其导数、NED 方位/高低角及其速率、观测时刻匹配速度及时间戳。视线、速率、速度分别检查有效标志；无效浮点字段为 NaN，JSON 为 null。没有距离、目标速度、姿态或控制指令。
 
@@ -75,3 +75,5 @@ LOS 制导订阅 LosEstimate、PX4 局部状态、姿态与控制模式；真值
 ### 姿态制导接口
 
 姿态/推力是唯一 tracking 接口；位置轨迹仅用于 holding。消息、坐标、模式、配置与诊断详见[姿态三模式](command_modes.md)。
+
+当前运行算法位于 bearing_only_guidance_core，ROS 适配位于 src/core_nodes.cpp；Python 算法仅作为冻结测试参考。新增运行节点按实际实现选择 C++ target 或 Python 脚本，并登记安装与生命周期。LosEstimate.receive_stamp 是估计器收到观测的仿真时刻，与 header.stamp（采样）和 publish_stamp（处理）不同。

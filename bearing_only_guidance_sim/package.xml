@@ -13,8 +13,8 @@
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
   <exec_depend>rclpy</exec_depend>
-  <exec_depend>px4_msgs</exec_depend>
-  <exec_depend>geometry_msgs</exec_depend>
+  <depend>px4_msgs</depend>
+  <depend>geometry_msgs</depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
@@ -28,4 +28,6 @@
   <exec_depend>gz_msgs_vendor</exec_depend>
   <test_depend>ament_cmake_pytest</test_depend>
   <export><build_type>ament_cmake</build_type></export>
+  <depend>bearing_only_guidance_core</depend>
+  <depend>nlohmann-json-dev</depend>
 </package>

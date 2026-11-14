@@ -38,7 +38,11 @@ def load_limits(path=None, vehicle=None):
     config.setdefault('align_yaw_to_target', True)
     if type(config['align_yaw_to_target']) is not bool:
         raise ValueError('align_yaw_to_target must be boolean')
-    allowed = {*positive, 'methods', 'thrust_calibration', 'align_yaw_to_target', 'attitude_guidance'}
+    config.setdefault('target_loss_hold_timeout_s', 3.0)
+    timeout = config['target_loss_hold_timeout_s']
+    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 3600:
+        raise ValueError('target_loss_hold_timeout_s must be finite in (0,3600]')
+    allowed = {'target_loss_hold_timeout_s', *positive, 'methods', 'thrust_calibration', 'align_yaw_to_target', 'attitude_guidance'}
     if set(config) - allowed:
         raise ValueError(f'unknown guidance fields: {sorted(set(config)-allowed)}')
     methods = config.get('methods')

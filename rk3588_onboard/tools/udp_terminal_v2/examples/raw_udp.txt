@@ -1,0 +1,2 @@
+# Constructed example; not user capture.
+RX #1 utc=2026-10-23T07:56:14.782770Z mono_us=514304514 from=127.0.0.1:44274 len=32 dt_ms=0.000 HEX=EE 16 04 00 00 00 1C 00 CE FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 F1

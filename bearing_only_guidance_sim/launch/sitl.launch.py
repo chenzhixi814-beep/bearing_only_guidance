@@ -146,8 +146,7 @@ def _start_session(context):
     enable_seeker = enable_seeker or enable_los_estimator
     los_config = LaunchConfiguration('los_estimator_config').perform(context)
     from los_estimator_core import load_config as load_los_config
-    if enable_los_estimator:
-        estimator_config = load_los_config(los_config)
+    estimator_config = load_los_config(los_config) if enable_los_estimator else None
     world_timeout = LaunchConfiguration('world_timeout').perform(context)
     init_timeout = LaunchConfiguration('init_timeout').perform(context)
     imu_timeout = LaunchConfiguration('imu_timeout').perform(context)
@@ -257,6 +256,9 @@ def _start_session(context):
     print('[CAMERA GEOMETRY] ' + json.dumps(dict(camera_config,
         com_to_optical_frd_m=CameraModel(camera_config).lever_frd)), flush=True)
     Path(guidance_path).write_text(yaml.safe_dump(limits))
+    from resolved_core_config import export_resolved_core
+    if enable_guidance or enable_los_estimator:
+        export_resolved_core(run_dir / 'core.resolved.json', limits, camera_config, estimator_config)
     print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_SYS_AUTOSTART': str(AIRFRAME_ID),
@@ -530,16 +532,15 @@ def _start_session(context):
                                  lifecycle=lifecycle, component_name='sim_seeker',
                                  tracked=enable_seeker, status_path=status_path)
 
-    estimator = TrackedExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/los_estimator.py'),
-                                    '--camera-config', camera_path, '--config', los_config], output='both',
+    core_executable = str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib/bearing_only_guidance_sim/core_nodes')
+    estimator_command = [core_executable, 'estimator', str(run_dir / 'core.resolved.json')]
+    guidance_command = [core_executable, 'guidance', str(run_dir / 'core.resolved.json'), tracked_target]
+    estimator = TrackedExecuteProcess(cmd=estimator_command, output='both',
                                     lifecycle=lifecycle, component_name='los_estimator',
                                     degraded=not los_required, tracked=enable_los_estimator,
                                     status_path=status_path)
 
-    guidance = TrackedExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/guidance_node.py'),
-                                   '--target-config', target_config_path,
-                                   '--camera-config', camera_path, '--guidance-config', guidance_path,
-                                   ], output='both',
+    guidance = TrackedExecuteProcess(cmd=guidance_command, output='both',
                                    lifecycle=lifecycle, component_name='guidance_node',
                                    tracked=enable_guidance, status_path=status_path)
 

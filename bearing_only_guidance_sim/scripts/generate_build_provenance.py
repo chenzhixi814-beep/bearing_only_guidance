@@ -38,6 +38,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--plugin', type=Path, required=True)
     parser.add_argument('--drag-plugin', type=Path)
+    parser.add_argument('--core-node', type=Path)
     args = parser.parse_args()
     root = args.source_root.resolve()
     tracked, tracked_error = git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z')
@@ -56,10 +57,14 @@ def main():
         artifact_paths.extend(p for p in (package / folder).rglob('*')
                               if p.is_file() and included(p.relative_to(root)))
     artifact_paths.extend((root / 'bearing_only_guidance_msgs').glob('msg/*.msg'))
-    artifacts = {str(path.relative_to(root)): digest(path) for path in sorted(artifact_paths)}
+    test_reference_nodes = {'scripts/guidance_node.py', 'scripts/los_estimator.py'}
+    artifacts = {str(path.relative_to(root)): digest(path) for path in sorted(artifact_paths)
+                 if not path.is_relative_to(package) or str(path.relative_to(package)) not in test_reference_nodes}
     artifacts['lib/libguidance_truth_system.so'] = digest(args.plugin.resolve())
     if args.drag_plugin:
         artifacts['lib/libguidance_quadratic_drag.so'] = digest(args.drag_plugin.resolve())
+    if args.core_node:
+        artifacts['lib/bearing_only_guidance_sim/core_nodes'] = digest(args.core_node.resolve())
     px4_msgs_inventory = json.dumps(
         {name: value for name, value in sorted(files.items()) if name.startswith('px4_msgs/')},
         sort_keys=True, separators=(',', ':')).encode()

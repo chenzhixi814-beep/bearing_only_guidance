@@ -1,0 +1,5 @@
+{
+  "source_commit": "5d377deab25415d619dd3549cede4354b2c047bf",
+  "seed": 50117,
+  "description": "Python oracle; baseline tests updated only to current repeat-last-attitude semantics; no algorithm edits"
+}

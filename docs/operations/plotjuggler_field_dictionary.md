@@ -102,7 +102,7 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 
 构建并在启动终端重新 source install/setup.bash 后重启仿真。PJ 连接 `ws://localhost:8765`，选择所需话题、启用消息时间戳、清空旧数据并加载仓库布局，在 `acceleration_comparison` 页查看四类加速度。悬停时实际运动加速度应接近零；自由落体 NED 下向加速度应接近重力加速度。
 
-源码入口：[真值物理采样](../../bearing_only_guidance_sim/src/truth_system.cpp)、[真值监视输出](../../bearing_only_guidance_sim/scripts/sim_truth.py)、[导引及预期量](../../bearing_only_guidance_sim/scripts/guidance_node.py)、[PX4 转发](../../bearing_only_guidance_sim/scripts/plot_samples.py)。设计契约见[仿真接口](../design/simulation_interfaces.md)，启动见[包 README](../../bearing_only_guidance_sim/README.md)。
+源码入口：[真值物理采样](../../bearing_only_guidance_sim/src/truth_system.cpp)、[真值监视输出](../../bearing_only_guidance_sim/scripts/sim_truth.py)、[ROS 导引及预期量输出](../../bearing_only_guidance_sim/src/core_nodes.cpp)、[制导计算](../../bearing_only_guidance_core/src/guidance.cpp)、[PX4 转发](../../bearing_only_guidance_sim/scripts/plot_samples.py)。设计契约见[仿真接口](../design/simulation_interfaces.md)，启动见[包 README](../../bearing_only_guidance_sim/README.md)。
 
 PJ 两份布局的 `acceleration_comparison` 页面：左列 NED、右列 FRD；每列从上到下为 x、y、z 轴，每张图叠加该轴预期加速度（蓝）与实际运动加速度（红），单位 m/s²。
 

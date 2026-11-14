@@ -1,0 +1,354 @@
+#include "bearing_only_guidance_core/guidance.hpp"
+#include <cmath>
+#include <stdexcept>
+namespace bog {
+namespace {
+// 有界缓存按到达顺序保存，不排序。
+template <class T>
+void push(std::deque<T> &q, const T &v, std::size_t size = 100) {
+  if (q.size() == size)
+    q.pop_front();
+  q.push_back(v);
+}
+// 反向选择最后到达且满足条件的样本。
+template <class T, class F>
+std::optional<T> latest(const std::deque<T> &q, F predicate) {
+  for (auto i = q.rbegin(); i != q.rend(); ++i)
+    if (predicate(*i))
+      return *i;
+  return {};
+}
+} // namespace
+void GuidanceConfig::validate() const {
+  pn.validate();
+  thrust.validate();
+  if ((attitude_mode != "pn" && attitude_mode != "center" &&
+       attitude_mode != "blend") ||
+      !std::isfinite(blend_weight) || blend_weight < 0 || blend_weight > 1 ||
+      !std::isfinite(camera_tilt) || (loss_timeout && *loss_timeout <= 0))
+    throw std::invalid_argument("invalid guidance config");
+}
+Guidance::Guidance(const GuidanceConfig &config) : config_(config) {
+  config_.validate();
+}
+void Guidance::clear_execution() {
+  last_command_.reset();
+  last_publish_.reset();
+  hold_.reset();
+  last_valid_los_.reset();
+}
+void Guidance::invalidate(const std::string &reason) {
+  // 执行期间失效会锁存故障；真值模式也覆盖尚未首次发布的接管阶段。
+  locked_ = locked_ || active_ ||
+            (config_.truth && !modes_.empty() && modes_.back().armed &&
+             modes_.back().offboard);
+  truths_.clear();
+  estimates_.clear();
+  clear_execution();
+  truth_time_.reset();
+  tracking_.clear();
+  holds_.clear();
+  modes_.clear();
+  since_.reset();
+  fixed_heading_.reset();
+  nominal_heading_.reset();
+  active_ = false;
+  fault_ = reason;
+  truth_gap_.reset();
+}
+void Guidance::position(const LocalState &v) {
+  tracking({v.stamp, v.velocity, v.heading, v.velocity_valid, v.resets});
+  hold_position({v.stamp, v.position, v.heading, v.position_valid, v.resets});
+}
+void Guidance::tracking(const TrackingState &v) {
+  if (tracking_reset_ && *tracking_reset_ != v.resets)
+    invalidate("local estimator reset");
+  tracking_reset_ = v.resets;
+  if (!tracking_.empty() && v.stamp < tracking_.back().stamp)
+    invalidate("velocity time moved backward");
+  if ((!config_.truth && (!v.valid || !v.velocity.allFinite())) || !std::isfinite(v.heading)) {
+    invalidate("invalid local estimate");
+    return;
+  }
+  push(tracking_, v);
+}
+void Guidance::hold_position(const HoldState &v) {
+  if (hold_reset_ && *hold_reset_ != v.resets)
+    invalidate("local estimator reset");
+  hold_reset_ = v.resets;
+  if (!holds_.empty() && v.stamp < holds_.back().stamp)
+    invalidate("position time moved backward");
+  // Retain invalid samples so an older valid position cannot mask invalidity.
+  push(holds_, v);
+}
+void Guidance::intention(Time stamp, bool offboard) {
+  push(intentions_, std::make_pair(stamp, offboard), 10);
+}
+void Guidance::mode(const FlightMode &v) {
+  if (!modes_.empty() && v.stamp < modes_.back().stamp)
+    invalidate("control mode time moved backward");
+  push(modes_, v, 10);
+}
+void Guidance::attitude(Time stamp, const Quat &q, int counter) {
+  if (attitude_reset_ && counter != *attitude_reset_)
+    invalidate("attitude estimator reset");
+  attitude_reset_ = counter;
+  if (!attitudes_.empty() && stamp < attitudes_.back().first)
+    invalidate("attitude time moved backward");
+  push(attitudes_, std::make_pair(stamp, q));
+}
+void Guidance::estimate(const Estimate &v) {
+  auto segment = std::make_pair(v.run_id, v.epoch);
+  if (estimate_segment_ && segment != *estimate_segment_)
+    invalidate("LOS observation segment changed");
+  estimate_segment_ = segment;
+  push(estimates_, v);
+}
+void Guidance::truth(const GuidanceInput &v) {
+  if (!config_.truth)
+    return;
+  auto segment = std::make_pair(v.run_id, v.epoch);
+  if (truth_segment_ && segment != *truth_segment_)
+    invalidate("truth segment changed");
+  else if (truth_time_ && v.stamp < *truth_time_)
+    invalidate("truth time moved backward");
+  truth_segment_ = segment;
+  truth_time_ = v.stamp;
+  push(truths_, v);
+}
+std::optional<Quat> Guidance::actual(Time now) const {
+  auto v = latest(attitudes_, [&](auto &x) {
+    return x.first <= now && now - x.first <= age;
+  });
+  if (v)
+    return v->second;
+  return {};
+}
+ControlOutput Guidance::tick(Time now) {
+  if (last_now_ && now < *last_now_)
+    invalidate("simulation time moved backward");
+  else if (last_now_ && now - *last_now_ > 500000000)
+    invalidate("control cycle gap exceeded 0.5 s");
+  last_now_ = now;
+  auto local = latest(tracking_, [&](auto &v) { return v.stamp <= now; });
+  auto hold = latest(holds_, [&](auto &v) { return v.stamp <= now; });
+  auto flight = latest(modes_, [&](auto &v) { return v.stamp <= now; });
+  // 接管以飞控实际报告为准；与后续的时效和发布检查分开。
+  bool engaged = flight && flight->armed && flight->offboard;
+  if (previous_engaged_ && !engaged)
+    since_.reset();
+  previous_engaged_ = engaged;
+  auto intention = latest(intentions_, [&](auto &v) { return v.first <= now; });
+  // 只有实际离开且用户不再请求 Offboard，才解除故障锁存。
+  if (flight && !flight->offboard && !(intention && intention->second))
+    locked_ = false;
+  if (flight && !engaged) {
+    active_ = false;
+    fixed_heading_.reset();
+    clear_execution();
+  }
+  ControlOutput out;
+  out.stamp = now;
+  out.engaged = engaged;
+  if (engaged && !config_.align_yaw && !fixed_heading_ && local &&
+      now - local->stamp <= age &&
+      std::isfinite(local->heading))
+    fixed_heading_ = local->heading;
+  std::optional<GuidanceInput> input;
+  std::optional<std::string> wait;
+  // 真值短时缺口允许转位置保持；估计器模式另有目标丢失宽限。
+  if (config_.truth) {
+    input = latest(truths_, [&](auto &v) {
+      return v.stamp <= now && now - v.stamp <= age;
+    });
+    if (input)
+      truth_gap_.reset();
+    else if (active_) {
+      if (!truth_gap_)
+        truth_gap_ = truths_.empty() ? now : truths_.back().stamp;
+      if (now - *truth_gap_ <= 500000000)
+        wait = "waiting for fresh truth snapshot";
+    }
+  } else {
+    auto m =
+        latest(estimates_, [&](auto &v) { return v.publish_stamp <= now; });
+    if (!m) {
+      if (active_)
+        invalidate("missing LOS estimator");
+    } else if (now - m->publish_stamp > age)
+      invalidate("LOS estimator publication timeout");
+    else if (m->status == RESET || m->status == INPUT_TIMEOUT ||
+             m->status == INVALID_INPUT)
+      invalidate("LOS estimator: " + m->reason);
+    else if (m->status == TARGET_LOST || m->status == WAITING_ATTITUDE ||
+               !m->los_valid)
+      wait = m->reason;
+    else if (!local || now - local->stamp > age) {
+      if (active_ || since_)
+        invalidate("missing or stale current local estimate");
+    }
+    else if (m->stamp > now || now - m->stamp > age)
+      invalidate("stale LOS observation");
+    else if (!m->rate_valid)
+      wait = m->reason;
+    else if (!m->velocity_valid || m->velocity_stamp > m->stamp ||
+             m->stamp - m->velocity_stamp > age)
+      invalidate("missing observation-time velocity");
+    else if (!m->los.allFinite() || !m->rate.allFinite() ||
+             !m->velocity.allFinite() || !local->velocity.allFinite() ||
+             std::abs(m->los.norm() - 1) > 1e-6)
+      invalidate("invalid LOS estimate fields");
+    else {
+      // LOS 模式不需要目标距离；接近速度采用本机沿 LOS 的速度近似。
+      input = GuidanceInput{
+          m->stamp,         {m->los, m->rate, m->velocity.dot(m->los)},
+          local->heading,   local->velocity,
+          Quat::Identity(), nan(),
+          m->run_id,        m->epoch,
+          m->receive_stamp};
+      last_valid_los_ = m->stamp;
+    }
+  }
+  out.input = input;
+  double heading = nan();
+  if (input) {
+    try {
+      out.allocation = acceleration(input->geo, input->velocity, config_.pn);
+    } catch (const std::exception &e) {
+      invalidate(std::string("PN acceleration: ") + e.what());
+      out.state = "fault";
+      out.reason = fault_;
+      return out;
+    }
+    if (config_.align_yaw) {
+      heading = nominal_heading_.value_or(input->heading);
+      if (std::hypot(input->geo.los.x(), input->geo.los.y()) > 1e-6)
+        heading = std::atan2(input->geo.los.y(), input->geo.los.x());
+    } else
+      heading = fixed_heading_.value_or(input->heading);
+    nominal_heading_ = heading;
+  }
+  out.heading = heading;
+  std::optional<std::string> reason;
+  if (engaged && !config_.align_yaw && !fixed_heading_)
+    reason = "missing or stale local heading for yaw hold";
+  else if ((!input && !wait) || !flight || now - flight->stamp > 1200000000)
+    reason = (locked_ || (!config_.truth && !input && !wait))
+                 ? fault_
+                 : "missing or stale truth/control mode";
+  else if (last_publish_ && now - *last_publish_ > age)
+    reason = "control publication gap exceeded 100 ms";
+  if (reason) {
+    bool established = active_ || since_ || locked_;
+    if (active_ || since_)
+      invalidate(*reason);
+    out.state = established ? "fault" : "preview";
+    out.reason = *reason;
+    since_.reset();
+    return out;
+  }
+  if (locked_) {
+    out.state = "fault";
+    out.reason = "fault latched: manually leave Offboard before re-entry";
+    since_.reset();
+    return out;
+  }
+  // 有效输入启动心跳预热；ready 仅表示本地预热时间满足要求。
+  if (!since_)
+    since_ = now;
+  out.ready = now - *since_ > 1000000000;
+  out.heartbeat = true;
+  out.interface = Interface::attitude;
+  out.reason = out.ready ? "ready: switch to Offboard using the mode switch"
+                         : "priming heartbeat (>1 s)";
+  bool grace =
+      !config_.loss_timeout ||
+      (last_valid_los_ && now - *last_valid_los_ <= *config_.loss_timeout);
+  // 仅目标暂不可用且仍在宽限内时，重复最后已成功发布的姿态/推力。
+  if (engaged && !config_.truth && wait && last_command_ && grace) {
+    out.attitude = last_command_;
+    out.send = true;
+    out.state = "holding_last_command";
+    out.reason =
+        "target unavailable: repeating last published attitude and thrust";
+    return out;
+  }
+  if (engaged && wait) {
+    last_command_.reset();
+    if (!hold || now - hold->stamp > age || !hold->valid ||
+        !hold->position.allFinite() || !std::isfinite(hold->heading)) {
+      invalidate("missing or stale local position for hold");
+      out.state = "fault";
+      out.reason = fault_;
+      out.heartbeat = false;
+      out.interface = Interface::none;
+      return out;
+    }
+    // 进入保持时仅锁存一次位置，避免目标随本机移动。
+    if (!hold_)
+      hold_ = std::make_pair(hold->position, hold->heading);
+    out.interface = Interface::position;
+    out.state = "holding";
+    out.reason = *wait;
+    out.position = hold_->first;
+    out.heading = config_.align_yaw ? hold_->second : *fixed_heading_;
+    out.send = !last_publish_ || *last_publish_ != now;
+  } else if (input && !wait) {
+    try {
+      auto previous = last_command_
+                          ? std::optional<Quat>(last_command_->quaternion)
+                          : std::optional<Quat>{};
+      // 首次执行必须取得新鲜实际姿态，不能从占位四元数初始化。
+      if (engaged && !previous) {
+        previous = actual(now);
+        if (!previous)
+          throw std::invalid_argument("missing or stale actual attitude for "
+                                      "initialization or fallback");
+      }
+      // 转换函数仅在退化分支需要实际姿态。
+      auto command =
+          convert_acceleration(out.allocation->command, heading, config_.thrust,
+                               previous, actual(now));
+      out.attitude = apply_attitude_guidance(
+          command, camera_axes(config_.camera_tilt).row(0).transpose(),
+          input->geo.los, config_.attitude_mode, config_.blend_weight,
+          config_.thrust, previous);
+      if (engaged) {
+        hold_.reset();
+        out.state = "tracking";
+        out.reason = "attitude Offboard active (pn)";
+        out.send = !last_publish_ || *last_publish_ != now;
+      }
+    } catch (const std::exception &e) {
+      if (!engaged) {
+        out.preview_error = e.what();
+        out.attitude.reset();
+      }
+      if (engaged) {
+        invalidate(e.what());
+        out.state = "fault";
+        out.reason = e.what();
+        out.heartbeat = false;
+        out.interface = Interface::none;
+        since_.reset();
+      }
+    }
+  }
+  return out;
+}
+void Guidance::published(const ControlOutput &o) {
+  if (!o.send || !o.heartbeat || o.interface == Interface::none)
+    throw std::invalid_argument("cannot acknowledge absent command");
+  // 仅成功发布更新看门狗；重复旧指令不刷新有效 LOS 时间。
+  last_publish_ = o.stamp;
+  if (o.interface == Interface::attitude) {
+    if (!o.attitude)
+      throw std::invalid_argument("missing attitude command");
+    if (o.state != "holding_last_command") {
+      last_command_ = o.attitude;
+      active_ = true;
+    }
+  } else
+    active_ = true;
+}
+} // namespace bog

@@ -1,0 +1,51 @@
+#!/bin/sh
+
+
+# Start all init scripts in /etc/init.d
+# executing them in numerical order.
+#
+for i in /etc/init.d/S??* ;do
+
+     # Ignore dangling symlinks (if any).
+     [ ! -f "$i" ] && continue
+
+     case "$i" in
+	*.sh)
+	    # Source shell script for speed.
+	    (
+		trap - INT QUIT TSTP
+		set start
+		. $i
+	    )
+	    ;;
+	*)
+	    # No sh extension, so fork subprocess.
+	    $i start
+	    ;;
+    esac
+done
+
+#sleep 3
+#echo host > /sys/kernel/debug/usb/fc000000.usb/mode
+
+sleep 6
+export GST_VIDEO_CONVERT_USE_RGA=1
+#export normal_no_read_back=0
+export LD_LIBRARY_PATH=/root/lib:$LD_LIBRARY_PATH
+
+
+
+cd /root/
+
+chmod +x hezi
+chmod +x mediamtx
+chmod +x disk_clean_cyclic.sh
+chmod +x check_hezi.sh
+
+
+
+./mediamtx > ./mediamtx.log 2>&1 &
+#./hezi > ./hezi.log 2>&1 &
+./disk_clean_cyclic.sh > ./disk.log 2>&1 &
+./check_hezi.sh > ./start.log 2>&1 &
+#./scaling_frequency.sh -c rk3588
