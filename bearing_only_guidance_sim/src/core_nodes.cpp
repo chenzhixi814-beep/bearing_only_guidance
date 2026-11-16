@@ -1,3 +1,5 @@
+#include <px4_msgs/msg/vehicle_odometry.hpp>
+#include <functional>
 // 仿真 ROS 适配层：负责配置接入、消息转换、定时调度和 PX4 指令发布。
 // 视线估计、制导算法及执行状态机由 bog 核心库负责。
 // 启动方式：core_nodes estimator|guidance core.resolved.json [tracked_target]
@@ -12,10 +14,8 @@
 #include <geometry_msgs/msg/vector3_stamped.hpp>
 #include <px4_msgs/msg/offboard_control_mode.hpp>
 #include <px4_msgs/msg/trajectory_setpoint.hpp>
-#include <px4_msgs/msg/vehicle_attitude.hpp>
 #include <px4_msgs/msg/vehicle_attitude_setpoint.hpp>
 #include <px4_msgs/msg/vehicle_control_mode.hpp>
-#include <px4_msgs/msg/vehicle_local_position.hpp>
 #include <px4_msgs/msg/vehicle_status.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/bool.hpp>
@@ -81,14 +81,6 @@ Estimate estimate(const msgs::LosEstimate &m) {
   e.elevation_rate = m.elevation_rate;
   return e;
 }
-// 将 PX4 位置、速度和航向的重置计数传给核心，用于识别估计坐标跳变。
-// 输入：PX4 /fmu/out/vehicle_local_position_v1 的重置计数。
-// 调用方：两个节点各自的位置/速度订阅回调。
-// 处理/输出：按固定顺序打包计数，传给 core_.velocity() 或 core_.position()。
-std::vector<int> resets(const px::VehicleLocalPosition &m) {
-  return {m.xy_reset_counter, m.z_reset_counter, m.vxy_reset_counter,
-          m.vz_reset_counter, m.heading_reset_counter};
-}
 // 输入：GuidanceNode::cycle() 提供的时间、向量及坐标系名称。
 // 调用方：GuidanceNode::cycle() 的 LOS、加速度预览和指令诊断发布分支。
 // 处理/输出：构造 Vector3Stamped 返回调用方，再由对应 publisher 发给可视化订阅者。
@@ -148,21 +140,22 @@ public:
                          test_visible_ ? m->reason : "OUTSIDE_IMAGE",
                          now().nanoseconds()});
         }));
-    subscriptions_.push_back(create_subscription<px::VehicleAttitude>(
-        "/fmu/out/vehicle_attitude", rclcpp::SensorDataQoS(),
-        // executor 收到 PX4 姿态后调用；转换采样时间并交给核心（四元数顺序 w/x/y/z）。
-        [this](px::VehicleAttitude::ConstSharedPtr m) {
-          core_.attitude(m->timestamp_sample * 1000,
-                         {m->q[0], m->q[1], m->q[2], m->q[3]},
-                         m->quat_reset_counter);
-        }));
-    subscriptions_.push_back(create_subscription<px::VehicleLocalPosition>(
-        "/fmu/out/vehicle_local_position_v1", rclcpp::SensorDataQoS(),
-        // executor 收到 PX4 本地位置后调用；提取速度或位置状态并写入各自核心。
-        [this](px::VehicleLocalPosition::ConstSharedPtr m) {
-          core_.velocity(m->timestamp_sample * 1000, {m->vx, m->vy, m->vz},
-                         m->v_xy_valid && m->v_z_valid, resets(*m));
-        }));
+    subscriptions_.push_back(create_subscription<px::VehicleOdometry>(
+        "/fmu/out/vehicle_odometry", rclcpp::SensorDataQoS(),
+        std::function<void(px::VehicleOdometry::ConstSharedPtr)>([this, previous = std::optional<unsigned>{}, epoch = std::uint64_t{0},
+         last = Time{0}](px::VehicleOdometry::ConstSharedPtr m) mutable {
+          const auto t = Time(m->timestamp_sample * 1000);
+          if ((previous && *previous != m->reset_counter) || (last && t < last))
+            ++epoch;
+          previous = m->reset_counter;
+          last = t;
+          if (m->pose_frame != px::VehicleOdometry::POSE_FRAME_NED ||
+              m->velocity_frame != px::VehicleOdometry::VELOCITY_FRAME_NED)
+            return;
+          core_.odometry({t, {m->q[0], m->q[1], m->q[2], m->q[3]},
+                          {m->position[0], m->position[1], m->position[2]},
+                          {m->velocity[0], m->velocity[1], m->velocity[2]}, epoch});
+        })));
     // 20 ms 是仿真时钟下的调度周期（50 Hz），不代表传感器采样或接收频率。
     timer_ = rclcpp::create_timer(
         this, get_clock(), std::chrono::milliseconds(20), [this] { cycle(); });
@@ -253,16 +246,27 @@ public:
         create_publisher<msgs::LosRateNed>("/sim/guidance/los_rate_ned", 10);
     diagnostics_ = create_publisher<std_msgs::msg::String>(
         "/sim/guidance/constraints", 10);
-    subscriptions_.push_back(create_subscription<px::VehicleLocalPosition>(
-        "/fmu/out/vehicle_local_position_v1", rclcpp::SensorDataQoS(),
-        // executor 收到 PX4 本地位置后调用；提取速度或位置状态并写入各自核心。
-        [this](px::VehicleLocalPosition::ConstSharedPtr m) {
-          const auto stamp = Time(m->timestamp_sample * 1000);
-          core_.tracking({stamp, {m->vx, m->vy, m->vz}, m->heading,
-                          m->v_xy_valid && m->v_z_valid, resets(*m)});
-          core_.hold_position({stamp, {m->x, m->y, m->z}, m->heading,
-                               m->xy_valid && m->z_valid, resets(*m)});
-        }));
+    subscriptions_.push_back(create_subscription<px::VehicleOdometry>(
+        "/fmu/out/vehicle_odometry", rclcpp::SensorDataQoS(),
+        std::function<void(px::VehicleOdometry::ConstSharedPtr)>([this, previous = std::optional<unsigned>{}, epoch = std::uint64_t{0},
+         last = Time{0}](px::VehicleOdometry::ConstSharedPtr m) mutable {
+          const auto t = Time(m->timestamp_sample * 1000);
+          if ((previous && *previous != m->reset_counter) || (last && t < last)) {
+            ++epoch;
+            attitudes_.clear();
+          }
+          previous = m->reset_counter;
+          last = t;
+          if (m->pose_frame != px::VehicleOdometry::POSE_FRAME_NED ||
+              m->velocity_frame != px::VehicleOdometry::VELOCITY_FRAME_NED)
+            return;
+          // Retain the existing FRD diagnostic vectors after switching source.
+          if (attitudes_.size() >= 100) attitudes_.pop_front();
+          attitudes_.emplace_back(t, Quat(m->q[0],m->q[1],m->q[2],m->q[3]));
+          core_.odometry({t, {m->q[0], m->q[1], m->q[2], m->q[3]},
+                          {m->position[0], m->position[1], m->position[2]},
+                          {m->velocity[0], m->velocity[1], m->velocity[2]}, epoch});
+        })));
     // 实际解锁/Offboard 状态与用户模式意图分别输入，交由核心判断控制接管。
     subscriptions_.push_back(create_subscription<px::VehicleControlMode>(
         "/fmu/out/vehicle_control_mode", rclcpp::SensorDataQoS(),
@@ -278,17 +282,6 @@ public:
           core_.intention(m->timestamp * 1000,
                           m->nav_state_user_intention ==
                               px::VehicleStatus::NAVIGATION_STATE_OFFBOARD);
-        }));
-    subscriptions_.push_back(create_subscription<px::VehicleAttitude>(
-        "/fmu/out/vehicle_attitude", rclcpp::SensorDataQoS(),
-        // executor 收到 PX4 姿态后调用；转换采样时间并交给核心（四元数顺序 w/x/y/z）。
-        [this](px::VehicleAttitude::ConstSharedPtr m) {
-          Quat q(m->q[0], m->q[1], m->q[2], m->q[3]);
-          Time t = m->timestamp_sample * 1000;
-          core_.attitude(t, q, m->quat_reset_counter);
-          if (attitudes_.size() == 100)
-            attitudes_.pop_front();
-          attitudes_.emplace_back(t, q);
         }));
     // 两种观测来源互斥：仿真真值直接构造几何量；视觉路径消费估计器输出。
     if (config_.truth)

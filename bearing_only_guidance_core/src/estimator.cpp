@@ -33,6 +33,18 @@ void LosEstimator::reset(const std::string &reason) {
   seen_.clear();
   event_ = {{RESET, reason}};
 }
+void LosEstimator::odometry(const OdometryState &s) {
+  if (odometry_epoch_ && *odometry_epoch_ != s.epoch)
+    reset("odometry continuity changed");
+  odometry_epoch_ = s.epoch;
+  if (!s.attitude.coeffs().allFinite() ||
+      std::abs(s.attitude.norm() - 1.0) > 0.001) {
+    reset("invalid odometry attitude");
+    return;
+  }
+  attitude(s.stamp, s.attitude);
+  velocity(s.stamp, s.velocity, s.velocity.allFinite());
+}
 void LosEstimator::attitude(Time stamp, const Quat &q, int counter) {
   if (attitude_reset_ && counter != *attitude_reset_)
     reset("attitude estimator reset");

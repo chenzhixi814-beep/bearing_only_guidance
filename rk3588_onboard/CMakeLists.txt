@@ -10,8 +10,13 @@ add_executable(test_mavlink test/test_mavlink.cpp)
 target_link_libraries(test_mavlink PRIVATE onboard_mavlink bearing_only_guidance_core)
 enable_testing()
 add_test(NAME mavlink_codec COMMAND test_mavlink)
+find_package(Threads REQUIRED)
 add_executable(onboard_runtime src/runtime.cpp src/communication.c)
-target_link_libraries(onboard_runtime PRIVATE onboard_mavlink bearing_only_guidance_core runtime)
+execute_process(COMMAND git describe --always --dirty --abbrev=12
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+  OUTPUT_VARIABLE ONBOARD_REVISION OUTPUT_STRIP_TRAILING_WHITESPACE)
+target_compile_definitions(onboard_runtime PRIVATE ONBOARD_BUILD_REVISION="${ONBOARD_REVISION}")
+target_link_libraries(onboard_runtime PRIVATE onboard_mavlink bearing_only_guidance_core runtime Threads::Threads)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME onboard_end_to_end COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_runtime.py $<TARGET_FILE:onboard_runtime> $<TARGET_FILE:bog_replay>)
 add_executable(test_time test/test_time.cpp)
@@ -29,3 +34,20 @@ add_test(NAME serial_live_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT
 set_tests_properties(serial_live_pipeline PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.. TIMEOUT 60)
 
 add_test(NAME profile_analysis COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_profile_analysis.py)
+
+add_executable(test_control test/test_control.cpp)
+target_link_libraries(test_control PRIVATE onboard_mavlink bearing_only_guidance_core runtime Threads::Threads)
+add_test(NAME onboard_control_contract COMMAND test_control ${CMAKE_CURRENT_BINARY_DIR}/control-test.jsonl)
+add_test(NAME serial_control_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_pipeline.py)
+set_tests_properties(serial_control_pipeline PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.. TIMEOUT 90)
+
+# These two suites use the same time-stamped artifact naming scheme.
+set_tests_properties(serial_time_pipeline serial_live_pipeline PROPERTIES RUN_SERIAL TRUE)
+
+add_executable(test_vision test/test_vision.cpp)
+target_link_libraries(test_vision PRIVATE onboard_mavlink bearing_only_guidance_core runtime)
+add_test(NAME onboard_vision_protocol COMMAND test_vision)
+add_test(NAME onboard_vision_udp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_vision_udp.py)
+set_tests_properties(onboard_vision_udp PROPERTIES TIMEOUT 20)
+add_test(NAME onboard_vision_control_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_vision_control_pipeline.py)
+set_tests_properties(onboard_vision_control_pipeline PROPERTIES TIMEOUT 50)

@@ -19,12 +19,12 @@ typedef struct {
     int64_t last_mapped;
     // 保存飞控全局reset_counter；have_reset区分“尚无首样本”与合法计数0。
     unsigned last_reset;
-    // mapped表示本条样本时间和几何检查通过，不表示核心所需的估计有效性契约已经齐全。
+    // mapped表示本条样本时间、坐标与姿态检查通过；各位置/速度分量可用性由消费者独立判断。
     int have_reset, mapped;
 } onboard_odometry;
 /* verified 只能在生产固件的 time_usec=timestamp_sample 已被核实后启用。 */
-static inline const char *onboard_odometry_update(onboard_odometry *o,const mavlink_message_t *m,
-        onboard_timesync *s,int64_t now,int verified) {
+static inline const char *onboard_odometry_update_checked(onboard_odometry *o,const mavlink_message_t *m,
+        onboard_timesync *s,int64_t now,int verified,int require_velocity) {
     mavlink_msg_odometry_decode(m,&o->value);o->received_ns=now;o->mapped=0;
     mavlink_odometry_t *v=&o->value;
     // 同一段、同一重置计数下，先按生产端时间判重；动态offset变化不能把旧观测变成新观测。
@@ -49,7 +49,7 @@ static inline const char *onboard_odometry_update(onboard_odometry *o,const mavl
     double norm=0;
     for(int i=0;i<4;i++){if(!isfinite(v->q[i]))return "invalid_quaternion";norm+=(double)v->q[i]*v->q[i];}
     if(fabs(norm-1)>0.001)return "invalid_quaternion";
-    if(!isfinite(v->vx)||!isfinite(v->vy)||!isfinite(v->vz))return "invalid_velocity";
+    if(require_velocity&&(!isfinite(v->vx)||!isfinite(v->vy)||!isfinite(v->vz)))return "invalid_velocity";
     // 只有时钟映射有效才产生候选；随后拒绝未来、重复/倒退和超过100 ms的样本。
     if(!onboard_sync_map(s,v->time_usec,now,&o->sample_ns))return "sync_invalid";
     if(o->sample_ns>now)return "future_sample";
@@ -57,6 +57,12 @@ static inline const char *onboard_odometry_update(onboard_odometry *o,const mavl
     if(now-o->sample_ns>100000000)return "sample_expired";
     // 全部检查通过才更新已接受时间；ready只表示本条可用于时间/几何匹配。
     o->last_mapped=o->sample_ns;o->mapped=1;return "ready";
+}
+// Diagnostic time matching still requires velocity; control checks each field
+// independently so an unavailable velocity does not block a usable position hold.
+static inline const char *onboard_odometry_update(onboard_odometry *o,const mavlink_message_t *m,
+        onboard_timesync *s,int64_t now,int verified) {
+    return onboard_odometry_update_checked(o,m,s,now,verified,1);
 }
 /* 非有限浮点用 JSON null 保存；结构化记录不能依赖文件读取时间恢复同步。 */
 static inline void onboard_json_float(FILE *f,float v){if(isfinite(v))fprintf(f,"%.9g",v);else fputs("null",f);}

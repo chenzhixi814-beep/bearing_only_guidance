@@ -2,7 +2,7 @@
 
 本文对应当前统一程序 `onboard_runtime_aarch64`，用于手动熟悉功能及核对测试结果。命令中的路径采用固定板端布局 `/root/rk3588_onboard/bin/`、`configs/`、`logs/`。
 
-真实导引头输入与真实控制发送尚未接入。通信通过、时间映射通过和算法离线回放通过，都不等于实机闭环或飞行验收通过。本文不修改算法、消息频率默认值或飞控持久参数。
+已实现v1视觉UDP及可选控制发送；本轮实机只验证待机数据流、串口和时间链路，未做有效目标或实际控制验收。详见[本轮汇总](test_summary_2026-11-16.md)。通信通过、时间映射通过和算法离线回放通过，都不等于实机闭环或飞行验收通过。本文不修改算法、消息频率默认值或飞控持久参数。
 
 ## 1. 测试前准备
 
@@ -40,7 +40,7 @@ for f in /proc/[0-9]*/fd/*; do
 done
 ```
 
-发现持有者时先处理占用，再测试。厂家看护可能重新启动 `hezi`，应先停止看护，再正常停止业务进程并重新检查；不要把 `pkill -9 hezi` 当作默认操作，也不要自动结束他人正在使用的会话。
+发现持有者时先核对进程及本轮操作范围，不自动停止用户会话。当前hezi v002已实测释放ttyS9，可保持运行；仅历史占用版本可能需要处理看护和业务进程，不把停止hezi或`pkill -9`当作默认步骤。
 
 `flock` 是协作锁，`TIOCEXCL` 不会驱逐已打开设备的进程。因此“程序能运行”不能证明串口无冲突。历史对比：未释放时15秒只收455条ODOMETRY且查询超时；释放后15秒收到1489条且读回10000µs。这是排查串口竞争的实测证据，不是每次必须达到相同条数的固定断言。
 
@@ -227,9 +227,6 @@ STOP bytes=250178 frames=1441 heartbeat=20 tx_heartbeat=10
 |`custom_mode`|PX4专用模式编码；当前输出原值，不猜测模式名称|
 |`system_status`|原始系统状态枚举；0为UNINIT，不能独立判断可起飞或通信故障|
 |`autopilot`、`type`、`armed`|与心跳模式同义|
-|id32的`x/y/z`|NED位置，m；北/东/下，相对PX4局部原点，不是目标距离或离地高度|
-|id32的`vx/vy/vz`|NED速度，m/s|
-|`finite`|相关数值是否有限（非NaN/Inf）；1不表示估计器有效或精度合格|
 |`landed_state` / `landed`|0未定义；1地面on_ground；2空中in_air；3起飞takeoff；4降落landing|
 |`vtol_state`|垂直起降状态原始枚举；0未定义，不等同故障|
 |`present`、`enabled`、`health`|SYS_STATUS原始位图：存在、启用、健康，每位对应一类传感器/子系统，不是计数或评分|
@@ -287,10 +284,10 @@ logs/会话目录/
 |`mavlink_version`|实际消息帧版本1或2|
 |`msgid`|消息类型编号|
 |`px4`|解析当时是否匹配已识别PX4主组件；识别前同来源记录也可能是0|
-|`producer_time_ms`|仅31/32填原始time_boot_ms；不是已核实的ODOMETRY采样时间|
+|`producer_time_ms`|保留CSV列以兼容日志工具；当前留空，31/32已停止字段解码|
 |`values`|分号分隔的解码字段；未实现详细解码的消息可为空，不代表没有载荷|
 
-values字段：心跳、32、245、1见终端字段表；31另含 `w/x/y/z`（Hamilton四元数，FRD→NED）、`rollspeed/pitchspeed/yawspeed`（机体系角速度rad/s）、`norm`（四元数模）、`finite`。244含 `message_id/interval_us`，77含 `command/result/target_system/target_component`，分别为间隔响应与命令ACK。331详细字段在timing.jsonl，CSV的values可为空。
+values字段：心跳、245、1见终端字段表；31、32只保留帧元信息，`producer_time_ms`与`values`均为空。244含 `message_id/interval_us`，77含 `command/result/target_system/target_component`，分别为间隔响应与命令ACK。331详细字段在timing.jsonl，CSV的values可为空。
 
 序号缺口不能直接换算成物理链路丢包率，可能涉及其他消息、路由、重排、串口争抢等。CRC有效也不等于消息经过签名认证。
 

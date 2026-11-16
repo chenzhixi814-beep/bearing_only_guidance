@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "rk3588_onboard/communication.h"
+onboard_control_hooks *onboard_control = NULL;
 onboard_event_sink onboard_sink = NULL;
 void *onboard_sink_context = NULL;
 static volatile sig_atomic_t running = 1;

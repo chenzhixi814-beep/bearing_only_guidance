@@ -19,16 +19,13 @@ namespace onboard {
         // 串口路径中应由接收方提供；文件模式中仅为读取时间。
         // 具体来源：Receiver::byte(b, now) 的 now；不是飞控报文字段。
         Time received_ns = 0;
-        // 原始 time_boot_ms（ms），不是已同步的采样时间；没有该字段时为空。
-        // 当前只从 ATTITUDE_QUATERNION(31) 或 LOCAL_POSITION_NED(32) 的 time_boot_ms 填入。
-        std::optional<std::uint64_t> producer_ms;
         // 发送源 system/component、包序号及协议版本；包序号不是视觉生产帧号。
         // 对应帧头 m.sysid / m.compid / m.seq；version 根据 m.magic 判为 MAVLink 1 或 2。
         std::uint8_t system = 0, component = 0, sequence = 0, version = 0;
     };
     // 姿态观测：wxyz 为 Hamilton FRD→NED 四元数，rates 为机体系角速度 rad/s。
     // sample_ns 与 reset_counter 当前不能从基础姿态消息中直接取得，须另行核实。
-    // 来源：已识别 PX4 的 ATTITUDE_QUATERNION（消息 ID 31），由 Receiver::byte 解码填充。
+    // 核心适配接口的数据契约，由调用方提供；Receiver 不再解码消息31。
     // 这是飞控报告的姿态状态，不是板端制导算法计算出的目标姿态。
     struct Attitude {
         Metadata meta;
@@ -38,12 +35,12 @@ namespace onboard {
         std::array<double, 3> rates{};
         // ID 31 没有可直接使用的核实采样时间；当前留空，不能用 meta.received_ns 代替。
         std::optional<Time> sample_ns;
-        // ID 31 未提供姿态重置计数；当前 Receiver 留空，需经核实的外部状态适配补齐。
+        // 姿态重置计数由调用方从经核实的外部状态接口补齐。
         std::optional<unsigned> reset_counter;
     };
     // 局部位置/速度：NED 坐标，单位 m 与 m/s，位置参考 PX4 局部估计器原点。
     // 有效性与重置计数不是数值有限性或 SYS_STATUS 健康位图，未知时保持为空。
-    // 来源：已识别 PX4 的 LOCAL_POSITION_NED（消息 ID 32），由 Receiver::byte 解码填充。
+    // 核心适配接口的数据契约，由调用方提供；Receiver 不再解码消息32。
     // 数据是飞控估计的位置/速度，不是视觉目标位置，也不是制导位置设定值。
     struct LocalState {
         Metadata meta;
@@ -108,9 +105,6 @@ namespace onboard {
         std::optional<std::array<std::uint32_t, 3>> health;
         // 来源：EXTENDED_SYS_STATE(245).landed_state / vtol_state。
         std::optional<std::array<std::uint8_t, 2>> landed_vtol;
-        // 分别缓存消息 31 和 32 的最近一次解码结果；字段来源见上方结构体。
-        std::optional<Attitude> attitude;
-        std::optional<LocalState> local;
         std::optional<Odometry> odometry;
         // 这里只判断 PX4 心跳是否在 3 秒内，不保证姿态、位置或视觉也新鲜。
         bool fresh(Time now) const {
@@ -139,9 +133,8 @@ namespace onboard {
                     }
                 }
             }
-            // 保留原始来源与版本；producer_ms 在下方对应消息内单独填充。
+            // 保留原始来源与版本。
             Metadata meta{now,
-                          {},
                           static_cast<std::uint8_t>(m.sysid),
                           m.compid,
                           m.seq,
@@ -162,26 +155,6 @@ namespace onboard {
                     mavlink_msg_extended_sys_state_decode(&m, &a);
                     landed_vtol = std::array<std::uint8_t, 2>{a.landed_state,
                                                               a.vtol_state};
-                }
-                // 31：姿态四元数。末尾两个空 optional 保留采样时间与重置计数未知。
-                if (m.msgid == 31) {
-                    mavlink_attitude_quaternion_t a{};
-                    mavlink_msg_attitude_quaternion_decode(&m, &a);
-                    meta.producer_ms = a.time_boot_ms;
-                    attitude = Attitude{meta,
-                                        {a.q1, a.q2, a.q3, a.q4},
-                                        {a.rollspeed, a.pitchspeed, a.yawspeed},
-                                        {},
-                                        {}};
-                }
-                // 32：局部位置速度。不从有限数值推导有效性，也不补造采样时间和重置计数。
-                if (m.msgid == 32) {
-                    mavlink_local_position_ned_t a{};
-                    mavlink_msg_local_position_ned_decode(&m, &a);
-                    meta.producer_ms = a.time_boot_ms;
-                    local = LocalState{
-                        meta, {a.x, a.y, a.z}, {a.vx, a.vy, a.vz}, {}, {}, {},
-                        {}};
                 }
             }
             return m;

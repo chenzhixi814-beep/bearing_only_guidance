@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <limits>
 #include <string>
 
 namespace bog {
@@ -12,6 +13,15 @@ namespace bog {
     using Vec = Eigen::Vector3d;
     using Quat =
         Eigen::Quaterniond; // Hamilton 四元数，构造及交换顺序 wxyz；FRD → NED。
+    // One sampled state: FRD->NED attitude, NED position/velocity, ns.
+    // epoch is a local continuity segment, not a fabricated per-axis counter.
+    struct OdometryState {
+        Time stamp = 0;
+        Quat attitude = Quat::Identity();
+        Vec position = Vec::Constant(std::numeric_limits<double>::quiet_NaN());
+        Vec velocity = Vec::Constant(std::numeric_limits<double>::quiet_NaN());
+        std::uint64_t epoch = 0;
+    };
     // 观测、姿态匹配与控制发布采用的公共时效阈值：100 ms。
     constexpr Time age = 100000000;
     // 重力加速度，NED 中沿 +Z，单位为米/秒²。

@@ -56,6 +56,25 @@ void Guidance::invalidate(const std::string &reason) {
   fault_ = reason;
   truth_gap_.reset();
 }
+void Guidance::odometry(const OdometryState &s) {
+  if (odometry_epoch_ && *odometry_epoch_ != s.epoch)
+    invalidate("odometry continuity changed");
+  odometry_epoch_ = s.epoch;
+  if (!s.attitude.coeffs().allFinite() ||
+      std::abs(s.attitude.norm() - 1.0) > 0.001) {
+    invalidate("invalid odometry attitude");
+    return;
+  }
+  attitude(s.stamp, s.attitude);
+  const auto r = s.attitude.toRotationMatrix();
+  const double heading = std::atan2(r(1, 0), r(0, 0));
+  // An unavailable velocity must not discard an otherwise usable position hold.
+  if (s.velocity.allFinite())
+    tracking({s.stamp, s.velocity, heading, true, {}});
+  else
+    push(tracking_, TrackingState{s.stamp, s.velocity, heading, false, {}});
+  hold_position({s.stamp, s.position, heading, s.position.allFinite(), {}});
+}
 void Guidance::position(const LocalState &v) {
   tracking({v.stamp, v.velocity, v.heading, v.velocity_valid, v.resets});
   hold_position({v.stamp, v.position, v.heading, v.position_valid, v.resets});
@@ -135,6 +154,7 @@ ControlOutput Guidance::tick(Time now) {
   auto flight = latest(modes_, [&](auto &v) { return v.stamp <= now; });
   // 接管以飞控实际报告为准；与后续的时效和发布检查分开。
   bool engaged = flight && flight->armed && flight->offboard;
+  const bool was_engaged = previous_engaged_;
   if (previous_engaged_ && !engaged)
     since_.reset();
   previous_engaged_ = engaged;
@@ -145,7 +165,8 @@ ControlOutput Guidance::tick(Time now) {
   if (flight && !engaged) {
     active_ = false;
     fixed_heading_.reset();
-    clear_execution();
+    if (!config_.allow_unobserved_hold || was_engaged)
+      clear_execution();
   }
   ControlOutput out;
   out.stamp = now;
@@ -173,7 +194,9 @@ ControlOutput Guidance::tick(Time now) {
     auto m =
         latest(estimates_, [&](auto &v) { return v.publish_stamp <= now; });
     if (!m) {
-      if (active_)
+      if (config_.allow_unobserved_hold)
+        wait = "waiting for visual observation";
+      else if (active_)
         invalidate("missing LOS estimator");
     } else if (now - m->publish_stamp > age)
       invalidate("LOS estimator publication timeout");
@@ -273,7 +296,7 @@ ControlOutput Guidance::tick(Time now) {
         "target unavailable: repeating last published attitude and thrust";
     return out;
   }
-  if (engaged && wait) {
+  if (wait && (engaged || config_.allow_unobserved_hold)) {
     last_command_.reset();
     if (!hold || now - hold->stamp > age || !hold->valid ||
         !hold->position.allFinite() || !std::isfinite(hold->heading)) {

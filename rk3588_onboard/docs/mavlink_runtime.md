@@ -1,3 +1,5 @@
+新增 `control` 运行与共享配置开关见[控制运行说明](control_runtime.md)；原 `run` 仍为诊断入口。
+
 # 运行接口与数据语义
 
 板端程序复用现有 LOS 估计与制导核心，不依赖 ROS。当前用于软件回放和实机预览，**没有真实控制发送器**。构建命令和运行示例见[部署说明](development_and_deployment.md)。
@@ -34,10 +36,11 @@
 
 ## 时间、坐标与有效性
 
+消息31、32不再做字段解码或接收缓存；仍保留成帧、来源、序号及消息ID记录。运动状态由ODOMETRY提供。Attitude、LocalState仅作为核心适配接口的数据契约保留，Receiver不再构造它们。此修改不调整飞控发送流或遥测模式的消息间隔请求。
+
 |字段|含义与单位|约束|
 |---|---|---|
 |Metadata.received_ns|单调接收时间，ns|文件诊断中只是读取时间，不能冒充原接收或采样时间|
-|Metadata.producer_ms|PX4 原始 time_boot_ms，ms|不是 timestamp_sample；未知为空|
 |sample_ns|已核实并转换到主机单调域的采样时间，ns|不能由接收时间强行生成；与核心 tick 同域|
 |Attitude.wxyz / rates|Hamilton 四元数，FRD→NED；机体系角速度 rad/s|四元数、采样时间及重置语义均须验证|
 |LocalState.position / velocity|NED，m / m/s；PX4 局部估计器原点|有限性、新鲜度、有效性分别检查|

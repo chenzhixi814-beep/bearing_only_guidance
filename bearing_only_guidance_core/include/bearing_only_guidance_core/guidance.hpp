@@ -30,6 +30,9 @@ namespace bog {
         // 超时且局部位置新鲜时转入位置保持；nullopt 仅禁用此超时。
         std::optional<Time> loss_timeout = 3000000000;
 
+        // Shared opt-in: prime a local-position hold before any visual target.
+        bool allow_unobserved_hold = false;
+
         // 校验配置；无效时抛出 std::invalid_argument，构造 Guidance 时调用。
         void validate() const;
     };
@@ -155,6 +158,7 @@ namespace bog {
     // 制导状态机；不负责时钟、线程、通信、解锁或模式切换，所有方法须串行调用。
     class Guidance {
       public:
+        void odometry(const OdometryState &state);
         // 校验并复制配置；修改配置须重建实例。
         explicit Guidance(const GuidanceConfig &config);
         // 兼容入口：分发运动和保持状态；无效位置仅阻止位置保持。
@@ -181,6 +185,7 @@ namespace bog {
         bool locked() const { return locked_; }
 
       private:
+        std::optional<std::uint64_t> odometry_epoch_;
         // 制导参数
         GuidanceConfig config_;
         // 独立缓存运动与保持状态及各自有效性/时间。

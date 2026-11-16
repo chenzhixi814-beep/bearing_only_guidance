@@ -291,6 +291,39 @@ int main() {
       check(!o.engaged && !o.preview_error.empty() && !o.attitude,
             "failed preview must not provide an attitude command");
     }
+    // Unified telemetry must not require unavailable PX4 validity/axis counters.
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      OdometryState o{t, Quat::Identity(), {0,0,-10}, {2,0,0}, 0};
+      g.odometry(o); g.mode({t,true,true}); g.estimate(sample(t));
+      auto first = g.tick(t);
+      check(first.send && first.state == "tracking", "odometry starts tracking");
+      g.published(first);
+      o.stamp += 20000000; o.epoch++;
+      g.odometry(o); g.mode({o.stamp,true,true}); g.estimate(sample(o.stamp));
+      check(g.locked() && !g.tick(o.stamp).send, "epoch resets and latches active guidance");
+    }
+    {
+      Guidance g(config());
+      Time t = 1000000000;
+      g.odometry({t, Quat::Identity(), Vec::Constant(nan()), {2,0,0}, 0});
+      g.mode({t,true,true}); g.estimate(sample(t));
+      auto first = g.tick(t);
+      check(first.send && first.state == "tracking", "unknown position permits tracking");
+      g.published(first);
+      const auto n = t + 100000001;
+      g.mode({n,true,true}); g.estimate(sample(n));
+      check(!g.tick(n).send, "stale odometry prevents control");
+    }
+    {
+      LosEstimator e(0,.85,.18);
+      Time t = 1000000000;
+      e.odometry({t, Quat::Identity(), Vec::Zero(), {2,0,0}, 0});
+      e.observe({t,.1,.1,true,"fixture",0}); e.tick(t);
+      e.odometry({t+10000000, Quat::Identity(), Vec::Zero(), {2,0,0}, 1});
+      check(e.tick(t+10000000).status == RESET, "epoch clears LOS state");
+    }
     std::cout << "loss boundary, latch, recovery, faults and publication "
                  "acknowledgement passed\n";
   } catch (const std::exception &e) {

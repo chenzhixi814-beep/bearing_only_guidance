@@ -1,0 +1,67 @@
+新增厂家视觉v1接口及独立 `vision` 诊断入口见[视觉接入说明](vision_interface.md)。下文“未接真实视觉”是接口加入前的阶段边界；现在control可通过`--vision-config`接UDP，但实机协议和飞行行为仍待验证。
+
+# 统一核心与板端 control 运行入口
+
+`control` 使用 ROS2 节点同一份 `LosEstimator`、`Guidance`、配置解析器和 ODOMETRY 状态接口。板端仅适配串口、时间域、50 Hz 调度与 MAVLink 发送。ROS2 使用仿真时间；板端使用 CLOCK_MONOTONIC，飞控采样时间经既有 TIMESYNC 转换。不能把主机仿真时间戳直接送进板端观测接口。
+
+真实视觉没有接入。本轮不部署板卡、不连接飞控；本机 PTY 是串口模拟器，不能作为实机闭环验收。用户已报告上一阶段 ROS2 手动仿真初步正常，本轮新增能力的验证另行记录。
+
+## 参数与配置来源
+
+|项|类别、单位、坐标与参考点|唯一来源与生效|
+|---|---|---|
+|ODOMETRY 状态|观测；位置 m，相对 PX4 局部原点；速度 m/s；四元数 wxyz 为 FRD→NED|同条消息；要求 frame_id、child_frame_id 均 LOCAL_NED|
+|采样时间|观测，µs→ns，飞控时钟→板端单调域|经核实的 time_usec 与动态 TIMESYNC；`--sample-verified` 必须显式指定|
+|连续性|观测，epoch 无量纲|同步失效、采样倒退或全局 reset_counter 变化时切段；不伪造分轴计数|
+|核心周期|控制，50 Hz / 20 ms|BoardControl::period；绝对截止时间推进，错过周期跳过，不补发|
+|状态与控制时效|控制，100 ms|共享核心 bog::age；传输完成也检查时效|
+|模式新鲜度|控制，1.2 s|匹配 PX4 心跳的真实接收时间；不以 tick 时间刷新旧心跳|
+|allow_unobserved_hold|控制策略，bool|共享 guidance 配置；缺省 false，ROS2 YAML 显式 false；重建／重启生效|
+|enable-control-tx|传输启用，bool|control 命令行，默认关闭；不是解锁／切模式命令|
+|机体与制导参数|控制；单位沿用共享配置|一个 resolved.json；不自动复制仿真推力标定到实机|
+|串口、采集时长、波特率|通信；设备、s、bit/s|命令行；保持现有 57600/115200/460800 支持|
+|ODOMETRY 请求频率|通信，20 Hz 或显式 100 Hz|沿用 time-telemetry 选项；仅临时请求，可恢复原间隔时才设置|
+
+`allow_unobserved_hold=true` 在无目标观测时允许锁存新鲜位置和航向，发送位置设定值流以便人工进入 Offboard。ROS2 和板端均解析同一个开关；本轮未改变现有 ROS2 的 false 默认值。位置无效禁止保持；速度无效禁止追踪，二者独立。quality 不用作估计有效门槛。
+
+## 数据与调度
+
+一个串口所有者完成：有限批次读取 → 逐字节成帧 → 来源筛选 → 时间映射 → 同条里程计输入核心。每到截止时间调用估计器 tick 和制导 tick，更新一个最新待发输出。没有真实视觉时不生成姿态目标。
+
+`BoardControl::observe(bog::Observation)` 是进程内接入点：调用方必须提供板端单调域的采样／接收时间、有效或失视状态、角度 rad、run_id 和 epoch。现可通过可选的本地UDP v1适配器调用此入口；不提供CLI假目标生成器，不改变核心算法。
+
+周期性 MAVLink 心跳只是设备身份维护；MAVLink Offboard 的持续设定值流由消息82或84本身提供，不发送 ROS OffboardControlMode。程序不会发送解锁、上锁、模式切换命令。
+
+共享发送槽把遥测服务、心跳、同步和控制完整帧顺序写出，统一发送序号。控制输出不建历史队列；未开始发送的过期／失效帧直接取消。已部分写出的帧不得插入其他帧，100 ms 到期仍未发完则结束故障链路，不尝试继续发送新控制。完整写出才反馈 `Guidance::published`；此反馈只代表本地写出，不代表 PX4 执行确认。
+
+## 操作方法（未来台架使用，本轮未执行）
+
+先根据实际机体准备经确认的 resolved.json，LOS 模式 `truth=false`。该文件解析自与 ROS2 相同的配置格式；若需要无视觉保持，应显式设置 `guidance.allow_unobserved_hold=true`。不要把仓库测试夹具当成实机标定。
+
+默认只计算（仍会发身份心跳、同步与消息间隔交互）：
+
+```sh
+./onboard_runtime_aarch64 control resolved.json /dev/ttyS9 300 460800 \
+  /root/rk3588_onboard/logs/control-dry-01 \
+  --sample-verified --legacy-timesync --odometry-hz=100
+```
+
+会话目录必须不存在，父目录应提前创建。`--legacy-timesync` 仅用于已核实存在异常扩展目标字段的厂家固件，其他固件不要照搬。
+
+实际允许设定值发送时才添加 `--enable-control-tx`。它不会解锁或切模式。查看 control.jsonl 的 `control_sent` 连续记录，`ready_for_manual_offboard=true` 表示本地连续发送超过一秒，不代表 PX4 已接受。
+
+通信／同步／状态超时、重置或发送故障会停发并锁存。PX4 按其配置的 Offboard 丢失策略处理，本程序不擅自切换模式。恢复时必须：
+
+1. 人工确认 PX4 已退出 Offboard，并恢复状态和同步。
+2. 对该 control 进程发送 `kill -USR1 <PID>`，表示显式重新准备。
+3. 等待后续新鲜非 Offboard 心跳被观察到，重新锁存位置并预热，然后才人工切回 Offboard。
+
+仅心跳自动回到非 Offboard 不会恢复控制，因为心跳无法区分人工切换和飞控故障回退。重新准备会重建共享核心执行状态，清除旧保持点和滤波历史。SIGINT／SIGTERM 停止控制并沿用原有消息间隔恢复流程；不发送自动上锁。
+
+## 日志与验证边界
+
+control.resolved.json 保存完整解析配置、实际命令行和构建 revision。control.jsonl 保存模式、里程计采样与接收时间、周期状态、控制发送完成、故障、恢复交互以及退出摘要。写盘由一个有界后台队列承担；队列拥塞或互斥锁忙时丢日志并累计 log_dropped，不阻塞控制线程。写盘错误会使控制停止。
+
+control 模式不写传统 rx.bin、messages.csv 和 timing.jsonl；需要原始链路抓取时使用独立诊断会话，不能同时占用串口。日志是诊断证据，不是可靠审计队列，发生 dropped 后不能宣称逐帧记录完整。
+
+本机测试包括默认禁发、共享无观测开关、保持点不跟随飞机、过期停发、显式重新准备、全局重置、有效观测产生姿态指令、模拟串口约50 Hz发送、人工状态接管、退出恢复消息间隔。ARM64 编译成功只证明可构建，不证明真实串口或飞行效果。

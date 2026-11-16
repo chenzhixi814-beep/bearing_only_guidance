@@ -1,6 +1,6 @@
 # 飞控采样时间与 RK3588 动态时间同步
 
-本功能只交付时间链路与匹配接口，不接厂家视觉、不发送控制。所有新增板端产物统一在 `/root/rk3588_onboard/time_sync/`：`releases/版本/` 保存程序和构建记录，`sessions/会话/` 保存日志，不覆盖旧探针或 hezi。
+本页说明时间链路；run/time-*诊断不发控制。当前统一程序固定在 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置/会话用configs/logs；旧time_sync/releases布局属于历史。v1视觉接口已接入，实际控制由显式启用的control负责。[2026-11-16并行同步检查](time_sync_hezi_v002_verification_2026-11-16.md)和[RTT/覆盖/样本年龄解释](test_summary_2026-11-16.md)为本轮证据。
 
 ## 代码阅读入口
 
@@ -27,7 +27,7 @@
 |请求周期|通信|time-telemetry 临时请求 ODOMETRY 20 Hz、TIMESYNC 约1 Hz；不是生产端采样率|
 |串口/带宽|通信 bit/s、B/s|沿用现场 PX4 与板端命令行；程序不保存持久参数|
 
-基础消息31/32的 time_boot_ms 保持原语义，不能替代上述采样时间。ODOMETRY 的 quality 和全局 reset_counter 不等于核心完整有效性及五项独立计数。
+当前31/32不做字段解码，其time_boot_ms不能代替采样时间。共享核心已改为统一里程计接口，使用全局epoch，不再要求独立有效位或五项计数；quality不作为门槛，位置/速度可用性分别检查。
 
 ## 命令
 
@@ -38,11 +38,11 @@ sh rk3588_onboard/tools/mavlink_probe/build.sh
 sh rk3588_onboard/tools/build_runtime.sh
 ```
 
-板端在独立 release 目录执行（会话目录必须不存在，父目录先创建）：
+板端执行（会话目录必须不存在，父目录先创建）：
 
 ```sh
-./mavlink_probe_aarch64 time-telemetry /dev/ttyS9 330 460800 /root/rk3588_onboard/time_sync/sessions/RUN
-./mavlink_probe_aarch64 time-readback /dev/ttyS9 15 460800 /root/rk3588_onboard/time_sync/sessions/RUN-readback
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink time-telemetry /dev/ttyS9 330 460800 /root/rk3588_onboard/logs/RUN
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink time-readback /dev/ttyS9 15 460800 /root/rk3588_onboard/logs/RUN-readback
 ```
 
 `--sample-verified`：仅在核实实际固件把 time_usec 用作采样时间后增加。默认仍解析并记录原始 ODOMETRY，但 sample_ns 为空、reason=sample_semantics_unverified。

@@ -65,6 +65,8 @@ inline GuidanceConfig config(const Json &j, bool reference = false) {
   c.thrust = {number(g.at("hover_thrust")), number(g.at("thrust_min")),
               number(g.at("thrust_max"))};
   c.truth = boolean(p.at("truth"));
+  if (g.contains("allow_unobserved_hold"))
+    c.allow_unobserved_hold = boolean(g.at("allow_unobserved_hold"));
   c.align_yaw = boolean(g.at("align_yaw_to_target"));
   c.attitude_mode = a.at("mode").get<std::string>();
   c.blend_weight = number(a.at("blend_weight"));

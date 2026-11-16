@@ -149,13 +149,11 @@ def scenario(parent, name, stop_signal=None, no_px4=False, query_only=False):
         if query_only: assert all(cmd==510 for cmd,_,_ in commands)
         else: assert sync_replies>0, "no TIMESYNC server response"
         assert not any(c == 511 and i in (32, 245) for c, i, _ in commands)
-        a = next(r for r in rows if r['msgid'] == '31' and r['px4'] == '1')
-        assert a['mavlink_version'] == '1' and a['producer_time_ms'] == '1234' and 'norm=1;' in a['values']
-        attitude = dict(v.split('=') for v in a['values'].split(';'))
-        assert abs(float(attitude['rollspeed'])-.1)<1e-6
-        position = dict(v.split('=') for v in next(r for r in rows if r['msgid']=='32' and r['px4']=='1')['values'].split(';'))
-        assert float(position['z']) == -3 and abs(float(position['vz'])+.6)<1e-6
-        assert any(r['px4'] == '0' and 'finite=0' in r['values'] for r in rows)
+        # 31/32仍可成帧并记录来源，但不再提取时间戳或运动状态字段。
+        for message_id in ('31', '32'):
+            selected = [r for r in rows if r['msgid'] == message_id]
+            assert selected and any(r['px4'] == '1' for r in selected)
+            assert all(r['producer_time_ms'] == '' and r['values'] == '' for r in selected)
         assert all(r['producer_time_ms'] == '' for r in rows if r['msgid'] in ('0', '1', '245'))
         assert 'ARMED_ABORT' not in (directory / 'events.log').read_text()
     else:

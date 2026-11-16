@@ -24,7 +24,7 @@ namespace onboard {
                 o.run_id,
                 o.epoch,
                 o.status == VisualStatus::lost
-                    ? std::optional<int>(bog::TARGET_LOST)
+                    ? std::optional<int>(3)
                     : std::optional<int>{},
                 o.reason,
                 o.receive_ns};

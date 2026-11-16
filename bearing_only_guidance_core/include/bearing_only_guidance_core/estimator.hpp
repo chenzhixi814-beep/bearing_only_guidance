@@ -51,6 +51,7 @@ namespace bog {
     // 有状态的 LOS α-β 滤波器；所有方法须串行调用。
     class LosEstimator {
       public:
+        void odometry(const OdometryState &state);
         // tilt 为相机安装角（弧度）；alpha、beta 是 (0,1] 内的有限滤波增益。
         explicit LosEstimator(double tilt, double alpha, double beta);
         // 清空匹配缓存与滤波状态，下次 tick 返回一次 RESET。
@@ -66,6 +67,7 @@ namespace bog {
         Estimate tick(Time now);
 
       private:
+        std::optional<std::uint64_t> odometry_epoch_;
         struct Velocity {
             Time stamp;
             Vec value;
