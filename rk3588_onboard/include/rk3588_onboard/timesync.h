@@ -1,50 +1,87 @@
-// TIMESYNC 响应处理与质量判断；所有时间及偏移单位均为 ns。
-// 只估计时钟偏移，不调整系统时钟，也不把消息生成时间变成真实采样时间。
+// 时间链路第二步：估计“两个时钟之间的关系”，不修改任一设备的系统时钟。
+// src/telemetry_internal.h 负责收发 TIMESYNC；本文件只负责状态、计算与质量判定。
 #ifndef ONBOARD_TIMESYNC_H
 #define ONBOARD_TIMESYNC_H
 #include <stdint.h>
-#include <stdlib.h>
-// pending：待匹配请求的本机发送时间 ts1（0 表示无请求）。
-// last：上次合格响应的本机接收时间；remote：对应远端时间 tc1。
-// offset：远端时间减本机时间；rtt：往返时间；samples：当前质量段内合格样本数。
+#include <limits.h>
+/* 时间均为 ns；offset = PX4 - RK3588。epoch 隔离失效/重启前后的样本。 */
 typedef struct {
+    // pending：本机请求发送时刻，必须与响应 ts1 相同，0表示无待匹配请求。
+    // last：最后接受响应的板端接收时刻；remote：该响应中的PX4时刻 tc1。
+    // offset：锚定在last附近的PX4−RK3588偏移估计；rtt：最后接受响应的往返耗时。
     int64_t pending, last, remote, offset, rtt;
+    // 当前连续质量段内接受的响应数；接受一条响应不等于同步已经可用。
     unsigned samples;
+    // 时间/状态连续性段编号。匹配缓存不跨段；估计器重置也可只增加epoch而保留同步。
+    uint64_t epoch;
+    int64_t drift_ppb; /* offset 的变化速率，ns/s；用于连续跟踪时钟频率差。 */
 } onboard_timesync;
-/* remote - local offset; producer timestamps retain their original meaning. */
-// 调用方须先核对消息来源；这里只核对请求时间、RTT 和时间连续性。
-// 返回 1 表示本次响应被接受，不代表已经满足同步可用条件。
-static inline int onboard_sync_reply(onboard_timesync *s, int64_t tc1,
-                                     int64_t ts1, int64_t now) {
-    // tc1 为远端响应时间，ts1 为请求中被回传的本机时间；拒绝无匹配或时间倒退。
-    if (tc1 <= 0 || ts1 != s->pending || !s->pending || now < ts1)
-        return 0;
-    // 匹配响应只消费一次；往返超过 20 ms 时清空累积质量。
-    s->pending = 0;
-    int64_t rtt = now - ts1;
-    if (rtt > 20000000) {
-        s->samples = 0;
-        return 0;
-    }
-    // 以本机发送与接收时间的中点近似远端响应对应的本机时刻。
-    // 该近似受链路不对称影响，不等于已测得精确单向时延。
-    int64_t offset = tc1 - (ts1 + rtt / 2);
-    // 超过 3 秒未得到合格样本、远端回退或偏移跳变超过 5 ms，重新积累样本。
-    if ((s->last && now - s->last > 3000000000LL) ||
-        (s->remote && tc1 < s->remote) ||
-        (s->samples && llabs(offset - s->offset) > 5000000))
-        s->samples = 0;
-    // 首个样本直接采用；后续按旧值 3/4、新值 1/4 平滑。
-    // 已知边界问题：极大输入可能使这里的整数乘加溢出，见代码审查文档。
-    s->offset = s->samples ? (s->offset * 3 + offset) / 4 : offset;
-    s->rtt = rtt;
-    s->last = now;
-    s->remote = tc1;
-    s->samples++;
+// 清除同步质量、在途请求与漂移估计，同时开启新段。
+// 旧offset/rtt可能仍保留供诊断，但samples=0使它们不能通过有效性检查。
+static inline void onboard_sync_reset(onboard_timesync *s) {
+    s->samples=0; s->pending=0; s->last=0; s->remote=0; s->drift_ppb=0; s->epoch++;
+}
+// 同步可用需要至少5个接受样本、板端时间未回退，且最近响应距今严格小于3秒。
+static inline int onboard_sync_valid(const onboard_timesync *s,int64_t now) {
+    return s->samples>=5 && now>=s->last && now-s->last<3000000000LL;
+}
+/* 调用方先验证 MAVLink 来源和目标；响应匹配当前请求才消费。
+ * 使用宽中间值防止异常远端时间触发有符号溢出。 */
+static inline int onboard_sync_reply(onboard_timesync *s,int64_t tc1,int64_t ts1,int64_t now) {
+    // tc1=PX4响应时刻，ts1=原请求的板端发送时刻，now=板端收到响应的时刻。
+    // 来源筛选由调用方完成；这里不接受其他请求的回复或负的往返时间。
+    if(tc1<=0 || ts1<=0 || ts1!=s->pending || now<ts1) return 0;
+    // 匹配请求只消费一次，后续重复响应不能再次参与滤波。
+    s->pending=0;
+    int64_t rtt=now-ts1;
+    if(rtt>20000000){onboard_sync_reset(s);return 0;}
+    // 假设去/回程延迟近似对称，以发送和接收的中点估计远端响应对应的本机时刻：
+    // 观测offset = tc1 − (ts1 + RTT/2)。链路不对称仍会带来误差。
+    int64_t offset=tc1-(ts1+rtt/2);
+    // dt是两次接受响应的间隔；按上次估计的变化速度预测这次offset。
+    // drift_ppb单位ns/s，因此乘dt(ns)之后需要除以1e9。
+    int64_t dt=now>=s->last?now-s->last:0;
+    __int128 predicted=(__int128)s->offset+(__int128)s->drift_ppb*dt/1000000000LL;
+    // 观测值减预测值形成残差；渐进的时钟漂移不应被直接当成突然跳钟。
+    __int128 delta=(__int128)offset-predicted;
+    // 长时间无响应、远端时间倒退或预测残差超过5 ms时，放弃旧滤波状态重新积累。
+    if((s->last && (now<s->last || now-s->last>=3000000000LL)) ||
+       (s->remote && tc1<s->remote) || (s->samples && (delta>5000000 || delta< -5000000)))
+        onboard_sync_reset(s);
+    // alpha-beta 跟踪偏移与频率差；5 ms 检查针对预测残差，不针对逐渐累积的时钟漂移。
+    // 第二个样本初始化斜率，之后 alpha=1/2、beta=1/4；不放宽既有质量门槛。
+    if(s->samples && dt>0){
+        // rate更新频率差，filtered更新偏移；二者都用宽整数中间值，防止异常报文溢出。
+        __int128 rate=s->samples==1?((__int128)offset-s->offset)*1000000000LL/dt:
+            (__int128)s->drift_ppb+delta*1000000000LL/dt/4;
+        __int128 filtered=s->samples==1?offset:predicted+delta/2;
+        if(rate>INT64_MAX||rate<INT64_MIN||filtered>INT64_MAX||filtered<INT64_MIN){onboard_sync_reset(s);return 0;}
+        s->drift_ppb=(int64_t)rate;s->offset=(int64_t)filtered;
+    }else s->offset=offset;
+    // 记录本次接受响应的质量与时刻。返回1只表示接受本次响应，调用方仍须检查valid。
+    s->rtt=rtt;s->last=now;s->remote=tc1;
+    if(s->samples<UINT_MAX)s->samples++;
     return 1;
 }
-// 至少累积 5 个合格样本，且最近样本距 now 小于 3 秒，才报告同步可用。
-static inline int onboard_sync_valid(const onboard_timesync *s, int64_t now) {
-    return s->samples >= 5 && now >= s->last && now - s->last < 3000000000LL;
+/* offset 锚定 last；查询时按当前时刻预测，避免两次 TIMESYNC 之间再次落后。
+ * 这是时钟频率差估计，不是放宽允许的传感器数据年龄。 */
+// 查询now时刻的动态偏移：offset(now) = offset(last) + drift×(now−last)。
+// 输出参数只在返回1时可使用；它与原始观测offset、历史样本采用的offset应区分。
+static inline int onboard_sync_offset(const onboard_timesync *s,int64_t now,int64_t *offset){
+    if(!onboard_sync_valid(s,now))return 0;
+    __int128 v=(__int128)s->offset+(__int128)s->drift_ppb*(now-s->last)/1000000000LL;
+    if(v>INT64_MAX||v<INT64_MIN)return 0;
+    *offset=(int64_t)v;return 1;
+}
+/* 保留原始采样时间；同步无效时不返回可用映射。 */
+// 把PX4采样时间us映射到板端ns：mapped = us×1000 − offset(now)。
+// 注意这里是减法，因为offset定义为PX4−RK3588；本函数不验证传感器采样语义。
+// 是否过期、是否在未来及是否可与其他观测匹配，由odometry.h等上层继续检查。
+static inline int onboard_sync_map(const onboard_timesync *s,uint64_t us,int64_t now,int64_t *mapped) {
+    int64_t offset;
+    if(!us || !onboard_sync_offset(s,now,&offset))return 0;
+    __int128 t=(__int128)us*1000-offset;
+    if(t<0 || t>INT64_MAX)return 0;
+    *mapped=(int64_t)t;return 1;
 }
 #endif

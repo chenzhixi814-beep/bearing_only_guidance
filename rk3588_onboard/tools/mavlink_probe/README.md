@@ -1,3 +1,5 @@
+> 统一程序迁移：以下 ./mavlink_probe_aarch64 命令改为 ./onboard_runtime_aarch64 mavlink；旧构建入口转发至统一构建，不再生成独立探针。操作以[部署说明](../../docs/development_and_deployment.md)为准。
+
 # UART MAVLink 诊断探针
 
 独立 C 诊断工具：独占串口、记录遥测、退出尝试恢复消息间隔；不发送解锁、模式切换或控制设定值。当前能力与历史验收区别见[项目入口](../../README.md)。
@@ -8,6 +10,7 @@
 |telemetry|基础遥测请求及 TIMESYNC|
 |telemetry-readback|只查询基础消息原间隔|
 |guidance-telemetry|高频方案与动态流管理，需另行实机验收|
+|time-telemetry / time-readback|ODOMETRY采样时间与持续同步，见[时间链路](../../docs/time_sync.md)|
 |guidance-readback|按清单独立读回高频方案管理的所有流|
 
 共享模块与时间语义见[运行接口](../../docs/mavlink_runtime.md)。退出恢复存在[延迟 ACK 关联问题](../../docs/code_review_2026-11-14.md)，必须独立读回核对。
@@ -20,9 +23,9 @@ UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测本轮证�
 
 ```sh
 sh rk3588_onboard/tools/mavlink_probe/build.sh
-python3 rk3588_onboard/tools/mavlink_probe/test_probe.py
-python3 rk3588_onboard/tools/mavlink_probe/test_telemetry.py
-python3 rk3588_onboard/tools/mavlink_probe/test_faults.py
+python3 rk3588_onboard/test/test_probe.py
+python3 rk3588_onboard/test/test_telemetry.py
+python3 rk3588_onboard/test/test_faults.py
 ```
 
 使用系统 C 编译器及独立 uv tool 管理的 `python-zig`（ziglang 0.17.1）。`MAVLINK_HEADERS` 默认 `/home/lazzzy/Projects/mavlink/out`。`artifacts/build` 保存主机程序、ARM64 静态 musl 程序、编译器版本、源码/产物 SHA256、全部头文件内容清单和清单哈希；不以依赖仓库 HEAD 代替头文件内容哈希。PTY 测试日志单独保存在 `artifacts/logs/pty-*`。
@@ -76,7 +79,7 @@ python3 rk3588_onboard/tools/mavlink_probe/test_faults.py
 拉回完整目录后运行：
 
 ```sh
-python3 rk3588_onboard/tools/mavlink_probe/analyze.py \
+python3 rk3588_onboard/tools/analyze_mavlink.py \
   rk3588_onboard/artifacts/logs/telemetry-RUN_ID/continuous-5min
 ```
 
@@ -90,4 +93,4 @@ python3 rk3588_onboard/tools/mavlink_probe/analyze.py \
 
 ## 制导 profile（460800）
 
-新增 `guidance-telemetry` / `guidance-readback`，原命令保持兼容；支持 460800 和串口设置独立读回。临时 profile、动态流清单、完整恢复/独立读回及验收方法见[配置与核心接口](../../../docs/design/guidance_telemetry_profile.md)。新增 PTY 验证：`python3 rk3588_onboard/tools/mavlink_probe/test_guidance_profile.py`。
+新增 `guidance-telemetry` / `guidance-readback`，原命令保持兼容；支持 460800 和串口设置独立读回。临时 profile、动态流清单、完整恢复/独立读回及验收方法见[配置与核心接口](../../../docs/design/guidance_telemetry_profile.md)。新增 PTY 验证：`python3 rk3588_onboard/test/test_guidance_profile.py`。

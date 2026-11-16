@@ -1,5 +1,8 @@
 """Acceptance rejects duplicates and gaps despite a high packet rate."""
-from analyze import profile_analysis
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+from analyze_mavlink import profile_analysis
 
 def rows(step31=10,step32=20,duplicate=False,gap=False):
     result=[]

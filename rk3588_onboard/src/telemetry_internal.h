@@ -1,7 +1,8 @@
 /* Diagnostic telemetry only. No estimator validity/reset contract for control. */
-#include "../../include/rk3588_onboard/parser.h"
-#include "../../include/rk3588_onboard/timesync.h"
-#include "../../include/rk3588_onboard/serial.h"
+#include "rk3588_onboard/parser.h"
+#include "rk3588_onboard/timesync.h"
+#include "rk3588_onboard/serial.h"
+#include "rk3588_onboard/odometry.h"
 #include <math.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -18,15 +19,26 @@ static int protected_message(unsigned id){
  default:return 0;}
 }
 static int telemetry_main(int argc, char **argv, int mode) {
- int query_only=mode==1||mode==3, guidance_profile=mode>=2;
- if(argc!=5&&!(guidance_profile&&argc==6)){fprintf(stderr,"Usage: %s telemetry device seconds baud new_session_directory [managed_ids_file]\n",argv[0]);return 2;}
+ int query_only=mode==1||mode==3||mode==5, guidance_profile=mode==2||mode==3, time_profile=mode>=4;
+ // 时间模式选项分别控制采样语义确认、旧固件目标地址兼容和临时请求频率；不改持久参数。
+ int sample_verified=0,legacy_timesync=0,odometry_interval_us=50000;
+ if(time_profile){
+  if(argc<5||argc>8)return 2;
+  for(int k=5;k<argc;k++){
+   if(!strcmp(argv[k],"--sample-verified"))sample_verified=1;
+   else if(!strcmp(argv[k],"--legacy-timesync"))legacy_timesync=1;
+   else if(!strcmp(argv[k],"--odometry-hz=100"))odometry_interval_us=10000;
+   else return 2;
+  }
+ }else if(argc!=5&&!(guidance_profile&&argc==6)){fprintf(stderr,"invalid telemetry arguments\n");return 2;}
  char *end; long seconds=strtol(argv[2],&end,10);
  if(*end||seconds<1||seconds>3600)return 2;
  long baud=strtol(argv[3],&end,10);if(*end||(baud!=57600&&baud!=115200&&baud!=460800))return 2;
  if(mkdir(argv[4],0755)){perror("new session directory");return 1;}
- char path[4096]; FILE *raw=NULL,*csv=NULL,*events=NULL;
+ char path[4096]; FILE *raw=NULL,*csv=NULL,*events=NULL,*timing=NULL;
  #define OPEN_LOG(var,name,mode) do{if(snprintf(path,sizeof(path),"%s/%s",argv[4],name)>=(int)sizeof(path)||!(var=fopen(path,mode))){perror(name);goto logs_fail;}}while(0)
  OPEN_LOG(raw,"rx.bin","wb");OPEN_LOG(csv,"messages.csv","w");OPEN_LOG(events,"events.log","w");
+ OPEN_LOG(timing,"timing.jsonl","w");setvbuf(timing,NULL,_IONBF,0);
  setvbuf(raw,NULL,_IONBF,0);setvbuf(csv,NULL,_IONBF,0);setvbuf(events,NULL,_IONBF,0);setvbuf(stdout,NULL,_IOLBF,0);
  fprintf(csv,"rx_monotonic_ms,seq,sysid,compid,mavlink_version,msgid,px4,producer_time_ms,values\n");
  onboard_serial serial;
@@ -35,12 +47,13 @@ static int telemetry_main(int argc, char **argv, int mode) {
  signal(SIGINT,stop);signal(SIGTERM,stop);signal(SIGHUP,stop);
  struct stream_request req[256]={{31,100000,0,0,0},{32,200000,0,0,0},{245,1000000,0,0,0},{1,1000000,0,0,0}};
  int nreq=4;
+ if(time_profile){req[0]=(struct stream_request){331,odometry_interval_us,0,0,0};nreq=1;}
  if(guidance_profile){
   req[0].target=10000;req[1].target=20000;
   req[nreq++]=(struct stream_request){111,1000000,0,0,0};
  }
  // Optional inventory from this UART's status, or prior MANAGED entries for readback.
- if(argc==6){
+ if(guidance_profile&&argc==6){
   FILE *ids=fopen(argv[5],"r");unsigned id;
   if(!ids){perror("managed IDs");onboard_serial_close(&serial);goto logs_fail;}
   while(fscanf(ids,"%u",&id)==1){
@@ -56,19 +69,24 @@ static int telemetry_main(int argc, char **argv, int mode) {
  unsigned managed_counts[256]={0};int profile_reported=0;
  uint64_t start=ms(),last_hb=0,next_hb=0,report=0,deadline=0,finish=0,last[4]={0};
  char latest[4][1024]={{0}},heartbeat_values[1024]="";
- onboard_timesync sync={0};uint64_t next_sync=0;int64_t sync_reply=0;
+ // 串口唯一所有者同时维护时钟状态与里程计状态；零初始化表示尚未同步。
+ // next_sync是下一次请求调度时间(ms)，sync_reply暂存需要回复给PX4的请求ts1(ns)。
+ onboard_timesync sync={0};onboard_odometry odometry={0};uint64_t next_sync=0;int64_t sync_reply=0;
  unsigned counts[4]={0},total=0,gcs=0,tx=0; unsigned sys=0; int result=0,index=0,phase=0,waiting=0,ack=-1,got_interval=0,cleanup=0,disconnected=0;
  /* phase 0=query, 1=set; cleanup restores every possibly applied SET, including ACK timeout. */
  uint8_t out[MAVLINK_MAX_PACKET_LEN];size_t olen=0,opos=0;
  mavlink_message_t msg; onboard_parser parser={0};
  fprintf(events,"START monotonic_ms=%llu device=%s baud=%ld identity=PX4_sys/191 passive_ms=10000 duration=%ld\n",(unsigned long long)start,argv[1],baud,seconds);
+ fprintf(events,"CLOCK_POLICY algorithm=alpha_beta_v1 sample_verified=%d legacy_timesync=%d odometry_interval_us=%d\n",sample_verified,legacy_timesync,odometry_interval_us);
  while(1){
   uint64_t now=ms();int fresh=sys&&now-last_hb<3000;
   if(!cleanup&&(!running||now-start>=(uint64_t)seconds*1000||result)){
-   cleanup=1;index=0;waiting=0;phase=0;finish=now+(uint64_t)nreq*2500+5000;
+   cleanup=1;index=0;waiting=0;phase=0;finish=now+(uint64_t)nreq*7000+5000;
    /* Complete a queued packet before restoration, never truncate a MAVLink frame. */
    fprintf(events,"CLEANUP at=%llu\n",(unsigned long long)now);
   }
+  // 没有新响应时也主动使旧同步失效；消费者还会独立检查超时，避免只依赖新报文触发。
+  if(sync.samples&&sync.last>0&&onboard_now_ns()-sync.last>=3000000000LL)onboard_sync_reset(&sync);
   if(cleanup&&(index>=nreq||now>=finish||disconnected))break;
   struct pollfd p={fd,POLLIN|(olen?POLLOUT:0),0};int r=poll(&p,1,20);
   if(r<0&&errno!=EINTR){perror("poll");result=1;disconnected=1;continue;}
@@ -85,16 +103,39 @@ static int telemetry_main(int argc, char **argv, int mode) {
      if(msg.sysid==sys&&msg.compid==1&&h.autopilot==MAV_AUTOPILOT_PX4){last_hb=now;snprintf(heartbeat_values,sizeof(heartbeat_values),"%s",values);if(h.base_mode&MAV_MODE_FLAG_SAFETY_ARMED){fprintf(events,"ARMED_ABORT\n");result=1;}}
     }
     int px4=sys&&msg.sysid==sys&&msg.compid==1;
-    if(px4&&msg.msgid==111){mavlink_timesync_t a;mavlink_msg_timesync_decode(&msg,&a);if(!query_only&&a.tc1==0&&(!a.target_system||a.target_system==sys)&&(!a.target_component||a.target_component==191))sync_reply=a.ts1;int accepted=onboard_sync_reply(&sync,a.tc1,a.ts1,(int64_t)now*1000000);fprintf(events,"TIMESYNC at_ms=%llu accepted=%d samples=%u rtt_ns=%lld offset_remote_minus_local_ns=%lld valid=%d\n",(unsigned long long)now,accepted,sync.samples,(long long)sync.rtt,(long long)sync.offset,onboard_sync_valid(&sync,(int64_t)now*1000000));}
+    // TIMESYNC接收入口：先筛选已识别的PX4来源，再区分请求(tc1=0)与响应(tc1>0)。
+    if(px4&&msg.msgid==111){
+     mavlink_timesync_t a;mavlink_msg_timesync_decode(&msg,&a);
+     // 目标地址允许本板端或广播；legacy选项仅放宽旧厂家固件异常目标字段。
+     // 即使启用legacy，源sysid/compid和本次请求ts1仍必须正确，不能接受任意来源响应。
+     int addressed=(!a.target_system||a.target_system==sys)&&(!a.target_component||a.target_component==191);
+     // 收到PX4自己的同步请求时回显其ts1；这与本板端主动估计偏移的请求是两个方向。
+     if(!query_only&&a.tc1==0&&addressed)sync_reply=a.ts1;
+     // 在处理完整响应时直接读取纳秒时钟，不再用毫秒时间乘回纳秒冒充精度。
+     int64_t received=onboard_now_ns();
+     if(!addressed)fprintf(events,"TIMESYNC_ADDRESS target_system=%u target_component=%u legacy_allowed=%d\n",a.target_system,a.target_component,legacy_timesync);
+     int accepted=(addressed||legacy_timesync)&&onboard_sync_reply(&sync,a.tc1,a.ts1,received);
+     fprintf(events,"TIMESYNC at_ms=%llu received_ns=%lld accepted=%d samples=%u rtt_ns=%lld offset_remote_minus_local_ns=%lld valid=%d epoch=%llu\n",(unsigned long long)now,(long long)received,accepted,sync.samples,(long long)sync.rtt,(long long)sync.offset,onboard_sync_valid(&sync,received),(unsigned long long)sync.epoch);
+     fprintf(timing,"{\"type\":\"sync\",\"received_ns\":%lld,\"accepted\":%s,\"sync_valid\":%s,\"epoch\":%llu,\"offset_ns\":%lld,\"rtt_ns\":%lld}\n",(long long)received,accepted?"true":"false",onboard_sync_valid(&sync,received)?"true":"false",(unsigned long long)sync.epoch,(long long)sync.offset,(long long)sync.rtt);
+     if(onboard_sink && onboard_sink(&sync,NULL,received,accepted,NULL,onboard_sink_context))result=1;
+    }
+    if(px4&&msg.msgid==111)fprintf(events,"CLOCK_DRIFT ppb=%lld epoch=%llu\n",(long long)sync.drift_ppb,(unsigned long long)sync.epoch);
+    // ODOMETRY接收入口：解码、连续性检查、动态时间映射，随后写入结构化时间日志。
+    // 同步状态sync与上面的111分支共享，所以采样转换使用最近有效的动态偏移。
+    if(px4&&msg.msgid==331){
+     const char *reason=onboard_odometry_update(&odometry,&msg,&sync,onboard_now_ns(),sample_verified);
+     onboard_odometry_log(timing,&odometry,&sync,reason,sys,msg.seq);
+     if(onboard_sink && onboard_sink(&sync,&odometry,odometry.received_ns,0,reason,onboard_sink_context))result=1;
+    }
     if(msg.msgid==31){mavlink_attitude_quaternion_t a;mavlink_msg_attitude_quaternion_decode(&msg,&a);double norm=sqrt((double)a.q1*a.q1+(double)a.q2*a.q2+(double)a.q3*a.q3+(double)a.q4*a.q4);
      snprintf(stamp,sizeof(stamp),"%u",a.time_boot_ms);snprintf(values,sizeof(values),"w=%.9g;x=%.9g;y=%.9g;z=%.9g;rollspeed=%.9g;pitchspeed=%.9g;yawspeed=%.9g;norm=%.9g;finite=%d",a.q1,a.q2,a.q3,a.q4,a.rollspeed,a.pitchspeed,a.yawspeed,norm,isfinite(norm)&&isfinite(a.rollspeed)&&isfinite(a.pitchspeed)&&isfinite(a.yawspeed));
     }else if(msg.msgid==32){mavlink_local_position_ned_t a;mavlink_msg_local_position_ned_decode(&msg,&a);snprintf(stamp,sizeof(stamp),"%u",a.time_boot_ms);snprintf(values,sizeof(values),"x=%.9g;y=%.9g;z=%.9g;vx=%.9g;vy=%.9g;vz=%.9g;finite=%d",a.x,a.y,a.z,a.vx,a.vy,a.vz,isfinite(a.x)&&isfinite(a.y)&&isfinite(a.z)&&isfinite(a.vx)&&isfinite(a.vy)&&isfinite(a.vz));
     }else if(msg.msgid==245){mavlink_extended_sys_state_t a;mavlink_msg_extended_sys_state_decode(&msg,&a);const char *land=a.landed_state==1?"on_ground":a.landed_state==2?"in_air":a.landed_state==3?"takeoff":a.landed_state==4?"landing":"undefined";snprintf(values,sizeof(values),"landed_state=%u;landed=%s;vtol_state=%u",a.landed_state,land,a.vtol_state);
     }else if(msg.msgid==1){mavlink_sys_status_t a;mavlink_msg_sys_status_decode(&msg,&a);snprintf(values,sizeof(values),"present=%u;enabled=%u;health=%u",a.onboard_control_sensors_present,a.onboard_control_sensors_enabled,a.onboard_control_sensors_health);
     }else if(msg.msgid==244){mavlink_message_interval_t a;mavlink_msg_message_interval_decode(&msg,&a);snprintf(values,sizeof(values),"message_id=%u;interval_us=%d",a.message_id,a.interval_us);
-     if(px4&&waiting&&!cleanup&&phase==0&&index<nreq&&a.message_id==req[index].id&&a.interval_us!=0&&a.interval_us>=-1&&(double)(float)a.interval_us==(double)a.interval_us){req[index].original=a.interval_us;got_interval=1;}
+     if(px4&&waiting&&((!cleanup&&phase==0)||(cleanup&&phase==2))&&index<nreq&&a.message_id==req[index].id&&a.interval_us!=0&&a.interval_us>=-1&&(double)(float)a.interval_us==(double)a.interval_us){if(!cleanup)req[index].original=a.interval_us;got_interval=cleanup?(a.interval_us==req[index].original):1;}
     }else if(msg.msgid==77){mavlink_command_ack_t a;mavlink_msg_command_ack_decode(&msg,&a);snprintf(values,sizeof(values),"command=%u;result=%u;target_system=%u;target_component=%u",a.command,a.result,a.target_system,a.target_component);
-     if(px4&&waiting&&(!a.target_system||a.target_system==sys)&&(!a.target_component||a.target_component==191)&&a.command==(cleanup||phase?511:510))ack=a.result;
+     if(px4&&waiting&&(!a.target_system||a.target_system==sys)&&(!a.target_component||a.target_component==191)&&a.command==((cleanup&&phase==2)||(!cleanup&&!phase)?510:511))ack=a.result;
     }
     if(guidance_profile&&px4&&now-start<10000&&msg.msgid<65536){
      unsigned id=msg.msgid;
@@ -112,9 +153,12 @@ static int telemetry_main(int argc, char **argv, int mode) {
   }
   now=ms();fresh=sys&&now-last_hb<3000;
   if(olen&&(p.revents&POLLOUT)){ssize_t n=write(fd,out+opos,olen-opos);if(n>0){opos+=n;if(opos==olen){olen=opos=0;tx++;}}else if(n<0&&errno!=EAGAIN&&errno!=EINTR){result=1;disconnected=1;}}
-  if(waiting&&(!olen)&&((ack>=0&&ack!=MAV_RESULT_IN_PROGRESS&&(cleanup||phase||ack!=MAV_RESULT_ACCEPTED||got_interval))||now>=deadline)){
+  if(waiting&&(!olen)&&((ack>=0&&ack!=MAV_RESULT_IN_PROGRESS&&((cleanup?phase!=2:phase!=0)||ack!=MAV_RESULT_ACCEPTED||got_interval))||now>=deadline)){
    fprintf(events,"RESULT at=%llu stage=%s id=%u ack=%d interval_received=%d original=%d\n",(unsigned long long)now,cleanup?"restore":phase?"set":"query",req[index].id,ack,got_interval,req[index].original);
-   if(cleanup){if(ack==MAV_RESULT_ACCEPTED)req[index].dirty=0;index++;}
+   if(cleanup){
+    if(phase==0){phase=2;} // SET ACK 无法关联消息 ID；必须随后独立 GET 核对。
+    else{if(ack==MAV_RESULT_ACCEPTED&&got_interval)req[index].dirty=0;index++;phase=0;}
+   }
    else if(!phase){if(ack==MAV_RESULT_ACCEPTED&&got_interval){req[index].known=1;if(query_only){index++;phase=0;}else phase=1;}else{index++;phase=0;}}
    else{index++;phase=0;}
    waiting=0;
@@ -122,15 +166,18 @@ static int telemetry_main(int argc, char **argv, int mode) {
   if(!cleanup&&!waiting&&index>=nreq&&!profile_reported){fprintf(events,"PROFILE_READY monotonic_ms=%llu managed=%d\n",(unsigned long long)now,nreq);profile_reported=1;}
   if(cleanup&&!waiting){while(index<nreq&&!req[index].dirty)index++;if(index>=nreq)continue;}
   if(!olen&&fresh&&(!result||cleanup)&&!waiting&&index<nreq&&(cleanup||now-start>=10000)){
-   mavlink_message_t c;int command=cleanup||phase?511:510;float interval=cleanup?req[index].original:req[index].target;
+   mavlink_message_t c;int command=(cleanup?phase==2:phase==0)?510:511;float interval=cleanup?req[index].original:req[index].target;
    /* Never restore an ambiguous interval zero. A timeout is possibly applied, so mark dirty before sending. */
    if(!cleanup&&phase)req[index].dirty=1;
    mavlink_msg_command_long_pack(sys,191,&c,sys,1,command,0,req[index].id,command==511?interval:0,0,0,0,0,0);
    olen=mavlink_msg_to_send_buffer(out,&c);opos=0;waiting=1;ack=-1;got_interval=0;deadline=now+2000;
    fprintf(events,"SEND at=%llu command=%d id=%u interval=%.0f stage=%s\n",(unsigned long long)now,command,req[index].id,command==511?interval:0,cleanup?"restore":phase?"set":"query");
   }else if(!olen&&fresh&&now>=next_hb){mavlink_message_t h;mavlink_msg_heartbeat_pack(sys,191,&h,MAV_TYPE_ONBOARD_CONTROLLER,MAV_AUTOPILOT_INVALID,0,0,MAV_STATE_STANDBY);olen=mavlink_msg_to_send_buffer(out,&h);opos=0;next_hb=now+1000;}
-  if(!olen&&fresh&&!cleanup&&!result&&!query_only&&now-start>=10000&&sync_reply){mavlink_message_t m;mavlink_msg_timesync_pack(sys,191,&m,(int64_t)now*1000000,sync_reply,sys,1);olen=mavlink_msg_to_send_buffer(out,&m);opos=0;sync_reply=0;}
-  if(!olen&&fresh&&!cleanup&&!result&&!query_only&&now-start>=10000&&now>=next_sync){mavlink_message_t m;sync.pending=(int64_t)now*1000000;mavlink_msg_timesync_pack(sys,191,&m,0,sync.pending,sys,1);olen=mavlink_msg_to_send_buffer(out,&m);opos=0;next_sync=now+1000;}
+  // 回复PX4请求：tc1填本机当前ns，ts1回显对端请求；不把这条回复当成本机的同步样本。
+  if(!olen&&fresh&&!cleanup&&!result&&!query_only&&now-start>=10000&&sync_reply){mavlink_message_t m;mavlink_msg_timesync_pack(sys,191,&m,onboard_now_ns(),sync_reply,sys,1);olen=mavlink_msg_to_send_buffer(out,&m);opos=0;sync_reply=0;}
+  // 主动约1 Hz请求：tc1=0，ts1=板端发送前时刻，并保存到pending等待原样返回。
+  // 只在心跳新鲜、被动观察阶段结束且非退出/只读模式时发送；字节实际写出由串口队列处理。
+  if(!olen&&fresh&&!cleanup&&!result&&!query_only&&now-start>=10000&&now>=next_sync){mavlink_message_t m;sync.pending=onboard_now_ns();mavlink_msg_timesync_pack(sys,191,&m,0,sync.pending,sys,1);olen=mavlink_msg_to_send_buffer(out,&m);opos=0;next_sync=now+1000;}
   if(now-report>=1000){printf("SUMMARY elapsed=%.1f px4=%s hb_age_ms=%lld frames=%u gcs_hb=%u tx_frames=%u",(now-start)/1000.,(result?"STOPPING":fresh?"fresh":"TIMEOUT"),sys?(long long)(now-last_hb):-1,total,gcs,tx);
    for(int j=0;j<4;j++)printf(" id%u_count=%u_age_ms=%lld",req[j].id,counts[j],last[j]?(long long)(now-last[j]):-1);
    if(!last[1])printf(" local_position=未收到/估计器可能未就绪");
@@ -138,17 +185,19 @@ static int telemetry_main(int argc, char **argv, int mode) {
    for(int j=0;j<4;j++)if(last[j])printf("  id%u age_ms=%llu %s %s\n",req[j].id,(unsigned long long)(now-last[j]),fresh&&!result&&now-last[j]<(j<2?1000:3000)?"fresh":"STALE",latest[j]);
    report=now;
   }
-  if(ferror(raw)||ferror(csv)||ferror(events)){fputs("LOG_WRITE_FAILED: telemetry no longer fresh; stopping\n",stderr);result=1;}
+  if(ferror(raw)||ferror(csv)||ferror(events)||ferror(timing)){fputs("LOG_WRITE_FAILED: telemetry no longer fresh; stopping\n",stderr);result=1;}
  }
  for(int j=0;j<nreq;j++)if(req[j].dirty){fprintf(events,"RESTORE_REQUIRED id=%u original_interval_us=%d\n",req[j].id,req[j].original);fprintf(stderr,"RESTORE_REQUIRED id=%u original_interval_us=%d\n",req[j].id,req[j].original);result=1;}
  for(int j=0;j<nreq;j++)fprintf(events,"MANAGED id=%u target=%d original=%d known=%d dirty=%d received=%u\n",req[j].id,req[j].target,req[j].original,req[j].known,req[j].dirty,managed_counts[j]);
  fprintf(events,"STOP monotonic_ms=%llu frames=%u result=%d\n",(unsigned long long)ms(),total,result);
  if(onboard_serial_close(&serial))result=1;
+ if(fclose(timing))result=1;
  if(fclose(raw))result=1;
  if(fclose(csv))result=1;
  if(fclose(events))result=1;
  return result?result:sys?0:3;
  logs_fail:
+ if(timing)fclose(timing);
  if(raw)fclose(raw);
  if(csv)fclose(csv);
  if(events)fclose(events);

@@ -85,6 +85,9 @@ namespace onboard {
         // Angles are radians in the core camera frame; sample_ns must be host
         // monotonic.
     };
+    // 来源：PX4 ODOMETRY(331)；time_usec 是否为 timestamp_sample 需核实具体固件。
+    // 时间转换与可匹配性由 odometry.h / time_match.hpp 管理，不默认填入核心输入。
+    struct Odometry { Metadata meta; mavlink_odometry_t value{}; };
     // 逐字节解析并保存最新消息；实例各自拥有独立解析状态。
     // 缓存不自动过期或喂给核心，调用方必须另行核对每类观测的时效与有效性。
     class Receiver {
@@ -108,6 +111,7 @@ namespace onboard {
         // 分别缓存消息 31 和 32 的最近一次解码结果；字段来源见上方结构体。
         std::optional<Attitude> attitude;
         std::optional<LocalState> local;
+        std::optional<Odometry> odometry;
         // 这里只判断 PX4 心跳是否在 3 秒内，不保证姿态、位置或视觉也新鲜。
         bool fresh(Time now) const {
             return heartbeat_ns >= 0 && now >= heartbeat_ns &&
@@ -144,6 +148,7 @@ namespace onboard {
                           static_cast<std::uint8_t>(m.magic == 253 ? 2 : 1)};
             // 识别身份之后才更新该飞机 compid=1 的缓存，其他来源只返回原帧。
             if (system && m.sysid == system && m.compid == 1) {
+                if(m.msgid==331){Odometry o;o.meta=meta;mavlink_msg_odometry_decode(&m,&o.value);odometry=o;}
                 if (m.msgid == 1) {
                     mavlink_sys_status_t a{};
                     mavlink_msg_sys_status_decode(&m, &a);

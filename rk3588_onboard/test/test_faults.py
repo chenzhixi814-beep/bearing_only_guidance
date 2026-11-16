@@ -1,10 +1,10 @@
 """Timeout/recovery and restoration failure under simulated serial disconnect."""
 from test_telemetry import *
 
-parent = BASE / '../../artifacts/logs' / time.strftime('pty-faults-%Y%m%dT%H%M%S')
+parent = BASE / '../artifacts/logs' / time.strftime('pty-faults-%Y%m%dT%H%M%S')
 parent.mkdir(parents=True)
 m, s = pty.openpty()
-p = subprocess.Popen([str(EXE), 'telemetry', os.ttyname(s), '9', '57600', str(parent/'timeout')], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+p = subprocess.Popen([str(EXE), "mavlink", 'telemetry', os.ttyname(s), '9', '57600', str(parent/'timeout')], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 time.sleep(.2)
 os.write(m, heartbeat())
 time.sleep(4)
@@ -22,7 +22,7 @@ print('PASS heartbeat timeout marked stale, recovery in same process, no busines
 
 m, s = pty.openpty()
 directory = parent/'disconnect'
-p = subprocess.Popen([str(EXE), 'telemetry', os.ttyname(s), '30', '57600', str(directory)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+p = subprocess.Popen([str(EXE), "mavlink", 'telemetry', os.ttyname(s), '30', '57600', str(directory)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 began = time.monotonic(); next_hb = began+.2; buf=b''; applied=False
 while time.monotonic()-began < 12:
     now=time.monotonic()
@@ -58,7 +58,7 @@ def file_limit():
     resource.setrlimit(resource.RLIMIT_FSIZE, (1600, 1600))
 
 m,s=pty.openpty()
-p=subprocess.Popen([str(EXE),'telemetry',os.ttyname(s),'20','57600',str(parent/'log-full')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,preexec_fn=file_limit)
+p=subprocess.Popen([str(EXE), "mavlink",'telemetry',os.ttyname(s),'20','57600',str(parent/'log-full')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,preexec_fn=file_limit)
 time.sleep(.2)
 for _ in range(30):
     if p.poll() is not None: break

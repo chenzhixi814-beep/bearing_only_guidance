@@ -6,7 +6,6 @@ import struct
 import math
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(root/'rk3588_onboard/tools/mavlink_probe'))
 from test_telemetry import packets,EXTRA
 EXTRA.update({82:49,84:143})
 exe=sys.argv[1];fixtures=root/'bearing_only_guidance_core/test/fixtures'

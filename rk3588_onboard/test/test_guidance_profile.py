@@ -4,7 +4,7 @@ No flight device accessed; only standard library and the host compiler are used.
 from test_telemetry import *
 import tempfile
 
-parent = BASE / '../../artifacts/logs' / time.strftime('pty-profile-%Y%m%dT%H%M%S')
+parent = BASE / '../artifacts/logs' / time.strftime('pty-profile-%Y%m%dT%H%M%S')
 parent.mkdir(parents=True)
 EXTRA.update({30:39, 147:154, 242:104, 253:83, 246:184})
 # Force every serial write into 3-byte chunks, including cleanup frames.
@@ -23,11 +23,12 @@ originals = {31:100000,32:0,245:16777217,1:1000000,111:-1,30:66667,147:2000000,2
 ids = parent/'ids.txt'; ids.write_text('242\n')
 
 def run_case(name, readback=False, reject_restore=False, hangup=False):
+    current=dict(originals)
     m,s=pty.openpty(); before=termios.tcgetattr(s); directory=parent/name
     mode='guidance-readback' if readback else 'guidance-telemetry'
     inventory=parent/'all.txt' if readback else ids
     if readback: inventory.write_text('\n'.join(map(str,originals))+'\n')
-    p=subprocess.Popen([str(EXE),mode,os.ttyname(s),'20','460800',str(directory),str(inventory)],
+    p=subprocess.Popen([str(EXE), "mavlink",mode,os.ttyname(s),'20','460800',str(directory),str(inventory)],
         stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,
         env=dict(os.environ,LD_PRELOAD=str(library.resolve())))
     began=time.monotonic();next_rx=began+.1;buf=b'';commands=[];restored=set();signalled=False
@@ -52,12 +53,13 @@ def run_case(name, readback=False, reject_restore=False, hangup=False):
                 if cmd==510:
                     ack=2 if ident==1 else 0
                     os.write(m,frame(77,struct.pack('<HBBiBB',cmd,ack,0,0,1,191)))
-                    if ack==0:os.write(m,frame(244,struct.pack('<iH',originals[ident],ident)))
+                    if ack==0:os.write(m,frame(244,struct.pack('<iH',current[ident],ident)))
                 else:
                     assert not readback
                     assert ident not in (32,245,1),commands
                     restoring=interval==originals[ident]
                     if restoring:restored.add(ident)
+                    if not (reject_restore and restoring and ident==30):current[ident]=interval
                     if ident==147 and not restoring:continue # SET may apply despite lost ACK
                     ack=2 if reject_restore and restoring and ident==30 else 0
                     os.write(m,frame(77,struct.pack('<HBBiBB',cmd,ack,0,0,1,191)))

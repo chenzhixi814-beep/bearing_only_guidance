@@ -2,11 +2,13 @@
 
 本轮整理文档并审查当前代码，没有修改程序逻辑、部署板卡或调整飞控参数。结论基于本机源码、构建和模拟测试，不代表实机或飞行验收。
 
+后续实施更新：下述两项已在时间链路开发中修复，见[实施与验收](time_sync_verification_2026-11-14.md)。本文保留修复前的复现证据。
+
 ## 发现的问题
 
 ### 1. P2：延迟 SET ACK 可能被当成恢复成功
 
-位置：[telemetry.h ACK 匹配](../tools/mavlink_probe/telemetry.h#L97)、[恢复结果处理](../tools/mavlink_probe/telemetry.h#L117)。
+位置：[telemetry.h ACK 匹配](../src/telemetry_internal.h#L97)、[恢复结果处理](../src/telemetry_internal.h#L117)。
 
 触发条件：临时 SET_MESSAGE_INTERVAL 已发出但 ACK 尚未收到，此时退出进入恢复；恢复请求等待期间，旧 SET 的 ACK 到达。
 

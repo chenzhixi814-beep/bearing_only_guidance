@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-EXE = BASE / '../../artifacts/build/mavlink_probe_host'
+EXE = BASE / '../artifacts/build/runtime/onboard_runtime'
 EXTRA = {0: 50, 1: 124, 31: 246, 32: 185, 77: 143, 244: 95, 245: 130, 76: 152, 111: 34}
 
 
@@ -62,7 +62,7 @@ def scenario(parent, name, stop_signal=None, no_px4=False, query_only=False):
     before = termios.tcgetattr(s)
     directory = parent / name
     duration = 2 if no_px4 else 25
-    p = subprocess.Popen([str(EXE), 'telemetry-readback' if query_only else 'telemetry', os.ttyname(s), str(duration), '57600', str(directory)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    p = subprocess.Popen([str(EXE), "mavlink", 'telemetry-readback' if query_only else 'telemetry', os.ttyname(s), str(duration), '57600', str(directory)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     began = time.monotonic()
     next_rx = began + .15
     buf = b''
@@ -166,7 +166,7 @@ def scenario(parent, name, stop_signal=None, no_px4=False, query_only=False):
 
 if __name__ == '__main__':
     # Logs remain under artifacts for reproducible inspection.
-    parent = BASE / '../../artifacts/logs' / time.strftime('pty-telemetry-%Y%m%dT%H%M%S')
+    parent = BASE / '../artifacts/logs' / time.strftime('pty-telemetry-%Y%m%dT%H%M%S')
     parent.mkdir(parents=True)
     scenario(parent, 'normal')
     scenario(parent, 'sigint', signal.SIGINT)

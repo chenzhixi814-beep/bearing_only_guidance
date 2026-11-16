@@ -22,7 +22,7 @@ The build installs the launch files; the launch command starts the full local si
 
 ## Coding Style & Naming Conventions
 
-Follow the existing Python launch file's four-space indentation and `snake_case` names for variables, functions, and launch arguments. Keep ROS package names lowercase with underscores. Make launch defaults and environment overrides explicit, and document new user-facing arguments in the package README. Keep CMake and XML changes consistent with the small existing package files. No repository-wide formatter or linter is configured for this package.
+Follow the existing Python launch file's four-space indentation and `snake_case` names for variables, functions, and launch arguments. Keep ROS package names lowercase with underscores. Make launch defaults and environment overrides explicit, and document new user-facing arguments in the package README. Keep CMake and XML changes consistent with the small existing package files. C/C++ formatting rules are defined once in the repository-root `.clang-format`; do not duplicate them in subdirectories or editor settings. No repository-wide Python formatter or linter is configured for this package.
 
 ## Testing Guidelines
 
@@ -31,3 +31,9 @@ There is no coverage threshold. For launch changes, build the package, start `si
 ## Commit & Pull Request Guidelines
 
 Use short, imperative commit subjects that identify the changed area, such as `sim: document world argument`. In pull requests, describe the behavior changed, list the build or simulation checks run, link any related issue, and include screenshots or logs when changing Gazebo, QGroundControl, or PlotJuggler behavior.
+
+## RK3588 Connection Preference
+
+- 用户于2026-11-15明确要求：后续登录RK3588和传输文件默认使用IPv4，首选命令为 `ssh root@192.168.1.164`。
+- 默认使用SSH已有认证配置，不必强制添加 `-i`；确需指定密钥时，已验证可用的路径为 `~/.ssh/id_ed25519_jetson_codex`。
+- IPv6链路本地地址仅作为IPv4不可达时的备用，见 `rk3588_onboard/docs/hardware_and_access.md`。IPv4不可达时先核对链路与板卡当前地址，不擅自修改网络配置；192.168.1.164已实测可用，但尚未确认静态固定。

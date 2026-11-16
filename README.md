@@ -11,3 +11,5 @@
 PX4-Autopilot 源码位于本仓库之外，继续独立管理；必要的仿真修改以 environment/patches 下的补丁保存，详见 [环境复现](docs/operations/environment_reproduction.md)。
 
 `build/`、`install/`、`log/`、Python 缓存、本机 VS Code 设置，以及下载的 Foxglove Bridge 二进制文件均不纳入版本管理。后者可按仿真包 README 的步骤重新安装。
+
+C/C++ 格式规则统一放在仓库根目录的 [.clang-format](.clang-format)，子目录自动向上查找，无需复制配置。VS Code 的 C/C++ 扩展使用 `C_Cpp.clang_format_style: "file"`；本机 `.vscode/settings.json` 只选择格式化工具，不重复维护规则。打开 ROS 工作区或单独打开本仓库，均以源文件所在路径查找同一份规则。Python 格式工具保持原状。

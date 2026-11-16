@@ -65,4 +65,4 @@ telemetry 被动接收 10 秒后请求遥测并发送约 1 Hz TIMESYNC；telemet
 
 同步只处理已识别 PX4 来源、匹配当前 ts1 的响应：RTT 超过 20 ms 拒绝；至少 5 个有效样本后可用，超过 3 秒失效；远端时钟回退或偏移跳变超过 5 ms 重新积累。offset 为远端时间减本机时间，ns，不修改本机墙钟。
 
-探针退出会尝试恢复消息间隔，无法恢复时报 RESTORE_REQUIRED。恢复 ACK 不是实际恢复证据，须独立查询读回；目前还存在[延迟 ACK 关联问题](code_review_2026-11-14.md)。
+探针退出会尝试恢复消息间隔，无法恢复时报 RESTORE_REQUIRED。恢复 ACK 不是实际恢复证据，须独立查询读回；现已增加恢复后 GET 读回核对；原[延迟 ACK 关联问题](code_review_2026-11-14.md)和[本轮修复验收](time_sync_verification_2026-11-14.md)均保留记录。

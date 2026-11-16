@@ -73,7 +73,7 @@ GCS为转发来的部分消息，其序号属于原发送源的完整序列。GC
 
 ## 本机实现验证与可追溯性
 
-主机PTY测试通过：MAVLink1/2、分段接收、坏CRC、转发armed GCS隔离、异来源ACK过滤、单位/符号解码、非有限数值标记、无PX4心跳不发业务请求、前10秒被动、ACK拒绝/超时不强行请求、SET的ACK丢失仍恢复、正常/SIGINT/SIGTERM恢复和释放串口、超时后同进程恢复、设备断开时恢复欠项、日志写满时停止。独立离线重放还验证了CSV和原始字节的一致性。完整代码入口为[主程序](../tools/mavlink_probe/mavlink_probe.c)、[telemetry循环](../tools/mavlink_probe/telemetry.h)、[分析器](../tools/mavlink_probe/analyze.py)。
+主机PTY测试通过：MAVLink1/2、分段接收、坏CRC、转发armed GCS隔离、异来源ACK过滤、单位/符号解码、非有限数值标记、无PX4心跳不发业务请求、前10秒被动、ACK拒绝/超时不强行请求、SET的ACK丢失仍恢复、正常/SIGINT/SIGTERM恢复和释放串口、超时后同进程恢复、设备断开时恢复欠项、日志写满时停止。独立离线重放还验证了CSV和原始字节的一致性。完整代码入口为[主程序](../src/communication.c)、[telemetry循环](../src/telemetry_internal.h)、[分析器](../tools/analyze_mavlink.py)。
 
 编译器：主机GCC15.2.0；python-zig0.17.1，aarch64-linux-musl静态ELF。头文件内容清单哈希 `108bdb2e1fdaedcf1dd0e72c86dbd1dc3b290a35276bf5d6f9f39150c2d0f48f`。完整头文件逐文件内容哈希和源码/产物哈希均归档。
 
