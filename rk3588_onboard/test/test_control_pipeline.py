@@ -38,7 +38,7 @@ def scenario(enabled):
      assert mid!=82,'no visual input: must never send attitude/thrust'
      if mid==111:
       tc,ts=struct.unpack_from('<qq',payload)
-      if tc==0:os.write(m,frame(111,struct.pack('<qqBB',time.monotonic_ns()+1000000000,ts,1,191)))
+      if tc==0:os.write(m,frame(111,struct.pack('<qqBB',time.monotonic_ns()+1000000000,ts,120,87)))
      elif mid==76:
       vals=struct.unpack('<7fHBBB',payload.ljust(33,b'\0'));cmd=int(vals[7]);ident=int(vals[0]);assert ident==331
       assert cmd in (510,511),'must not arm or change flight mode'

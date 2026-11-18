@@ -1,0 +1,67 @@
+{
+  "board_runtime": {
+    "allow_unobserved_hold": false,
+    "argv": [
+      "control",
+      "/root/rk3588_onboard/configs/control_dry_run.json",
+      "/dev/ttyS9",
+      "300",
+      "921600",
+      "/root/rk3588_onboard/logs/new-fc-control-dry-01",
+      "--sample-verified",
+      "--odometry-hz=100",
+      "--vision-config",
+      "/root/rk3588_onboard/configs/vision_hezi_v1.json"
+    ],
+    "baud": "921600",
+    "build_revision": "0d88a7d82eb9-dirty",
+    "control_hz": 50,
+    "device": "/dev/ttyS9",
+    "enable_control_tx": false,
+    "sample_verified": true,
+    "strict_timesync_address": false,
+    "vision": {
+      "allow_approximate_time": false,
+      "alpha_sign": 1,
+      "alpha_source": "y",
+      "beta_sign": -1,
+      "beta_source": "x",
+      "bind_address": "127.0.0.1",
+      "mapping_verified": true,
+      "port": 12345,
+      "units": "deg",
+      "video_mode": -1
+    }
+  },
+  "camera_tilt_rad": 0.0,
+  "guidance": {
+    "accel_max": 60.0,
+    "align_yaw_to_target": true,
+    "allow_unobserved_hold": false,
+    "attitude_guidance": {
+      "blend_weight": 0.5,
+      "mode": "pn"
+    },
+    "hover_thrust": 0.16666666666666666,
+    "methods": {
+      "pn": {
+        "closing_speed": 30.0,
+        "closing_speed_gain": 1.0,
+        "forward_accel_min": 2.0,
+        "gain": 3.0,
+        "startup_speed": 2.0,
+        "truth": false
+      }
+    },
+    "speed_max": 60.0,
+    "target_loss_hold_timeout_s": 3.0,
+    "thrust_max": 1.0,
+    "thrust_min": 0.03,
+    "tilt_max_deg": 82.0
+  },
+  "los_estimator": {
+    "alpha": 0.85,
+    "beta": 0.182144335206
+  },
+  "schema_version": 1
+}

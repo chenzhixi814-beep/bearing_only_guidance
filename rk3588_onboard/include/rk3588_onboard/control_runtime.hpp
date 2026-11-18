@@ -28,6 +28,7 @@ class ControlLog {
     std::thread writer_;
 public:
     std::atomic<unsigned long> dropped{0};
+    std::atomic<unsigned long> dropped_contention{0}, dropped_queue_full{0};
     std::atomic<bool> failed{false};
     explicit ControlLog(const std::filesystem::path &path) : file_(path) {
         if (!file_) throw std::runtime_error("cannot open control log");
@@ -36,9 +37,12 @@ public:
                 std::unique_lock<std::mutex> lock(mutex_);
                 wake_.wait(lock, [this] { return stop_ || !queue_.empty(); });
                 if (queue_.empty() && stop_) break;
-                auto line = std::move(queue_.front()); queue_.pop_front();
+                // Take a batch in constant time; never hold the queue lock
+                // during disk writes or acquire it once per individual record.
+                std::deque<std::string> batch;
+                batch.swap(queue_);
                 lock.unlock();
-                file_ << line << '\n';
+                for (const auto &line : batch) file_ << line << '\n';
                 if (!file_) failed = true;
             }
             file_.flush(); if (!file_) failed = true;
@@ -47,7 +51,8 @@ public:
     void put(const bog::runtime::Json &value) {
         auto line = value.dump();
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
-        if (!lock || queue_.size() >= 256) { ++dropped; return; }
+        if (!lock) { ++dropped_contention; ++dropped; return; }
+        if (queue_.size() >= 256) { ++dropped_queue_full; ++dropped; return; }
         queue_.push_back(std::move(line)); wake_.notify_one();
     }
     void close() {
@@ -60,7 +65,9 @@ public:
         // summary instead of letting try-lock contention discard it.
         close();
         file_ << bog::runtime::Json({{"type",type},{"result",result},
-                                    {"log_dropped",dropped.load()}}).dump() << '\n';
+                                    {"log_dropped",dropped.load()},
+                                    {"log_dropped_contention",dropped_contention.load()},
+                                    {"log_dropped_queue_full",dropped_queue_full.load()}}).dump() << '\n';
         file_.flush(); if (!file_) failed = true;
     }
     ~ControlLog() { close(); }
@@ -72,6 +79,7 @@ class BoardControl {
     bog::GuidanceConfig config_;
     bog::Guidance guidance_;
     bog::LosEstimator estimator_;
+    bog::StateBuffer match_states_;
     ControlLog &log_;
     bool enabled_, has_observation_ = false, latched_ = false, sent_any_ = false;
     bool armed_ = false, offboard_ = false, rearm_requested_ = false;
@@ -131,7 +139,18 @@ public:
             auto &c=*static_cast<BoardControl *>(p);
             try {
                 c.vision_->drain([&](const VisionResult &r,bog::runtime::Json &j){
-                    if(r.observation){c.observe(*r.observation);j["forwarded"]=true;
+                    if(r.observation){
+                        auto m=c.match_states_.at(r.observation->stamp,r.observation->receive_stamp);
+                        bog::runtime::Json diagnostic={{"type","observation_match"},{"frame_id",r.frame.frame_id},
+                            {"observation_ns",r.observation->stamp},{"received_ns",r.observation->receive_stamp},
+                            {"approximate",r.frame.approximate()},{"matched",bool(m)}};
+                        if(m) diagnostic.update({{"left_ns",m->left},{"right_ns",m->right},{"fraction",m->fraction},
+                            {"epoch",m->state.epoch},{"q",{m->state.attitude.w(),m->state.attitude.x(),m->state.attitude.y(),m->state.attitude.z()}},
+                            {"position",{m->state.position.x(),m->state.position.y(),m->state.position.z()}},
+                            {"velocity",{m->state.velocity.x(),m->state.velocity.y(),m->state.velocity.z()}}});
+                        else diagnostic["reason"]="no_valid_bracket";
+                        c.log_.put(diagnostic);
+                        c.observe(*r.observation);j["forwarded"]=true;
                         j["alpha_rad"]=r.observation->alpha;j["beta_rad"]=r.observation->beta;}
                     c.log_.put(j);
                 });
@@ -141,6 +160,7 @@ public:
     }
     void fault(const std::string &reason) {
         if (sent_any_ || (armed_ && offboard_)) { if(!latched_)rearm_requested_=false; latched_ = true; fault_hb_ = hb_; }
+        match_states_.samples.clear();
         state_.reset(); latest_.reset(); first_sent_.reset(); last_sent_.reset(); ++generation_;
         if (reason_ != reason) {
             guidance_.invalidate(reason); estimator_.reset(reason); state_.reset();
@@ -184,7 +204,7 @@ public:
         const auto &v = o->value;
         bog::OdometryState s{o->sample_ns, {v.q[0],v.q[1],v.q[2],v.q[3]},
                              {v.x,v.y,v.z}, {v.vx,v.vy,v.vz}, o->epoch};
-        state_ = s; guidance_.odometry(s); estimator_.odometry(s);
+        state_ = s; match_states_.add(s); guidance_.odometry(s); estimator_.odometry(s);
     }
     // Caller must supply RK3588 monotonic sample/receive timestamps and angles.
     void observe(const bog::Observation &o) {
@@ -232,6 +252,10 @@ public:
             auto q = o.attitude->quaternion;
             bytes = codec.attitude(now, until, {q.w(),q.x(),q.y(),q.z()},o.attitude->thrust);
         } else return 0;
+        log_.put({{"type","control_encoded"},{"stamp_ns",now},{"target_system",sys},
+            {"interface",o.interface==bog::Interface::position?"position":"attitude"},
+            {"position",{o.position.x(),o.position.y(),o.position.z()}},{"yaw",o.heading},
+            {"coordinate_frame",1},{"type_mask",o.interface==bog::Interface::position?2552:7}});
         std::copy(bytes.begin(),bytes.end(),out); inflight_ = o; inflight_generation_ = generation_;
         return static_cast<int>(bytes.size());
     }
@@ -292,13 +316,15 @@ inline int control_main(int argc, char **argv) {
     char mode[] = "time-telemetry"; arguments.push_back(mode);
     for (int i=3;i<=6;++i) arguments.push_back(argv[i]);
     bool sample_verified = false;
+    bool strict_timesync_address = false;
     for (int i=7;i<argc;++i) {
         if (std::string(argv[i]) == "--enable-control-tx") enabled = true;
         else if(std::string(argv[i])=="--vision-config") {
             if(++i>=argc||vision_config)throw std::invalid_argument("--vision-config requires one path");
             vision_config=read_vision_config(argv[i]);
         }
-        else { arguments.push_back(argv[i]); if(std::string(argv[i])=="--sample-verified") sample_verified=true; }
+        else { arguments.push_back(argv[i]); if(std::string(argv[i])=="--sample-verified") sample_verified=true;
+            if(std::string(argv[i])=="--strict-timesync-address") strict_timesync_address=true; }
     }
     if (enabled && !sample_verified) throw std::invalid_argument("control transmission requires verified sample semantics");
     std::ifstream input(argv[2]); bog::runtime::Json j;
@@ -312,7 +338,7 @@ inline int control_main(int argc, char **argv) {
     if (!std::filesystem::create_directory(argv[6])) throw std::invalid_argument("new session directory required");
     const auto path = std::filesystem::path(argv[6]);
     j["board_runtime"] = {{"control_hz",50},{"enable_control_tx",enabled},{"device",argv[3]},
-                            {"baud",argv[5]},{"allow_unobserved_hold",c.allow_unobserved_hold},{"sample_verified",sample_verified}};
+                            {"baud",argv[5]},{"allow_unobserved_hold",c.allow_unobserved_hold},{"sample_verified",sample_verified},{"strict_timesync_address",strict_timesync_address}};
     j["board_runtime"]["argv"] = bog::runtime::Json::array();
     for(int i=1;i<argc;++i)j["board_runtime"]["argv"].push_back(argv[i]);
 #ifdef ONBOARD_BUILD_REVISION

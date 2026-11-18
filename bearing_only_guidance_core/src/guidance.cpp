@@ -263,6 +263,11 @@ ControlOutput Guidance::tick(Time now) {
     reason = "control publication gap exceeded 100 ms";
   if (reason) {
     bool established = active_ || since_ || locked_;
+    // Before any visual estimate exists, a recovered startup fault is history,
+    // not the reason we are still waiting. Keep fault and send decisions intact.
+    if (!engaged && !established && !config_.truth && estimates_.empty() && !input &&
+        !wait && flight && now - flight->stamp <= 1200000000)
+      reason = "waiting for visual observation";
     if (active_ || since_)
       invalidate(*reason);
     out.state = established ? "fault" : "preview";

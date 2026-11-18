@@ -23,6 +23,7 @@ LosEstimator::LosEstimator(double tilt, double alpha, double beta)
 }
 void LosEstimator::reset(const std::string &reason) {
   attitudes_.samples.clear();
+  states_.samples.clear();
   velocities_.clear();
   pending_.clear();
   filter_.reset();
@@ -44,6 +45,7 @@ void LosEstimator::odometry(const OdometryState &s) {
   }
   attitude(s.stamp, s.attitude);
   velocity(s.stamp, s.velocity, s.velocity.allFinite());
+  states_.add(s);
 }
 void LosEstimator::attitude(Time stamp, const Quat &q, int counter) {
   if (attitude_reset_ && counter != *attitude_reset_)
@@ -104,6 +106,14 @@ Estimate LosEstimator::update(const Observation &o, const Quat &q) {
       }
       break;
     }
+  if (!states_.samples.empty()) {
+    r.velocity_valid = false;
+    if (auto match = states_.at(o.stamp, now_.value_or(o.stamp))) {
+      r.velocity = match->state.velocity;
+      r.velocity_stamp = o.stamp;
+      r.velocity_valid = r.velocity.allFinite();
+    }
+  }
   // 近竖直视线的方位角不稳定，保留方向但重新初始化导数。
   if (std::hypot(u.x(), u.y()) <= 1e-3) {
     filter_.reset();
@@ -201,6 +211,10 @@ Estimate LosEstimator::tick(Time now) {
         attitudes_.samples.begin(), attitudes_.samples.end(),
         [&](const auto &x) { return o.stamp <= x.first && x.first <= now; });
     auto q = eligible ? attitudes_.at(o.stamp) : std::optional<Quat>{};
+    if (!states_.samples.empty()) {
+      auto match = states_.at(o.stamp, now);
+      q = match ? std::optional<Quat>{match->state.attitude} : std::optional<Quat>{};
+    }
     if (!q) {
       waiting = true;
       break;

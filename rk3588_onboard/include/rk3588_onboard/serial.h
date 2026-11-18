@@ -18,7 +18,7 @@ typedef struct {
 static inline int onboard_serial_open(onboard_serial *s, const char *path,
                                       long baud) {
     s->fd = -1;
-    if (baud != 57600 && baud != 115200 && baud != 460800) {
+    if (baud != 57600 && baud != 115200 && baud != 460800 && baud != 921600) {
         errno = EINVAL;
         return -1;
     }
@@ -49,7 +49,7 @@ static inline int onboard_serial_open(onboard_serial *s, const char *path,
     // 读取不要求凑足最小字节数，也不设置 termios 读取超时；等待策略由上层负责。
     t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = 0;
-    speed_t speed = baud == 57600 ? B57600 : baud == 460800 ? B460800 : B115200;
+    speed_t speed = baud == 57600 ? B57600 : baud == 460800 ? B460800 : baud == 921600 ? B921600 : B115200;
     if (cfsetispeed(&t, speed) || cfsetospeed(&t, speed)) {
         ioctl(fd, TIOCNXCL);
         close(fd);

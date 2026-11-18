@@ -20,3 +20,12 @@ assert not profile_analysis(rows(gap=True),events)['cadence_pass']
 assert not profile_analysis(rows(20,40),events)['cadence_pass']
 assert not profile_analysis(rows(),events.replace('301000','300999'))['cadence_pass']
 print('PASS complete window, independent new samples, gap, rate, unknown sync')
+
+# Current runtime retains 31/32 metadata but intentionally omits field decoding.
+metadata = rows()
+for row in metadata:
+    row['producer_time_ms'] = ''
+r = profile_analysis(metadata, events)
+assert r['applicable'] is False and r['cadence_pass'] is None
+assert r['observations']['31']['count'] > 0
+print('PASS metadata-only messages are not reported as sampled-data failures')

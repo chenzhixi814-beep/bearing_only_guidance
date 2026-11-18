@@ -5,10 +5,10 @@ EXTRA[331]=91
 parent=BASE/'../artifacts/logs'/time.strftime('pty-time-%Y%m%dT%H%M%S')
 parent.mkdir(parents=True)
 
-def run(name,late_ack=False,hz=20,live=False):
+def run(name,late_ack=False,hz=20,live=False,strict=False):
  m,s=pty.openpty();before=termios.tcgetattr(s);directory=parent/name
  console=open(parent/(name+".console.log"),"wb")
- p=subprocess.Popen([str(EXE)]+(["run"] if live else ["mavlink","time-telemetry"])+[os.ttyname(s),'23','57600',str(directory),'--sample-verified']+(['--odometry-hz=100'] if hz==100 else []),stdout=console,stderr=subprocess.PIPE)
+ p=subprocess.Popen([str(EXE)]+(["run"] if live else ["mavlink","time-telemetry"])+[os.ttyname(s),'23','57600',str(directory),'--sample-verified']+(['--odometry-hz=100'] if hz==100 else [])+(['--strict-timesync-address'] if strict else []),stdout=console,stderr=subprocess.PIPE)
  start=time.monotonic();next_rx=start+.1;buf=b'';current=100000;initial=True;gets=0;restore_seen=False
  try:
   while p.poll() is None:
@@ -26,6 +26,7 @@ def run(name,late_ack=False,hz=20,live=False):
       tc,ts=struct.unpack_from('<qq',payload)
       if tc==0:
        os.write(m,frame(111,struct.pack('<qqBB',time.monotonic_ns()+1000000000,ts,1,191),sys=2))
+       os.write(m,frame(111,struct.pack('<qqBB',time.monotonic_ns()+1000000000,ts-1,42,99)))
        os.write(m,frame(111,struct.pack('<qqBB',time.monotonic_ns()+1000000000,ts,42,99)))
        os.write(m,frame(111,struct.pack('<qqBB',time.monotonic_ns()+1000000000,ts,1,191)))
      if mid!=76:continue
@@ -49,6 +50,11 @@ def run(name,late_ack=False,hz=20,live=False):
   events=(directory/'events.log').read_text();assert ('RESTORE_REQUIRED' in events)==late_ack
   rows=[json.loads(l) for l in (directory/'timing.jsonl').read_text().splitlines()]
   if not late_ack:
+   lines=events.splitlines()
+   addressed=[lines[i+1] for i,l in enumerate(lines[:-1]) if l.startswith('TIMESYNC_ADDRESS ')]
+   assert addressed
+   assert any('accepted=0' in l for l in addressed), 'wrong request must remain rejected'
+   assert any('accepted=1' in l for l in addressed)==(not strict), 'address policy mismatch'
    ready=[r for r in rows if r.get('reason')=='ready'];assert len(ready)>40,len(ready)
    assert all(0<=r['received_ns']-r['sample_ns']<100000000 for r in ready)
    assert abs(ready[-1]['offset_ns']-1000000000)<3000000
@@ -78,6 +84,6 @@ def run(name,late_ack=False,hz=20,live=False):
 if '--live' in sys.argv:run('internal-live',live=True)
 elif '--100' in sys.argv:run('continuous-100hz',hz=100)
 else:
- run('continuous')
+ run('continuous',strict=True)
  run('late-ack-requires-readback')
 print('Evidence:',parent.resolve())

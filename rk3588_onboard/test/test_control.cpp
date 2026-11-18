@@ -17,10 +17,47 @@ static onboard_odometry sample(bog::Time t, unsigned epoch=0) {
     o.value.q[0]=1;o.value.z=-3;return o;
 }
 int main(int argc,char **argv) {
+    {
+        bog::StateBuffer b;
+        bog::OdometryState a{1000000000,bog::Quat::Identity(),{0,0,0},{0,2,4},1};
+        auto z=a;z.stamp+=80000000;z.position={8,16,24};z.velocity={8,10,12};
+        z.attitude=bog::Quat(Eigen::AngleAxisd(1.,bog::Vec::UnitZ()));
+        b.add(a);b.add(z);
+        auto m=b.at(a.stamp+20000000,z.stamp);assert(m);
+        assert(std::abs(m->fraction-.25)<1e-12);
+        assert((m->state.position-bog::Vec(2,4,6)).norm()<1e-12);
+        assert((m->state.velocity-bog::Vec(2,4,6)).norm()<1e-12);
+        assert(std::abs(bog::yaw(m->state.attitude)-.25)<1e-12);
+        assert(b.at(a.stamp,z.stamp));assert(!b.at(a.stamp-1,z.stamp));
+        assert(!b.at(z.stamp+1,z.stamp));assert(!b.at(a.stamp+1,a.stamp));
+        z.attitude.coeffs() *= -1;
+        b.add(z);
+        auto sign=b.at(a.stamp+20000000,z.stamp);
+        assert(sign && std::abs(bog::yaw(sign->state.attitude)-.25)<1e-12);
+        z.velocity.x()=std::numeric_limits<double>::quiet_NaN();b.add(z);
+        auto invalid=b.at(a.stamp+20000000,z.stamp);
+        assert(invalid && !invalid->state.velocity.allFinite() && invalid->state.position.allFinite());
+        z.epoch=2;b.add(z);assert(!b.at(a.stamp+1,z.stamp));
+        b.samples.clear();b.add(a);z.epoch=1;z.stamp=a.stamp+100000001;b.add(z);
+        assert(!b.at(a.stamp+1,z.stamp));
+    }
     assert(argc==2);ControlLog log(argv[1]);
     const bog::Time start=10000000000LL;
     onboard_timesync sync{};sync.samples=5;sync.last=start;
     uint8_t bytes[MAVLINK_MAX_PACKET_LEN];int64_t until=0;
+    {
+        auto cfg=config();cfg.allow_unobserved_hold=false;
+        bog::Guidance waiting(cfg);
+        waiting.invalidate("sync invalid");
+        waiting.mode({start,false,false});
+        waiting.intention(start,false);
+        waiting.odometry({start,bog::Quat::Identity(),{0,0,-3},{0,0,0},0});
+        auto output=waiting.tick(start);
+        assert(output.state=="preview" && output.reason=="waiting for visual observation");
+        assert(!output.send && !output.heartbeat && !output.attitude);
+        auto stale=waiting.tick(start+1200000001LL);
+        assert(stale.reason!="waiting for visual observation" && !stale.send);
+    }
     {
         BoardControl dry(config(),.85,.18,false,log);
         heartbeat(dry,start);auto o=sample(start);dry.sample(sync,&o,start,"ready");dry.cycle(sync,start,true);
@@ -109,5 +146,12 @@ int main(int argc,char **argv) {
         }
         assert(saw_attitude);
     }
-    log.close();assert(!log.failed);
+    log.finish(0);assert(!log.failed);
+    std::ifstream saved(argv[1]);std::string line,last;
+    while(std::getline(saved,line))last=line;
+    auto stop=bog::runtime::Json::parse(last);
+    assert(stop.at("type")=="control_stop");
+    assert(stop.at("log_dropped").get<unsigned long>()==
+           stop.at("log_dropped_contention").get<unsigned long>()+
+           stop.at("log_dropped_queue_full").get<unsigned long>());
 }

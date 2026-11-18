@@ -19,7 +19,7 @@
 |allow_unobserved_hold|控制策略，bool|共享 guidance 配置；缺省 false，ROS2 YAML 显式 false；重建／重启生效|
 |enable-control-tx|传输启用，bool|control 命令行，默认关闭；不是解锁／切模式命令|
 |机体与制导参数|控制；单位沿用共享配置|一个 resolved.json；不自动复制仿真推力标定到实机|
-|串口、采集时长、波特率|通信；设备、s、bit/s|命令行；保持现有 57600/115200/460800 支持|
+|串口、采集时长、波特率|通信；设备、s、bit/s|命令行；支持57600/115200/460800/921600；两端须一致|
 |ODOMETRY 请求频率|通信，20 Hz 或显式 100 Hz|沿用 time-telemetry 选项；仅临时请求，可恢复原间隔时才设置|
 
 `allow_unobserved_hold=true` 在无目标观测时允许锁存新鲜位置和航向，发送位置设定值流以便人工进入 Offboard。ROS2 和板端均解析同一个开关；本轮未改变现有 ROS2 的 false 默认值。位置无效禁止保持；速度无效禁止追踪，二者独立。quality 不用作估计有效门槛。
@@ -65,3 +65,17 @@ control.resolved.json 保存完整解析配置、实际命令行和构建 revisi
 control 模式不写传统 rx.bin、messages.csv 和 timing.jsonl；需要原始链路抓取时使用独立诊断会话，不能同时占用串口。日志是诊断证据，不是可靠审计队列，发生 dropped 后不能宣称逐帧记录完整。
 
 本机测试包括默认禁发、共享无观测开关、保持点不跟随飞机、过期停发、显式重新准备、全局重置、有效观测产生姿态指令、模拟串口约50 Hz发送、人工状态接管、退出恢复消息间隔。ARM64 编译成功只证明可构建，不证明真实串口或飞行效果。
+
+## 2026-11-17：禁发实机诊断与提示修正
+
+新飞控300秒control禁发联合接收实测见[报告](../vendor/logs/control-dry-report.md)，步骤见[禁发测试](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
+
+本地修订将未建立执行、尚无视觉估计、心跳新鲜时的preview原因改为`waiting for visual observation`，避免残留初始化`sync invalid`。仅修改输出原因，不清除故障锁存、不改变发送判定。
+
+control_stop与vision_stop增加`log_dropped_contention`（未立即取得队列锁）及`log_dropped_queue_full`（队列已满），两者之和为`log_dropped`。保持有界队列和非阻塞提交，不增加控制线程等待。旧日志只有总数，不能倒推出历史漏写原因；新分类也不直接表示传感器丢包。改动未部署板卡。
+
+验证：完整20项CTest通过；最终收紧为仅未engaged时替换提示后，重新构建并补跑5项控制、视觉和共享核心回归，全部通过。ARM64静态程序已构建，SHA256为`ce03fc039c67463c2b9f0a758ee0f0b8da13d446f5c9a861d49e2e7c4476222c`。日志保存在artifacts/verification/control-diagnostic-20261117/。提示修改位于共享核心，因此ROS2也会采用该文字；未重新运行ROS2实机或仿真会话，未验收飞行效果。
+
+## 2026-11-17：同步地址默认策略更新
+
+新版默认忽略TIMESYNC异常收件地址，保留来源、请求匹配及时间质量检查；旧命令的--legacy-timesync可保留但不再必需。显式--strict-timesync-address启用严格检查，二者不能同时使用。此策略run与正式control一致；控制发送仍默认关闭。详见[地址策略](timesync_address_policy.md)。本文旧示例中legacy选项不再是新版的必需条件，历史测试结论不因此改变。

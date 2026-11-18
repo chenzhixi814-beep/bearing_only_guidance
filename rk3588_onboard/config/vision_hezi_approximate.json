@@ -1,0 +1,9 @@
+{
+  "mapping_verified": true,
+  "units": "deg",
+  "alpha_source": "y",
+  "beta_source": "x",
+  "alpha_sign": 1,
+  "beta_sign": -1,
+  "allow_approximate_time": true
+}

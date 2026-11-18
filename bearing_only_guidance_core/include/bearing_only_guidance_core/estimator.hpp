@@ -81,6 +81,7 @@ namespace bog {
         };
         double tilt_, alpha_, beta_;
         AttitudeBuffer attitudes_;
+        StateBuffer states_;
         std::deque<Velocity> velocities_;
         std::deque<Observation> pending_;
         std::optional<std::pair<std::string, std::uint64_t>> segment_;

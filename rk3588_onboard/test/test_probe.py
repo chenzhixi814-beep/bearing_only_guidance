@@ -22,3 +22,25 @@ print('PASS: bad CRC rejected; fragmented PX4 heartbeat decoded; heartbeat trans
 os.close(m);os.close(s)
 m,s=pty.openpty();p=subprocess.run([exe, "mavlink",os.ttyname(s),'1'],capture_output=True,text=True);assert p.returncode==3 and 'tx_heartbeat=0' in p.stdout;os.close(m);os.close(s)
 print('PASS: no-data timeout returns 3 and transmits nothing')
+
+# Verify the requested speed reaches termios, not just CLI acceptance.
+import termios
+for mode in ('mavlink', 'run'):
+ m,s=pty.openpty();before=termios.tcgetattr(s)
+ args=[exe,mode,os.ttyname(s),'1','921600']
+ import tempfile
+ with tempfile.TemporaryDirectory() as tmp:
+  if mode=='run':args.append(str(Path(tmp)/'session'))
+  p=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+  try:
+   deadline=time.monotonic()+2
+   while termios.tcgetattr(s)[4]!=termios.B921600 and p.poll() is None and time.monotonic()<deadline:time.sleep(.01)
+   actual=termios.tcgetattr(s)
+   assert actual[4]==actual[5]==termios.B921600, actual
+   stdout,stderr=p.communicate(timeout=5)
+   assert p.returncode==3,(stdout,stderr,p.returncode)
+   assert termios.tcgetattr(s)==before
+  finally:
+   if p.poll() is None:p.kill();p.wait()
+   os.close(m);os.close(s)
+print('PASS: mavlink and run set 921600 input/output speed and restore original settings')

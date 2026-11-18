@@ -64,7 +64,9 @@ int main(int argc, char **argv) {
         std::cout << "vision seconds session [--vision-config file] | control config device seconds baud session [--enable-control-tx] [--vision-config file] [time options] | mavlink <original probe arguments> | run device seconds "
                      "baud session [time options] | replay config | inspect "
                      "config | preview config rx.bin | time-inspect - | "
-                     "time-preview timing.jsonl\n";
+                     "time-preview timing.jsonl\n"
+                     "Time options: --sample-verified --odometry-hz=100 --strict-timesync-address\n"
+                     "TIMESYNC target-address check defaults OFF; --legacy-timesync is a compatibility alias.\n";
         return 0;
     }
     if (argc > 1 && std::string(argv[1]) == "mavlink")
@@ -89,7 +91,9 @@ int main(int argc, char **argv) {
     if (argc < 3) {
         std::cerr << "usage: onboard_runtime replay|inspect resolved.json; "
                      "preview resolved.json rx.bin; time-inspect -; "
-                     "time-preview timing.jsonl\n";
+                     "time-preview timing.jsonl\n"
+                     "Time options: --sample-verified --odometry-hz=100 --strict-timesync-address\n"
+                     "TIMESYNC target-address check defaults OFF; --legacy-timesync is a compatibility alias.\n";
         return 2;
     }
     try {

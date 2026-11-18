@@ -82,7 +82,10 @@ def profile_analysis(rows, events):
             if row['px4']!='1' or int(row['msgid'])!=mid:continue
             rx=int(row['rx_monotonic_ms'])
             if not ready<=rx<finish:continue
-            received.append(rx);stamp=int(row['producer_time_ms'])
+            received.append(rx)
+            if not row['producer_time_ms']:
+                continue
+            stamp=int(row['producer_time_ms'])
             if last is None or stamp>last:unique.append(rx)
             elif stamp==last:duplicates+=1
             else:regressions+=1
@@ -99,14 +102,18 @@ def profile_analysis(rows, events):
                     age_ms_max=max(ages) if ages else None)
         edges=[ready]+unique+[finish]
         data['max_new_sample_gap_including_edges_ms']=max(b-a for a,b in zip(edges,edges[1:]))
+        data['sample_metadata_available']=bool(unique)
         data['pass']=bool(duration>=300 and data['received_hz_over_window']>=minimum and
                           data['new_sample_hz_over_window']>=minimum and
                           data['new_sample_cadence']['interval_ms_p95'] is not None and
                           data['new_sample_cadence']['interval_ms_p95']<=p95 and
                           data['max_new_sample_gap_including_edges_ms']<=100 and not regressions)
+        if not data['sample_metadata_available']:
+            data['pass'] = None
         observations[str(mid)]=data
     result['observations']=observations
-    result['cadence_pass']=all(v['pass'] for v in observations.values())
+    result['applicable']=all(v['sample_metadata_available'] for v in observations.values())
+    result['cadence_pass']=all(v['pass'] for v in observations.values()) if result['applicable'] else None
     result['note']='Cadence only; time validity, reset metadata and independent restore readback remain separate requirements.'
     return result
 
@@ -129,6 +136,7 @@ def analyze(directory):
     stop = int(stop_lines[-1].split('monotonic_ms=')[1].split()[0]) if stop_lines else None
     sources = defaultdict(list)
     messages = defaultdict(list)
+    attitude_decoded = position_decoded = 0
     bad_q = 0; norms = []; armed = 0; quaternions = []; bad_position = 0; state_counts = defaultdict(int)
     for row in rows:
         sources[f"{row['sysid']}/{row['compid']}"].append(row)
@@ -138,11 +146,13 @@ def analyze(directory):
         f = fields(row)
         if row['msgid'] == '0':
             armed += f.get('armed') == '1'
-        if row['msgid'] == '32':
+        if row['msgid'] == '32' and 'finite' in f:
+            position_decoded += 1
             bad_position += f.get('finite') != '1'
         if row['msgid'] in ('0','245','1'):
             state_counts[row['msgid']+':'+row['values']] += 1
-        if row['msgid'] == '31':
+        if row['msgid'] == '31' and all(k in f for k in ('norm','finite','w','x','y','z')):
+            attitude_decoded += 1
             norm = float(f['norm'])
             bad_q += f.get('finite') != '1' or not math.isfinite(norm) or abs(norm-1)>.02
             if math.isfinite(norm):
@@ -183,9 +193,10 @@ def analyze(directory):
     return {'note': 'Receive cadence, not PX4 sampling or UI rate. Sequence gaps include forwarding, reordering and restarts; not physical loss. 20s window excludes passive/request warmup, not guaranteed settled.',
             'log_damage':log_damage, 'guidance_profile': profile_analysis(rows,events), 'start_monotonic_ms': start, 'stop_monotonic_ms': stop, 'duration_s_including_cleanup': (stop-start)/1000 if stop else None,
             'raw_csv_integrity': replay_raw(directory, rows), 'csv_rows': len(rows), 'sources': sequence, 'px4_messages': stats,
-            'attitude_nonfinite_or_norm_outside_0_98_to_1_02': bad_q, 'norm_range': [min(norms),max(norms)] if norms else None,
+            'legacy_decoded_records': {'31': attitude_decoded, '32': position_decoded},
+            'attitude_nonfinite_or_norm_outside_0_98_to_1_02': bad_q if attitude_decoded else None, 'norm_range': [min(norms),max(norms)] if norms else None,
             'quaternion_max_rotation_from_first_deg': max((math.degrees(2*math.acos(min(1,abs(sum(a*b for a,b in zip(quaternions[0],q)))))) for q in quaternions), default=None),
-            'position_nonfinite': bad_position, 'state_counts':dict(state_counts), 'armed_px4_heartbeats': armed, 'local_position': 'received_diagnostic_only' if '32' in messages else '未收到/估计器可能未就绪',
+            'position_nonfinite': bad_position if position_decoded else None, 'state_counts':dict(state_counts), 'armed_px4_heartbeats': armed, 'local_position': 'received_diagnostic_only' if '32' in messages else '未收到/估计器可能未就绪',
             'restore_required': [l for l in events.splitlines() if l.startswith('RESTORE_REQUIRED')], 'complete_stop_record': bool(stop_lines), 'files_sha256': hashes}
 
 

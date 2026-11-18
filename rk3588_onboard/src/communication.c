@@ -44,7 +44,7 @@ int onboard_mavlink_main(int argc, char **argv) {
     if (argc < 2 || argc > 4) {
         fprintf(stderr,
                 "Usage: %s device [duration_seconds=30] "
-                "[baud=115200]\nSelectable 57600/115200/460800 8N1; "
+                "[baud=115200]\nSelectable 57600/115200/460800/921600 8N1; "
                 "receive-only until PX4 heartbeat; sends only 1Hz HEARTBEAT.\n",
                 argv[0]);
         return 2;
@@ -56,9 +56,9 @@ int onboard_mavlink_main(int argc, char **argv) {
         return 2;
     }
     long baud = argc == 4 ? strtol(argv[3], &end, 10) : 115200;
-    if ((baud != 57600 && baud != 115200 && baud != 460800) ||
+    if ((baud != 57600 && baud != 115200 && baud != 460800 && baud != 921600) ||
         (argc == 4 && *end)) {
-        fputs("Supported baud: 57600,115200,460800\n", stderr);
+        fputs("Supported baud: 57600,115200,460800,921600\n", stderr);
         return 2;
     }
     onboard_serial serial;

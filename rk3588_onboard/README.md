@@ -8,6 +8,8 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2
 
 手动测试及日志字段见[板载程序测试与日志字段手册](docs/testing_and_log_reference.md)。
 
+2026-11-17新增：ODOMETRY姿态、位置、速度统一按观测时刻插值；近似视觉时间须显式允许。操作及PX4验收条件见[时间匹配与未解锁Offboard台架手册](docs/testing/state_match_and_offboard.md)。本轮位置/航向有效性检查未通过，尚未开展实机位置保持发送或PX4采用验收。
+
 这里是独立的 C/C++ 板载开发目录，不是 ROS 包。电脑负责构建和部署，RK3588 负责运行。
 
 厂家 hezi 的后续交付版本统一放在 [vendor/hezi/](vendor/hezi/README.md)，每版分别保存程序、配置及版本记录；现已预留“设备入口已释放、尚无时间戳”的 v001 和“带时间戳”的 v002 目录。
@@ -416,3 +418,9 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 - [ ] 根据实际使用形成日志容量/归档与恢复办法，保留重要实机原始数据，避免构建缓存和重复测试产物长期堆积。
 
 后续完成一项时，同时更新本清单、对应操作说明和验证证据，注明验证到了软件、消息、未解锁台架还是飞行闭环。
+
+正式手动测试与判读统一入口：[测试目录](docs/testing/README.md)，包括900秒双路稳定性用例、日志说明及实测报告。
+
+统一程序的[9种运行入口与功能](docs/runtime_entrypoints.md)。
+
+2026-11-17新版[TIMESYNC收件地址策略](docs/timesync_address_policy.md)：默认兼容，严格检查需显式开启，其他同步质量检查保留。

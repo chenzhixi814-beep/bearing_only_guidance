@@ -51,3 +51,6 @@ add_test(NAME onboard_vision_udp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 set_tests_properties(onboard_vision_udp PROPERTIES TIMEOUT 20)
 add_test(NAME onboard_vision_control_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_vision_control_pipeline.py)
 set_tests_properties(onboard_vision_control_pipeline PROPERTIES TIMEOUT 50)
+
+add_test(NAME onboard_stability_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_stability_report.py)
+add_test(NAME onboard_control_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_report.py)

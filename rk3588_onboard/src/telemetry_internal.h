@@ -29,19 +29,24 @@ static int protected_message(unsigned id){
 static int telemetry_main(int argc, char **argv, int mode) {
  int query_only=mode==1||mode==3||mode==5, guidance_profile=mode==2||mode==3, time_profile=mode>=4;
  // 时间模式选项分别控制采样语义确认、旧固件目标地址兼容和临时请求频率；不改持久参数。
- int sample_verified=0,legacy_timesync=0,odometry_interval_us=50000;
+ // 默认兼容未正确填写TIMESYNC目标扩展字段的固件；来源、请求和时间质量检查仍保留。
+ int sample_verified=0,legacy_timesync=1,odometry_interval_us=50000;
+ int strict_address=0,explicit_legacy=0;
  if(time_profile){
   if(argc<5||argc>8)return 2;
   for(int k=5;k<argc;k++){
    if(!strcmp(argv[k],"--sample-verified"))sample_verified=1;
-   else if(!strcmp(argv[k],"--legacy-timesync"))legacy_timesync=1;
+   else if(!strcmp(argv[k],"--legacy-timesync"))explicit_legacy=1;
+   else if(!strcmp(argv[k],"--strict-timesync-address"))strict_address=1;
    else if(!strcmp(argv[k],"--odometry-hz=100"))odometry_interval_us=10000;
    else return 2;
   }
+  if(strict_address&&explicit_legacy){fputs("Conflicting TIMESYNC address options\n",stderr);return 2;}
+  legacy_timesync=!strict_address;
  }else if(argc!=5&&!(guidance_profile&&argc==6)){fprintf(stderr,"invalid telemetry arguments\n");return 2;}
  char *end; long seconds=strtol(argv[2],&end,10);
  if(*end||seconds<1||seconds>3600)return 2;
- long baud=strtol(argv[3],&end,10);if(*end||(baud!=57600&&baud!=115200&&baud!=460800))return 2;
+ long baud=strtol(argv[3],&end,10);if(*end||(baud!=57600&&baud!=115200&&baud!=460800&&baud!=921600))return 2;
  if(!onboard_control&&mkdir(argv[4],0755)){perror("new session directory");return 1;}
  char path[4096]; FILE *raw=NULL,*csv=NULL,*events=NULL,*timing=NULL;
  #define OPEN_LOG(var,name,mode) do{if(snprintf(path,sizeof(path),"%s%s%s",(name)[0]=='/'?"":argv[4],(name)[0]=='/'?"":"/",name)>=(int)sizeof(path)||!(var=fopen(path,mode))){perror(name);goto logs_fail;}}while(0)

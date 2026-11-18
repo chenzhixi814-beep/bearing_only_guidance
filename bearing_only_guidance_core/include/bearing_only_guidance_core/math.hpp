@@ -22,6 +22,45 @@ namespace bog {
         Vec velocity = Vec::Constant(std::numeric_limits<double>::quiet_NaN());
         std::uint64_t epoch = 0;
     };
+    struct StateMatch {
+        OdometryState state;
+        Time left = 0, right = 0;
+        double fraction = 0;
+    };
+    // Same bracket and fraction for all fields; no extrapolation or epoch crossing.
+    class StateBuffer {
+      public:
+        std::deque<OdometryState> samples;
+        void add(const OdometryState &s) {
+            if (!samples.empty() && (samples.back().epoch != s.epoch || s.stamp < samples.back().stamp))
+                samples.clear();
+            if (!samples.empty() && samples.back().stamp == s.stamp) samples.back() = s;
+            else samples.push_back(s);
+            while (!samples.empty() && s.stamp - samples.front().stamp > 2000000000LL) samples.pop_front();
+        }
+        std::optional<StateMatch> at(Time stamp, Time now) const {
+            const OdometryState *left = nullptr;
+            for (const auto &right : samples) {
+                if (right.stamp > now) break;
+                if (right.stamp == stamp) {
+                    if (!right.attitude.coeffs().allFinite() || std::abs(right.attitude.norm()-1)>0.001) return {};
+                    return StateMatch{right, stamp, stamp, 0};
+                }
+                if (right.stamp > stamp) {
+                    if (!left || right.stamp-left->stamp > 100000000 || left->epoch != right.epoch) return {};
+                    if (!left->attitude.coeffs().allFinite() || !right.attitude.coeffs().allFinite() ||
+                        std::abs(left->attitude.norm()-1)>0.001 || std::abs(right.attitude.norm()-1)>0.001) return {};
+                    double f = double(stamp-left->stamp)/double(right.stamp-left->stamp);
+                    OdometryState out{stamp, left->attitude.slerp(f,right.attitude).normalized(),
+                        left->position + f*(right.position-left->position),
+                        left->velocity + f*(right.velocity-left->velocity),right.epoch};
+                    return StateMatch{out,left->stamp,right.stamp,f};
+                }
+                left=&right;
+            }
+            return {};
+        }
+    };
     // 观测、姿态匹配与控制发布采用的公共时效阈值：100 ms。
     constexpr Time age = 100000000;
     // 重力加速度，NED 中沿 +Z，单位为米/秒²。
