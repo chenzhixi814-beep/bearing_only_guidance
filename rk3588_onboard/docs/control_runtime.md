@@ -50,7 +50,7 @@
 
 实际允许设定值发送时才添加 `--enable-control-tx`。它不会解锁或切模式。查看 control.jsonl 的 `control_sent` 连续记录，`ready_for_manual_offboard=true` 表示本地连续发送超过一秒，不代表 PX4 已接受。
 
-旧日志的周期 `reason` 来自共享核心。判读禁发会话时，先读 `control.resolved.json` 的发送开关和周期的 `tx_enabled`，再分别核对 `send_requested`、编码和完整写出记录。核心预热提示或发送请求属于周期输出，完整写出属于传输事件。字段和证据优先级见[离线判读表](testing/log_reference.md#51-离线禁发报告)。
+旧日志的周期 `reason` 来自共享核心；新日志另带板端 `display_reason`、估计器状态/观测时间和有效位。判读禁发会话时，先读 `control.resolved.json` 的发送开关和周期的 `tx_enabled`，再分别核对 `send_requested`、编码和完整写出记录。`control_stop` 的 `encoded_total`/`sent_total`/`priming_total` 是独立总数，不受日志队列丢弃影响。核心预热提示或发送请求属于周期输出，完整写出属于传输事件。字段和证据优先级见[离线判读表](testing/log_reference.md#51-离线-control-报告禁发启用)。
 
 通信／同步／状态超时、重置或发送故障会停发并锁存。PX4 按其配置的 Offboard 丢失策略处理，本程序不擅自切换模式。恢复时必须：
 

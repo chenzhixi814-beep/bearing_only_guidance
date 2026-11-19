@@ -401,17 +401,20 @@ sync另有 `accepted`，同events中的接受标志。odometry另有：
 
 显示约1Hz、消息接收100Hz和传感器独立采样100Hz是三件不同的事。频率统计注明全会话还是稳态窗口，使用板端单调时间；文件日期可能为1970年，不用它推断真实测试日期。
 
-### 5.1 离线禁发报告
+### 5.1 离线 control 报告（禁发/启用）
 
 |证据|判读|
 |---|---|
-|`control.resolved.json` 的 `board_runtime.enable_control_tx`|本次会话的发送开关，单位为布尔值。报告读取已保存的解析配置。|
-|`control_cycle.tx_enabled` 和 `send_requested`|分别是周期里的板端发送开关和核心发送请求。开关为 false 时，发送请求为 true 且编码和整帧写出均为零，符合禁发门控预期。|
+|`control.resolved.json` 的 `board_runtime.enable_control_tx`|本次会话的发送开关，单位为布尔值。报告读取已保存的解析配置；`--scope inhibited` 要求 false，`--scope enabled` 要求 true。|
+|`control_cycle.tx_enabled` 和 `send_requested`|分别是周期里的板端发送开关和核心发送请求。禁发时开关为 false；发送请求为 true 且编码/写出为零符合门控预期。|
+|`control_cycle.reason` / `display_reason`|`reason` 是共享核心原文；`display_reason` 是板端显示原因（`tx disabled`、`priming`、`send requested` 等）。旧日志没有 `display_reason` 时回退到 `reason`。|
+|`control_cycle.estimator_status`、`estimate_forwarded`、`observation_stamp`、`los_valid`/`rate_valid`/`velocity_valid`|估计器状态、是否送入制导、观测采样时间和有效位。用于区分等待、失视和有效估计；未送入时状态为 null。|
 |`control_encoded` 和 `control_sent`|逐条编码和整帧写出记录。有漏写时，逐条计数为下界。|
-|`control_stop.result`、`log_dropped` 和同名 `.exit`|分别为结束摘要结果、诊断漏写数和进程退出码。旧版摘要缺少编码和整帧写出总数时，这两项显示为未知。|
-|`observation_match` 和 `vision_frame.target_valid`|分别是 UDP 收包时的里程计括号检查和保存帧的目标有效位。稳态窗口从归档 START 后第 20 秒起算。|
+|`control_stop.encoded_total`/`sent_total`/`priming_total`|退出摘要里的独立总数，在关闭日志后直接写，不受队列丢弃影响。无漏写时必须与逐条计数一致。|
+|`control_stop.result`、`log_dropped` 和同名 `.exit`|分别为结束摘要结果、诊断漏写数和进程退出码。旧版摘要缺少独立总数时显示为未知。|
+|`observation_match.phase`/`target_valid` 和 `vision_frame.target_valid`|`phase=udp_receive` 表示收包阶段括号检查；`target_valid` 是厂家目标位。收包匹配不等于有效目标估计。稳态窗口从归档 START 后第 20 秒起算，并要求唯一 STOP。|
 
-禁发会话出现编码或写出、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。报告记录可定位的行号并继续处理其余证据。仍有未匹配项时，证据完整的会话进入**需复核**。
+禁发会话出现编码或写出、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少 START/STOP、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。故障记录、锁存故障、未匹配项或全部无目标帧进入**需复核**。`--scope enabled` 只审计本地编码/写出和发送间隔，不证明 PX4 接收或采用。
 
 B02 对同一稳态窗口分别统计实际接收频率、同步有效率、通过里程计检查的比例和通过检查样本的接收年龄。同步失效段从第一条失效记录计到第一条恢复记录。尾段未见恢复时，计到会话结束。段长依据已保存记录，最长接收间隔单独列出。[历史复算及原始归档](offline_report_verification_2026-11-19.md)
 

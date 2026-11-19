@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit inhibited-transmission sessions from saved logs."""
+"""Audit inhibited or enabled control sessions from saved logs."""
 import argparse
 import collections
 import json
@@ -60,7 +60,9 @@ def interpolation_matches(row, left, right):
                for sign in (1, -1)) < 1e-7
 
 
-def report(directory):
+def report(directory, scope='inhibited'):
+    if scope not in ('inhibited', 'enabled'):
+        raise ValueError('scope 应为 inhibited 或 enabled')
     path = Path(directory)
     failures, incomplete, review = [], [], []
     groups = collections.defaultdict(list)
@@ -87,8 +89,10 @@ def report(directory):
     except (OSError, ValueError, TypeError, KeyError) as error:
         enabled = None
         incomplete.append(f'control.resolved.json：{error}')
-    if enabled is True:
+    if scope == 'inhibited' and enabled is True:
         failures.append('会话配置启用了设定值发送')
+    if scope == 'enabled' and enabled is False:
+        incomplete.append('启用审计要求 enable_control_tx=true')
 
     exit_path = path.with_name(path.name + '.exit')
     exit_code = None
@@ -101,7 +105,7 @@ def report(directory):
 
     stops = groups['control_stop']
     dropped_values = []
-    totals = {'encoded_total': [], 'sent_total': []}
+    totals = {'encoded_total': [], 'sent_total': [], 'priming_total': []}
     if not stops:
         incomplete.append('control.jsonl 缺少 control_stop')
     elif len(stops) > 1:
@@ -133,10 +137,15 @@ def report(directory):
 
     dropped = dropped_values[0] if len(stops) == len(dropped_values) == 1 else None
     encoded = len(groups['control_encoded'])
-    sent = len(groups['control_sent'])
-    if enabled is False and (encoded or sent or any(totals['encoded_total'] + totals['sent_total'])):
+    sent_rows = [row for _, row in groups['control_sent']]
+    sent = len(sent_rows)
+    priming = sum(row.get('priming_only') is True for row in sent_rows)
+    if scope == 'inhibited' and (enabled is True or encoded or sent or
+                                 any(totals['encoded_total'] + totals['sent_total'] +
+                                     totals['priming_total'])):
         failures.append('禁发会话出现编码或整帧写出证据')
-    for field, observed in (('encoded_total', encoded), ('sent_total', sent)):
+    for field, observed in (('encoded_total', encoded), ('sent_total', sent),
+                            ('priming_total', priming)):
         values = totals[field]
         if len(set(values)) > 1:
             failures.append(f'{field} 在退出汇总中相互矛盾')
@@ -147,30 +156,92 @@ def report(directory):
             failures.append('整帧写出数超过编码总数')
     elif dropped == 0 and log_readable and max([sent] + totals['sent_total']) > encoded:
         failures.append('整帧写出数超过编码记录数')
+    if totals['priming_total'] and max(totals['priming_total']) > min(totals['sent_total'] or [sent]):
+        failures.append('预热写出数超过整帧写出总数')
     if dropped is None or dropped > 0:
         if any(not values for values in totals.values()):
             incomplete.append('逐条记录可能缺失，编码或整帧写出总数未知')
         if dropped:
             review.append(f'日志漏写 {dropped} 条，逐条记录数为下界')
+    elif all(totals.values()):
+        for field, observed in (('encoded_total', encoded), ('sent_total', sent),
+                                ('priming_total', priming)):
+            if len(totals[field]) == 1 and totals[field][0] != observed:
+                failures.append(f'{field} 与逐条记录数不一致')
+                break
 
-    requests = 0
+    requests = send_requests = 0
+    states = collections.Counter()
+    display_reasons = collections.Counter()
+    estimator_statuses = collections.Counter()
+    fault_cycles = latched_cycles = 0
     for line, row in groups['control_cycle']:
         for field in ('tx_enabled', 'send_requested'):
             if type(row.get(field)) is not bool:
                 incomplete.append(f'control_cycle 第 {line} 行：{field} 缺失或无效')
-        if row.get('tx_enabled') is True:
+        if scope == 'inhibited' and row.get('tx_enabled') is True:
             failures.append(f'control_cycle 第 {line} 行：周期记录显示发送已启用')
+        if scope == 'enabled' and row.get('tx_enabled') is False:
+            failures.append(f'control_cycle 第 {line} 行：启用会话的周期发送开关为 false')
         requests += row.get('tx_enabled') is False and row.get('send_requested') is True
+        send_requests += row.get('send_requested') is True
+        if isinstance(row.get('state'), str):
+            states[row['state']] += 1
+            fault_cycles += row['state'] == 'fault'
+        reason = row.get('display_reason')
+        if not isinstance(reason, str):
+            reason = row.get('reason')
+        if isinstance(reason, str):
+            display_reasons[reason] += 1
+        if integer(row.get('estimator_status')):
+            estimator_statuses[row['estimator_status']] += 1
+        if row.get('latched') is True:
+            latched_cycles += 1
 
-    starts = []
+    fault_reasons = collections.Counter()
+    latched_faults = 0
+    for line, row in groups['control_fault']:
+        reason = row.get('reason')
+        latched = row.get('latched')
+        if not isinstance(reason, str) or type(latched) is not bool:
+            incomplete.append(f'control_fault 第 {line} 行：reason 或 latched 缺失或无效')
+        else:
+            fault_reasons[reason] += 1
+            latched_faults += latched
+    if fault_reasons or fault_cycles:
+        review.append('存在故障记录或 fault 周期，需人工复核')
+    if fault_cycles and not fault_reasons and dropped == 0:
+        incomplete.append('存在 fault 周期但没有 control_fault 行')
+    if latched_faults or latched_cycles:
+        review.append(f'存在锁存故障：fault 行 {latched_faults}，周期 {latched_cycles}')
+    ready_for_offboard = sum(row.get('ready_for_manual_offboard') is True
+                             for row in sent_rows)
+    if scope == 'enabled' and enabled is True:
+        execution = sent - priming
+        if send_requests and not encoded:
+            failures.append('启用会话有发送请求但没有任何编码记录')
+        if not encoded and not sent and not send_requests:
+            incomplete.append('启用会话未记录发送请求、编码或写出')
+        if sent and not execution:
+            review.append('只有预热写出，没有执行发送记录')
+        if encoded and not sent:
+            review.append('存在编码记录但没有整帧写出记录')
+        if execution and not any(states.get(state) for state in ('tracking', 'holding')):
+            review.append('有执行写出但周期状态未进入 tracking/holding')
+
+    starts, stop_events = [], []
     for line, row in groups['transport_event']:
         event = row.get('event')
         if not isinstance(event, str):
             incomplete.append(f'transport_event 第 {line} 行：event 缺失或无效')
         elif match := re.match(r'START monotonic_ms=(\d+)\b', event):
             starts.append(int(match[1]) * 1_000_000)
-    if len(starts) > 1:
-        incomplete.append('存在多个 START，无法唯一确定稳态窗口')
+        elif match := re.match(r'STOP monotonic_ms=(\d+)\b', event):
+            stop_events.append(int(match[1]) * 1_000_000)
+    if len(starts) != 1:
+        incomplete.append('缺少或不唯一 START，无法确定稳态窗口')
+    if len(stop_events) != 1:
+        incomplete.append('缺少或不唯一 STOP，无法确认会话完整')
     steady_start = starts[0] + 20_000_000_000 if len(starts) == 1 else None
 
     sources = {}
@@ -239,29 +310,61 @@ def report(directory):
     for _, row in groups['vision_frame']:
         value = row.get('target_valid')
         target_counts[value if type(value) is bool else None] += 1
+    frames = sum(target_counts.values())
+    if groups['observation_match'] and frames == 0:
+        incomplete.append('有 observation_match 但没有保存视觉帧')
+    if frames and target_counts[False] == frames:
+        review.append('保存的视觉帧全部无目标；收包匹配不等于有效目标估计')
+    if target_counts[True] and states and not estimator_statuses.get(0):
+        review.append('有目标帧但没有 OK 估计器状态')
     verdict = ('未通过' if failures else '证据不足' if incomplete else
-               '需复核' if review else '离线禁发证据检查通过')
+               '需复核' if review else
+               '启用发送本地证据检查通过' if scope == 'enabled'
+               else '离线禁发证据检查通过')
+    scope_text = '禁发' if scope == 'inhibited' else '启用发送'
     lines = ['# control 台架测试报告', '', f'**本报告结论：{verdict}**', '',
-             '结论仅覆盖已保存的离线禁发诊断。', '']
+             f'结论仅覆盖已保存的离线{scope_text}诊断。']
+    if scope == 'enabled':
+        lines.append('启用模式只验证板端本地编码与整帧写出，不证明 PX4 接收、采用或飞行效果。')
+    lines.append('')
 
     def item(label, value):
         lines.append(f'- {label}：{value}')
 
+    item('审计范围', scope)
     item('控制发送配置', '未知' if enabled is None else '已禁用' if not enabled else '已启用')
-    item('发送禁用时记录到发送请求的周期数', requests)
+    if scope == 'inhibited':
+        item('发送禁用时记录到发送请求的周期数', requests)
+    else:
+        item('发送请求周期数', send_requests)
+        item('实际执行写出数', sent - priming)
+        item('ready_for_manual_offboard 记录数', ready_for_offboard)
     item('已编码设定值记录数', encoded)
     item('完整写出设定值记录数', sent)
+    item('预热写出数', priming)
     item('编码总数（退出汇总）', totals['encoded_total'][0] if len(totals['encoded_total']) == 1 else '未知')
     item('整帧写出总数（退出汇总）', totals['sent_total'][0] if len(totals['sent_total']) == 1 else '未知')
+    item('预热总数（退出汇总）', totals['priming_total'][0] if len(totals['priming_total']) == 1 else '未知')
     item('日志漏写数', '未知' if dropped is None else dropped)
+    item('核心状态', dict(states))
+    item('板端显示原因', dict(display_reasons.most_common(8)))
+    item('估计器状态', dict(estimator_statuses))
+    item('故障记录', dict(fault_reasons) or '无')
+    item('锁存故障', f'fault 行 {latched_faults}，周期 {latched_cycles}')
     item('包含启动阶段的收包匹配成功/总数', f'{matched}/{match_count}')
     item('启动20秒后稳态收包匹配成功/总数', '未知' if steady_start is None else f'{steady_matched:,}/{steady_count:,}')
-    item('保存的视觉帧', f'无目标 {target_counts[False]:,}，有目标 {target_counts[True]:,}，有效位未知 {target_counts[None]:,}')
+    item('保存的视觉帧', '无视觉帧' if frames == 0 else
+         f'无目标 {target_counts[False]:,}，有目标 {target_counts[True]:,}，有效位未知 {target_counts[None]:,}')
     item('独立重算匹配数', checked)
     item('缺少前后原始样本的匹配数', missing)
     item('插值重算不一致数', errors)
     item('收包未匹配原因', dict(match_reasons))
     item('进程退出码', '缺少证据' if exit_code is None else exit_code)
+    if scope == 'enabled':
+        sent_times = [row['sent_ns'] for row in sent_rows if integer(row.get('sent_ns'))]
+        if len(sent_times) > 1:
+            gaps = sorted((b - a) / 1e6 for a, b in zip(sent_times, sent_times[1:]))
+            item('本地写出间隔中位数/最大（ms）', f'{gaps[len(gaps)//2]:.3f}/{gaps[-1]:.3f}')
     for title, notes in (('未通过证据', failures), ('缺失或无效证据', incomplete), ('复核项', review)):
         if notes:
             lines += ['', f'## {title}', '']
@@ -273,8 +376,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory')
     parser.add_argument('--output', required=True)
+    parser.add_argument('--scope', choices=('inhibited', 'enabled'), default='inhibited')
     args = parser.parse_args()
-    content = report(args.directory)
+    content = report(args.directory, scope=args.scope)
     with open(args.output, 'x') as output:
         output.write(content)
     print(content)

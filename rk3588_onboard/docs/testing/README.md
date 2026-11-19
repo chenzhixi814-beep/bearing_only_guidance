@@ -20,6 +20,8 @@
 
 [用户手动manual-01报告](reports/2026-11-16-manual-01.md)：覆盖98.18%，通信正常，仍需定位同步连续性。
 
+2026-11-19 离线证据链实现验证：[运行时字段、报告 scope 与回归](offline_evidence_loop_verification_2026-11-19.md)。
+
 B02下载日志后，执行`tools/report_stability.py 飞控目录 视觉目录`（完整路径见手动手册），直接生成`B02-report.md`及终端结论，不必自行解读JSON。已有报告不覆盖，可用`--output`指定新文件。
 
 串口新增921600后的[手动更新与回退](upgrade_921600.md)。

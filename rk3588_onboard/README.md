@@ -26,7 +26,7 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2
 |300 秒禁发|证据不足|稳态 UDP 收包匹配 13,939/13,942。|
 |900 秒 B02|未通过|稳态里程计接收 99.42 Hz，同步有效率 98.18%。两段同步失效持续 4.993 秒和 10.992 秒。|
 
-两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界。12 项离线报告回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线禁发报告)
+两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界。control 报告 14 项、stability 4 项离线回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线-control-报告禁发启用) · [证据链实现验证](docs/testing/offline_evidence_loop_verification_2026-11-19.md)
 
 ## 编译指令（在开发电脑执行）
 
