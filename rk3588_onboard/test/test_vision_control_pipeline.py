@@ -61,6 +61,14 @@ try:
  assert any(r.get('type')=='control_cycle' and r.get('state')=='tracking' for r in rows)
  assert any(r.get('type')=='control_cycle' and r.get('state')=='holding' for r in rows)
  assert any(r.get('type')=='control_fault' and r.get('latched') for r in rows)
+ matches=[r for r in rows if r.get('type')=='observation_match']
+ assert matches and all(r.get('phase')=='udp_receive' and isinstance(r.get('target_valid'),bool) for r in matches)
+ assert any(r['target_valid'] for r in matches) and any(not r['target_valid'] for r in matches)
+ assert any(r.get('type')=='control_cycle' and r.get('estimate_forwarded') and
+            r.get('estimator_status')==0 and r.get('los_valid') and r.get('observation_stamp') for r in rows)
+ assert any(r.get('type')=='control_cycle' and r.get('estimator_status')==1 for r in rows)
+ stop=rows[-1];assert stop.get('type')=='control_stop'
+ assert stop.get('encoded_total',0)>0 and stop.get('sent_total',0)>0
  print('PASS UDP to MAVLink: priming, manual engagement, tracking, loss-to-hold, observation timeout, interval restore; evidence',parent.resolve())
 finally:
  if p.poll() is None:p.terminate();p.wait(timeout=5)

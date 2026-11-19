@@ -60,14 +60,18 @@ public:
         { std::lock_guard<std::mutex> lock(mutex_); stop_ = true; }
         wake_.notify_one(); writer_.join();
     }
-    void finish(int result,const char *type="control_stop") {
+    void finish(int result,const char *type="control_stop",
+                bog::runtime::Json extra=bog::runtime::Json::object()) {
         // The serial loop has stopped: drain first, then guarantee the final
         // summary instead of letting try-lock contention discard it.
         close();
-        file_ << bog::runtime::Json({{"type",type},{"result",result},
-                                    {"log_dropped",dropped.load()},
-                                    {"log_dropped_contention",dropped_contention.load()},
-                                    {"log_dropped_queue_full",dropped_queue_full.load()}}).dump() << '\n';
+        auto summary = bog::runtime::Json({{"type",type},{"result",result},
+                                          {"log_dropped",dropped.load()},
+                                          {"log_dropped_contention",dropped_contention.load()},
+                                          {"log_dropped_queue_full",dropped_queue_full.load()}});
+        if (extra.is_object())
+            for (auto it=extra.begin();it!=extra.end();++it) summary[it.key()]=it.value();
+        file_ << summary.dump() << '\n';
         file_.flush(); if (!file_) failed = true;
     }
     ~ControlLog() { close(); }
@@ -91,22 +95,53 @@ class BoardControl {
     std::uint64_t generation_ = 0, inflight_generation_ = 0;
     std::optional<bog::Time> first_sent_, last_sent_;
     std::string reason_;
+    unsigned long encoded_total_=0, sent_total_=0, priming_total_=0;
     std::unique_ptr<VisionUdp> vision_;
     bog::Time vision_report_=0;
     static bog::GuidanceConfig board_config(bog::GuidanceConfig c) {
         if (c.truth) throw std::invalid_argument("control requires LOS configuration (truth=false)");
         return c;
     }
-    void diagnostic(const bog::ControlOutput &o, bog::Time now, unsigned skipped) {
+    std::string display_reason(const bog::ControlOutput &o, const bog::Estimate &e,
+                               bool forwarded) const {
+        if (latched_) return "fault latched";
+        if (o.state=="fault") return "core fault";
+        if (!enabled_) return "tx disabled";
+        if (o.send) return "send requested";
+        if (!o.engaged && o.heartbeat && o.attitude && o.preview_error.empty())
+            return "priming";
+        if (o.state=="holding_last_command") return "holding last command";
+        if (o.state=="holding") return "holding";
+        if (!forwarded) return "waiting for visual observation";
+        if (e.status==bog::TARGET_LOST || !e.los_valid) return "no valid target";
+        if (e.status==bog::WAITING_ATTITUDE || e.status==bog::WAITING_RATE)
+            return "waiting for estimator";
+        if (o.state=="tracking") return "tracking";
+        return "preview";
+    }
+    void diagnostic(const bog::ControlOutput &o, const bog::Estimate &e,
+                    bool forwarded, bog::Time now, unsigned skipped) {
         log_.put({{"type","control_cycle"},{"now_ns",now},{"state",o.state},
-                  {"reason",o.reason},{"send_requested",o.send},{"tx_enabled",enabled_},
+                  {"reason",o.reason},{"display_reason",display_reason(o,e,forwarded)},
+                  {"send_requested",o.send},{"tx_enabled",enabled_},
                   {"engaged",o.engaged},{"latched",latched_},{"skipped_cycles",skipped},
                   {"input_age_ns",state_?bog::runtime::Json(now-state_->stamp):bog::runtime::Json(nullptr)},
+                  {"estimator_status",forwarded?bog::runtime::Json(int(e.status)):bog::runtime::Json(nullptr)},
+                  {"estimate_forwarded",forwarded},
+                  {"observation_stamp",(forwarded&&e.stamp>0)?bog::runtime::Json(e.stamp):bog::runtime::Json(nullptr)},
+                  {"los_valid",forwarded&&e.los_valid},
+                  {"rate_valid",forwarded&&e.rate_valid},
+                  {"velocity_valid",forwarded&&e.velocity_valid},
                   {"log_dropped",log_.dropped.load()}});
     }
 public:
     static constexpr bog::Time period = 20000000;
     onboard_control_hooks hooks{};
+    bog::runtime::Json summary() const {
+        return {{"encoded_total",encoded_total_},
+                {"sent_total",sent_total_},
+                {"priming_total",priming_total_}};
+    }
     BoardControl(bog::GuidanceConfig c, double alpha, double beta, bool enabled, ControlLog &log)
         : config_(board_config(c)), guidance_(config_), estimator_(c.camera_tilt, alpha, beta), log_(log), enabled_(enabled) {
         hooks.context = this;
@@ -141,7 +176,8 @@ public:
                 c.vision_->drain([&](const VisionResult &r,bog::runtime::Json &j){
                     if(r.observation){
                         auto m=c.match_states_.at(r.observation->stamp,r.observation->receive_stamp);
-                        bog::runtime::Json diagnostic={{"type","observation_match"},{"frame_id",r.frame.frame_id},
+                        bog::runtime::Json diagnostic={{"type","observation_match"},{"phase","udp_receive"},
+                            {"frame_id",r.frame.frame_id},{"target_valid",r.frame.target()},
                             {"observation_ns",r.observation->stamp},{"received_ns",r.observation->receive_stamp},
                             {"approximate",r.frame.approximate()},{"matched",bool(m)}};
                         if(m) diagnostic.update({{"left_ns",m->left},{"right_ns",m->right},{"fraction",m->fraction},
@@ -230,9 +266,10 @@ public:
         // This is local enablement, not an assertion of PX4's user intention.
         guidance_.intention(now, enabled_ || offboard_);
         auto estimate = estimator_.tick(now);
-        if (has_observation_) guidance_.estimate(estimate);
+        const bool estimate_forwarded = has_observation_;
+        if (estimate_forwarded) guidance_.estimate(estimate);
         auto output = guidance_.tick(now);
-        diagnostic(output, now, skipped);
+        diagnostic(output, estimate, estimate_forwarded, now, skipped);
         if (output.state == "fault") { fault(output.reason); return; }
         // DDS has OffboardControlMode; MAVLink needs a real setpoint stream
         // before engagement. Send only a valid core preview, with explicit TX
@@ -252,6 +289,7 @@ public:
             auto q = o.attitude->quaternion;
             bytes = codec.attitude(now, until, {q.w(),q.x(),q.y(),q.z()},o.attitude->thrust);
         } else return 0;
+        ++encoded_total_;
         log_.put({{"type","control_encoded"},{"stamp_ns",now},{"target_system",sys},
             {"interface",o.interface==bog::Interface::position?"position":"attitude"},
             {"position",{o.position.x(),o.position.y(),o.position.z()}},{"yaw",o.heading},
@@ -265,6 +303,8 @@ public:
         if (inflight_generation_ != generation_ || latched_) return;
         if (now < o.stamp || now-o.stamp >= bog::age) { fault("sent control expired"); return; }
         if(o.send)guidance_.published(o);
+        ++sent_total_;
+        if(!o.send)++priming_total_;
         sent_any_ = true;
         if (!last_sent_ || now-*last_sent_ > bog::age) first_sent_ = now;
         last_sent_ = now;
@@ -361,6 +401,6 @@ inline int control_main(int argc, char **argv) {
     const int result = onboard_mavlink_main(static_cast<int>(arguments.size()-1),arguments.data());
     std::signal(SIGUSR1,old_rearm);
     onboard_control = nullptr; onboard_sink = nullptr; onboard_sink_context = nullptr;
-    log.finish(result); return log.failed?1:result;
+    log.finish(result,"control_stop",controller.summary()); return log.failed?1:result;
 }
 } // namespace onboard

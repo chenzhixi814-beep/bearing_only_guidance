@@ -40,6 +40,15 @@ int main(int argc,char **argv) {
         z.epoch=2;b.add(z);assert(!b.at(a.stamp+1,z.stamp));
         b.samples.clear();b.add(a);z.epoch=1;z.stamp=a.stamp+100000001;b.add(z);
         assert(!b.at(a.stamp+1,z.stamp));
+        // A late right sample may be added after the first query failed.
+        bog::StateBuffer late;
+        bog::OdometryState l{1000000000,bog::Quat::Identity(),{0,0,0},{0,2,4},1};
+        late.add(l);
+        assert(!late.at(l.stamp+20000000,l.stamp));
+        auto r=l;r.stamp+=80000000;r.position={8,16,24};r.velocity={8,10,12};
+        late.add(r);
+        auto late_m=late.at(l.stamp+20000000,r.stamp);
+        assert(late_m&&std::abs(late_m->fraction-.25)<1e-12);
     }
     assert(argc==2);ControlLog log(argv[1]);
     const bog::Time start=10000000000LL;
@@ -146,9 +155,65 @@ int main(int argc,char **argv) {
         }
         assert(saw_attitude);
     }
+    // Dedicated log for the counters written by ControlLog::finish().
+    {
+        const std::string fields_path=std::string(argv[1])+".fields";
+        ControlLog fields_log(fields_path);
+        BoardControl fields(config(),.85,.18,true,fields_log);
+        unsigned encoded=0,sent=0;
+        for(int i=0;i<4;++i) {
+            const auto t=start+i*BoardControl::period;
+            heartbeat(fields,t,i>=1);
+            auto state=sample(t);state.value.vx=5;
+            fields.sample(sync,&state,t,"ready");
+            fields.cycle(sync,t,true);
+            if(fields.take(t,1,bytes,until)>0){++encoded;fields.sent(t);++sent;}
+        }
+        fields_log.finish(0,"control_stop",fields.summary());
+        std::ifstream saved(fields_path);std::string l;
+        unsigned encoded_rows=0,sent_rows=0,dropped=0;
+        bool saw_cycle=false;
+        while(std::getline(saved,l)) {
+            auto j=bog::runtime::Json::parse(l);
+            if(j.at("type")=="control_encoded")++encoded_rows;
+            if(j.at("type")=="control_sent")++sent_rows;
+            if(j.at("type")=="control_stop") {
+                dropped=j.at("log_dropped").get<unsigned long>();
+                assert(j.at("encoded_total").get<unsigned long>()>=encoded_rows);
+                assert(j.at("sent_total").get<unsigned long>()>=sent_rows);
+                assert(j.at("priming_total").get<unsigned long>()<=j.at("sent_total").get<unsigned long>());
+                if(!dropped) {
+                    assert(j.at("encoded_total").get<unsigned long>()==encoded_rows);
+                    assert(j.at("sent_total").get<unsigned long>()==sent_rows);
+                }
+            }
+            if(j.at("type")=="control_cycle") {
+                saw_cycle=true;
+                assert(j.contains("display_reason")&&j.at("display_reason").is_string());
+                assert(j.contains("estimate_forwarded")&&j.at("estimate_forwarded").is_boolean());
+                assert(j.contains("estimator_status"));
+                assert(j.contains("observation_stamp"));
+                assert(j.contains("los_valid")&&j.at("los_valid").is_boolean());
+                assert(j.contains("rate_valid")&&j.at("rate_valid").is_boolean());
+                assert(j.contains("velocity_valid")&&j.at("velocity_valid").is_boolean());
+                if(j.at("estimate_forwarded").get<bool>()) {
+                    assert(j.at("estimator_status").is_number_integer());
+                    assert(j.at("observation_stamp").is_number_integer());
+                } else assert(j.at("estimator_status").is_null());
+            }
+        }
+        assert(saw_cycle&&encoded_rows<=encoded&&sent_rows<=sent);
+    }
     log.finish(0);assert(!log.failed);
     std::ifstream saved(argv[1]);std::string line,last;
-    while(std::getline(saved,line))last=line;
+    bool saw_forwarded=false;
+    while(std::getline(saved,line)) {
+        last=line;
+        auto j=bog::runtime::Json::parse(line);
+        if(j.at("type")=="control_cycle"&&j.at("estimate_forwarded").get<bool>())
+            saw_forwarded=true;
+    }
+    assert(saw_forwarded);
     auto stop=bog::runtime::Json::parse(last);
     assert(stop.at("type")=="control_stop");
     assert(stop.at("log_dropped").get<unsigned long>()==

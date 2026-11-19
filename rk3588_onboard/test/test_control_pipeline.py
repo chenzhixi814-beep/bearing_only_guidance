@@ -64,15 +64,22 @@ def scenario(enabled):
   rows=[json.loads(l) for l in (directory/'control.jsonl').read_text().splitlines()]
   cycles=[r for r in rows if r['type']=='control_cycle'];assert cycles
   sent=[r for r in rows if r['type']=='control_sent']
+  assert all('display_reason' in r and 'estimate_forwarded' in r and 'estimator_status' in r
+             and 'observation_stamp' in r and 'los_valid' in r and 'rate_valid' in r
+             and 'velocity_valid' in r for r in cycles)
+  stop=rows[-1];assert stop['type']=='control_stop'
+  assert stop['priming_total']<=stop['sent_total']
   if enabled:
    assert len(controls)>100 and resume
    assert any(r['ready_for_manual_offboard'] for r in sent)
    gaps=[b-a for a,b in zip(controls,controls[1:]) if b-a<.1]
    assert gaps and .01<sorted(gaps)[len(gaps)//2]<.04
    assert any(r['type']=='control_fault' and r['latched'] for r in rows)
-  else:assert not sent and not controls
+   assert stop['encoded_total']>0 and stop['sent_total']>0
+  else:
+   assert not sent and not controls
+   assert stop['encoded_total']==0 and stop['sent_total']==0
   snapshot=json.loads((directory/'control.resolved.json').read_text());assert snapshot['board_runtime']['enable_control_tx']==enabled
-  assert rows[-1]['type']=='control_stop'
   print('PASS',name,'control frames',len(controls),flush=True)
  finally:
   if p.poll() is None:p.terminate();p.wait(timeout=5)
