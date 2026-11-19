@@ -23,12 +23,38 @@ class ReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
             (root/'vision').mkdir()
-            (root/'vision/vision.jsonl').write_text('{bad}\n' + json.dumps({'type': 'vision_stop', 'result': 0, 'log_dropped': 0}) + '\n')
+            (root/'vision/vision.jsonl').write_text('{bad}\nnull\n[]\n' + json.dumps({'type': 'vision_stop', 'result': 0, 'log_dropped': 0}) + '\n')
             (root/'vision.exit').write_text('1')
             status, text = build_report(root/'flight', root/'vision')
             self.assertEqual(status, '未通过')
-            self.assertIn('损坏JSON行 1', text)
+            self.assertIn('格式错误的记录 3 行', text)
             self.assertIn('缺少vision_summary', text)
+
+    def test_sync_coverage_check_pass_rate_and_sample_age_are_separate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            flight = root / 'flight'
+            flight.mkdir()
+            (flight / 'events.log').write_text('START monotonic_ms=0\nSTOP monotonic_ms=900000\n')
+            rows = []
+            for seconds, sync_valid, reason, age in [
+                    (21, True, 'ready', 5_000_000),
+                    (22, True, 'future_sample', None),
+                    (23, False, 'sync_invalid', None),
+                    (28, True, 'ready', 7_000_000),
+                    (889, False, 'sync_invalid', None)]:
+                stamp = seconds * 10**9
+                rows.append(dict(type='odometry', received_ns=stamp, sample_us_px4=stamp // 1000,
+                                 sample_ns=None if age is None else stamp - age, sync_valid=sync_valid,
+                                 reason=reason, reset_counter=0, epoch=0))
+            (flight / 'timing.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows))
+            status, report = build_report(flight, root / 'vision')
+            self.assertEqual(status, '未通过')
+            self.assertIn('同步有效率 60.00%', report)
+            self.assertIn('里程计检查通过 2/5（40.00%）', report)
+            self.assertIn('同步失效共 2 段，最长 11.000 秒', report)
+            self.assertIn('持续 5.000 秒', report)
+            self.assertIn('样本在收到时的年龄中位数 6.00 毫秒，P95 7.00 毫秒', report)
 
     def test_cli_report_and_overwrite_protection(self):
         with tempfile.TemporaryDirectory() as root:

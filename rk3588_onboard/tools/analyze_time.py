@@ -9,6 +9,20 @@ def quantiles(xs):
             'p95':xs[math.ceil(.95*len(xs))-1] if xs else None,'max':max(xs) if xs else None,
             'min':min(xs) if xs else None}
 
+def invalid_sync_segments(odometry, window_end):
+    segments = []
+    start = None
+    for row in odometry:
+        if row['sync_valid']:
+            if start is not None:
+                segments.append((start, row['received_ns']))
+                start = None
+        elif start is None:
+            start = row['received_ns']
+    if start is not None:
+        segments.append((start, window_end))
+    return segments
+
 def analyze(path):
     lines=(path/'timing.jsonl').read_text().splitlines()
     records=[json.loads(l) for l in lines]
@@ -28,14 +42,19 @@ def analyze(path):
     if begin and finish:
         window_begin=int(begin[1])*1000000+20000000000;window_end=int(finish[1])*1000000
         selected=[r for r in odom if window_begin<=r['received_ns']<=window_end]
-        if selected:
+        if selected and window_end > window_begin:
             times=[window_begin]+[r['received_ns'] for r in selected]+[window_end]
             unique=sum(b['sample_us_px4']>a['sample_us_px4'] for a,b in zip(selected,selected[1:]))
             duration=(window_end-window_begin)/1e9
+            invalid_segments = invalid_sync_segments(selected, window_end)
+            passed = [r for r in selected if r['reason'] == 'ready' and r.get('sample_ns') is not None]
             steady={'window_start_s':20,'duration_s':duration,'records':len(selected),
                     'received_hz':len(selected)/duration,'new_samples_hz':unique/duration,
                     'max_interval_including_boundaries_ms':max(b-a for a,b in zip(times,times[1:]))/1e6,
-                    'sync_valid_fraction':sum(r['sync_valid'] for r in selected)/len(selected)}
+                    'sync_valid_fraction':sum(r['sync_valid'] for r in selected)/len(selected),
+                    'odometry_passed':len(passed),
+                    'sample_age_ms':quantiles([(r['received_ns']-r['sample_ns'])/1e6 for r in passed]),
+                    'sync_invalid_segments_ns':invalid_segments}
     return {'steady_after_20s':steady,'odometry_records':len(odom),'receive_span_s':span,
             'receive_hz':(len(odom)-1)/span if span else None,'interval_ms':quantiles(intervals),
             'sample_repeats':repeats,'sample_regressions':regressions,

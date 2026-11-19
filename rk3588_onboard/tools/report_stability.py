@@ -11,6 +11,8 @@ from analyze_time import analyze
 def build_report(flight, vision):
     checks = []
     details = []
+    def number(value):
+        return '无数据' if value is None else f'{value:.2f}'
     def add(name, status, explanation):
         checks.append((name, status, explanation))
     def check(name, ok, explanation, bad='需复核'):
@@ -37,7 +39,21 @@ def build_report(flight, vision):
             hz = steady['received_hz']
             check('飞控每秒收到多少条数据', 95 <= hz <= 105, f'启动20秒后，平均每秒收到 {hz:.2f}条；本次要求95～105条')
             coverage = steady['sync_valid_fraction']
-            check('飞控数据的时间是否一直能换算', coverage == 1, f'启动20秒后，{coverage:.2%}的数据能把飞控时间换算成板卡时间；其余{1-coverage:.2%}不能用于按时间对齐。要求整个阶段都可用', '未通过')
+            check('飞控数据的时间是否一直能换算', coverage == 1, f'启动20秒后，同步有效率 {coverage:.2%}，分母为收到的里程计记录。要求整个阶段都可用', '未通过')
+            passed, total = steady['odometry_passed'], steady['records']
+            details.append(f'启动20秒后，里程计检查通过 {passed:,}/{total:,}（{passed / total:.2%}）。')
+            segments = steady['sync_invalid_segments_ns']
+            if segments:
+                lengths = [(end - begin) / 1e9 for begin, end in segments]
+                details.append(f'按里程计接收时刻统计，同步失效共 {len(segments)} 段，最长 {max(lengths):.3f} 秒。'
+                               '从每段首条失效记录计到首条恢复记录，未恢复的尾段计至会话结束。')
+                details += [f'- 板端单调时间 {begin / 1e9:.3f}～{end / 1e9:.3f} 秒，持续 {length:.3f} 秒。'
+                            for (begin, end), length in zip(segments, lengths)]
+            else:
+                details.append('稳态窗口内保存的里程计记录均未显示同步失效。')
+            age = steady['sample_age_ms']
+            details.append(f'通过检查的里程计样本在收到时的年龄中位数 {number(age["median"])} 毫秒，'
+                           f'P95 {number(age["p95"])} 毫秒，范围 {number(age["min"])}～{number(age["max"])} 毫秒。')
             gap = steady['max_interval_including_boundaries_ms']
             check('最长多久没收到飞控数据', gap <= 100, f'启动20秒后，最长约 {gap:.2f}毫秒没有收到新的飞控里程计数据；要求不超过100毫秒，也检查统计起止处的等待')
         else:
@@ -59,8 +75,6 @@ def build_report(flight, vision):
         check('是否发生意外解锁或串口断开', not any(x in events for x in ('ARMED_ABORT', 'SERIAL_DISCONNECTED')), '检查意外解锁中止及串口断开事件', '未通过')
         rtt = a['accepted_rtt_ms']
         age = a['diagnostic_candidate_age_ms']
-        def number(value):
-            return '无数据' if value is None else f'{value:.2f}'
         details += [f'共收到 {a["odometry_records"]}条飞控里程计数据，其中 {reasons.get("ready", 0)}条通过时间和数据检查，{reasons.get("sync_invalid", 0)}条因时间换算尚不可用而未采用（包含刚启动的准备阶段）。',
                     f'同步请求收到回复 {a["sync_responses"]}次，其中 {a["sync_accepted"]}次通过响应检查。回复通过检查，不代表时间换算已经准备好。',
                     f'一次同步消息发出再收到回复，通常耗时 {number(rtt["median"])}毫秒，最长 {number(rtt["max"])}毫秒。这是往返耗时，不是两台设备时钟的误差。',
@@ -72,13 +86,18 @@ def build_report(flight, vision):
         malformed = 0
         for line in (vision / 'vision.jsonl').read_text().splitlines():
             try:
-                records.append(json.loads(line))
+                record = json.loads(line)
             except ValueError:
+                malformed += 1
+                continue
+            if isinstance(record, dict):
+                records.append(record)
+            else:
                 malformed += 1
         summaries = [x for x in records if x.get('type') == 'vision_summary']
         frames = [x for x in records if x.get('type') == 'vision_frame']
         stops = [x for x in records if x.get('type') == 'vision_stop']
-        check('视觉日志能否正常读取', malformed == 0, f'损坏JSON行 {malformed}', '未通过')
+        check('视觉日志能否正常读取', malformed == 0, f'格式错误的记录 {malformed} 行（每行应为 JSON 对象）', '未通过')
         if summaries:
             s = summaries[-1]
             hz = s['receive_hz']

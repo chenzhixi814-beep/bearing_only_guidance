@@ -1,6 +1,8 @@
 # RK3588 板载程序
 
-统一构建与部署见[操作说明](docs/development_and_deployment.md)。通信测试使用统一程序的 mavlink 子命令，run 保持时间诊断；新增 control 接入共享制导核心与 MAVLink 发送，默认禁发设定值。厂家v1视觉UDP接口已接入，待机数据流、串口共存与时间链路已实测。详见[控制运行说明](docs/control_runtime.md)。
+**当前未接入实机板载接口。2026-11-19 的验证在开发电脑上完成，使用既有日志和合成回归用例。** 本轮未进行板端部署、实机接口联调或飞行验证。
+
+仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和默认禁发设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见历史测试记录。[构建与部署说明](docs/development_and_deployment.md) · [控制运行说明](docs/control_runtime.md)
 
 ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2_board_comparison.md)。
 
@@ -8,15 +10,23 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2
 
 手动测试及日志字段见[板载程序测试与日志字段手册](docs/testing_and_log_reference.md)。
 
-2026-11-17新增：ODOMETRY姿态、位置、速度统一按观测时刻插值；近似视觉时间须显式允许。操作及PX4验收条件见[时间匹配与未解锁Offboard台架手册](docs/testing/state_match_and_offboard.md)。本轮位置/航向有效性检查未通过，尚未开展实机位置保持发送或PX4采用验收。
+2026-11-17 的历史记录中，ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。该次位置和航向有效性检查未通过，实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/testing/state_match_and_offboard.md)
 
 这里是独立的 C/C++ 板载开发目录，不是 ROS 包。电脑负责构建和部署，RK3588 负责运行。
 
 厂家 hezi 的后续交付版本统一放在 [vendor/hezi/](vendor/hezi/README.md)，每版分别保存程序、配置及版本记录；现已预留“设备入口已释放、尚无时间戳”的 v001 和“带时间戳”的 v002 目录。
 
-**目前已实现飞控通信、共享制导核心、50 Hz control、MAVLink发送及厂家v1视觉UDP接口；本轮先做实机视觉诊断，尚无飞行闭环验收。**
+2026-11-16 的室内历史测试覆盖待机数据流，固定 60 ms 为当时的暂行时间约定。[三轮测试汇总与指标解释](docs/test_summary_2026-11-16.md) · [项目记忆](docs/project_memory.md)
 
-2026-11-16：[三轮测试汇总与指标解释](docs/test_summary_2026-11-16.md) · [项目记忆](docs/project_memory.md)。用户明确本轮室内只验数据流，不要求锁定；固定60ms按暂行约定保留。
+## 2026-11-19 离线验证
+
+|会话|结论|归档复算|
+|---|---|---|
+|60 秒禁发|证据不足|稳态 UDP 收包匹配 1,991/1,991。保存的 2,884 个视觉帧全部无目标。|
+|300 秒禁发|证据不足|稳态 UDP 收包匹配 13,939/13,942。|
+|900 秒 B02|未通过|稳态里程计接收 99.42 Hz，同步有效率 98.18%。两段同步失效持续 4.993 秒和 10.992 秒。|
+
+两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界。12 项离线报告回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线禁发报告)
 
 ## 编译指令（在开发电脑执行）
 
@@ -45,15 +55,15 @@ MAVLINK_HEADERS=/实际路径/mavlink/out sh rk3588_onboard/tools/build_runtime.
 
 上面的命令仍从仓库根目录执行。部署和运行方法见[构建、运行与部署](docs/development_and_deployment.md)。
 
-## 当前能力
+## 软件能力与历史验证
 
 |部分|已实现|验证边界|
 |---|---|---|
-|飞控通信|串口心跳、消息间隔查询与恢复|hezi v002并行运行下460800读回通过；未解锁|
-|高频遥测与时间|ODOMETRY约100Hz，动态TIMESYNC映射|60秒稳态同步覆盖100%；详见测试汇总|
+|飞控通信|串口心跳、消息间隔查询与恢复|历史未解锁测试中，hezi v002 并行运行时 460800 波特率读回通过|
+|高频遥测与时间|ODOMETRY 与动态 TIMESYNC 映射|历史遥测接收接近 100 Hz；同步覆盖以各会话记录为准|
 |制导运行|复用 ROS2 同一 LOS／制导核心，control 按 50 Hz 运行|共享核心对照与本机模拟串口通过；ARM64 静态编译通过，未实机验收|
 |视觉输入|厂家v1 UDP解码、时间/帧号检查与observe适配|待机约50Hz数据流通过；有效目标与曝光精度未验收|
-|控制输出|control 支持姿态与位置目标发送，需显式启用|已部署、默认禁发；本机模拟测试通过，未做实机控制验收|
+|控制输出|control 支持姿态与位置目标发送，默认禁发|历史本机模拟测试通过；当前实机板载接口未接入|
 
 ```text
 PX4串口 → MAVLink探针 → 原始日志 → preview预览（不控制）
@@ -72,6 +82,7 @@ PX4串口 → MAVLink探针 → 原始日志 → preview预览（不控制）
 
 按需查阅：
 
+- 逻辑与风险：[板载运行逻辑树与风险评审（2026-11-19）](docs/runtime_logic_and_risk_review_2026-11-19.md)：仿真/板端逻辑树、review 风险核实、独立发现与部署门槛。
 - 硬件：[连接与访问](docs/hardware_and_access.md)、[载板引脚](docs/carrier_pinout.md)、[飞控串口调查](docs/px4_micoair743v2_uart.md)。
 - 视觉：[UDP 协议](docs/udp_protocol.md)、[厂家程序与串口占用（含v002更新）](docs/vendor_application.md)。
 - 高频方案：[配置与验收方法](../docs/design/guidance_telemetry_profile.md)。
@@ -240,9 +251,9 @@ build_runtime.sh
 
 当前共5个 `.c`/`.cpp` 源文件参与上述板端目标的编译。不是把目录下所有源文件自动打包；是否参与由CMake目标及其依赖决定。
 
-## 当前已实现功能与验证边界
+## 2026-11-15 软件与遥测历史快照
 
-更新日期：2026-11-15。以下按当前源码和已有验收记录总结，不代表本次重新执行了构建、检查在线板卡或进行了飞行验证。详细操作见[测试与日志手册](docs/testing_and_log_reference.md)，历史数据见[统一程序验收记录](docs/unified_runtime_verification.md)及[时间链路验收](docs/time_sync_verification_2026-11-14.md)。
+以下功能树记录 2026-11-15 当时的软件状态。当前接入状态见本页开头。历史数据见[统一程序验收记录](docs/unified_runtime_verification.md)及[时间链路验收](docs/time_sync_verification_2026-11-14.md)。
 
 ```text
 板载程序 onboard_runtime_aarch64
@@ -340,23 +351,13 @@ build_runtime.sh
 
 现有460800链路的ODOMETRY 100Hz配置、实际接收接近100Hz、时间同步及退出恢复已有实机记录；不能将这个结论扩展为所有消息类型、全部高频profile、所有工况或飞行闭环都已通过。配置频率、接收频率、独立新采样频率和终端刷新频率必须分别评价。
 
-### 当前在线链路走到了哪里
+### 当前验证范围
 
-```text
-PX4遥测 → 时间同步/采样转换 → 缓存与诊断                   已接通
-                                     ↑
-导引头结果 → 有效性/时间适配 → 按曝光时间查询姿态             待接通
-                                     ↓
-                           LOS观测更新                      待接通实机输入
-                                     ↓
-                     固定周期制导tick与故障处理              control已实现50 Hz调度
-                                     ↓
-                    控制编码 → control发送 → PX4接收与执行   发送已实现；接收与执行待实机验收
-```
+当前以开发电脑上的离线报告为准。历史待机 UDP 和 PX4 遥测记录可用于复算收包、同步和里程计检查。有效目标观测、PX4 实际采用及飞行闭环仍缺实机验收证据。
 
 当前 `run` 的 `seeker_connected=false`、`control_connected=false`、`core_input_ready=false`、`physical_control_tx=0` 是明确的实现边界，不应改标志或补假数据来宣称接通。算法编入二进制不等于已经在线运行制导。配置JSON、回放事件和日志仍是运行时文件，不编进程序。
 
-## control 入口与本轮验证
+## control 入口与历史软件验证
 
 `run` 仍只做通信与时间诊断；实际制导使用新增的 `control`：
 
@@ -368,7 +369,7 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 故障后不会因心跳自动回到非 Offboard 而恢复。需恢复状态、人工退出 Offboard，对进程发送 `SIGUSR1`，再等待新鲜非 Offboard 心跳和重新预热。完整参数、时间语义、日志及操作见[control 运行说明](docs/control_runtime.md)。
 
-本轮完成本机完整回归16/16、最终针对性复核及共享核心对照测试；ROS2包回归1068项、0失败、52项跳过；ARM64静态编译通过。模拟串口不是实机验收，真实视觉未接入，未部署RK3588、未做新飞行测试。详细证据见[软件验证记录](docs/control_runtime_verification_2026-11-16.md)，两端区别见[ROS2／板端对照](docs/ros2_board_comparison.md)。
+2026-11-16 的软件验证记录包含本机回归 16/16、共享核心对照和 ARM64 静态编译。ROS 2 包回归记录为 1,068 项、0 失败、52 项跳过。[软件验证记录](docs/control_runtime_verification_2026-11-16.md) · [ROS 2／板端对照](docs/ros2_board_comparison.md)
 
 ## TODO list
 
@@ -385,7 +386,7 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 ### 2. 接通观测和飞控状态契约
 
-- [x] 实现UDP v1接收与适配及本机错误包／重复／乱序／停发／失视回归；保存本轮实机原始报文。
+- [x] 实现UDP v1接收与适配及本机错误包／重复／乱序／停发／失视回归；历史待机会话保留原始报文。
 - [x] 同系统CLOCK_MONOTONIC原始数值与PX4动态映射衔接通过；固定60ms按用户暂行约定，不另造视觉时钟映射。
 - [ ] 将真实观测的采样时刻用于飞控姿态匹配；检查左右样本、过期、坐标系和连续性，失败原因可追溯。
 - [x] 改造共享里程计接口：使用同条 ODOMETRY 的姿态、位置、速度与采样时间；航向由四元数计算，使用全局连续性段，不再强制要求独立有效位或分轴计数。数值检查不等同于 PX4 内部估计器有效性判断。
