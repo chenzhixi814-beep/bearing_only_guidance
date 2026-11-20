@@ -1,5 +1,6 @@
 """Real serial loop against a PTY PX4 emulator; never opens flight hardware."""
 from test_telemetry import *
+from collections import Counter
 import json
 EXTRA.update({331:91,82:49,84:143})
 parent=BASE/'../artifacts/logs'/time.strftime('pty-control-%Y%m%dT%H%M%S')
@@ -16,6 +17,7 @@ def scenario(enabled):
  if enabled:command.append('--enable-control-tx')
  p=subprocess.Popen(command,stdout=console,stderr=subprocess.PIPE)
  start=time.monotonic();next_rx=start+.1;buf=b'';current=10000;restored=False;sets=0;controls=[];stale_at=None;rearm=False;resume=False;engaged=False
+ captured_payloads=Counter()
  try:
   while p.poll() is None:
    now=time.monotonic()
@@ -49,6 +51,7 @@ def scenario(enabled):
      elif mid==84:
       assert enabled
       assert struct.unpack_from('<3f',payload.ljust(53,b'\0'),4)==(4.,5.,-3.)
+      captured_payloads[payload.hex()]+=1
       controls.append(now)
       if len(controls)==20:engaged=True
       if len(controls)==70 and stale_at is None:stale_at=now
@@ -60,6 +63,7 @@ def scenario(enabled):
    if resume and len(controls)>100:p.send_signal(signal.SIGTERM)
    assert now-start<35,'runtime/cleanup timeout'
   _,err=p.communicate(timeout=3);assert p.returncode==0,err
+  (directory.with_name(name+'.exit')).write_text(f'{p.returncode}\n')
   assert termios.tcgetattr(s)==before and restored and current==10000
   rows=[json.loads(l) for l in (directory/'control.jsonl').read_text().splitlines()]
   cycles=[r for r in rows if r['type']=='control_cycle'];assert cycles
@@ -78,15 +82,44 @@ def scenario(enabled):
    assert any(r['type']=='control_fault' and r['latched'] for r in rows)
    assert stop['encoded_total']>0 and stop['sent_total']>0
    assert stop['serial_total']>0
+   writes=[r for r in rows if r['type']=='control_write']
+   assert writes and all(isinstance(r.get('tx_id'),int) for r in writes)
+   completed=[r for r in writes if r['result']=='complete']
+   assert all(r['result']=='complete' or (r['result']=='cancelled' and
+              r['reason'] in ('validity_recheck','runtime_stopping')) for r in writes)
+   # This scenario injects an odometry freeze, so a frame finished around the
+   # latch may be rejected after the write; that is expected evidence.
+   assert all(r['post_write'] in ('accepted','rejected_latched','generation_mismatch') for r in completed)
+   assert Counter(r['payload_hex'] for r in completed)==captured_payloads
+   assert Counter(r['tx_id'] for r in completed if r['post_write']=='accepted')==Counter(r['tx_id'] for r in sent)
+   enc={r['tx_id']:r for r in rows if r['type']=='control_encoded'}
+   for w in writes:
+    e=enc[w['tx_id']];assert e['msgid']==w['msgid'] and e['position']==w['position'] and e['yaw']==w['yaw']
+   assert any(r['type']=='control_ready' for r in rows)
+   cycles=[r for r in rows if r['type']=='control_cycle']
+   assert cycles and all('tx_block_reason' in r and 'skipped_cycles' in r and 'cycle_id' in r for r in cycles)
+   assert any(r['tx_block_reason'] is None and 'tx_id' in r for r in cycles)
+   assert stop['control_tx_frames']==stop['serial_total']<=stop['serial_tx_frames']
   else:
    assert not sent and not controls
    assert stop['encoded_total']==0 and stop['sent_total']==0
    assert stop['serial_total']==0
+   assert not [r for r in rows if r['type']=='control_write']
+   assert any(r['type']=='control_cycle' and r['tx_block_reason']=='tx_disabled' for r in rows)
   snapshot=json.loads((directory/'control.resolved.json').read_text());assert snapshot['board_runtime']['enable_control_tx']==enabled
   print('PASS',name,'control frames',len(controls),flush=True)
  finally:
   if p.poll() is None:p.terminate();p.wait(timeout=5)
   console.close();os.close(m);os.close(s)
+def rejected_without_sample_verification():
+ directory=parent/'rejected'
+ p=subprocess.run([str(EXE),'control',str(cfg),'/dev/null','5','460800',str(directory),'--enable-control-tx'],
+                  capture_output=True)
+ assert p.returncode==2,p.returncode
+ assert b'verified sample semantics' in p.stderr,p.stderr
+ assert not directory.exists(),'rejected session must not create a directory'
+ print('PASS rejected without sample verification',flush=True)
 scenario(False)
 scenario(True)
+rejected_without_sample_verification()
 print('Evidence:',parent.resolve())

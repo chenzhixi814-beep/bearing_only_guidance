@@ -1,6 +1,15 @@
 #include "rk3588_onboard/control_runtime.hpp"
 #include <cassert>
 using namespace onboard;
+namespace onboard {
+    struct BoardControlTestAccess {
+        static void make_position_unencodable(BoardControl &controller) {
+            assert(controller.latest_);
+            controller.latest_->position.x() =
+                std::numeric_limits<double>::max();
+        }
+    };
+}
 static bog::GuidanceConfig config() {
     bog::GuidanceConfig c{{3,30,1,2,2,60},{1./6,.03,1}};
     c.allow_unobserved_hold=true; return c;
@@ -173,7 +182,15 @@ int main(int argc,char **argv) {
             auto state=sample(t);state.value.vx=5;
             fields.sample(sync,&state,t,"ready");
             fields.cycle(sync,t,true);
-            if(fields.take(t,1,bytes,until)>0){++encoded;fields.sent(t);++sent;}
+            if(fields.take(t,1,bytes,until)>0){
+                ++encoded;fields.sent(t);++sent;
+                // The live serial owner reports the terminal write state; model
+                // that callback here so control_write is covered.
+                onboard_tx_result done{};
+                done.now_ns=t+1000000LL;done.outcome=ONBOARD_TX_COMPLETE;
+                done.reason="complete";done.bytes=65;done.msgid=84;done.frame_bytes=65;
+                fields.tx_result(done);
+            }
         }
         fields_log.finish(0,"control_stop",fields.summary());
         std::ifstream saved(fields_path);std::string l;
@@ -213,16 +230,118 @@ int main(int argc,char **argv) {
         }
         assert(saw_cycle&&encoded_rows<=encoded&&sent_rows<=sent);
     }
+    // Sending audit: permission block, retention on system mismatch, expiry.
+    {
+        BoardControl dry(config(),.85,.18,false,log);
+        heartbeat(dry,start);auto o=sample(start);dry.sample(sync,&o,start,"ready");
+        dry.cycle(sync,start,true);
+        assert(!dry.take(start,1,bytes,until));
+    }
+    {
+        BoardControl mismatch(config(),.85,.18,true,log);
+        heartbeat(mismatch,start);auto o=sample(start);mismatch.sample(sync,&o,start,"ready");
+        mismatch.cycle(sync,start,true);
+        assert(!mismatch.take(start,2,bytes,until));
+        mismatch.cycle(sync,start+BoardControl::period,true);
+        assert(mismatch.take(start+BoardControl::period,1,bytes,until)>0);
+        mismatch.sent(start+BoardControl::period);
+        onboard_tx_result done{};
+        done.now_ns=start+BoardControl::period+1000000LL;
+        done.outcome=ONBOARD_TX_COMPLETE;done.reason="complete";
+        done.bytes=65;done.msgid=84;done.frame_bytes=65;
+        mismatch.tx_result(done);
+    }
+    {
+        BoardControl late(config(),.85,.18,true,log);
+        heartbeat(late,start);auto o=sample(start);late.sample(sync,&o,start,"ready");
+        late.cycle(sync,start,true);
+        assert(!late.take(start+bog::age+1,1,bytes,until));
+    }
+    {
+        const std::string path = std::string(argv[1]) + ".encode-error";
+        ControlLog failed_log(path);
+        BoardControl failed(config(), .85, .18, true, failed_log);
+        heartbeat(failed, start);
+        auto odometry = sample(start);
+        failed.sample(sync, &odometry, start, "ready");
+        failed.cycle(sync, start, true);
+        BoardControlTestAccess::make_position_unencodable(failed);
+        assert(failed.hooks.take(start, 1, bytes, &until, failed.hooks.context) == -1);
+        failed.close_pending();
+        failed_log.finish(1, "control_stop", failed.summary());
+
+        std::ifstream saved(path);
+        std::string line;
+        unsigned terminals = 0;
+        while (std::getline(saved, line)) {
+            auto row = bog::runtime::Json::parse(line);
+            if (row.at("type") == "control_candidate") {
+                assert(row.at("tx_id") == 1 && row.at("disposition") == "encoding_error");
+                ++terminals;
+            }
+            assert(row.at("type") != "control_encoded" && row.at("type") != "control_write");
+        }
+        assert(terminals == 1);
+    }
+    {
+        // Unverified sample semantics must survive as the odometry reason even
+        // though the cycle's own block reason is odometry_stale.
+        BoardControl unknown(config(),.85,.18,true,log);
+        heartbeat(unknown,start);auto o=sample(start);o.mapped=0;
+        unknown.sample(sync,&o,start,"sample_semantics_unverified");
+        unknown.cycle(sync,start,true);
+        assert(!unknown.take(start,1,bytes,until));
+    }
+    {
+        BoardControl missing(config(), .85, .18, true, log);
+        heartbeat(missing, start);
+        auto odometry = sample(start);
+        missing.sample(sync, &odometry, start, "ready");
+        missing.cycle(sync, start, true);
+        assert(missing.take(start, 1, bytes, until) > 0);
+        missing.close_pending();
+        missing.close_pending();
+    }
     log.finish(0);assert(!log.failed);
     std::ifstream saved(argv[1]);std::string line,last;
-    bool saw_forwarded=false;
+    bool saw_forwarded=false,saw_disabled=false,saw_mismatch=false;
+    bool saw_expired=false,saw_ready=false,saw_write=false,saw_sample=false;
+    unsigned missing_results = 0;
     while(std::getline(saved,line)) {
         last=line;
         auto j=bog::runtime::Json::parse(line);
         if(j.at("type")=="control_cycle"&&j.at("estimate_forwarded").get<bool>())
             saw_forwarded=true;
+        if(j.at("type")=="control_cycle") {
+            assert(j.contains("cycle_id")&&j.at("cycle_id").is_number_unsigned());
+            assert(j.contains("tx_block_reason"));
+            assert(j.at("tx_block_reason").is_null()||
+                   j.at("tx_block_reason").is_string());
+            assert(j.contains("skipped_cycles")&&j.at("skipped_cycles").is_number_unsigned());
+            if(j.at("tx_block_reason")=="tx_disabled")saw_disabled=true;
+            if(j.at("tx_block_reason").is_null())assert(j.contains("tx_id"));
+            if(j.contains("last_take_block")&&j.at("last_take_block")=="system_mismatch")
+                saw_mismatch=true;
+            if(j.contains("odometry_reason")&&
+               j.at("odometry_reason")=="sample_semantics_unverified")
+                saw_sample=true;
+        }
+        if(j.at("type")=="control_candidate"&&j.at("disposition")=="expired")
+            saw_expired=true;
+        if(j.at("type")=="control_ready")saw_ready=true;
+        if(j.at("type")=="control_write") {
+            saw_write=true;
+            assert(j.contains("tx_id")&&j.at("tx_id").is_number_unsigned());
+            assert(j.contains("result")&&j.at("result").is_string());
+            if (j.at("reason") == "missing_transport_result") {
+                assert(j.at("bytes_accepted").is_null());
+                assert(j.at("msgid").is_null());
+                ++missing_results;
+            }
+        }
     }
-    assert(saw_forwarded);
+    assert(saw_forwarded&&saw_disabled&&saw_mismatch&&saw_expired&&saw_ready&&saw_write&&saw_sample);
+    assert(missing_results == 1);
     auto stop=bog::runtime::Json::parse(last);
     assert(stop.at("type")=="control_stop");
     assert(stop.at("log_dropped").get<unsigned long>()==

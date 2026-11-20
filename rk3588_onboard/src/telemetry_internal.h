@@ -21,6 +21,28 @@ static void event_log(FILE *file, const char *format, ...) {
         vfprintf(file, format, args);
     va_end(args);
 }
+/* Terminal state of the control frame the serial owner currently holds. Runs
+ * synchronously on the owner's thread; frame_bytes is the finalized length. */
+static void control_tx_result(int outcome, const char *reason, int bytes,
+                              int err, const mavlink_message_t *m,
+                              int frame_bytes) {
+    onboard_tx_result r;
+    if (!onboard_control || !onboard_control->tx_result)
+        return;
+    memset(&r, 0, sizeof r);
+    r.now_ns = onboard_now_ns();
+    r.outcome = outcome;
+    r.reason = reason ? reason : "unknown";
+    r.bytes = bytes;
+    r.err = err;
+    if (m) {
+        r.msgid = m->msgid;
+        r.frame_bytes = frame_bytes;
+        r.payload = (const unsigned char *)m->payload64;
+        r.payload_len = m->len;
+    }
+    onboard_control->tx_result(&r, onboard_control->context);
+}
 struct stream_request {
     unsigned id;
     int target, original, known, dirty;
@@ -222,6 +244,8 @@ static int telemetry_main(int argc, char **argv, int mode) {
     uint64_t next_sync = 0;
     int64_t sync_reply = 0;
     unsigned counts[4] = {0}, total = 0, gcs = 0, tx = 0;
+    unsigned long write_errors = 0, partial_writes = 0, eagain = 0,
+                  deadline_misses = 0, poll_count = 0;
     unsigned sys = 0;
     int result = 0, index = 0, phase = 0, waiting = 0, ack = -1,
         got_interval = 0, cleanup = 0, disconnected = 0;
@@ -230,8 +254,10 @@ static int telemetry_main(int argc, char **argv, int mode) {
     uint8_t out[MAVLINK_MAX_PACKET_LEN];
     size_t olen = 0, opos = 0;
     int control_packet = 0;
+    int control_frame_bytes = 0;
+    int disconnect_errno = 0;
     int64_t control_until = 0;
-    mavlink_message_t msg;
+    mavlink_message_t msg, control_msg;
     onboard_parser parser = {0};
     event_log(events,
               "START monotonic_ms=%llu device=%s baud=%ld identity=PX4_sys/191 "
@@ -244,12 +270,25 @@ static int telemetry_main(int argc, char **argv, int mode) {
     while (1) {
         uint64_t now = ms();
         int fresh = sys && now - last_hb < 3000;
+        poll_count++;
+        if (disconnected && control_packet) {
+            partial_writes += opos != 0;
+            control_tx_result(opos ? ONBOARD_TX_PARTIAL : ONBOARD_TX_ERROR,
+                              opos ? "partial_then_disconnect"
+                                   : "disconnect_before_write",
+                              (int)opos, disconnect_errno, &control_msg,
+                              control_frame_bytes);
+            control_packet = 0;
+            olen = opos = 0;
+        }
         if (!cleanup &&
             (!running || now - start >= (uint64_t)seconds * 1000 || result)) {
             if (onboard_control)
                 onboard_control->fault("runtime stopping",
                                        onboard_control->context);
             if (control_packet && !opos) {
+                control_tx_result(ONBOARD_TX_CANCELLED, "runtime_stopping", 0,
+                                  0, &control_msg, control_frame_bytes);
                 olen = 0;
                 control_packet = 0;
             }
@@ -267,8 +306,19 @@ static int telemetry_main(int argc, char **argv, int mode) {
             onboard_now_ns() - sync.last >= 3000000000LL)
             onboard_sync_reset(&sync);
         if (cleanup &&
-            ((index >= nreq && !olen) || now >= finish || disconnected))
+            ((index >= nreq && !olen) || now >= finish || disconnected)) {
+            if (control_packet) {
+                partial_writes += opos != 0;
+                deadline_misses++;
+                control_tx_result(opos ? ONBOARD_TX_PARTIAL
+                                       : ONBOARD_TX_CANCELLED,
+                                  opos ? "partial_then_timeout" : "deadline",
+                                  (int)opos, 0, &control_msg,
+                                  control_frame_bytes);
+                result = 1;
+            }
             break;
+        }
         int wait_ms = 20;
         if (onboard_control && !cleanup) {
             int64_t remain = onboard_control->next_tick_ns - onboard_now_ns();
@@ -283,12 +333,17 @@ static int telemetry_main(int argc, char **argv, int mode) {
         int r = poll(polls, 2, wait_ms);
         struct pollfd p = polls[0];
         if (r < 0 && errno != EINTR) {
+            disconnect_errno = errno;
             perror("poll");
             result = 1;
             disconnected = 1;
             continue;
         }
         if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            // poll reports events, not errno. Map invalid descriptors and
+            // I/O errors explicitly; a plain hangup has no errno.
+            disconnect_errno = p.revents & POLLNVAL ? EBADF :
+                               p.revents & POLLERR ? EIO : 0;
             event_log(events, "SERIAL_DISCONNECTED\n");
             result = 1;
             disconnected = 1;
@@ -298,6 +353,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             uint8_t buf[2048];
             ssize_t n = read(fd, buf, sizeof(buf));
             if (n < 0 && errno != EAGAIN && errno != EINTR) {
+                disconnect_errno = errno;
                 result = 1;
                 disconnected = 1;
                 continue;
@@ -517,17 +573,29 @@ static int telemetry_main(int argc, char **argv, int mode) {
         if (control_packet && !opos &&
             !onboard_control->valid_packet(onboard_now_ns(),
                                            onboard_control->context)) {
+            control_tx_result(ONBOARD_TX_CANCELLED,
+                              (!running || result) ? "runtime_stopping"
+                                                   : "validity_recheck",
+                              0, 0, &control_msg, control_frame_bytes);
             olen = 0;
             control_packet = 0;
         }
         if (control_packet && onboard_now_ns() >= control_until) {
+            deadline_misses++;
             onboard_control->fault("control transmission deadline",
                                    onboard_control->context);
             if (opos) {
+                partial_writes++;
+                control_tx_result(ONBOARD_TX_PARTIAL, "partial_then_timeout",
+                                  (int)opos, 0, &control_msg,
+                                  control_frame_bytes);
+                control_packet = 0;
                 result = 1;
                 disconnected = 1;
                 continue;
             }
+            control_tx_result(ONBOARD_TX_CANCELLED, "deadline", 0, 0,
+                              &control_msg, control_frame_bytes);
             olen = 0;
             control_packet = 0;
         }
@@ -546,12 +614,29 @@ static int telemetry_main(int argc, char **argv, int mode) {
                         // remain auditable.
                         onboard_control->sent(onboard_now_ns(),
                                               onboard_control->context);
+                        control_tx_result(ONBOARD_TX_COMPLETE, "complete",
+                                          control_frame_bytes, 0, &control_msg,
+                                          control_frame_bytes);
                         control_packet = 0;
                     }
                 }
             } else if (n < 0 && errno != EAGAIN && errno != EINTR) {
+                const int write_errno = errno;
+                write_errors++;
+                if (control_packet) {
+                    partial_writes += opos != 0;
+                    control_tx_result(opos ? ONBOARD_TX_PARTIAL
+                                           : ONBOARD_TX_ERROR,
+                                      opos ? "partial_then_error"
+                                           : "first_write_error",
+                                      (int)opos, write_errno, &control_msg,
+                                      control_frame_bytes);
+                    control_packet = 0;
+                }
                 result = 1;
                 disconnected = 1;
+            } else if (n < 0 && errno == EAGAIN) {
+                eagain++;
             }
         }
         if (waiting && (!olen) &&
@@ -679,16 +764,27 @@ static int telemetry_main(int argc, char **argv, int mode) {
                         decoded = 1;
                 const mavlink_msg_entry_t *entry =
                     decoded ? mavlink_get_msg_entry(cm.msgid) : NULL;
-                if (!entry)
+                if (!entry) {
+                    control_tx_result(ONBOARD_TX_CANCELLED, "framing_error", 0,
+                                      0, NULL, 0);
                     result = 1;
-                else {
+                } else {
                     mavlink_finalize_message(&cm, sys, 191, entry->min_msg_len,
                                              cm.len, entry->crc_extra);
                     olen = mavlink_msg_to_send_buffer(out, &cm);
                     opos = 0;
+                    control_msg = cm;
+                    control_frame_bytes = (int)olen;
                     control_packet = 1;
                 }
             }
+        }
+        if (onboard_control && onboard_control->link_stats &&
+            now - report >= 1000) {
+            onboard_link_stats st = {tx, write_errors, partial_writes, eagain,
+                                     deadline_misses, poll_count};
+            onboard_control->link_stats(&st, onboard_control->context);
+            report = now;
         }
         if (!onboard_control && now - report >= 1000) {
             printf("SUMMARY elapsed=%.1f px4=%s hb_age_ms=%lld frames=%u "
@@ -737,6 +833,11 @@ static int telemetry_main(int argc, char **argv, int mode) {
                   "received=%u\n",
                   req[j].id, req[j].target, req[j].original, req[j].known,
                   req[j].dirty, managed_counts[j]);
+    if (onboard_control && onboard_control->link_stats) {
+        onboard_link_stats st = {tx, write_errors, partial_writes, eagain,
+                                 deadline_misses, poll_count};
+        onboard_control->link_stats(&st, onboard_control->context);
+    }
     event_log(events, "STOP monotonic_ms=%llu frames=%u result=%d\n",
               (unsigned long long)ms(), total, result);
     if (onboard_serial_close(&serial))

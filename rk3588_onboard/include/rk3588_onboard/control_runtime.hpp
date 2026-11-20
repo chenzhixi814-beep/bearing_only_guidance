@@ -6,6 +6,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <csignal>
+#include <cstring>
 #include <deque>
 #include <filesystem>
 #include <iostream>
@@ -60,19 +61,18 @@ namespace onboard {
         }
         void put(const bog::runtime::Json &value) {
             auto line = value.dump();
-            std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
-            if (!lock) {
-                ++dropped_contention;
-                ++dropped;
-                return;
-            }
-            if (queue_.size() >= 256) {
+            // The lock only covers queue bookkeeping; disk writes happen after
+            // the swap, so blocking here is bounded and keeps evidence complete.
+            std::unique_lock<std::mutex> lock(mutex_);
+            if (queue_.size() >= 1024) {
                 ++dropped_queue_full;
                 ++dropped;
                 return;
             }
+            const bool was_empty = queue_.empty();
             queue_.push_back(std::move(line));
-            wake_.notify_one();
+            if (was_empty)
+                wake_.notify_one();
         }
         void close() {
             if (!writer_.joinable())
@@ -109,6 +109,7 @@ namespace onboard {
     // Single-threaded controller. observe() is an in-process extension point
     // only; visual UDP is optional and drained by the same serial event loop.
     class BoardControl {
+        friend struct BoardControlTestAccess;
         bog::GuidanceConfig config_;
         bog::Guidance guidance_;
         bog::LosEstimator estimator_;
@@ -122,9 +123,26 @@ namespace onboard {
         std::optional<bog::OdometryState> state_;
         std::optional<std::uint64_t> epoch_;
         std::optional<bog::ControlOutput> latest_, inflight_;
+        std::optional<bog::ControlOutput> write_output_;
+        std::uint64_t write_tx_ = 0, write_cycle_ = 0;
+        bog::Time write_take_stamp_ = 0;
         std::uint64_t generation_ = 0, inflight_generation_ = 0;
+        bool inflight_stopping_ = false;
         std::optional<bog::Time> first_sent_, last_sent_;
         std::string reason_;
+        // Sending audit: one decision per scheduling slot, one terminal state per
+        // candidate, and exactly one control_write per framed candidate.
+        unsigned long cycle_id_ = 0, tx_id_ = 0, late_cycles_ = 0;
+        std::uint64_t latest_tx_ = 0, inflight_tx_ = 0;
+        std::uint64_t latest_cycle_ = 0, inflight_cycle_ = 0;
+        bog::Time take_stamp_ = 0, last_now_ = 0, last_period_stamp_ = 0;
+        bog::Time flight_mode_report_ = 0;
+        bool logged_armed_ = false, logged_offboard_ = false;
+        bool ready_ = false;
+        std::string last_take_block_, post_write_, odometry_reason_;
+        bog::Time last_observation_ = 0;
+        onboard_link_stats link_{};
+        std::string device_, baud_;
         // serial_total_ counts complete MAVLink frames written by the serial
         // owner, including frames rejected after the write by the checks in
         // sent(). sent_total_ and priming_total_ count only accepted writes.
@@ -194,6 +212,116 @@ namespace onboard {
                       {"velocity_valid", forwarded && e.velocity_valid},
                       {"log_dropped", log_.dropped.load()}});
         }
+        static const char *estimator_name(int status) {
+            switch (status) {
+            case bog::OK:
+                return "ok";
+            case bog::TARGET_LOST:
+                return "target_lost";
+            case bog::WAITING_ATTITUDE:
+                return "waiting_attitude";
+            case bog::WAITING_RATE:
+                return "waiting_rate";
+            case bog::INPUT_TIMEOUT:
+                return "input_timeout";
+            case bog::RESET:
+                return "reset";
+            case bog::INVALID_INPUT:
+                return "invalid_input";
+            default:
+                return "unknown";
+            }
+        }
+        const char *mode_name() const {
+            if (offboard_)
+                return "offboard";
+            if (armed_)
+                return "armed";
+            return "standby";
+        }
+        // One record per executed scheduling slot. block==NULL means this cycle
+        // held send permission and produced a candidate for the send queue.
+        void decision(const onboard_timesync &sync, bog::Time now,
+                      const char *block, unsigned skipped,
+                      const bog::ControlOutput *o = nullptr,
+                      const bog::Estimate *e = nullptr, bool forwarded = false,
+                      bool priming = false, bog::Time period_ns = -1) {
+            std::int64_t offset = 0;
+            const bool have_offset = onboard_sync_offset(&sync, now, &offset);
+            bog::runtime::Json j = {
+                {"type", "control_cycle"},
+                {"cycle_id", cycle_id_},
+                {"now_ns", now},
+                {"tx_block_reason",
+                 block ? bog::runtime::Json(block) : bog::runtime::Json(nullptr)},
+                {"state", o ? o->state : reason_},
+                {"reason", o ? o->reason : reason_},
+                {"display_reason",
+                 o && e ? display_reason(*o, *e, forwarded)
+                        : (block ? block : "")},
+                {"send_requested", o ? o->send : false},
+                {"tx_enabled", enabled_},
+                {"engaged", o ? o->engaged : false},
+                {"latched", latched_},
+                {"skipped_cycles", skipped},
+                {"input_age_ns",
+                 state_ ? bog::runtime::Json(now - state_->stamp)
+                        : bog::runtime::Json(nullptr)},
+                {"estimator_status",
+                 forwarded ? bog::runtime::Json(int(e->status))
+                           : bog::runtime::Json(nullptr)},
+                {"estimator_status_name",
+                 forwarded ? bog::runtime::Json(estimator_name(int(e->status)))
+                           : bog::runtime::Json(nullptr)},
+                {"estimate_forwarded", forwarded},
+                {"observation_stamp", (forwarded && e->stamp > 0)
+                                          ? bog::runtime::Json(e->stamp)
+                                          : bog::runtime::Json(nullptr)},
+                {"los_valid", forwarded && e->los_valid},
+                {"rate_valid", forwarded && e->rate_valid},
+                {"velocity_valid", forwarded && e->velocity_valid},
+                {"armed", armed_},
+                {"offboard", offboard_},
+                {"mode", mode_name()},
+                {"allow_unobserved_hold", config_.allow_unobserved_hold},
+                {"heartbeat_age_ns",
+                 hb_ < 0 ? bog::runtime::Json(nullptr)
+                         : bog::runtime::Json(now - hb_)},
+                {"sync_valid", onboard_sync_valid(&sync, now)},
+                {"sync_offset_ns", have_offset ? bog::runtime::Json(offset)
+                                               : bog::runtime::Json(nullptr)},
+                {"odometry_age_ns",
+                 state_ ? bog::runtime::Json(now - state_->stamp)
+                        : bog::runtime::Json(nullptr)},
+                {"odometry_reason", odometry_reason_.empty()
+                                        ? bog::runtime::Json(nullptr)
+                                        : bog::runtime::Json(odometry_reason_)},
+                {"target_lost",
+                 forwarded && e->status == bog::TARGET_LOST},
+                {"observation_age_ns",
+                 last_observation_ ? bog::runtime::Json(now - last_observation_)
+                                   : bog::runtime::Json(nullptr)},
+                {"has_latest", latest_.has_value()},
+                {"priming", priming},
+                {"output_interface",
+                 o ? bog::runtime::Json(o->interface == bog::Interface::position
+                                            ? "position"
+                                            : "attitude")
+                   : bog::runtime::Json(nullptr)},
+                {"output_stamp_ns",
+                 o ? bog::runtime::Json(o->stamp) : bog::runtime::Json(nullptr)},
+                {"cycle_period_ns",
+                 period_ns >= 0 ? bog::runtime::Json(period_ns)
+                                : bog::runtime::Json(nullptr)},
+                {"late_cycles", late_cycles_},
+                {"last_take_block",
+                 last_take_block_.empty() ? bog::runtime::Json(nullptr)
+                                          : bog::runtime::Json(last_take_block_)},
+                {"log_dropped", log_.dropped.load()}};
+            if (latest_tx_)
+                j["tx_id"] = latest_tx_;
+            log_.put(j);
+        }
 
       public:
         static constexpr bog::Time period = 20000000;
@@ -202,7 +330,20 @@ namespace onboard {
             return {{"encoded_total", encoded_total_},
                     {"serial_total", serial_total_},
                     {"sent_total", sent_total_},
-                    {"priming_total", priming_total_}};
+                    {"priming_total", priming_total_},
+                    {"cycle_id", cycle_id_},
+                    {"tx_id", tx_id_},
+                    {"control_tx_frames", serial_total_},
+                    {"serial_tx_frames", link_.serial_tx_frames},
+                    {"write_errors", link_.write_errors},
+                    {"partial_writes", link_.partial_writes},
+                    {"eagain", link_.eagain},
+                    {"deadline_misses", link_.deadline_misses},
+                    {"polls", link_.polls}};
+        }
+        void link(const std::string &device, const std::string &baud) {
+            device_ = device;
+            baud_ = baud;
         }
         BoardControl(bog::GuidanceConfig c, double alpha, double beta,
                      bool enabled, ControlLog &log)
@@ -257,6 +398,12 @@ namespace onboard {
             };
             hooks.fault = [](const char *r, void *p) {
                 static_cast<BoardControl *>(p)->fault(r);
+            };
+            hooks.tx_result = [](const onboard_tx_result *r, void *p) {
+                static_cast<BoardControl *>(p)->tx_result(*r);
+            };
+            hooks.link_stats = [](const onboard_link_stats *s, void *p) {
+                static_cast<BoardControl *>(p)->link_stats(*s);
             };
         }
         void attach_vision(const VisionConfig &config, const std::string &run) {
@@ -315,11 +462,26 @@ namespace onboard {
             };
         }
         void fault(const std::string &reason) {
+            if (inflight_) {
+                if (reason == "runtime stopping")
+                    inflight_stopping_ |= inflight_generation_ == generation_ && !latched_;
+                else
+                    inflight_stopping_ = false;
+            }
             if (sent_any_ || (armed_ && offboard_)) {
                 if (!latched_)
                     rearm_requested_ = false;
                 latched_ = true;
                 fault_hb_ = hb_;
+            }
+            if (latest_) {
+                log_.put({{"type", "control_candidate"},
+                          {"tx_id", latest_tx_},
+                          {"cycle_id", latest_cycle_},
+                          {"now_ns", last_now_},
+                          {"disposition", "fault_cleared"},
+                          {"reason", reason}});
+                latest_tx_ = 0;
             }
             match_states_.samples.clear();
             state_.reset();
@@ -333,7 +495,9 @@ namespace onboard {
                 state_.reset();
                 log_.put({{"type", "control_fault"},
                           {"reason", reason},
-                          {"latched", latched_}});
+                          {"latched", latched_},
+                          {"now_ns", last_now_},
+                          {"cycle_id", cycle_id_}});
                 reason_ = reason;
             }
         }
@@ -361,20 +525,38 @@ namespace onboard {
                 estimator_.reset("manual Offboard exit observed");
                 if (vision_)
                     vision_->reset();
+                if (latest_) {
+                    log_.put({{"type", "control_candidate"},
+                              {"tx_id", latest_tx_},
+                              {"cycle_id", latest_cycle_},
+                              {"now_ns", now},
+                              {"disposition", "reset"}});
+                    latest_tx_ = 0;
+                }
                 latest_.reset();
                 state_.reset();
                 ++generation_;
                 reason_.clear();
             }
-            log_.put({{"type", "flight_mode"},
-                      {"received_ns", now},
-                      {"armed", armed_},
-                      {"offboard", offboard_}});
+            // Heartbeats arrive at 50 Hz; the mode record only changes at
+            // transitions, so keep one row per change plus a one-second beat.
+            if (armed_ != logged_armed_ || offboard_ != logged_offboard_ ||
+                now - flight_mode_report_ >= 1000000000LL) {
+                log_.put({{"type", "flight_mode"},
+                          {"received_ns", now},
+                          {"armed", armed_},
+                          {"offboard", offboard_}});
+                flight_mode_report_ = now;
+                logged_armed_ = armed_;
+                logged_offboard_ = offboard_;
+            }
         }
         void sample(const onboard_timesync &sync, const onboard_odometry *o,
                     bog::Time now, const char *reason) {
             if (!o)
                 return;
+            last_now_ = now;
+            odometry_reason_ = reason ? reason : "";
             log_.put(
                 {{"type", "odometry"},
                  {"received_ns", now},
@@ -418,6 +600,7 @@ namespace onboard {
             if (o.run_id.empty() || o.stamp < 0 || o.receive_stamp < o.stamp)
                 throw std::invalid_argument("observation time/run contract");
             has_observation_ = true;
+            last_observation_ = o.receive_stamp;
             estimator_.observe(o);
         }
         void cycle(const onboard_timesync &sync, bog::Time now, bool fresh) {
@@ -429,6 +612,13 @@ namespace onboard {
                 static_cast<unsigned>((now - hooks.next_tick_ns) / period);
             hooks.next_tick_ns +=
                 (static_cast<bog::Time>(skipped) + 1) * period;
+            ++cycle_id_;
+            last_now_ = now;
+            const bog::Time period_ns =
+                last_period_stamp_ ? now - last_period_stamp_ : -1;
+            if (period_ns > period * 3 / 2)
+                ++late_cycles_;
+            last_period_stamp_ = now;
             if (last_cycle_ &&
                 (now < last_cycle_ || now - last_cycle_ > bog::age))
                 fault("control scheduling gap");
@@ -437,25 +627,42 @@ namespace onboard {
                 log_.put(vision_->summary(now));
                 vision_report_ = now;
             }
+            // Permission is a session-level precondition: every blocked cycle
+            // reports tx_disabled while the original transport/estimator state
+            // stays visible in the other fields.
+            const auto block = [this](const char *why) -> const char * {
+                return enabled_ ? why : "tx_disabled";
+            };
             if (log_.failed) {
                 fault("control log write failed");
+                decision(sync, now, "log_write_failed", skipped, nullptr,
+                         nullptr, false, false, period_ns);
                 return;
             }
             if (!fresh || hb_ < 0 || now - hb_ > 1200000000LL) {
                 fault("heartbeat stale");
+                decision(sync, now, block("heartbeat_stale"), skipped, nullptr,
+                         nullptr, false, false, period_ns);
                 return;
             }
             if (!onboard_sync_valid(&sync, now)) {
                 fault("sync invalid");
+                decision(sync, now, block("sync_invalid"), skipped, nullptr,
+                         nullptr, false, false, period_ns);
                 return;
             }
             if (!state_ || state_->stamp > now ||
                 now - state_->stamp > bog::age) {
                 fault("odometry stale");
+                decision(sync, now, block("odometry_stale"), skipped, nullptr,
+                         nullptr, false, false, period_ns);
                 return;
             }
-            if (latched_)
+            if (latched_) {
+                decision(sync, now, block("fault_latched"), skipped, nullptr,
+                         nullptr, false, false, period_ns);
                 return;
+            }
             reason_.clear();
             guidance_.mode({hb_, armed_, offboard_});
             // This is local enablement, not an assertion of PX4's user
@@ -466,10 +673,12 @@ namespace onboard {
             if (estimate_forwarded)
                 guidance_.estimate(estimate);
             auto output = guidance_.tick(now);
-            diagnostic(output, estimate, estimate_forwarded, now, skipped);
-            if (output.state == "fault") {
-                fault(output.reason);
-                return;
+            if (!ready_ && output.state != "fault") {
+                ready_ = true;
+                log_.put({{"type", "control_ready"},
+                          {"now_ns", now},
+                          {"cycle_id", cycle_id_},
+                          {"mode", mode_name()}});
             }
             // DDS has OffboardControlMode; MAVLink needs a real setpoint stream
             // before engagement. Send only a valid core preview, with explicit
@@ -477,49 +686,147 @@ namespace onboard {
             // execution.
             const bool prime = !output.engaged && output.heartbeat &&
                                output.attitude && output.preview_error.empty();
-            latest_ = (output.send || prime)
-                          ? std::optional<bog::ControlOutput>(output)
-                          : std::nullopt;
+            const bool produce = output.send || prime;
+            if (produce) {
+                if (latest_) {
+                    log_.put({{"type", "control_candidate"},
+                              {"tx_id", latest_tx_},
+                              {"cycle_id", latest_cycle_},
+                              {"now_ns", now},
+                              {"disposition", "overwritten"}});
+                }
+                ++tx_id_;
+                latest_tx_ = tx_id_;
+                latest_cycle_ = cycle_id_;
+                latest_ = output;
+            } else {
+                if (latest_) {
+                    log_.put({{"type", "control_candidate"},
+                              {"tx_id", latest_tx_},
+                              {"cycle_id", latest_cycle_},
+                              {"now_ns", now},
+                              {"disposition", "cleared_no_output"}});
+                    latest_tx_ = 0;
+                }
+                latest_.reset();
+            }
+            const char *why;
+            if (!enabled_)
+                why = "tx_disabled";
+            else if (output.state == "fault")
+                why = "core_fault";
+            else if (produce)
+                why = nullptr;
+            else if (!estimate_forwarded)
+                why = "no_observation";
+            else if (estimate.status == bog::WAITING_ATTITUDE ||
+                     estimate.status == bog::WAITING_RATE)
+                why = "estimator_waiting";
+            else if (estimate.status == bog::TARGET_LOST ||
+                     !estimate.los_valid)
+                why = "target_lost";
+            else if (output.state == "holding" ||
+                     output.state == "holding_last_command")
+                why = "holding";
+            else
+                why = "no_output";
+            decision(sync, now, why, skipped, &output, &estimate,
+                     estimate_forwarded, prime, period_ns);
+            if (output.state == "fault") {
+                fault(output.reason);
+                return;
+            }
         }
         int take(bog::Time now, unsigned sys, uint8_t *out, int64_t &until) {
-            if (!enabled_ || latched_ || !latest_ || !sys || sys != system_)
+            last_take_block_.clear();
+            if (!enabled_) {
+                last_take_block_ = "tx_disabled";
                 return 0;
+            }
+            if (latched_) {
+                last_take_block_ = "fault_latched";
+                return 0;
+            }
+            if (!latest_)
+                return 0;
+            if (!sys) {
+                last_take_block_ = "no_target_system";
+                return 0;
+            }
+            if (sys != system_) {
+                // The candidate stays queued; its later disposition closes it.
+                last_take_block_ = "system_mismatch";
+                return 0;
+            }
             auto o = *latest_;
+            const auto tx = latest_tx_;
             latest_.reset();
+            latest_tx_ = 0;
+            const auto disposition = [&](const char *reason) {
+                log_.put({{"type", "control_candidate"},
+                          {"tx_id", tx},
+                          {"cycle_id", latest_cycle_},
+                          {"now_ns", now},
+                          {"disposition", reason}});
+            };
             if (now < o.stamp || now - o.stamp >= bog::age) {
+                disposition("expired");
                 fault("queued control expired");
                 return 0;
             }
-            ControlCodec codec(sys);
             std::vector<uint8_t> bytes;
-            until = o.stamp + bog::age;
-            if (o.interface == bog::Interface::position)
-                bytes = codec.position(
-                    now, until,
-                    {o.position.x(), o.position.y(), o.position.z()},
-                    o.heading);
-            else if (o.interface == bog::Interface::attitude && o.attitude) {
-                auto q = o.attitude->quaternion;
-                bytes = codec.attitude(now, until, {q.w(), q.x(), q.y(), q.z()},
-                                       o.attitude->thrust);
-            } else
-                return 0;
+            try {
+                ControlCodec codec(sys);
+                until = o.stamp + bog::age;
+                if (o.interface == bog::Interface::position) {
+                    bytes = codec.position(
+                        now, until,
+                        {o.position.x(), o.position.y(), o.position.z()},
+                        o.heading);
+                } else if (o.interface == bog::Interface::attitude && o.attitude) {
+                    auto q = o.attitude->quaternion;
+                    bytes = codec.attitude(now, until, {q.w(), q.x(), q.y(), q.z()},
+                                           o.attitude->thrust);
+                } else {
+                    disposition("encoding_error");
+                    return 0;
+                }
+            } catch (...) {
+                disposition("encoding_error");
+                throw;
+            }
             ++encoded_total_;
-            log_.put(
-                {{"type", "control_encoded"},
-                 {"stamp_ns", now},
-                 {"target_system", sys},
-                 {"interface", o.interface == bog::Interface::position
-                                   ? "position"
-                                   : "attitude"},
-                 {"position", {o.position.x(), o.position.y(), o.position.z()}},
-                 {"yaw", o.heading},
-                 {"coordinate_frame", 1},
-                 {"type_mask",
-                  o.interface == bog::Interface::position ? 2552 : 7}});
+            bog::runtime::Json encoded = {
+                {"type", "control_encoded"},
+                {"tx_id", tx},
+                {"cycle_id", latest_cycle_},
+                {"stamp_ns", now},
+                {"control_stamp_ns", o.stamp},
+                {"target_system", sys},
+                {"msgid", o.interface == bog::Interface::position ? 84 : 82},
+                {"interface", o.interface == bog::Interface::position
+                                  ? "position"
+                                  : "attitude"},
+                {"position", {o.position.x(), o.position.y(), o.position.z()}},
+                {"yaw", o.heading},
+                {"type_mask",
+                 o.interface == bog::Interface::position ? 2552 : 7}};
+            if (o.interface == bog::Interface::position)
+                encoded["coordinate_frame"] = 1; // 82 has no such field
+            else if (o.attitude) {
+                const auto &q = o.attitude->quaternion;
+                encoded["attitude"] = {q.w(), q.x(), q.y(), q.z()};
+                encoded["thrust"] = o.attitude->thrust;
+            }
+            log_.put(encoded);
             std::copy(bytes.begin(), bytes.end(), out);
             inflight_ = o;
+            inflight_tx_ = tx;
+            inflight_cycle_ = latest_cycle_;
             inflight_generation_ = generation_;
+            inflight_stopping_ = false;
+            take_stamp_ = now;
+            post_write_.clear();
             return static_cast<int>(bytes.size());
         }
         void sent(bog::Time now) {
@@ -528,16 +835,35 @@ namespace onboard {
             // frame that is then rejected as expired, generation-mismatched,
             // or latched remains visible as a completed serial write.
             ++serial_total_;
-            if (!inflight_)
+            if (!inflight_) {
+                post_write_.clear();
                 return;
+            }
             const auto o = *inflight_;
+            write_output_ = o;
+            write_tx_ = inflight_tx_;
+            write_cycle_ = inflight_cycle_;
+            write_take_stamp_ = take_stamp_;
             inflight_.reset();
-            if (inflight_generation_ != generation_ || latched_)
+            inflight_tx_ = 0;
+            if (inflight_stopping_) {
+                post_write_ = "rejected_stopping";
                 return;
+            }
+            if (inflight_generation_ != generation_) {
+                post_write_ = "generation_mismatch";
+                return;
+            }
+            if (latched_) {
+                post_write_ = "rejected_latched";
+                return;
+            }
             if (now < o.stamp || now - o.stamp >= bog::age) {
+                post_write_ = "rejected_expired";
                 fault("sent control expired");
                 return;
             }
+            post_write_ = "accepted";
             if (o.send)
                 guidance_.published(o);
             ++sent_total_;
@@ -548,6 +874,8 @@ namespace onboard {
                 first_sent_ = now;
             last_sent_ = now;
             log_.put({{"type", "control_sent"},
+                      {"tx_id", write_tx_},
+                      {"cycle_id", write_cycle_},
                       {"sent_ns", now},
                       {"control_stamp_ns", o.stamp},
                       {"interface", o.interface == bog::Interface::position
@@ -556,6 +884,136 @@ namespace onboard {
                       {"priming_only", !o.send},
                       {"ready_for_manual_offboard",
                        first_sent_ && now - *first_sent_ > 1000000000LL}});
+        }
+        static std::string hex(const unsigned char *data, int len) {
+            static const char digits[] = "0123456789abcdef";
+            std::string out;
+            if (!data || len <= 0)
+                return out;
+            out.reserve(static_cast<std::size_t>(len) * 2);
+            for (int i = 0; i < len; ++i) {
+                out.push_back(digits[data[i] >> 4]);
+                out.push_back(digits[data[i] & 15]);
+            }
+            return out;
+        }
+        // Terminal state of one candidate that reached the serial write path.
+        void tx_result(const onboard_tx_result &r) {
+            const bool framing_error = r.reason && !std::strcmp(r.reason, "framing_error");
+            if (framing_error) {
+                log_.put({{"type", "control_candidate"},
+                          {"tx_id", inflight_tx_},
+                          {"cycle_id", inflight_cycle_},
+                          {"now_ns", r.now_ns},
+                          {"disposition", "framing_error"}});
+                inflight_.reset();
+                inflight_tx_ = 0;
+                post_write_.clear();
+                return;
+            }
+            const bool have_inflight = inflight_.has_value();
+            const auto o = have_inflight ? *inflight_ : write_output_;
+            const auto tx = have_inflight ? inflight_tx_ : write_tx_;
+            const auto cycle = have_inflight ? inflight_cycle_ : write_cycle_;
+            const auto took = have_inflight ? take_stamp_ : write_take_stamp_;
+            const bool ok = r.outcome == ONBOARD_TX_COMPLETE;
+            const char *result = r.outcome == ONBOARD_TX_COMPLETE
+                                     ? "complete"
+                                 : r.outcome == ONBOARD_TX_PARTIAL
+                                     ? "partial"
+                                 : r.outcome == ONBOARD_TX_ERROR ? "error"
+                                                                 : "cancelled";
+            bog::runtime::Json j = {
+                {"type", "control_write"},
+                {"tx_id", tx},
+                {"cycle_id", cycle},
+                {"now_ns", r.now_ns},
+                {"result", result},
+                {"reason", r.reason ? r.reason : ""},
+                {"bytes_accepted", r.bytes >= 0 ? bog::runtime::Json(r.bytes)
+                                                : bog::runtime::Json(nullptr)},
+                {"err", r.err > 0 ? bog::runtime::Json(r.err)
+                                  : bog::runtime::Json(nullptr)},
+                {"msgid", r.msgid > 0 ? bog::runtime::Json(r.msgid)
+                                      : bog::runtime::Json(nullptr)},
+                {"frame_bytes", r.frame_bytes > 0
+                                    ? bog::runtime::Json(r.frame_bytes)
+                                    : bog::runtime::Json(nullptr)},
+                {"payload_hex", r.payload && r.payload_len > 0
+                                    ? bog::runtime::Json(hex(r.payload, r.payload_len))
+                                    : bog::runtime::Json(nullptr)},
+                {"post_write", ok && !post_write_.empty()
+                                   ? bog::runtime::Json(post_write_)
+                                   : bog::runtime::Json(nullptr)},
+                {"latency_take_ns",
+                 ok ? bog::runtime::Json(r.now_ns - took)
+                    : bog::runtime::Json(nullptr)},
+                {"latency_stamp_ns",
+                 ok && o ? bog::runtime::Json(r.now_ns - o->stamp)
+                         : bog::runtime::Json(nullptr)}};
+            if (o) {
+                j["interface"] = o->interface == bog::Interface::position
+                                     ? "position"
+                                     : "attitude";
+                if (o->interface == bog::Interface::position) {
+                    j["position"] = {o->position.x(), o->position.y(),
+                                     o->position.z()};
+                    j["yaw"] = o->heading;
+                    // 84 carries an explicit coordinate frame; 82 does not.
+                    j["coordinate_frame"] = 1;
+                    j["type_mask"] = 2552;
+                } else if (o->attitude) {
+                    const auto &q = o->attitude->quaternion;
+                    j["attitude"] = {q.w(), q.x(), q.y(), q.z()};
+                    j["thrust"] = o->attitude->thrust;
+                    j["type_mask"] = 7;
+                }
+            }
+            log_.put(j);
+            if (have_inflight) {
+                inflight_.reset();
+                inflight_tx_ = 0;
+            }
+            write_output_.reset();
+            write_tx_ = 0;
+            write_cycle_ = 0;
+            post_write_.clear();
+        }
+        void link_stats(const onboard_link_stats &s) {
+            link_ = s;
+            log_.put({{"type", "control_transport"},
+                      {"now_ns", last_now_},
+                      {"device", device_},
+                      {"baud", baud_},
+                      {"control_tx_frames", serial_total_},
+                      {"serial_tx_frames", s.serial_tx_frames},
+                      {"write_errors", s.write_errors},
+                      {"partial_writes", s.partial_writes},
+                      {"eagain", s.eagain},
+                      {"deadline_misses", s.deadline_misses},
+                      {"polls", s.polls}});
+        }
+        // The serial owner closes framed packets before returning. If a new
+        // exit path omits that callback, record the missing result explicitly.
+        void close_pending() {
+            if (latest_) {
+                log_.put({{"type", "control_candidate"},
+                          {"tx_id", latest_tx_},
+                          {"cycle_id", latest_cycle_},
+                          {"now_ns", last_now_},
+                          {"disposition", "fault_cleared"},
+                          {"reason", "runtime stopping"}});
+                latest_tx_ = 0;
+                latest_.reset();
+            }
+            if (inflight_) {
+                onboard_tx_result missing{};
+                missing.now_ns = last_now_;
+                missing.outcome = ONBOARD_TX_CANCELLED;
+                missing.reason = "missing_transport_result";
+                missing.bytes = -1;
+                tx_result(missing);
+            }
         }
     };
 
@@ -636,6 +1094,21 @@ namespace onboard {
 
     inline int control_main(int argc, char **argv) {
         // control resolved.json device seconds baud NEW_SESSION [options]
+        if (argc >= 3 && std::string(argv[2]) == "--help") {
+            std::cout
+                << "control config device seconds baud NEW_SESSION [options]\n"
+                << "  Opens the serial port; arming and Offboard stay manual.\n"
+                << "  Serial open, send permission and per-cycle send conditions\n"
+                << "  are independent states; control.jsonl records the decision.\n"
+                << "  --enable-control-tx   grant control setpoint permission\n"
+                << "  --sample-verified     operator verified ODOMETRY sample semantics\n"
+                << "  --vision-config PATH  attach hezi UDP input\n"
+                << "  Time options: --odometry-hz=100 --strict-timesync-address "
+                   "--legacy-timesync\n"
+                << "Sending requires both --enable-control-tx and "
+                   "--sample-verified.\n";
+            return 0;
+        }
         if (argc < 7)
             throw std::invalid_argument("control requires config device "
                                         "seconds baud session [options]");
@@ -684,6 +1157,7 @@ namespace onboard {
             throw std::invalid_argument("new session directory required");
         const auto path = std::filesystem::path(argv[6]);
         j["board_runtime"] = {
+            {"log_version", 2},
             {"control_hz", 50},
             {"enable_control_tx", enabled},
             {"device", argv[3]},
@@ -708,6 +1182,7 @@ namespace onboard {
         }
         ControlLog log(path / "control.jsonl");
         BoardControl controller(c, alpha, beta, enabled, log);
+        controller.link(argv[3], argv[5]);
         if (vision_config)
             controller.attach_vision(*vision_config, path.filename().string());
         onboard_control = &controller.hooks;
@@ -729,6 +1204,7 @@ namespace onboard {
         const int result = onboard_mavlink_main(
             static_cast<int>(arguments.size() - 1), arguments.data());
         std::signal(SIGUSR1, old_rearm);
+        controller.close_pending();
         onboard_control = nullptr;
         onboard_sink = nullptr;
         onboard_sink_context = nullptr;

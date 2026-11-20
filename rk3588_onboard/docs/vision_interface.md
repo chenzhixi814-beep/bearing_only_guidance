@@ -62,7 +62,7 @@ tail -f /root/rk3588_onboard/logs/vision-v1-01/vision.jsonl
 
 `configs/resolved.json`是需要另外准备并核对的机体/制导配置，不是本接口包中的视觉配置；不要把仿真夹具当作实机标定。`--legacy-timesync`仅用于此前核实存在异常目标地址字段的厂家固件。
 
-不加 `--enable-control-tx` 时不发控制设定值，但仍有身份心跳、时间同步、消息间隔交互。control.jsonl中的vision_frame带 `forwarded=true` 表示已经调用核心观测入口；不是飞控已执行。alpha_rad/beta_rad只在实际转发时记录。
+不加 `--enable-control-tx`（或缺少 `--sample-verified`）时不发控制设定值，但仍有身份心跳、时间同步、消息间隔交互。control.jsonl中的vision_frame带 `forwarded=true` 表示已经调用核心观测入口；不是飞控已执行。alpha_rad/beta_rad只在实际转发时记录。
 
 UDP与串口在同一poll中等待。每轮UDP最多16报文，并在约2ms工作预算后让出；核心依然50Hz。历史状态匹配复用LosEstimator，不增加另一套TimeMatcher或重复视觉校时。
 
@@ -70,7 +70,7 @@ UDP与串口在同一poll中等待。每轮UDP最多16报文，并在约2ms工�
 
 ## 实际控制的区别
 
-只有显式 `--enable-control-tx` 才允许设定值写串口。与ROS2分开发OffboardControlMode不同，MAVLink必须在人工进入Offboard前先提供持续设定值流。因此核心产生有效姿态预览且请求保活时，板端可以发送这个预览作为预热；日志标为 `priming_only=true`，不调用核心published来冒充追踪执行。进入实际armed+Offboard后，按核心send决策发送并反馈完整写出。
+只有同时具备 `--enable-control-tx` 与 `--sample-verified` 才允许设定值写串口；实际写出由 `control_write` 记录。与ROS2分开发OffboardControlMode不同，MAVLink必须在人工进入Offboard前先提供持续设定值流。因此核心产生有效姿态预览且请求保活时，板端可以发送这个预览作为预热；日志标为 `priming_only=true`，不调用核心published来冒充追踪执行。进入实际armed+Offboard后，按核心send决策发送并反馈完整写出。
 
 已有无视觉保持仍受共享 `guidance.allow_unobserved_hold` 开关控制；视觉失视使用bit0通知核心，按既有宽限→位置保持处理；完全停发、时间无效等可能触发超时故障，不能等同于明确失视。
 

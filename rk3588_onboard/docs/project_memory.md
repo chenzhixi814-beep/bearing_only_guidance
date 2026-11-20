@@ -22,7 +22,7 @@
 - hezi归档在vendor/hezi/versions/，v002-with-timestamp/bin/hezi已部署/root/hezi。v002是程序归档号，线协议版本为1，不混用编号。
 - 协议为32字节、小端、EE16、8位累加校验；图像帧号、capture/result纳秒和目标/时间有效位独立解释。保留只读厂家协议原文。
 - 视觉配置：`/root/rk3588_onboard/configs/vision_hezi_v1.json`；UDP独占127.0.0.1:12345，本轮hezi源端口5002（不是永久固定配置）。不和旧udp_receiver或另一个control共享端口。
-- `vision`：独立视觉诊断，不开飞控串口；`run`：飞控时间诊断，不发送控制；`control`：50Hz共享核心及可选视觉UDP，默认禁止设定值发送，显式--enable-control-tx才允许。
+- `vision`：独立视觉诊断，不开飞控串口；`run`：飞控时间诊断，不发送控制；`control`：50Hz共享核心及可选视觉UDP；发送需显式--enable-control-tx且--sample-verified，实际写出由control.jsonl回答。
 - MAVLink姿态预热可发送核心有效预览，标记priming_only，不把它反馈为已执行追踪。人工解锁/切Offboard；故障后需SIGUSR1和新鲜非Offboard心跳重新准备。
 - 板端无观测保持由共享allow_unobserved_hold显式开关控制，默认false；不能用待机全零报文假造观测。
 

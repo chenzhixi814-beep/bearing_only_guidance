@@ -17,12 +17,22 @@
 |状态与控制时效|控制，100 ms|共享核心 bog::age；传输完成也检查时效|
 |模式新鲜度|控制，1.2 s|匹配 PX4 心跳的真实接收时间；不以 tick 时间刷新旧心跳|
 |allow_unobserved_hold|控制策略，bool|共享 guidance 配置；缺省 false，ROS2 YAML 显式 false；重建／重启生效|
-|enable-control-tx|传输启用，bool|control 命令行，默认关闭；不是解锁／切模式命令|
+|enable-control-tx|传输许可，bool|control 命令行，默认关闭；不是解锁／切模式命令|
 |机体与制导参数|控制；单位沿用共享配置|一个 resolved.json；不自动复制仿真推力标定到实机|
 |串口、采集时长、波特率|通信；设备、s、bit/s|命令行；支持57600/115200/460800/921600；两端须一致|
 |ODOMETRY 请求频率|通信，20 Hz 或显式 100 Hz|沿用 time-telemetry 选项；仅临时请求，可恢复原间隔时才设置|
 
 `allow_unobserved_hold=true` 在无目标观测时允许锁存新鲜位置和航向，发送位置设定值流以便人工进入 Offboard。ROS2 和板端均解析同一个开关；本轮未改变现有 ROS2 的 false 默认值。位置无效禁止保持；速度无效禁止追踪，二者独立。quality 不用作估计有效门槛。
+
+## 发送许可与三个独立状态
+
+打开串口、授予发送许可、该周期具备发送条件，是三个独立状态：
+
+1. `control` 启动即打开串口；`mavlink`／`run` 也打开但不发送控制设定值。
+2. 发送许可由 `--enable-control-tx` 显式授予，默认关闭。有许可但没有 `--sample-verified` 时，程序在创建会话前拒绝。
+3. 某个周期是否真的写出，由 `control.jsonl` 回答：`control_cycle.tx_block_reason` 为 `null` 表示该周期有许可且产生了可交给发送队列的候选；否则给出唯一阻断原因。
+
+台架和自动测试统一使用 `--enable-control-tx --sample-verified`，不再单独安排"禁发测试"；历史禁发归档仍可用 `--scope inhibited` 复查。发送许可不是解锁或切模式命令。
 
 ## 数据与调度
 
@@ -38,19 +48,19 @@
 
 先根据实际机体准备经确认的 resolved.json，LOS 模式 `truth=false`。该文件解析自与 ROS2 相同的配置格式；若需要无视觉保持，应显式设置 `guidance.allow_unobserved_hold=true`。不要把仓库测试夹具当成实机标定。
 
-默认只计算（仍会发身份心跳、同步与消息间隔交互）：
+默认只计算（仍会发身份心跳、同步与消息间隔交互；台架与测试统一加许可）：
 
 ```sh
 ./onboard_runtime_aarch64 control resolved.json /dev/ttyS9 300 460800 \
-  /root/rk3588_onboard/logs/control-dry-01 \
-  --sample-verified --legacy-timesync --odometry-hz=100
+  /root/rk3588_onboard/logs/control-send-01 \
+  --sample-verified --enable-control-tx --odometry-hz=100
 ```
 
 会话目录必须不存在，父目录应提前创建。`--legacy-timesync` 仅用于已核实存在异常扩展目标字段的厂家固件，其他固件不要照搬。
 
-实际允许设定值发送时才添加 `--enable-control-tx`。它不会解锁或切模式。查看 control.jsonl 的 `control_sent` 连续记录，`ready_for_manual_offboard=true` 表示本地连续发送超过一秒，不代表 PX4 已接受。
+`--enable-control-tx` 只授予本地设定值写出许可，不会解锁或切模式。查看 `control.jsonl`：`control_cycle` 记录每个调度周期的决策，`control_write` 记录最终组帧后的写结果，`control_sent` 记录通过写后检查的帧。`ready_for_manual_offboard=true` 表示本地连续发送超过一秒，不代表 PX4 已接受。
 
-旧日志的周期 `reason` 来自共享核心；新日志另带板端 `display_reason`、估计器状态/观测时间和有效位。判读禁发会话时，先读 `control.resolved.json` 的发送开关和周期的 `tx_enabled`，再分别核对 `send_requested`、编码和完整写出记录。`control_stop` 的 `encoded_total`/`serial_total`/`sent_total`/`priming_total` 是独立总数，不受日志队列丢弃影响。`serial_total` 统计控制设定值帧完整写入串口 fd 的次数，包含写完后被过期、状态连续性或锁存检查拒绝的帧；`sent_total` 统计通过写后检查的帧，包含预热帧，`priming_total` 是其中的预热帧；只有执行类帧（发送请求为真）才反馈 `Guidance::published`。两者差值不是 PX4 接收或执行证据。核心预热提示或发送请求属于周期输出，完整写出属于传输事件。字段和证据优先级见[离线判读表](testing/log_reference.md#51-离线-control-报告禁发启用)。
+旧日志（`log_version` 缺失或 1）的周期 `reason` 来自共享核心；v2 日志另带 `cycle_id`/`tx_id`/`tx_block_reason`、估计器状态/观测时间/有效位和链路状态。判读发送会话时，先看 `control_cycle.tx_block_reason` 与 `has_latest`，再用 `tx_id` 关联 `control_encoded`、`control_write` 和 `control_sent`。计数关系为 `sent_total ≤ serial_total = control_tx_frames ≤ serial_tx_frames`；`control_stop` 的计数独立于异步日志队列。字段和证据优先级见[离线判读表](testing/log_reference.md#51-离线-control-报告发送审计--历史禁发)。
 
 通信／同步／状态超时、重置或发送故障会停发并锁存。PX4 按其配置的 Offboard 丢失策略处理，本程序不擅自切换模式。恢复时必须：
 
@@ -62,15 +72,15 @@
 
 ## 日志与验证边界
 
-control.resolved.json 保存完整解析配置、实际命令行和构建 revision。control.jsonl 保存模式、里程计采样与接收时间、周期状态、控制发送完成、故障、恢复交互以及退出摘要。写盘由一个有界后台队列承担；队列拥塞或互斥锁忙时丢日志并累计 log_dropped，不阻塞控制线程。写盘错误会使控制停止。
+control.resolved.json 保存完整解析配置（含 `log_version`）、实际命令行和构建 revision。control.jsonl 保存模式、里程计采样与接收时间、周期决策、候选终态、控制帧写出、故障、恢复交互以及退出摘要。写盘由一个有界后台队列承担：提交只等待队列簿记锁，磁盘写在锁外完成；队列满时丢日志并累计 `log_dropped_queue_full`。写盘错误会使控制停止。
 
 control 模式不写传统 rx.bin、messages.csv 和 timing.jsonl；需要原始链路抓取时使用独立诊断会话，不能同时占用串口。日志是诊断证据，不是可靠审计队列，发生 dropped 后不能宣称逐帧记录完整。
 
-本机测试包括默认禁发、共享无观测开关、保持点不跟随飞机、过期停发、显式重新准备、全局重置、有效观测产生姿态指令、模拟串口约50 Hz发送、人工状态接管、退出恢复消息间隔。ARM64 编译成功只证明可构建，不证明真实串口或飞行效果。
+本机测试包括发送许可/采样前置拒绝、共享无观测开关、保持点不跟随飞机、过期停发、显式重新准备、全局重置、有效观测产生姿态指令、模拟串口约50 Hz发送、人工状态接管、退出恢复消息间隔，以及每个候选的终态（过期、编码失败、组帧失败、写前取消、首写/部分写失败）和报告分级。ARM64 编译成功只证明可构建，不证明真实串口或飞行效果。
 
 ## 2026-11-17：禁发实机诊断与提示修正
 
-新飞控300秒control禁发联合接收实测见[报告](../vendor/logs/control-dry-report.md)，步骤见[禁发测试](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
+新飞控300秒control禁发联合接收实测见[报告](../vendor/logs/control-dry-report.md)，步骤见[联合台架](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
 
 本地修订将未建立执行、尚无视觉估计、心跳新鲜时的preview原因改为`waiting for visual observation`，避免残留初始化`sync invalid`。仅修改输出原因，不清除故障锁存、不改变发送判定。
 
@@ -81,3 +91,18 @@ control_stop与vision_stop增加`log_dropped_contention`（未立即取得队列
 ## 2026-11-17：同步地址默认策略更新
 
 新版默认忽略TIMESYNC异常收件地址，保留来源、请求匹配及时间质量检查；旧命令的--legacy-timesync可保留但不再必需。显式--strict-timesync-address启用严格检查，二者不能同时使用。此策略run与正式control一致；控制发送仍默认关闭。详见[地址策略](timesync_address_policy.md)。本文旧示例中legacy选项不再是新版的必需条件，历史测试结论不因此改变。
+
+## 2026-11-20：发送审计与测试口径
+
+`control` 的默认值不变：打开串口不等于发送，`--enable-control-tx` 仍是显式许可，`--sample-verified` 仍是硬前置。测试计划不再单独安排"禁发测试"，台架与自动测试统一带许可，是否真的写出由日志回答。
+
+新增 `log_version=2` 与以下记录：
+
+- `control_cycle`：每个实际执行的调度周期一条，带 `cycle_id`、`tx_block_reason`、`tx_id`（有候选时）以及链路/估计器/发送队列状态。
+- `control_candidate`：候选在最终组帧前结束的终态。
+- `control_write`：最终组帧后的写结果（`complete`/`partial`/`error`/`cancelled`）、OS 接受字节数、errno、最终载荷和时延。
+- `control_ready`：首次建立就绪的时间戳，报告据此区分启动等待与就绪后故障。
+- `control_transport`：每秒串口侧计数；`control_stop` 增加 `control_tx_frames`/`serial_tx_frames` 等累计值。
+- `control --help` 现在可用，单独说明三个独立状态与发送前置条件。
+
+`ControlLog` 提交改为等待队列簿记锁（磁盘写仍在锁外），队列上限 1024；正常会话不再因锁竞争丢日志。视觉稳定会话可完整跑通 `report_control.py --scope enabled` 的"启用发送本地证据检查通过"路径；具体证据见[发送审计记录](testing/control_tx_audit_2026-11-20.md)。

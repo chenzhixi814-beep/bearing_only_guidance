@@ -20,7 +20,9 @@
 
 [用户手动manual-01报告](reports/2026-11-16-manual-01.md)：覆盖98.18%，通信正常，仍需定位同步连续性。
 
-2026-11-19 离线证据链实现验证：[运行时字段、报告 scope 与回归](offline_evidence_loop_verification_2026-11-19.md)。
+2026-11-19 离线证据链实现验证：[运行时字段、报告 scope 与回归](offline_evidence_loop_verification_2026-11-19.md)；[control 发送审计](control_tx_audit_2026-11-20.md)。
+
+2026-11-20 板载逐项执行：[板载测试执行报告](board_test_run_2026-11-20.md)（§2–§7 全部用例、B02 通过）。
 
 2026-11-19 配置对齐：[板端 control 配置与仿真名义值](config_alignment_2026-11-19.md)。
 

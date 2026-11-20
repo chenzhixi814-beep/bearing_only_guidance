@@ -40,6 +40,14 @@ target_link_libraries(test_control PRIVATE onboard_mavlink bearing_only_guidance
 add_test(NAME onboard_control_contract COMMAND test_control ${CMAKE_CURRENT_BINARY_DIR}/control-test.jsonl)
 add_test(NAME serial_control_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_pipeline.py)
 set_tests_properties(serial_control_pipeline PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.. TIMEOUT 90)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+  add_library(test_control_transport_fault SHARED test/control_transport_fault.c)
+  target_link_libraries(test_control_transport_fault PRIVATE ${CMAKE_DL_LIBS})
+  add_test(NAME serial_control_transport_fault COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_transport_fault.py
+    $<TARGET_FILE:onboard_runtime> $<TARGET_FILE:test_control_transport_fault>)
+  set_tests_properties(serial_control_transport_fault PROPERTIES TIMEOUT 45)
+endif()
 
 # These two suites use the same time-stamped artifact naming scheme.
 set_tests_properties(serial_time_pipeline serial_live_pipeline PROPERTIES RUN_SERIAL TRUE)
@@ -51,6 +59,8 @@ add_test(NAME onboard_vision_udp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 set_tests_properties(onboard_vision_udp PROPERTIES TIMEOUT 20)
 add_test(NAME onboard_vision_control_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_vision_control_pipeline.py)
 set_tests_properties(onboard_vision_control_pipeline PROPERTIES TIMEOUT 50)
+add_test(NAME onboard_vision_control_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_vision_control_report.py)
+set_tests_properties(onboard_vision_control_report PROPERTIES TIMEOUT 90)
 
 add_test(NAME onboard_stability_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_stability_report.py)
 add_test(NAME onboard_control_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_report.py)

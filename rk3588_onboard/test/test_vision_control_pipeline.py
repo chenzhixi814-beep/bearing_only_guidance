@@ -52,6 +52,7 @@ try:
   if stop_visual and now-stop_visual>.5:p.send_signal(signal.SIGTERM)
   assert now-start<35
  _,err=p.communicate(timeout=3);assert p.returncode==0,err
+ (parent/'session.exit').write_text(f'{p.returncode}\n')
  assert sets>=2 and current==10000 and termios.tcgetattr(s)==before
  rows=[json.loads(l) for l in (parent/'session/control.jsonl').read_text().splitlines()]
  assert attitudes>10 and positions>0 and tracking and held
@@ -67,6 +68,11 @@ try:
  assert any(r.get('type')=='control_cycle' and r.get('estimate_forwarded') and
             r.get('estimator_status')==0 and r.get('los_valid') and r.get('observation_stamp') for r in rows)
  assert any(r.get('type')=='control_cycle' and r.get('estimator_status')==1 for r in rows)
+ assert any(r.get('type')=='control_write' and r.get('msgid')==82 and
+            isinstance(r.get('attitude'),list) and len(r['attitude'])==4 and
+            isinstance(r.get('thrust'),(int,float)) for r in rows)
+ assert any(r.get('type')=='control_write' and r.get('msgid')==84 and
+            r.get('coordinate_frame')==1 and 'yaw' in r for r in rows)
  stop=rows[-1];assert stop.get('type')=='control_stop'
  assert stop.get('encoded_total',0)>0 and stop.get('sent_total',0)>0
  assert stop.get('sent_total',0)<=stop.get('serial_total',0)<=stop.get('encoded_total',0)

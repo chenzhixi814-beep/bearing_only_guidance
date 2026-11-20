@@ -5,6 +5,7 @@ import collections
 import json
 import math
 import re
+import struct
 from pathlib import Path
 
 
@@ -60,6 +61,32 @@ def interpolation_matches(row, left, right):
                for sign in (1, -1)) < 1e-7
 
 
+def payload_consistent(encoded, written):
+    msgid = encoded['msgid']
+    if msgid != written['msgid'] or encoded['interface'] != written['interface']:
+        return False
+    boot_ms = (encoded['stamp_ns'] // 1_000_000) & 0xffffffff
+    target = encoded['target_system']
+    mask = encoded['type_mask']
+    # Compare on-wire float32 values, including fields that the type mask
+    # instructs the receiver to ignore. The runtime emits unsigned MAVLink 2.
+    if msgid == 84 and encoded['interface'] == 'position':
+        fields = ('position', 'yaw', 'type_mask', 'coordinate_frame')
+        payload = struct.pack('<I11fHBBB', boot_ms, *encoded['position'],
+                              0, 0, 0, 0, 0, 0, encoded['yaw'], 0, mask,
+                              target, 1, encoded['coordinate_frame'])
+    elif msgid == 82 and encoded['interface'] == 'attitude':
+        fields = ('attitude', 'thrust', 'type_mask')
+        # The zero thrust_body extension is truncated by MAVLink 2.
+        payload = struct.pack('<I8fBBB', boot_ms, *encoded['attitude'],
+                              0, 0, 0, encoded['thrust'], target, 1, mask)
+    else:
+        return False
+    return (all(encoded[key] == written[key] for key in fields)
+            and bytes.fromhex(written['payload_hex']) == payload
+            and written['frame_bytes'] == len(payload) + 12)
+
+
 def report(directory, scope='inhibited'):
     if scope not in ('inhibited', 'enabled'):
         raise ValueError('scope 应为 inhibited 或 enabled')
@@ -82,13 +109,20 @@ def report(directory, scope='inhibited'):
     log_readable = not incomplete
 
     enabled = None
+    log_version = None
     try:
-        enabled = json.loads((path / 'control.resolved.json').read_text())['board_runtime']['enable_control_tx']
+        board = json.loads((path / 'control.resolved.json').read_text())['board_runtime']
+        enabled = board['enable_control_tx']
         if type(enabled) is not bool:
             raise ValueError('enable_control_tx 应为布尔值')
+        log_version = board.get('log_version')
+        if log_version is not None and not integer(log_version):
+            raise ValueError('log_version 应为整数')
     except (OSError, ValueError, TypeError, KeyError) as error:
         enabled = None
+        log_version = None
         incomplete.append(f'control.resolved.json：{error}')
+    v2 = isinstance(log_version, int) and log_version >= 2
     if scope == 'inhibited' and enabled is True:
         failures.append('会话配置启用了设定值发送')
     if scope == 'enabled' and enabled is False:
@@ -126,6 +160,7 @@ def report(directory, scope='inhibited'):
             dropped_values.append(dropped)
         else:
             incomplete.append(f'{context}：log_dropped 缺失或无效')
+        require_totals = v2 or 'serial_total' in row or any(key in row for key in totals)
         for field, values in totals.items():
             if field in row:
                 count = row[field]
@@ -133,7 +168,7 @@ def report(directory, scope='inhibited'):
                     values.append(count)
                 else:
                     incomplete.append(f'{context}：{field} 无效')
-            elif any(key in row for key in totals):
+            elif require_totals:
                 incomplete.append(f'{context}：{field} 缺失')
         if 'serial_total' in row:
             value = row['serial_total']
@@ -141,13 +176,37 @@ def report(directory, scope='inhibited'):
                 serial_values.append(value)
             else:
                 incomplete.append(f'{context}：serial_total 无效')
-            if not any(key in row for key in totals):
-                for field in totals:
-                    incomplete.append(f'{context}：{field} 缺失')
+        elif v2:
+            incomplete.append(f'{context}：serial_total 缺失')
 
     dropped = dropped_values[0] if len(stops) == len(dropped_values) == 1 else None
     serial = serial_values[0] if len(serial_values) == 1 else None
     complete_rows = dropped == 0 and log_readable
+    transport_events = [row.get('event') for _, row in groups['transport_event']]
+    clean_shutdown = (complete_rows and exit_code == 0 and len(stops) == 1
+                      and stops[0][1].get('result') == 0
+                      and any(isinstance(event, str) and event.startswith('CLEANUP at=')
+                              for event in transport_events)
+                      and any(isinstance(event, str) and event.startswith('STOP monotonic_ms=')
+                              for event in transport_events))
+    ready_rows = groups['control_ready']
+    ready_ns = None
+    if len(ready_rows) > 1:
+        incomplete.append('control_ready 重复，无法确定启动阶段')
+    elif ready_rows:
+        value = ready_rows[0][1].get('now_ns')
+        if integer(value) and value >= 0:
+            ready_ns = value
+        else:
+            incomplete.append('control_ready 缺少有效 now_ns')
+    elif v2 and scope == 'enabled':
+        incomplete.append('v2 会话缺少 control_ready 启动就绪标记')
+    # Startup waits are expected until readiness is established; they stay
+    # review items if the session never became ready or latched meanwhile.
+    startup_reasons = {'heartbeat stale', 'sync invalid', 'odometry stale',
+                       'unmapped odometry', 'state adapter exception',
+                       'sample_semantics_unverified'}
+    startup_faults = startup_cycles = 0
     counts_consistent = True
     encoded = len(groups['control_encoded'])
     sent_rows = groups['control_sent']
@@ -187,6 +246,17 @@ def report(directory, scope='inhibited'):
         counts_consistent = False
         failures.append('预热写出数超过整帧写出总数')
     if serial is not None:
+        if v2:
+            write_results_saved = [row.get('result') for _, row in groups['control_write']]
+            completed = write_results_saved.count('complete')
+            known_results = ('complete', 'partial', 'error', 'cancelled')
+            if serial < completed:
+                counts_consistent = False
+                failures.append('serial_total 小于已保存的 control_write 整帧数')
+            elif (complete_rows and serial != completed
+                  and all(result in known_results for result in write_results_saved)):
+                counts_consistent = False
+                failures.append('serial_total 与 control_write 整帧数不一致')
         if totals['sent_total'] and serial < min(totals['sent_total']):
             counts_consistent = False
             failures.append('串口整帧写出总数小于通过写后检查的写出数')
@@ -231,7 +301,12 @@ def report(directory, scope='inhibited'):
         send_requests += row.get('send_requested') is True
         if isinstance(row.get('state'), str):
             states[row['state']] += 1
-            fault_cycles += row['state'] == 'fault'
+            if row['state'] == 'fault':
+                stamp = row.get('now_ns')
+                if v2 and ready_ns is not None and integer(stamp) and stamp < ready_ns:
+                    startup_cycles += 1
+                else:
+                    fault_cycles += 1
         reason = row.get('display_reason')
         if not isinstance(reason, str):
             reason = row.get('reason')
@@ -244,6 +319,7 @@ def report(directory, scope='inhibited'):
 
     fault_reasons = collections.Counter()
     latched_faults = 0
+    reviewed_faults = reviewed_latched = 0
     for line, row in groups['control_fault']:
         reason = row.get('reason')
         latched = row.get('latched')
@@ -252,12 +328,24 @@ def report(directory, scope='inhibited'):
         else:
             fault_reasons[reason] += 1
             latched_faults += latched
-    if fault_reasons or fault_cycles:
+            stamp = row.get('now_ns')
+            startup_wait = (v2 and not latched and ready_ns is not None
+                            and integer(stamp) and stamp < ready_ns
+                            and reason in startup_reasons)
+            clean_stop = v2 and reason == 'runtime stopping' and clean_shutdown
+            if startup_wait:
+                startup_faults += 1
+            elif clean_stop:
+                pass
+            else:
+                reviewed_faults += 1
+                reviewed_latched += latched
+    if reviewed_faults or fault_cycles:
         review.append('存在故障记录或 fault 周期，需人工复核')
     if fault_cycles and not fault_reasons and dropped == 0:
         incomplete.append('存在 fault 周期但没有 control_fault 行')
-    if latched_faults or latched_cycles:
-        review.append(f'存在锁存故障：fault 行 {latched_faults}，周期 {latched_cycles}')
+    if reviewed_latched or latched_cycles:
+        review.append(f'存在锁存故障：fault 行 {reviewed_latched}，周期 {latched_cycles}')
     ready_for_offboard = sum(row.get('ready_for_manual_offboard') is True
                              for _, row in sent_rows)
     sent_times = []
@@ -285,6 +373,221 @@ def report(directory, scope='inhibited'):
             review.append('存在编码记录但没有整帧写出记录')
         if execution and not any(states.get(state) for state in ('tracking', 'holding')):
             review.append('有执行写出但周期状态未进入 tracking/holding')
+
+    # v2 sending audit: one terminal state per candidate, payload consistency,
+    # contiguous-interval write coverage and latency observation.
+    block_reasons = collections.Counter()
+    write_results = collections.Counter()
+    cancelled_reasons = collections.Counter()
+    terminals = {}
+    write_by_tx = {}
+    latencies = []
+    latency_text = None
+    if v2:
+        encoded_by_tx = {}
+        for line, row in groups['control_encoded']:
+            tx = row.get('tx_id')
+            if not integer(tx) or tx <= 0:
+                incomplete.append(f'control_encoded 第 {line} 行：tx_id 缺失或无效')
+            elif tx in encoded_by_tx:
+                failures.append(f'tx_id {tx} 存在多个编码记录')
+            else:
+                encoded_by_tx[tx] = row
+        for line, row in groups['control_candidate']:
+            tx = row.get('tx_id')
+            disposition = row.get('disposition')
+            if not integer(tx) or tx <= 0 or not isinstance(disposition, str):
+                incomplete.append(f'control_candidate 第 {line} 行：tx_id 或 disposition 缺失或无效')
+                continue
+            if disposition not in {'expired', 'encoding_error', 'framing_error',
+                                   'overwritten', 'cleared_no_output',
+                                   'fault_cleared', 'reset'}:
+                incomplete.append(f'control_candidate 第 {line} 行：未知终态 {disposition}')
+                continue
+            if tx in terminals:
+                failures.append(f'tx_id {tx} 存在多个终态记录')
+                continue
+            terminals[tx] = ('candidate', row)
+        for line, row in groups['control_write']:
+            tx = row.get('tx_id')
+            if not integer(tx) or tx <= 0:
+                incomplete.append(f'control_write 第 {line} 行：tx_id 缺失或无效')
+                continue
+            if tx in terminals:
+                failures.append(f'tx_id {tx} 存在多个终态记录')
+                continue
+            terminals[tx] = ('write', row)
+            write_by_tx[tx] = (line, row)
+        accepted_ids = set()
+        valid_terminals = {tx for tx, (kind, _) in terminals.items()
+                           if kind == 'candidate'}
+        for tx, (line, row) in write_by_tx.items():
+            result = row.get('result')
+            write_results[result if isinstance(result, str) else '未知'] += 1
+            if result not in ('complete', 'partial', 'error', 'cancelled'):
+                incomplete.append(f'control_write 第 {line} 行：result 缺失或无效')
+                continue
+            encoded_row = encoded_by_tx.get(tx)
+            has_frame = all(row.get(key) is not None
+                            for key in ('msgid', 'frame_bytes', 'payload_hex'))
+            if encoded_row is None:
+                incomplete.append(f'control_write 第 {line} 行：缺少同 tx_id 的编码记录')
+            elif not has_frame:
+                incomplete.append(f'control_write 第 {line} 行：缺少可核对的最终帧信息')
+            else:
+                try:
+                    consistent = payload_consistent(encoded_row, row)
+                except (KeyError, TypeError):
+                    incomplete.append(f'control_write 第 {line} 行：缺少可核对的帧字段')
+                except (ValueError, OverflowError, struct.error):
+                    failures.append(f'control_write 第 {line} 行：载荷格式无效')
+                else:
+                    if not consistent:
+                        failures.append(f'tx_id {tx}：编码记录与最终写出载荷不一致')
+            size, written = row.get('frame_bytes'), row.get('bytes_accepted')
+            if not integer(size) or not integer(written):
+                incomplete.append(f'control_write 第 {line} 行：缺少有效的帧长度或写出字节数')
+            else:
+                valid_bytes = (
+                    size > 0 and
+                    (written == size if result == 'complete' else
+                     0 < written < size if result == 'partial' else written == 0))
+                if not valid_bytes:
+                    failures.append(f'tx_id {tx}：写出结果与已写字节数矛盾')
+            if result == 'complete':
+                post = row.get('post_write')
+                if post is None:
+                    incomplete.append(f'control_write 第 {line} 行：完整写出缺少写后校验结果')
+                elif post == 'accepted':
+                    accepted_ids.add(tx)
+                    valid_terminals.add(tx)
+                elif post == 'rejected_stopping':
+                    valid_terminals.add(tx)
+                    if not clean_shutdown:
+                        incomplete.append(f'tx_id {tx}：写后停机缺少正常清理证据')
+                else:
+                    failures.append(f'tx_id {tx}：写后校验拒绝（{post}）')
+                    valid_terminals.add(tx)
+                value = row.get('latency_take_ns')
+                if integer(value) and value >= 0:
+                    latencies.append(value)
+                else:
+                    incomplete.append(f'control_write 第 {line} 行：完整写出缺少有效时延')
+            elif result in ('partial', 'error'):
+                if has_frame:
+                    valid_terminals.add(tx)
+                    failures.append(
+                        f'tx_id {tx}：串口写出失败（{row.get("reason")}，'
+                        f'已写 {row.get("bytes_accepted")} 字节）')
+            else:
+                reason = row.get('reason')
+                cancelled_reasons[reason if isinstance(reason, str) else '未知'] += 1
+                if reason == 'missing_transport_result':
+                    incomplete.append(f'tx_id {tx}：串口所有者未记录写出结果')
+                elif reason not in ('runtime_stopping', 'deadline', 'validity_recheck'):
+                    incomplete.append(f'control_write 第 {line} 行：未知取消原因 {reason}')
+                else:
+                    if has_frame:
+                        valid_terminals.add(tx)
+        sent_ids = set()
+        for line, row in sent_rows:
+            tx = row.get('tx_id')
+            if not integer(tx) or tx <= 0:
+                incomplete.append(f'control_sent 第 {line} 行：tx_id 缺失或无效')
+                continue
+            if tx in sent_ids:
+                failures.append(f'tx_id {tx} 存在多个写后接受记录')
+            sent_ids.add(tx)
+            terminal = terminals.get(tx)
+            if terminal is not None and tx in valid_terminals and tx not in accepted_ids:
+                failures.append(f'tx_id {tx}：终态与写后接受记录矛盾')
+        if sent_ids != accepted_ids:
+            if (complete_rows and len(sent_ids) == len(accepted_ids)
+                    and len(sent_ids) == len(sent_rows)):
+                failures.append('整帧写出与写后接受记录的 tx_id 不一致')
+            else:
+                incomplete.append('整帧写出与写后接受记录缺少对应 tx_id')
+        for tx in sorted(encoded_by_tx.keys() - terminals.keys()):
+            incomplete.append(f'编码记录 tx_id {tx} 缺少终态记录')
+        cycles = []
+        for line, row in groups['control_cycle']:
+            cycle_id = row.get('cycle_id')
+            if integer(cycle_id) and cycle_id > 0:
+                cycles.append((cycle_id, row))
+            else:
+                incomplete.append(f'control_cycle 第 {line} 行：cycle_id 缺失或无效')
+        cycles.sort(key=lambda item: item[0])
+        candidate_ids = set()
+        run = 0
+        previous = None
+        reported = False
+        for cycle_id, row in cycles:
+            skipped = row.get('skipped_cycles')
+            late = row.get('late_cycles')
+            reason = row.get('tx_block_reason')
+            valid_cycle = ('tx_block_reason' in row
+                           and (reason is None or isinstance(reason, str))
+                           and integer(skipped) and skipped >= 0
+                           and integer(late) and late >= 0)
+            if not valid_cycle:
+                incomplete.append(f'control_cycle cycle_id {cycle_id}：发送决策或调度字段缺失或无效')
+                previous = None
+                run = 0
+                continue
+            if previous is not None:
+                prev_id, prev_late = previous
+                if cycle_id != prev_id + 1:
+                    incomplete.append(f'control_cycle cycle_id {prev_id} → {cycle_id}：周期缺失或重复')
+                    run = 0
+                if skipped > 0 or late > prev_late:
+                    run = 0
+            previous = (cycle_id, late)
+            block_reasons[reason if reason is not None else '可发送候选'] += 1
+            tx = row.get('tx_id')
+            if tx is None and reason is not None:
+                run = 0
+                continue
+            if not integer(tx) or tx <= 0 or tx not in valid_terminals:
+                incomplete.append(f'control_cycle cycle_id {cycle_id}：候选缺少有效 tx_id 或终态')
+                run = 0
+                continue
+            kind, terminal = terminals[tx]
+            terminal_cycle = terminal.get('cycle_id')
+            if not integer(terminal_cycle) or terminal_cycle <= 0:
+                incomplete.append(f'tx_id {tx}：终态缺少有效的 cycle_id')
+                run = 0
+                continue
+            if tx in candidate_ids or terminal_cycle != cycle_id:
+                failures.append(f'tx_id {tx}：候选周期与终态的关联矛盾')
+                run = 0
+                continue
+            candidate_ids.add(tx)
+            stopping = ((kind == 'write'
+                         and ((terminal.get('result') == 'cancelled'
+                               and terminal.get('reason') == 'runtime_stopping')
+                              or terminal.get('post_write') == 'rejected_stopping'))
+                        or (kind == 'candidate' and terminal.get('disposition') == 'fault_cleared'
+                            and terminal.get('reason') == 'runtime stopping'))
+            if reason is not None or tx in accepted_ids or stopping:
+                run = 0
+            else:
+                run += 1
+                if run > 2 and not reported:
+                    failures.append(
+                        f'发送模块连续 {run} 个可发送周期没有成功写出'
+                        f'（截至 cycle_id {cycle_id}）')
+                    reported = True
+        if terminals.keys() - candidate_ids:
+            incomplete.append('存在未关联到候选周期的发送终态')
+        if latencies:
+            ordered = sorted(latencies)
+            def percentile(p):
+                return ordered[min(len(ordered) - 1,
+                                   int(round(p * (len(ordered) - 1))))]
+            latency_text = (f'n={len(ordered):,} '
+                            f'P50={percentile(0.5) / 1e6:.3f} ms '
+                            f'P95={percentile(0.95) / 1e6:.3f} ms '
+                            f'max={ordered[-1] / 1e6:.3f} ms')
 
     starts, stop_events = [], []
     for line, row in groups['transport_event']:
@@ -323,6 +626,7 @@ def report(directory, scope='inhibited'):
 
     # Keep reading independent records even if one bracket or row is unusable.
     checked = missing = errors = matched = match_count = steady_count = steady_matched = 0
+    unmatched_review = 0
     match_reasons = collections.Counter()
     for line, row in groups['observation_match']:
         context = f'observation_match 第 {line} 行'
@@ -346,6 +650,11 @@ def report(directory, scope='inhibited'):
                 match_reasons[reason] += 1
             else:
                 incomplete.append(f'{context}：reason 缺失或无效')
+            received = row.get('received_ns')
+            # Pre-ready observations have no usable clock mapping yet; only
+            # unmatched frames after readiness are review evidence.
+            if ready_ns is None or not integer(received) or received >= ready_ns:
+                unmatched_review += 1
             continue
         if not all(integer(row.get(k)) for k in ('epoch', 'left_ns', 'right_ns', 'observation_ns')) or not finite(row.get('fraction')):
             incomplete.append(f'{context}：匹配时间字段或 fraction 缺失或无效')
@@ -374,7 +683,7 @@ def report(directory, scope='inhibited'):
         if not interpolation_matches(row, left[1], right[1]):
             errors += 1
             failures.append(f'{context}：保存的匹配数据与复算不一致')
-    if not match_count or matched < match_count:
+    if not match_count or unmatched_review:
         review.append('缺少可用的收包匹配记录或存在未匹配记录')
     if steady_start is not None and not steady_count:
         incomplete.append('稳态窗口内没有可用的收包匹配记录')
@@ -454,11 +763,19 @@ def report(directory, scope='inhibited'):
                  '未知' if counts_consistent else '不可计算')
     item('预热总数（退出汇总）', totals['priming_total'][0] if len(totals['priming_total']) == 1 else '未知')
     item('日志漏写数', '未知' if dropped is None else dropped)
+    if v2:
+        item('日志版本', log_version)
+        item('发送决策原因分布', dict(block_reasons))
+        item('每 tx_id 终态记录数', f'{len(terminals):,}')
+        item('写出结果分布', dict(write_results) or '无')
+        item('取消终态原因', dict(cancelled_reasons) or '无')
+        item('take→整帧写完时延（仅观测）', latency_text or '无样本')
+        item('启动阶段预期等待故障/周期', f'{startup_faults} / {startup_cycles}')
     item('核心状态', dict(states))
     item('板端显示原因', dict(display_reasons.most_common(8)))
     item('估计器状态', dict(estimator_statuses))
     item('故障记录', dict(fault_reasons) or '无')
-    item('锁存故障', f'fault 行 {latched_faults}，周期 {latched_cycles}')
+    item('锁存故障', f'进入复核的 fault 行 {reviewed_latched}（共 {latched_faults}），周期 {latched_cycles}')
     item('包含启动阶段的收包匹配成功/总数', f'{matched}/{match_count}')
     item('启动20秒后稳态收包匹配成功/总数', '未知' if steady_start is None else f'{steady_matched:,}/{steady_count:,}')
     item('保存的视觉报文', '无视觉帧' if datagrams == 0 else

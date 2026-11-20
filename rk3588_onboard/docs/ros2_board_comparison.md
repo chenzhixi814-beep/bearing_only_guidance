@@ -12,7 +12,7 @@
 
 ## 外围差异及影响
 
-仿真以 YAML 为输入，启动时生成 `core.resolved.json`。板端禁发配置与仿真 JSON 快照共用 `schema_version`、`camera_tilt_rad`、`guidance` 和 LOS 分支的 `los_estimator` 字段结构。板端 `control_dry_run.json` 的仿真相关参数已按同一组名义值复制；`control_hold_bench.json` 仅保留 `allow_unobserved_hold=true` 的台架开关差异，其余相同。两边仍是各自保存的快照，不共享文件。独立的 [常规视觉配置](../config/vision_hezi_v1.json) 和 [近似时间配置](../config/vision_hezi_v1_approximate.json) 由板端 UDP 诊断读取。配置对齐记录见 [2026-11-19 配置对齐](testing/config_alignment_2026-11-19.md)。
+仿真以 YAML 为输入，启动时生成 `core.resolved.json`。板端台架配置与仿真 JSON 快照共用 `schema_version`、`camera_tilt_rad`、`guidance` 和 LOS 分支的 `los_estimator` 字段结构。板端 `control_dry_run.json` 的仿真相关参数已按同一组名义值复制；`control_hold_bench.json` 仅保留 `allow_unobserved_hold=true` 的台架开关差异，其余相同。两边仍是各自保存的快照，不共享文件。独立的 [常规视觉配置](../config/vision_hezi_v1.json) 和 [近似时间配置](../config/vision_hezi_v1_approximate.json) 由板端 UDP 诊断读取。配置对齐记录见 [2026-11-19 配置对齐](testing/config_alignment_2026-11-19.md)。
 
 |环节|ROS2 仿真|RK3588 control|影响|
 |---|---|---|---|
@@ -25,7 +25,7 @@
 |飞行模式|VehicleControlMode 的 armed/offboard|已识别PX4心跳的 base_mode/custom_mode|板端模式更新通常更慢，旧心跳不按周期刷新|
 |用户模式意图|VehicleStatus.nav_state_user_intention|本地发送启用意图，与实际Offboard分开|MAVLink心跳不提供用户意图；不伪造飞控字段|
 |故障恢复|共享核心按实际退出及用户意图解锁故障|除共享核心外，板端还要求SIGUSR1显式重新准备及新鲜非Offboard心跳|防止PX4自动回退被误当成人工恢复；板端外围更严格|
-|发送启用|ROS层按核心heartbeat/send发布|还必须显式--enable-control-tx|板端默认只计算和诊断|
+|发送许可|ROS层按核心heartbeat/send发布|还必须显式--enable-control-tx与--sample-verified|板端许可默认关闭，逐周期记录是否具备发送条件|
 |姿态输出|VehicleAttitudeSetpoint：q_d，thrust_body.z=-thrust|SET_ATTITUDE_TARGET：q，thrust为正标量，mask=7|协议表达不同，物理语义相同；厂家接收效果未实测|
 |位置输出|TrajectorySetpoint：位置/yaw，未用前馈NaN|SET_POSITION_TARGET_LOCAL_NED：位置/yaw，mask=2552|忽略字段的表达不同，均不施加速度/加速度目标|
 |Offboard保活|单独OffboardControlMode|持续发送82/84设定值；有效姿态预览可用于预热，不反馈为追踪执行|MAVLink HEARTBEAT是身份维护，不能替代设定值流|

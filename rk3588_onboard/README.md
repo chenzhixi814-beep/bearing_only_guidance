@@ -2,7 +2,7 @@
 
 **当前未接入实机板载接口。2026-11-19 的验证在开发电脑上完成，使用既有日志和合成回归用例。** 本轮未进行板端部署、实机接口联调或飞行验证。
 
-仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和默认禁发设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见历史测试记录。[构建与部署说明](docs/development_and_deployment.md) · [控制运行说明](docs/control_runtime.md)
+仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和显式授予许可后发送设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见历史测试记录。[构建与部署说明](docs/development_and_deployment.md) · [控制运行说明](docs/control_runtime.md)
 
 ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2_board_comparison.md)。
 
@@ -26,7 +26,7 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2
 |300 秒禁发|证据不足|稳态 UDP 收包匹配 13,939/13,942。|
 |900 秒 B02|未通过|稳态里程计接收 99.42 Hz，同步有效率 98.18%。两段同步失效持续 4.993 秒和 10.992 秒。|
 
-两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界；新摘要的 `serial_total` 区分串口整帧写出与写后接受的帧。control 报告 28 项、stability 4 项离线回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线-control-报告禁发启用) · [证据链实现验证](docs/testing/offline_evidence_loop_verification_2026-11-19.md)
+两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界；新摘要的 `serial_total` 区分串口整帧写出与写后接受的帧。control 报告 28 项、stability 4 项离线回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线-control-报告发送审计--历史禁发) · [证据链实现验证](docs/testing/offline_evidence_loop_verification_2026-11-19.md)
 
 ## 编译指令（在开发电脑执行）
 
@@ -63,7 +63,7 @@ MAVLINK_HEADERS=/实际路径/mavlink/out sh rk3588_onboard/tools/build_runtime.
 |高频遥测与时间|ODOMETRY 与动态 TIMESYNC 映射|历史遥测接收接近 100 Hz；同步覆盖以各会话记录为准|
 |制导运行|复用 ROS2 同一 LOS／制导核心，control 按 50 Hz 运行|共享核心对照与本机模拟串口通过；ARM64 静态编译通过，未实机验收|
 |视觉输入|厂家v1 UDP解码、时间/帧号检查与observe适配|待机约50Hz数据流通过；有效目标与曝光精度未验收|
-|控制输出|control 支持姿态与位置目标发送，默认禁发|历史本机模拟测试通过；当前实机板载接口未接入|
+|控制输出|control 支持姿态与位置目标发送，需显式许可|历史本机模拟测试通过；当前实机板载接口未接入|
 
 ```text
 PX4串口 → MAVLink探针 → 原始日志 → preview预览（不控制）
@@ -365,7 +365,7 @@ build_runtime.sh
 onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [options]
 ```
 
-默认不发送设定值；`--enable-control-tx` 显式开启。人工负责解锁和切换 Offboard，程序不会发送这些命令。无视觉时，只有共享配置 `guidance.allow_unobserved_hold=true` 且状态可用，才允许位置预发送／保持；该开关在 ROS2 与板端使用同一核心实现，当前默认 false。
+默认不发送设定值；`--enable-control-tx` 显式开启，且必须同时带 `--sample-verified`。打开串口、授予许可、该周期具备发送条件相互独立，实际写出看 `control.jsonl` 的 `control_cycle`/`control_write`。人工负责解锁和切换 Offboard，程序不会发送这些命令。无视觉时，只有共享配置 `guidance.allow_unobserved_hold=true` 且状态可用，才允许位置预发送／保持；该开关在 ROS2 与板端使用同一核心实现，当前默认 false。
 
 故障后不会因心跳自动回到非 Offboard 而恢复。需恢复状态、人工退出 Offboard，对进程发送 `SIGUSR1`，再等待新鲜非 Offboard 心跳和重新预热。完整参数、时间语义、日志及操作见[control 运行说明](docs/control_runtime.md)。
 
@@ -402,7 +402,7 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 ### 4. 实现控制发送与Offboard链路
 
-- [x] 实现 MAVLink 姿态／推力与位置／航向发送：默认禁发，显式启用；统一目标身份、掩码、100 ms 有效期、最新待发输出及整帧完成反馈。
+- [x] 实现 MAVLink 姿态／推力与位置／航向发送：显式许可，默认关闭；统一目标身份、掩码、100 ms 有效期、最新待发输出及整帧完成反馈，并逐周期记录发送决策与逐帧终态。
 - [ ] 实机核对控制流与遥测的实际带宽、发送间隔及 PX4 接收行为。
 - [ ] 验证PX4是否实际接收并采用目标、预热及模式切换条件；不把写串口成功或回放published字段当成飞控接受证据。
 - [ ] 验证失视宽限内重复旧姿态/推力、超时位置保持、输入异常停止发送/故障锁存以及人工接管和PX4自身失联策略的衔接；重复姿态/推力不等于悬停。

@@ -28,7 +28,7 @@ control.jsonl中observation_match独立于目标有效性；记录采集时刻�
 
 ## C 位置保持发送（300秒，未解锁）
 
-使用上述命令，将配置改为control_hold_bench.json，会话改为hold-send-01，增加--enable-control-tx。这是唯一发送启用开关，不解锁、不切模式。保持点从当前有效位置和航向锁存一次，不能随新里程计漂移。control_encoded包含目标、NED位置、航向rad、frame=1、mask=2552；control_sent表示完整写出，约50Hz，并不表示PX4执行。该会话的报告使用 `--scope enabled`。
+使用上述命令，将配置改为control_hold_bench.json，会话改为hold-send-01，增加--enable-control-tx。发送需同时具备该许可与--sample-verified；许可不解锁、不切模式，实际写出由control_write回答。保持点从当前有效位置和航向锁存一次，不能随新里程计漂移。control_encoded包含目标、NED位置、航向rad、frame=1、mask=2552；control_write按tx_id记录最终帧、写结果和时延，control_sent引用同一tx_id。完整写出约50Hz，并不表示PX4执行。该会话的报告使用 `--scope enabled`。
 
 在QGC MAVLink控制台先记录：
 
@@ -61,7 +61,7 @@ listener trajectory_setpoint 5
 SFTP下载完整会话目录及同级console.log和exit。电脑在仓库根目录运行：
 
 ```sh
-# A/B 禁发会话
+# A/B 只接收会话（不授予发送许可）
 python3 rk3588_onboard/tools/report_control.py 会话目录 --scope inhibited --output 新报告路径.md
 # C 启用发送会话
 python3 rk3588_onboard/tools/report_control.py 会话目录 --scope enabled --output 新报告路径.md

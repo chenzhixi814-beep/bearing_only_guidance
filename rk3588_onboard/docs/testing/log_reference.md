@@ -401,20 +401,28 @@ sync另有 `accepted`，同events中的接受标志。odometry另有：
 
 显示约1Hz、消息接收100Hz和传感器独立采样100Hz是三件不同的事。频率统计注明全会话还是稳态窗口，使用板端单调时间；文件日期可能为1970年，不用它推断真实测试日期。
 
-### 5.1 离线 control 报告（禁发/启用）
+### 5.1 离线 control 报告（发送审计 / 历史禁发）
+
+`control.resolved.json` 的 `board_runtime.log_version` 标记日志口径：缺失或 1 是旧版，2 起包含发送审计字段。旧版缺新字段时报告显示「未记录」，不影响原有结论。
 
 |证据|判读|
 |---|---|
-|`control.resolved.json` 的 `board_runtime.enable_control_tx`|本次会话的发送开关，单位为布尔值。报告读取已保存的解析配置；`--scope inhibited` 要求 false，`--scope enabled` 要求 true。|
-|`control_cycle.tx_enabled` 和 `send_requested`|分别是周期里的板端发送开关和核心发送请求。禁发时开关为 false；发送请求为 true 且编码/写出为零符合门控预期。|
+|`control.resolved.json` 的 `board_runtime.enable_control_tx`|本次会话的发送许可，布尔值。`--scope inhibited` 要求 false，`--scope enabled` 要求 true；历史禁发归档仍用 inhibited 复查。|
+|`control_cycle.cycle_id` / `tx_id` / `tx_block_reason`|每个实际执行的调度周期一条记录。`tx_block_reason` 为 `null` 表示该周期有许可且产生了可交给发送队列的候选；否则是唯一阻断原因，按实际执行顺序：`log_write_failed`、`tx_disabled`、`heartbeat_stale`、`sync_invalid`、`odometry_stale`、`fault_latched`、`core_fault`、`no_observation`、`estimator_waiting`、`target_lost`、`holding`、`no_output`。`has_latest=true` 与 `tx_disabled` 可以并存。|
+|`control_cycle` 其余字段|`skipped_cycles` 是本次调度跳过的槽数；`late_cycles` 是累计值；`heartbeat_age_ns`、`sync_valid`、`sync_offset_ns`、`odometry_age_ns`、`odometry_reason`、`observation_age_ns`、`estimator_status_name`、`target_lost`、`has_latest`、`output_interface`、`output_stamp_ns`、`priming`、`cycle_period_ns`、`last_take_block` 分别描述该周期的链路、估计器和发送队列状态。|
+|`control_candidate`|候选在最终组帧前结束时的终态：`expired`、`encoding_error`、`framing_error`、`overwritten`、`cleared_no_output`、`fault_cleared`、`reset`。与 `control_write` 一起保证每个 `tx_id` 恰有一个终态。|
+|`control_write`|候选进入串口写路径后的终态：`result` 为 `complete`/`partial`/`error`/`cancelled`；`reason` 说明 `partial_then_*`、`disconnect_before_write`、`first_write_error`、`deadline`、`validity_recheck`、`runtime_stopping` 或 `missing_transport_result`；`bytes_accepted` 是 OS 接受的字节数，未收到串口结果时为 `null`。纯挂断没有 errno，`POLLERR` 和 `POLLNVAL` 分别记录为 `EIO` 和 `EBADF`。`complete` 时记录 `msgid`、`frame_bytes`、最终载荷（84：`position`+`yaw`+`coordinate_frame`；82：`attitude`+`thrust`，无 `coordinate_frame`）、`payload_hex`、`post_write`（`accepted`/`rejected_expired`/`rejected_latched`/`generation_mismatch`/`rejected_stopping`）和 `latency_take_ns`/`latency_stamp_ns`。|
+|`control_ready`|会话首次建立就绪的时间戳。报告只在就绪建立、启动期未锁存且原因属于预期等待时，把启动阶段的心跳/同步/里程计故障从复核项排除。|
+|`control_transport` 与 `control_stop` 计数|`control_tx_frames` 是 82/84 整帧数，`serial_tx_frames` 是该串口全部 MAVLink 帧（含心跳、TIMESYNC、510/511）。关系为 `sent_total ≤ serial_total = control_tx_frames ≤ serial_tx_frames`。`control_transport` 还记录写错误、部分写、EAGAIN、deadline 和 poll 次数。|
+|`control_cycle.tx_enabled` 和 `send_requested`|分别是周期里的板端发送许可和核心发送请求。无许可时开关为 false；`control_write` 为空符合门控预期。|
 |`control_cycle.reason` / `display_reason`|`reason` 是共享核心原文；`display_reason` 是板端显示原因（`tx disabled`、`priming`、`send requested` 等）。旧日志没有 `display_reason` 时回退到 `reason`。|
 |`control_cycle.estimator_status`、`estimate_forwarded`、`observation_stamp`、`los_valid`/`rate_valid`/`velocity_valid`|估计器状态、是否送入制导、观测采样时间和有效位。用于区分等待、失视和有效估计；未送入时状态为 null。|
-|`control_encoded` 和 `control_sent`|逐条编码和通过写后检查的完整写出记录。日志漏写或归档存在坏行时，逐条计数为下界。启用审计以 `priming_only` 区分预热和执行写出，字段缺失或无效时将该条归为未知。写出间隔基于记录中的单调时间 `sent_ns`（ns）；缺失、无效或倒序时列出行号，判“证据不足”并省略间隔统计。|
-|`control_stop.encoded_total`/`serial_total`/`sent_total`/`priming_total`|退出摘要的计数独立于异步日志队列。`serial_total` 统计控制设定值帧完整写入串口 fd 的次数，随后因过期、状态连续性或锁存被拒绝的帧仍计入；`sent_total` 只覆盖通过写后检查的帧，`priming_total` 是其中的预热帧。正常关系为 `serial_total >= sent_total` 且 `serial_total <= encoded_total`；差值表示写完但被拒绝，关系不成立时判“未通过”且拒绝数显示“不可计算”。它只证明本地 `write()` 完成，不证明 PX4 接收或采用。旧日志没有 `serial_total` 时显示未知；字段存在但为 `null`、负数或非整数时判“证据不足”，不当成缺字段。归档可完整读取且无漏写时，核对同口径的逐条计数。|
-|`control_stop.result`、`log_dropped` 和同名 `.exit`|分别为结束摘要结果、诊断漏写数和进程退出码。旧版摘要缺少独立总数时显示为未知。|
+|`control_encoded` 和 `control_sent`|逐条编码和通过写后检查的完整写出记录，均带 `tx_id`。`control_sent` 只引用同一帧，不重复保存载荷。日志漏写或归档存在坏行时，逐条计数为下界。启用审计以 `priming_only` 区分预热和执行写出，字段缺失或无效时将该条归为未知。写出间隔基于记录中的单调时间 `sent_ns`（ns）；缺失、无效或倒序时列出行号，判“证据不足”并省略间隔统计。|
+|`control_stop.encoded_total`/`serial_total`/`sent_total`/`priming_total`|退出摘要的计数独立于异步日志队列。`serial_total` 统计控制设定值帧完整写入串口 fd 的次数，随后因过期、状态连续性或锁存被拒绝的帧仍计入；`sent_total` 只覆盖通过写后检查的帧，`priming_total` 是其中的预热帧。正常关系为 `serial_total >= sent_total` 且 `serial_total <= encoded_total`；差值表示写完但被拒绝，关系不成立时判“未通过”且拒绝数显示“不可计算”。它只证明本地 `write()` 完成，不证明 PX4 接收或采用。v2 要求退出摘要包含这四项计数，缺失或无效时判“证据不足”。旧日志没有 `serial_total` 时显示未知。归档可完整读取且无漏写时，`serial_total` 应等于 `control_write.result=complete` 的记录数，含正常停机期间整帧写出后被拒绝的记录。可能漏记时，已保存的整帧数是 `serial_total` 的下限。|
+|`control_stop.result`、`log_dropped` 和同名 `.exit`|分别为结束摘要结果、诊断漏写数和进程退出码。旧版摘要缺少独立总数时显示为未知。v2 会话若漏写导致 `tx_id` 无法关联，判“证据不足”。|
 |`observation_match.phase`/`target_valid` 和 `vision_frame.target_valid`|`phase=udp_receive` 表示收包阶段括号检查，`target_valid` 是厂家目标位。稳态窗口从归档 START 后第 20 秒至 STOP 所在毫秒结束。超出会话的匹配记录会注明行号；`vision_frame.protocol_valid=false` 的报文单独计数，不参与目标位判读；协议有效帧缺少布尔 `target_valid`、或 `protocol_valid` 缺失/无效时按行号判“证据不足”。|
 
-禁发会话出现编码、串口整帧写出或写后接受、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少 START/STOP、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。故障记录、锁存故障、未匹配项或全部无目标帧进入**需复核**。`--scope enabled` 只审计本地编码/写出和发送间隔，不证明 PX4 接收或采用。
+v2 会话的逐项判定：`control_write` 的 `error`/`partial` 和写后拒绝通常判为失败。停机期间收尾写完的帧标记 `rejected_stopping`，有完整清理证据且退出码为 0 时只终结该帧，仍不计入写后接受数。缺少最终帧信息时判为证据不足；`cancelled` 按 `reason` 处理——`runtime_stopping` 只终结该帧，`deadline` 保留超时证据，`validity_recheck` 保留运行时取消；同一 `tx_id` 的编码与最终写出载荷不一致判**未通过**；缺终态记录或漏写导致无法关联判**证据不足**。有许可且产生候选的连续周期超过 2 个没有成功写出时判“发送模块异常”，但调度缺口（`skipped_cycles > 0` 或 `late_cycles` 增量）、正常停机区间会先切断统计。无许可会话出现编码、串口整帧写出或写后接受、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少 START/STOP、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。就绪后仍有未匹配观测、故障记录、锁存故障或全部无目标帧进入**需复核**。`--scope enabled` 只审计本地编码/写出和发送间隔，不证明 PX4 接收或采用。
 
 B02 对同一稳态窗口分别统计实际接收频率、同步有效率、通过里程计检查的比例和通过检查样本的接收年龄。同步失效段从第一条失效记录计到第一条恢复记录。尾段未见恢复时，计到会话结束。段长依据已保存记录，最长接收间隔单独列出。[历史复算及原始归档](offline_report_verification_2026-11-19.md)
 
