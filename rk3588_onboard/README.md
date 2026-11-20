@@ -8,7 +8,7 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2
 
 新版hezi先运行独立 `vision` 入口检查帧号和时间戳，不打开飞控串口；操作见[视觉接口与测试步骤](docs/vision_interface.md)。
 
-手动测试及日志字段见[板载程序测试与日志字段手册](docs/testing_and_log_reference.md)。
+手动测试及日志字段见[板载程序测试与日志字段手册](docs/testing_and_log_reference.md)。所有程序入口、测试用例、正式启动和报告命令见[板载程序入口与测试指令总表](TEST_COMMANDS.md)。
 
 2026-11-17 的历史记录中，ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。该次位置和航向有效性检查未通过，实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/testing/state_match_and_offboard.md)
 
@@ -26,7 +26,7 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2
 |300 秒禁发|证据不足|稳态 UDP 收包匹配 13,939/13,942。|
 |900 秒 B02|未通过|稳态里程计接收 99.42 Hz，同步有效率 98.18%。两段同步失效持续 4.993 秒和 10.992 秒。|
 
-两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界。control 报告 14 项、stability 4 项离线回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线-control-报告禁发启用) · [证据链实现验证](docs/testing/offline_evidence_loop_verification_2026-11-19.md)
+两份禁发归档各保存 0 条编码记录和 0 条整帧写出记录，分别漏写 108 条和 837 条诊断记录。旧版退出摘要缺少独立总数，逐条计数只能作为下界；新摘要的 `serial_total` 区分串口整帧写出与写后接受的帧。control 报告 28 项、stability 4 项离线回归测试通过。[复算记录、原始归档及输入哈希](docs/testing/offline_report_verification_2026-11-19.md) · [日志判读手册](docs/testing/log_reference.md#51-离线-control-报告禁发启用) · [证据链实现验证](docs/testing/offline_evidence_loop_verification_2026-11-19.md)
 
 ## 编译指令（在开发电脑执行）
 

@@ -8,9 +8,9 @@
 #include "bearing_only_guidance_core/runtime/event_runner.hpp"
 #include "rk3588_onboard/clock.h"
 #include "rk3588_onboard/communication.h"
+#include "rk3588_onboard/control_runtime.hpp"
 #include "rk3588_onboard/mavlink.hpp"
 #include "rk3588_onboard/time_match.hpp"
-#include "rk3588_onboard/control_runtime.hpp"
 #include <chrono>
 #include <csignal>
 #include <iomanip>
@@ -56,17 +56,29 @@ static int live_event(const onboard_timesync *sync, const onboard_odometry *o,
 }
 // replay 直接返回共享回放器的退出码，由回放器报告事件错误。
 int main(int argc, char **argv) {
-    if (argc > 1 && (std::string(argv[1]) == "control" || std::string(argv[1]) == "vision")) {
-        try { return std::string(argv[1])=="vision"?onboard::vision_main(argc,argv):onboard::control_main(argc,argv); }
-        catch(const std::exception &e) { std::cerr << e.what() << std::endl; return 2; }
+    if (argc > 1 && (std::string(argv[1]) == "control" ||
+                     std::string(argv[1]) == "vision")) {
+        try {
+            return std::string(argv[1]) == "vision"
+                       ? onboard::vision_main(argc, argv)
+                       : onboard::control_main(argc, argv);
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << std::endl;
+            return 2;
+        }
     }
     if (argc > 1 && std::string(argv[1]) == "--help") {
-        std::cout << "vision seconds session [--vision-config file] | control config device seconds baud session [--enable-control-tx] [--vision-config file] [time options] | mavlink <original probe arguments> | run device seconds "
+        std::cout << "vision seconds session [--vision-config file] | control "
+                     "config device seconds baud session [--enable-control-tx] "
+                     "[--vision-config file] [time options] | mavlink "
+                     "<original probe arguments> | run device seconds "
                      "baud session [time options] | replay config | inspect "
                      "config | preview config rx.bin | time-inspect - | "
                      "time-preview timing.jsonl\n"
-                     "Time options: --sample-verified --odometry-hz=100 --strict-timesync-address\n"
-                     "TIMESYNC target-address check defaults OFF; --legacy-timesync is a compatibility alias.\n";
+                     "Time options: --sample-verified --odometry-hz=100 "
+                     "--strict-timesync-address\n"
+                     "TIMESYNC target-address check defaults OFF; "
+                     "--legacy-timesync is a compatibility alias.\n";
         return 0;
     }
     if (argc > 1 && std::string(argv[1]) == "mavlink")
@@ -92,8 +104,10 @@ int main(int argc, char **argv) {
         std::cerr << "usage: onboard_runtime replay|inspect resolved.json; "
                      "preview resolved.json rx.bin; time-inspect -; "
                      "time-preview timing.jsonl\n"
-                     "Time options: --sample-verified --odometry-hz=100 --strict-timesync-address\n"
-                     "TIMESYNC target-address check defaults OFF; --legacy-timesync is a compatibility alias.\n";
+                     "Time options: --sample-verified --odometry-hz=100 "
+                     "--strict-timesync-address\n"
+                     "TIMESYNC target-address check defaults OFF; "
+                     "--legacy-timesync is a compatibility alias.\n";
         return 2;
     }
     try {

@@ -4,7 +4,7 @@
 
 共享 StateBuffer 按同一采样括号插值姿态（SLERP）、NED位置（m）和NED速度（m/s），纳秒时间域，保留2秒，不外推；跨epoch或超过100ms的括号不匹配。LOS使用统一状态的姿态和速度。旧的独立姿态/速度输入接口仍兼容；ODOMETRY接口走统一缓存。位置或速度非有限时对应结果不可用。
 
-vision_hezi_approximate.json显式允许协议声明的近似采集时间，不放宽有效位、帧号或100ms有效期。60ms是暂行时间约定，不代表曝光时间已独立校准。control_hold_bench.json只打开无目标保持，不作为姿态推力飞行标定。
+[vision_hezi_v1_approximate.json](../../config/vision_hezi_v1_approximate.json) 显式允许协议声明的近似采集时间，不放宽有效位、帧号或100ms有效期。60ms是暂行时间约定，不代表曝光时间已独立校准。control_hold_bench.json只打开无目标保持，其余仿真相关参数与 control_dry_run.json 相同；它不是姿态推力飞行标定。历史归档中的板端文件名为 `vision_hezi_approximate.json`。
 
 ## A 厂家入口验收
 
@@ -18,7 +18,7 @@ vision_hezi_approximate.json显式允许协议声明的近似采集时间，不�
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
  /root/rk3588_onboard/configs/control_dry_run.json /dev/ttyS9 300 921600 \
  /root/rk3588_onboard/logs/state-match-01 --sample-verified --odometry-hz=100 \
- --vision-config /root/rk3588_onboard/configs/vision_hezi_approximate.json \
+ --vision-config /root/rk3588_onboard/configs/vision_hezi_v1_approximate.json \
  > /root/rk3588_onboard/logs/state-match-01.console.log 2>&1
 rc=$?
 echo "$rc" > /root/rk3588_onboard/logs/state-match-01.exit

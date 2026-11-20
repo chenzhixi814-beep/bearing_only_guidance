@@ -67,10 +67,10 @@ def report(directory, scope='inhibited'):
     failures, incomplete, review = [], [], []
     groups = collections.defaultdict(list)
     try:
-        with (path / 'control.jsonl').open(errors='replace') as source_file:
+        with (path / 'control.jsonl').open('rb') as source_file:
             for line, raw in enumerate(source_file, 1):
                 try:
-                    row = json.loads(raw)
+                    row = json.loads(raw.decode('utf-8'))
                     if not isinstance(row, dict) or not isinstance(row.get('type'), str) or not row['type']:
                         raise ValueError('应为带 type 的 JSON 对象')
                 except ValueError as error:
@@ -106,6 +106,7 @@ def report(directory, scope='inhibited'):
     stops = groups['control_stop']
     dropped_values = []
     totals = {'encoded_total': [], 'sent_total': [], 'priming_total': []}
+    serial_values = []
     if not stops:
         incomplete.append('control.jsonl 缺少 control_stop')
     elif len(stops) > 1:
@@ -134,41 +135,84 @@ def report(directory, scope='inhibited'):
                     incomplete.append(f'{context}：{field} 无效')
             elif any(key in row for key in totals):
                 incomplete.append(f'{context}：{field} 缺失')
+        if 'serial_total' in row:
+            value = row['serial_total']
+            if integer(value) and value >= 0:
+                serial_values.append(value)
+            else:
+                incomplete.append(f'{context}：serial_total 无效')
+            if not any(key in row for key in totals):
+                for field in totals:
+                    incomplete.append(f'{context}：{field} 缺失')
 
     dropped = dropped_values[0] if len(stops) == len(dropped_values) == 1 else None
+    serial = serial_values[0] if len(serial_values) == 1 else None
+    complete_rows = dropped == 0 and log_readable
+    counts_consistent = True
     encoded = len(groups['control_encoded'])
-    sent_rows = [row for _, row in groups['control_sent']]
+    sent_rows = groups['control_sent']
     sent = len(sent_rows)
-    priming = sum(row.get('priming_only') is True for row in sent_rows)
+    priming = execution = unknown_write_kind = 0
+    for line, row in sent_rows:
+        flag = row.get('priming_only')
+        if flag is True:
+            priming += 1
+        elif flag is False:
+            execution += 1
+        else:
+            unknown_write_kind += 1
+            incomplete.append(f'control_sent 第 {line} 行：priming_only 缺失或无效')
     if scope == 'inhibited' and (enabled is True or encoded or sent or
                                  any(totals['encoded_total'] + totals['sent_total'] +
-                                     totals['priming_total'])):
+                                     totals['priming_total'] + serial_values)):
         failures.append('禁发会话出现编码或整帧写出证据')
     for field, observed in (('encoded_total', encoded), ('sent_total', sent),
                             ('priming_total', priming)):
         values = totals[field]
         if len(set(values)) > 1:
+            counts_consistent = False
             failures.append(f'{field} 在退出汇总中相互矛盾')
         if any(count < observed for count in values):
+            counts_consistent = False
             failures.append(f'{field} 小于已保存的逐条记录数')
     if totals['encoded_total']:
         if max([sent] + totals['sent_total']) > min(totals['encoded_total']):
+            counts_consistent = False
             failures.append('整帧写出数超过编码总数')
-    elif dropped == 0 and log_readable and max([sent] + totals['sent_total']) > encoded:
+    elif complete_rows and max([sent] + totals['sent_total']) > encoded:
+        counts_consistent = False
         failures.append('整帧写出数超过编码记录数')
-    if totals['priming_total'] and max(totals['priming_total']) > min(totals['sent_total'] or [sent]):
+    sent_upper = min(totals['sent_total']) if totals['sent_total'] else sent if complete_rows else None
+    if sent_upper is not None and any(count > sent_upper for count in totals['priming_total']):
+        counts_consistent = False
         failures.append('预热写出数超过整帧写出总数')
+    if serial is not None:
+        if totals['sent_total'] and serial < min(totals['sent_total']):
+            counts_consistent = False
+            failures.append('串口整帧写出总数小于通过写后检查的写出数')
+        if serial < sent:
+            counts_consistent = False
+            failures.append('串口整帧写出总数小于已保存的写出记录数')
+        if totals['encoded_total']:
+            if serial > min(totals['encoded_total']):
+                counts_consistent = False
+                failures.append('串口整帧写出总数超过编码总数')
+        elif complete_rows and serial > encoded:
+            counts_consistent = False
+            failures.append('串口整帧写出总数超过编码记录数')
     if dropped is None or dropped > 0:
         if any(not values for values in totals.values()):
             incomplete.append('逐条记录可能缺失，编码或整帧写出总数未知')
         if dropped:
             review.append(f'日志漏写 {dropped} 条，逐条记录数为下界')
-    elif all(totals.values()):
+    elif complete_rows and all(totals.values()):
         for field, observed in (('encoded_total', encoded), ('sent_total', sent),
                                 ('priming_total', priming)):
+            if field == 'priming_total' and unknown_write_kind:
+                continue
             if len(totals[field]) == 1 and totals[field][0] != observed:
+                counts_consistent = False
                 failures.append(f'{field} 与逐条记录数不一致')
-                break
 
     requests = send_requests = 0
     states = collections.Counter()
@@ -215,14 +259,27 @@ def report(directory, scope='inhibited'):
     if latched_faults or latched_cycles:
         review.append(f'存在锁存故障：fault 行 {latched_faults}，周期 {latched_cycles}')
     ready_for_offboard = sum(row.get('ready_for_manual_offboard') is True
-                             for row in sent_rows)
+                             for _, row in sent_rows)
+    sent_times = []
+    valid_sent_times = True
+    if scope == 'enabled':
+        for line, row in sent_rows:
+            stamp = row.get('sent_ns')
+            if not integer(stamp) or stamp < 0:
+                incomplete.append(f'control_sent 第 {line} 行：sent_ns 缺失或无效')
+                valid_sent_times = False
+                continue
+            if sent_times and stamp < sent_times[-1][1]:
+                previous_line = sent_times[-1][0]
+                incomplete.append(f'control_sent 第 {line} 行：sent_ns 早于第 {previous_line} 行')
+                valid_sent_times = False
+            sent_times.append((line, stamp))
     if scope == 'enabled' and enabled is True:
-        execution = sent - priming
-        if send_requests and not encoded:
+        if send_requests and not encoded and (complete_rows or totals['encoded_total'] == [0]):
             failures.append('启用会话有发送请求但没有任何编码记录')
         if not encoded and not sent and not send_requests:
             incomplete.append('启用会话未记录发送请求、编码或写出')
-        if sent and not execution:
+        if sent and sent == priming:
             review.append('只有预热写出，没有执行发送记录')
         if encoded and not sent:
             review.append('存在编码记录但没有整帧写出记录')
@@ -242,7 +299,18 @@ def report(directory, scope='inhibited'):
         incomplete.append('缺少或不唯一 START，无法确定稳态窗口')
     if len(stop_events) != 1:
         incomplete.append('缺少或不唯一 STOP，无法确认会话完整')
-    steady_start = starts[0] + 20_000_000_000 if len(starts) == 1 else None
+    session_start = session_end = steady_start = None
+    if len(starts) == len(stop_events) == 1:
+        session_start = starts[0]
+        if stop_events[0] <= session_start:
+            incomplete.append('STOP 时间未晚于 START')
+        else:
+            # START and STOP are logged at millisecond precision.
+            session_end = stop_events[0] + 1_000_000
+            steady_start = session_start + 20_000_000_000
+            if steady_start >= stop_events[0]:
+                incomplete.append('会话在稳态窗口开始前已结束')
+                steady_start = None
 
     sources = {}
     for line, row in groups['odometry']:
@@ -263,10 +331,13 @@ def report(directory, scope='inhibited'):
             continue
         match_count += 1
         matched += row['matched']
-        if steady_start is not None:
-            if not integer(row.get('received_ns')):
+        if session_end is not None:
+            received = row.get('received_ns')
+            if not integer(received):
                 incomplete.append(f'{context}：received_ns 缺失或无效')
-            elif row['received_ns'] >= steady_start:
+            elif not session_start <= received < session_end:
+                incomplete.append(f'{context}：received_ns 超出 START/STOP 会话范围')
+            elif steady_start is not None and received >= steady_start:
                 steady_count += 1
                 steady_matched += row['matched']
         if not row['matched']:
@@ -305,14 +376,36 @@ def report(directory, scope='inhibited'):
             failures.append(f'{context}：保存的匹配数据与复算不一致')
     if not match_count or matched < match_count:
         review.append('缺少可用的收包匹配记录或存在未匹配记录')
+    if steady_start is not None and not steady_count:
+        incomplete.append('稳态窗口内没有可用的收包匹配记录')
 
     target_counts = collections.Counter()
-    for _, row in groups['vision_frame']:
+    protocol_invalid = protocol_unknown = 0
+    for line, row in groups['vision_frame']:
+        protocol = row.get('protocol_valid')
+        if protocol is False:
+            protocol_invalid += 1
+            continue
+        if protocol is not True:
+            protocol_unknown += 1
+            incomplete.append(
+                f'vision_frame 第 {line} 行：protocol_valid 缺失或无效')
+            continue
         value = row.get('target_valid')
-        target_counts[value if type(value) is bool else None] += 1
+        if type(value) is not bool:
+            incomplete.append(
+                f'vision_frame 第 {line} 行：target_valid 缺失或无效')
+            target_counts[None] += 1
+        else:
+            target_counts[value] += 1
     frames = sum(target_counts.values())
+    datagrams = protocol_invalid + protocol_unknown + frames
     if groups['observation_match'] and frames == 0:
-        incomplete.append('有 observation_match 但没有保存视觉帧')
+        incomplete.append(
+            '有 observation_match 但没有协议有效的视觉帧'
+            if datagrams else '有 observation_match 但没有保存视觉帧')
+    if datagrams and frames == 0 and not groups['observation_match']:
+        incomplete.append('视觉报文均协议无效或无法判读，不能作为目标证据')
     if frames and target_counts[False] == frames:
         review.append('保存的视觉帧全部无目标；收包匹配不等于有效目标估计')
     if target_counts[True] and states and not estimator_statuses.get(0):
@@ -325,7 +418,7 @@ def report(directory, scope='inhibited'):
     lines = ['# control 台架测试报告', '', f'**本报告结论：{verdict}**', '',
              f'结论仅覆盖已保存的离线{scope_text}诊断。']
     if scope == 'enabled':
-        lines.append('启用模式只验证板端本地编码与整帧写出，不证明 PX4 接收、采用或飞行效果。')
+        lines.append('启用模式只验证板端本地编码与串口整帧写出，不证明 PX4 接收、采用或飞行效果。')
     lines.append('')
 
     def item(label, value):
@@ -337,13 +430,28 @@ def report(directory, scope='inhibited'):
         item('发送禁用时记录到发送请求的周期数', requests)
     else:
         item('发送请求周期数', send_requests)
-        item('实际执行写出数', sent - priming)
+        item('已确认的执行写出记录数', execution)
+        item('类型未知的写出记录数', unknown_write_kind)
         item('ready_for_manual_offboard 记录数', ready_for_offboard)
     item('已编码设定值记录数', encoded)
     item('完整写出设定值记录数', sent)
     item('预热写出数', priming)
     item('编码总数（退出汇总）', totals['encoded_total'][0] if len(totals['encoded_total']) == 1 else '未知')
-    item('整帧写出总数（退出汇总）', totals['sent_total'][0] if len(totals['sent_total']) == 1 else '未知')
+    item('串口整帧写出总数（退出汇总）', '未知' if serial is None else serial)
+    item('通过写后检查的写出数（退出汇总）', totals['sent_total'][0] if len(totals['sent_total']) == 1 else '未知')
+    if serial is not None:
+        if len(totals['sent_total']) == 1:
+            accepted = totals['sent_total'][0]
+            value = (serial - accepted if counts_consistent and serial >= accepted
+                     else '不可计算')
+            item('整帧写出后拒绝数（serial_total - sent_total）', value)
+        elif complete_rows:
+            value = (serial - sent if counts_consistent and serial >= sent
+                     else '不可计算')
+            item('整帧写出后拒绝数（serial_total - 逐条写出数）', value)
+        else:
+            item('整帧写出后拒绝数',
+                 '未知' if counts_consistent else '不可计算')
     item('预热总数（退出汇总）', totals['priming_total'][0] if len(totals['priming_total']) == 1 else '未知')
     item('日志漏写数', '未知' if dropped is None else dropped)
     item('核心状态', dict(states))
@@ -353,18 +461,19 @@ def report(directory, scope='inhibited'):
     item('锁存故障', f'fault 行 {latched_faults}，周期 {latched_cycles}')
     item('包含启动阶段的收包匹配成功/总数', f'{matched}/{match_count}')
     item('启动20秒后稳态收包匹配成功/总数', '未知' if steady_start is None else f'{steady_matched:,}/{steady_count:,}')
-    item('保存的视觉帧', '无视觉帧' if frames == 0 else
-         f'无目标 {target_counts[False]:,}，有目标 {target_counts[True]:,}，有效位未知 {target_counts[None]:,}')
+    item('保存的视觉报文', '无视觉帧' if datagrams == 0 else
+         f'协议无效 {protocol_invalid:,}，协议未知 {protocol_unknown:,}，协议有效 {frames:,}')
+    if frames:
+        item('协议有效视觉帧目标位',
+             f'无目标 {target_counts[False]:,}，有目标 {target_counts[True]:,}，有效位未知 {target_counts[None]:,}')
     item('独立重算匹配数', checked)
     item('缺少前后原始样本的匹配数', missing)
     item('插值重算不一致数', errors)
     item('收包未匹配原因', dict(match_reasons))
     item('进程退出码', '缺少证据' if exit_code is None else exit_code)
-    if scope == 'enabled':
-        sent_times = [row['sent_ns'] for row in sent_rows if integer(row.get('sent_ns'))]
-        if len(sent_times) > 1:
-            gaps = sorted((b - a) / 1e6 for a, b in zip(sent_times, sent_times[1:]))
-            item('本地写出间隔中位数/最大（ms）', f'{gaps[len(gaps)//2]:.3f}/{gaps[-1]:.3f}')
+    if valid_sent_times and len(sent_times) > 1:
+        gaps = sorted((b - a) / 1e6 for (_, a), (_, b) in zip(sent_times, sent_times[1:]))
+        item('本地写出间隔中位数/最大（ms）', f'{gaps[len(gaps)//2]:.3f}/{gaps[-1]:.3f}')
     for title, notes in (('未通过证据', failures), ('缺失或无效证据', incomplete), ('复核项', review)):
         if notes:
             lines += ['', f'## {title}', '']

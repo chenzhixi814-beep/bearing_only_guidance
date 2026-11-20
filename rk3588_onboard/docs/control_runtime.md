@@ -32,7 +32,7 @@
 
 周期性 MAVLink 心跳只是设备身份维护；MAVLink Offboard 的持续设定值流由消息82或84本身提供，不发送 ROS OffboardControlMode。程序不会发送解锁、上锁、模式切换命令。
 
-共享发送槽把遥测服务、心跳、同步和控制完整帧顺序写出，统一发送序号。控制输出不建历史队列；未开始发送的过期／失效帧直接取消。已部分写出的帧不得插入其他帧，100 ms 到期仍未发完则结束故障链路，不尝试继续发送新控制。完整写出才反馈 `Guidance::published`；此反馈只代表本地写出，不代表 PX4 执行确认。
+共享发送槽把遥测服务、心跳、同步和控制完整帧顺序写出，统一发送序号。控制输出不建历史队列；未开始发送的过期／失效帧直接取消。已部分写出的帧不得插入其他帧，100 ms 到期仍未发完则结束故障链路，不尝试继续发送新控制。执行类帧完整写出后才反馈 `Guidance::published`，预热帧只写出、不反馈；此反馈只代表本地写出，不代表 PX4 执行确认。
 
 ## 操作方法（未来台架使用，本轮未执行）
 
@@ -50,7 +50,7 @@
 
 实际允许设定值发送时才添加 `--enable-control-tx`。它不会解锁或切模式。查看 control.jsonl 的 `control_sent` 连续记录，`ready_for_manual_offboard=true` 表示本地连续发送超过一秒，不代表 PX4 已接受。
 
-旧日志的周期 `reason` 来自共享核心；新日志另带板端 `display_reason`、估计器状态/观测时间和有效位。判读禁发会话时，先读 `control.resolved.json` 的发送开关和周期的 `tx_enabled`，再分别核对 `send_requested`、编码和完整写出记录。`control_stop` 的 `encoded_total`/`sent_total`/`priming_total` 是独立总数，不受日志队列丢弃影响。核心预热提示或发送请求属于周期输出，完整写出属于传输事件。字段和证据优先级见[离线判读表](testing/log_reference.md#51-离线-control-报告禁发启用)。
+旧日志的周期 `reason` 来自共享核心；新日志另带板端 `display_reason`、估计器状态/观测时间和有效位。判读禁发会话时，先读 `control.resolved.json` 的发送开关和周期的 `tx_enabled`，再分别核对 `send_requested`、编码和完整写出记录。`control_stop` 的 `encoded_total`/`serial_total`/`sent_total`/`priming_total` 是独立总数，不受日志队列丢弃影响。`serial_total` 统计控制设定值帧完整写入串口 fd 的次数，包含写完后被过期、状态连续性或锁存检查拒绝的帧；`sent_total` 统计通过写后检查的帧，包含预热帧，`priming_total` 是其中的预热帧；只有执行类帧（发送请求为真）才反馈 `Guidance::published`。两者差值不是 PX4 接收或执行证据。核心预热提示或发送请求属于周期输出，完整写出属于传输事件。字段和证据优先级见[离线判读表](testing/log_reference.md#51-离线-control-报告禁发启用)。
 
 通信／同步／状态超时、重置或发送故障会停发并锁存。PX4 按其配置的 Offboard 丢失策略处理，本程序不擅自切换模式。恢复时必须：
 

@@ -34,7 +34,7 @@ class ReportTests(unittest.TestCase):
         ] + [self.match, self.stop,
              dict(type='transport_event', event='START monotonic_ms=0'),
              dict(type='transport_event', event='STOP monotonic_ms=1000000'),
-             dict(type='vision_frame', target_valid=True)]
+             dict(type='vision_frame', protocol_valid=True, target_valid=True)]
 
     def report(self, *extra, verdict, scope='inhibited'):
         rows = [json.dumps(row) for row in self.rows] + list(extra)
@@ -59,9 +59,10 @@ class ReportTests(unittest.TestCase):
                  ready_for_manual_offboard=True),
             dict(type='control_sent', priming_only=False, sent_ns=25_020_000_000,
                  ready_for_manual_offboard=True),
-            dict(type='vision_frame', target_valid=True),
+            dict(type='vision_frame', protocol_valid=True, target_valid=True),
             dict(type='control_stop', result=0, log_dropped=0,
-                 encoded_total=2, sent_total=2, priming_total=0),
+                 encoded_total=2, serial_total=2, sent_total=2,
+                 priming_total=0),
             dict(type='transport_event', event='START monotonic_ms=0'),
             dict(type='transport_event', event='STOP monotonic_ms=1000000'),
         ]
@@ -93,6 +94,13 @@ class ReportTests(unittest.TestCase):
         self.assertIn('control.jsonl 第 8 行', result)
         self.assertIn('control.jsonl 第 9 行', result)
 
+    def test_invalid_utf8_line_is_incomplete_not_a_crash(self):
+        data = '\n'.join(json.dumps(row) for row in self.rows) + '\n'
+        (self.path / 'control.jsonl').write_bytes(data.encode() + b'\xff\n')
+        result = module.report(self.path)
+        self.assertIn('**本报告结论：证据不足**', result)
+        self.assertIn('control.jsonl 第 8 行', result)
+
     def test_exit_conflict_and_missing_exit(self):
         self.exit.write_text('1\n')
         result = self.report(verdict='未通过')
@@ -113,6 +121,8 @@ class ReportTests(unittest.TestCase):
     def test_old_format_and_dropped_logs(self):
         self.assertIn('编码总数（退出汇总）：未知',
                       self.report(verdict='离线禁发证据检查通过'))
+        self.assertIn('串口整帧写出总数（退出汇总）：未知', self.report(
+            verdict='离线禁发证据检查通过'))
         self.stop['log_dropped'] = 2
         result = self.report(verdict='证据不足')
         self.assertIn('逐条记录数为下界', result)
@@ -139,6 +149,26 @@ class ReportTests(unittest.TestCase):
                                      row.get('event', '').startswith(token))]
                 self.report(verdict='证据不足')
 
+    def test_short_or_inverted_session_has_no_steady_window(self):
+        for start, stop, detail in [
+                (0, 1, '会话在稳态窗口开始前已结束'),
+                (0, 20_000, '会话在稳态窗口开始前已结束'),
+                (1000, 999, 'STOP 时间未晚于 START')]:
+            with self.subTest(start=start, stop=stop):
+                self.rows[-3]['event'] = f'START monotonic_ms={start}'
+                self.rows[-2]['event'] = f'STOP monotonic_ms={stop}'
+                result = self.report(verdict='证据不足')
+                self.assertIn(detail, result)
+                self.assertIn('启动20秒后稳态收包匹配成功/总数：未知', result)
+
+    def test_steady_window_excludes_records_after_stop(self):
+        self.rows[-2]['event'] = 'STOP monotonic_ms=25000'
+        self.match['received_ns'] = 25_000_999_999
+        later = json.dumps(dict(self.match, received_ns=25_001_000_000))
+        result = self.report(later, verdict='证据不足')
+        self.assertIn('received_ns 超出 START/STOP 会话范围', result)
+        self.assertIn('启动20秒后稳态收包匹配成功/总数：1/1', result)
+
     def test_dropped_totals_are_review_and_mismatch_fails(self):
         self.stop.update(encoded_total=0, sent_total=0, priming_total=0, log_dropped=2)
         self.assertIn('逐条记录数为下界', self.report(verdict='需复核'))
@@ -146,6 +176,26 @@ class ReportTests(unittest.TestCase):
         self.rows = self.enabled_rows()
         self.rows[-3]['encoded_total'] = 3
         self.report(verdict='未通过', scope='enabled')
+
+    def test_vision_frame_missing_target_valid_is_incomplete(self):
+        del self.rows[-1]['target_valid']
+        result = self.report(verdict='证据不足')
+        self.assertIn('vision_frame 第 7 行：target_valid 缺失或无效', result)
+        self.assertIn('有效位未知 1', result)
+
+    def test_protocol_invalid_vision_is_not_target_evidence(self):
+        self.rows[-1] = dict(type='vision_frame', protocol_valid=False,
+                             length=32, target_valid=True)
+        result = self.report(verdict='证据不足')
+        self.assertIn('协议无效 1', result)
+        self.assertIn('没有协议有效的视觉帧', result)
+        self.assertNotIn('有目标 1', result)
+
+    def test_short_protocol_invalid_frame_has_no_target_field_error(self):
+        self.rows[-1] = dict(type='vision_frame', protocol_valid=False, length=7)
+        result = self.report(verdict='证据不足')
+        self.assertIn('协议无效 1', result)
+        self.assertNotIn('target_valid 缺失或无效', result)
 
     def test_no_vision_frames_and_all_targetless(self):
         original = list(self.rows)
@@ -159,19 +209,121 @@ class ReportTests(unittest.TestCase):
     def test_enabled_scope_pass_and_tx_disabled_fails(self):
         self.set_enabled()
         self.rows = self.enabled_rows()
-        self.assertIn('启用发送本地证据检查通过',
-                      self.report(verdict='启用发送本地证据检查通过', scope='enabled'))
+        result = self.report(verdict='启用发送本地证据检查通过', scope='enabled')
+        self.assertIn('启用发送本地证据检查通过', result)
+        self.assertIn('不证明 PX4 接收、采用或飞行效果', result)
+        self.assertIn('本地写出间隔中位数/最大（ms）：20.000/20.000', result)
         for row in self.rows:
             if row.get('type') == 'control_cycle':
                 row['tx_enabled'] = False
         self.report(verdict='未通过', scope='enabled')
+
+    def test_missing_or_invalid_write_timestamp_suppresses_intervals(self):
+        self.set_enabled()
+        for stamp in (None, '25000000000', -1):
+            with self.subTest(stamp=stamp):
+                self.rows = self.enabled_rows()
+                first_write = self.rows[6]
+                if stamp is None:
+                    del first_write['sent_ns']
+                else:
+                    first_write['sent_ns'] = stamp
+                result = self.report(verdict='证据不足', scope='enabled')
+                self.assertIn('control_sent 第 7 行：sent_ns 缺失或无效', result)
+                self.assertNotIn('本地写出间隔中位数/最大', result)
+
+    def test_reversed_write_timestamps_suppress_intervals(self):
+        self.set_enabled()
+        self.rows = self.enabled_rows()
+        first_write, second_write = self.rows[6:8]
+        first_write['sent_ns'], second_write['sent_ns'] = (
+            second_write['sent_ns'], first_write['sent_ns'])
+        result = self.report(verdict='证据不足', scope='enabled')
+        self.assertIn('control_sent 第 8 行：sent_ns 早于第 7 行', result)
+        self.assertNotIn('本地写出间隔中位数/最大', result)
+
+    def test_missing_or_invalid_write_kind_is_unknown(self):
+        self.set_enabled()
+        for flag in (None, 'false'):
+            with self.subTest(flag=flag):
+                self.rows = self.enabled_rows()
+                for row in self.rows:
+                    if row['type'] == 'control_sent':
+                        if flag is None:
+                            del row['priming_only']
+                        else:
+                            row['priming_only'] = flag
+                self.rows[-3]['priming_total'] = 1
+                result = self.report(verdict='证据不足', scope='enabled')
+                self.assertIn('priming_only 缺失或无效', result)
+                self.assertIn('已确认的执行写出记录数：0', result)
+                self.assertIn('类型未知的写出记录数：2', result)
+                self.assertIn('串口整帧写出总数（退出汇总）：2', result)
+
+    def test_damaged_rows_leave_totals_unconfirmed(self):
+        self.set_enabled()
+        self.rows = [row for row in self.enabled_rows() if row['type'] != 'control_encoded']
+        result = self.report('{bad}', 'null', verdict='证据不足', scope='enabled')
+        self.assertNotIn('与逐条记录数不一致', result)
+        self.rows[-3]['sent_total'] = 1
+        result = self.report('{bad}', verdict='未通过', scope='enabled')
+        self.assertIn('sent_total 小于已保存的逐条记录数', result)
+
+    def test_missing_serial_total_from_older_summary_is_unknown(self):
+        self.stop.update(encoded_total=0, sent_total=0, priming_total=0)
+        result = self.report(verdict='离线禁发证据检查通过')
+        self.assertIn('串口整帧写出总数（退出汇总）：未知', result)
+        self.assertNotIn('整帧写出后拒绝数', result)
+
+    def test_serial_only_summary_is_incomplete(self):
+        self.stop.clear()
+        self.stop.update(type='control_stop', result=0, log_dropped=0,
+                         serial_total=0)
+        result = self.report(verdict='证据不足')
+        self.assertIn('control_stop 第 4 行：encoded_total 缺失', result)
+
+    def test_serial_total_includes_post_write_rejects(self):
+        self.set_enabled()
+        self.rows = self.enabled_rows()
+        self.rows[-3].update(encoded_total=3, serial_total=3, sent_total=2,
+                             log_dropped=1)
+        result = self.report(verdict='需复核', scope='enabled')
+        self.assertIn('串口整帧写出总数（退出汇总）：3', result)
+        self.assertIn('整帧写出后拒绝数（serial_total - sent_total）：1', result)
+
+    def test_serial_total_must_bracket_accepted_and_encoded(self):
+        self.set_enabled()
+        self.rows = self.enabled_rows()
+        self.rows[-3]['serial_total'] = 1
+        result = self.report(verdict='未通过', scope='enabled')
+        self.assertIn('串口整帧写出总数小于通过写后检查的写出数', result)
+        self.assertIn('整帧写出后拒绝数（serial_total - sent_total）：不可计算', result)
+        self.assertNotIn('：-1', result)
+        self.rows = self.enabled_rows()
+        self.rows[-3]['serial_total'] = 3
+        result = self.report(verdict='未通过', scope='enabled')
+        self.assertIn('串口整帧写出总数超过编码总数', result)
+        self.assertIn('整帧写出后拒绝数（serial_total - sent_total）：不可计算', result)
+
+    def test_null_serial_total_is_incomplete(self):
+        self.set_enabled()
+        self.rows = self.enabled_rows()
+        self.rows[-3]['serial_total'] = None
+        result = self.report(verdict='证据不足', scope='enabled')
+        self.assertIn('serial_total 无效', result)
+        self.assertIn('串口整帧写出总数（退出汇总）：未知', result)
+
+    def test_inhibited_serial_total_is_failure(self):
+        self.stop['serial_total'] = 1
+        self.assertIn('禁发会话出现编码或整帧写出证据',
+                      self.report(verdict='未通过'))
 
     def test_enabled_zero_send_and_priming_only(self):
         self.set_enabled()
         self.rows = [row for row in self.rows
                      if row.get('type') in ('odometry', 'observation_match')]
         self.rows += [
-            dict(type='vision_frame', target_valid=True),
+            dict(type='vision_frame', protocol_valid=True, target_valid=True),
             dict(type='control_stop', result=0, log_dropped=0,
                  encoded_total=0, sent_total=0, priming_total=0),
             dict(type='transport_event', event='START monotonic_ms=0'),

@@ -756,7 +756,7 @@ review 提出的顺序（先修板端提示/报告判定，再标清数据走到
 - `rk3588_onboard/config/control_dry_run.json`
 - `rk3588_onboard/config/control_hold_bench.json`
 - `rk3588_onboard/config/vision_hezi_v1.json`
-- `rk3588_onboard/config/vision_hezi_approximate.json`
+- `rk3588_onboard/config/vision_hezi_v1_approximate.json`（旧评审名 `vision_hezi_approximate.json`）
 
 ---
 
@@ -767,3 +767,4 @@ review 提出的顺序（先修板端提示/报告判定，再标清数据走到
 3. 历史日志中的“匹配成功”“退出 0”“报告生成成功”都不等于飞行验收；本文把它们按证据等级分别标注。
 4. 文中行号对应当前工作树；如果后续源码变动，应以新源码和新增的日期化验证报告为准。
 5. 本文提出的“建议”是验收/文档层面的方向，不是已实施方案；任何代码改动应另开变更并按仓库测试流程验证。
+6. 2026-11-19 后续配置对齐另见 [config_alignment_2026-11-19.md](testing/config_alignment_2026-11-19.md)；本文配置对照与历史日志仍按评审时快照理解，不能把归档会话与对齐后的新配置直接配对。

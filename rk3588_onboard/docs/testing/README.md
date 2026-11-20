@@ -22,6 +22,10 @@
 
 2026-11-19 离线证据链实现验证：[运行时字段、报告 scope 与回归](offline_evidence_loop_verification_2026-11-19.md)。
 
+2026-11-19 配置对齐：[板端 control 配置与仿真名义值](config_alignment_2026-11-19.md)。
+
+长期维护的测试指令：[板载程序入口与测试指令总表](../../TEST_COMMANDS.md)；[2026-11-19 日期快照](board_test_commands_2026-11-19.md)。
+
 B02下载日志后，执行`tools/report_stability.py 飞控目录 视觉目录`（完整路径见手动手册），直接生成`B02-report.md`及终端结论，不必自行解读JSON。已有报告不覆盖，可用`--output`指定新文件。
 
 串口新增921600后的[手动更新与回退](upgrade_921600.md)。

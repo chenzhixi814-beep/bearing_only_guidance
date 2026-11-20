@@ -12,6 +12,8 @@
 
 ## 外围差异及影响
 
+仿真以 YAML 为输入，启动时生成 `core.resolved.json`。板端禁发配置与仿真 JSON 快照共用 `schema_version`、`camera_tilt_rad`、`guidance` 和 LOS 分支的 `los_estimator` 字段结构。板端 `control_dry_run.json` 的仿真相关参数已按同一组名义值复制；`control_hold_bench.json` 仅保留 `allow_unobserved_hold=true` 的台架开关差异，其余相同。两边仍是各自保存的快照，不共享文件。独立的 [常规视觉配置](../config/vision_hezi_v1.json) 和 [近似时间配置](../config/vision_hezi_v1_approximate.json) 由板端 UDP 诊断读取。配置对齐记录见 [2026-11-19 配置对齐](testing/config_alignment_2026-11-19.md)。
+
 |环节|ROS2 仿真|RK3588 control|影响|
 |---|---|---|---|
 |里程计传输|DDS VehicleOdometry|MAVLink ODOMETRY|字段映射相同；到达频率、延迟和丢包可能不同|
@@ -27,7 +29,7 @@
 |姿态输出|VehicleAttitudeSetpoint：q_d，thrust_body.z=-thrust|SET_ATTITUDE_TARGET：q，thrust为正标量，mask=7|协议表达不同，物理语义相同；厂家接收效果未实测|
 |位置输出|TrajectorySetpoint：位置/yaw，未用前馈NaN|SET_POSITION_TARGET_LOCAL_NED：位置/yaw，mask=2552|忽略字段的表达不同，均不施加速度/加速度目标|
 |Offboard保活|单独OffboardControlMode|持续发送82/84设定值；有效姿态预览可用于预热，不反馈为追踪执行|MAVLink HEARTBEAT是身份维护，不能替代设定值流|
-|发布反馈|ROS publish调用后反馈published|整帧非阻塞写出完成后反馈published|均是本地提交，不是飞控执行确认；板端多一层排队/截止检查|
+|发布反馈|ROS publish调用后反馈published|执行类整帧非阻塞写出完成后反馈published；预热帧不反馈|均是本地提交，不是飞控执行确认；板端多一层排队/截止检查|
 |日志|ROS话题与会话记录|有界异步control.jsonl与配置快照|板端允许丢诊断但计数；日志不用于反馈输入有效性|
 
 板端还会对同步、串口、调度、未发送帧和写盘错误采取停发措施。这些属于真实链路适配，不是另一套制导算法。两端状态机核心相同，并不表示不同输入时序、配置和传输条件下的飞行轨迹必然一致。

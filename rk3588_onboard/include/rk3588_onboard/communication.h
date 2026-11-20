@@ -3,7 +3,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-typedef int (*onboard_event_sink)(const onboard_timesync *, const onboard_odometry *, int64_t, int, const char *, void *);
+typedef int (*onboard_event_sink)(const onboard_timesync *,
+                                  const onboard_odometry *, int64_t, int,
+                                  const char *, void *);
 extern onboard_event_sink onboard_sink;
 extern void *onboard_sink_context;
 // Optional control hooks share the existing serial owner. All callbacks are

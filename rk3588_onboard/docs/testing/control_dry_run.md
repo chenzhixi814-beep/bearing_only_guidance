@@ -4,7 +4,7 @@
 
 ## 配置和范围
 
-配置为 [control_dry_run.json](../../config/control_dry_run.json)，由共享核心测试配置复制，显式关闭 allow_unobserved_hold；参数不是实机标定，只用于本禁发诊断。不得把此文件作为启用控制发送的依据。truth=false，camera_tilt_rad=0 是诊断占位，并未核实真实安装角。现有视觉配置不改，暂行60ms不改。
+配置为 [control_dry_run.json](../../config/control_dry_run.json)，其仿真相关参数已与 `guidance.yaml`/`camera_up.yaml`/`custom_drone.yaml` 对齐：tilt 10°、gain 6、closing_speed 100、closing_speed_gain 3、forward_accel_min 5、target_loss_hold_timeout 1 s、blend_weight 0；仍显式关闭 allow_unobserved_hold。它仍是仿真/台架夹具，不是实机标定，只用于本禁发诊断；不得把此文件作为启用控制发送的依据。truth=false，camera_tilt_rad=0.1745 rad（10°）是仿真相机安装角，不是实机安装角标定。现有视觉配置不改，暂行60ms不改。`control_hold_bench.json` 与仿真参数的唯一差异是显式打开 allow_unobserved_hold，用于无目标位置保持台架。对齐来源和验证记录见 [config_alignment_2026-11-19.md](config_alignment_2026-11-19.md)。
 
 |设置|含义与生效|
 |---|---|

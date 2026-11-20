@@ -11,7 +11,8 @@ namespace onboard {
         if (!o.sample_ns || *o.sample_ns < 0 || o.run_id.empty() ||
             o.status == VisualStatus::unknown)
             throw std::invalid_argument("visual contract incomplete");
-        // 只有 valid 状态要求角度有限；lost 用于通知失视，不作为有效角度参与估计。
+        // 只有 valid 状态要求角度有限；lost
+        // 用于通知失视，不作为有效角度参与估计。
         if (o.status == VisualStatus::valid &&
             (!std::isfinite(o.alpha) || !std::isfinite(o.beta)))
             throw std::invalid_argument("visual angles nonfinite");
@@ -23,9 +24,8 @@ namespace onboard {
                 o.status == VisualStatus::valid,
                 o.run_id,
                 o.epoch,
-                o.status == VisualStatus::lost
-                    ? std::optional<int>(3)
-                    : std::optional<int>{},
+                o.status == VisualStatus::lost ? std::optional<int>(3)
+                                               : std::optional<int>{},
                 o.reason,
                 o.receive_ns};
     }
@@ -33,7 +33,8 @@ namespace onboard {
     inline void feed_attitude(bog::LosEstimator &estimator,
                               bog::Guidance &guidance, const Attitude &a) {
         // Validate the complete contract before either core receives a sample.
-        // optional 的 ! 检查的是“有没有值”，不是计数是否等于 0；重置计数 0 合法。
+        // optional 的 ! 检查的是“有没有值”，不是计数是否等于 0；重置计数 0
+        // 合法。
         if (!a.sample_ns || !a.reset_counter)
             throw std::invalid_argument(
                 "attitude sample/reset contract incomplete");
@@ -46,11 +47,13 @@ namespace onboard {
         guidance.attitude(*a.sample_ns, q, *a.reset_counter);
     }
     // 一个局部状态分发到速度估计、跟踪和位置保持三个入口。
-    // heading 为 NED 航向角（rad），sample_ns 必须与核心 tick 在同一单调时间域。
+    // heading 为 NED 航向角（rad），sample_ns 必须与核心 tick
+    // 在同一单调时间域。
     inline void feed_local(bog::LosEstimator &estimator,
                            bog::Guidance &guidance, const LocalState &s,
                            std::optional<double> heading) {
-        // velocity_valid=false 是明确的无效样本，仍可向下传递；空 optional 才表示契约缺失。
+        // velocity_valid=false 是明确的无效样本，仍可向下传递；空 optional
+        // 才表示契约缺失。
         // 位置有效性可以未知，此时只使位置保持无效，不阻断已齐全的速度输入。
         if (!s.sample_ns || !s.velocity_valid || !s.resets || !heading)
             throw std::invalid_argument("local state contract incomplete");
@@ -64,8 +67,8 @@ namespace onboard {
         estimator.velocity(*s.sample_ns, v, *s.velocity_valid, resets);
         guidance.tracking(
             {*s.sample_ns, v, *heading, *s.velocity_valid, resets});
-        // 位置保持独立接收位置、航向与有效标志；未知 position_valid 按无效处理。
-        // 位置有限性等后续检查由核心负责，这里不补造可用的位置。
+        // 位置保持独立接收位置、航向与有效标志；未知 position_valid
+        // 按无效处理。 位置有限性等后续检查由核心负责，这里不补造可用的位置。
         guidance.hold_position({*s.sample_ns, p, *heading,
                                 s.position_valid.value_or(false), resets});
     }

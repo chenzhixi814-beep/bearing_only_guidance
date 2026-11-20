@@ -409,12 +409,12 @@ sync另有 `accepted`，同events中的接受标志。odometry另有：
 |`control_cycle.tx_enabled` 和 `send_requested`|分别是周期里的板端发送开关和核心发送请求。禁发时开关为 false；发送请求为 true 且编码/写出为零符合门控预期。|
 |`control_cycle.reason` / `display_reason`|`reason` 是共享核心原文；`display_reason` 是板端显示原因（`tx disabled`、`priming`、`send requested` 等）。旧日志没有 `display_reason` 时回退到 `reason`。|
 |`control_cycle.estimator_status`、`estimate_forwarded`、`observation_stamp`、`los_valid`/`rate_valid`/`velocity_valid`|估计器状态、是否送入制导、观测采样时间和有效位。用于区分等待、失视和有效估计；未送入时状态为 null。|
-|`control_encoded` 和 `control_sent`|逐条编码和整帧写出记录。有漏写时，逐条计数为下界。|
-|`control_stop.encoded_total`/`sent_total`/`priming_total`|退出摘要里的独立总数，在关闭日志后直接写，不受队列丢弃影响。无漏写时必须与逐条计数一致。|
+|`control_encoded` 和 `control_sent`|逐条编码和通过写后检查的完整写出记录。日志漏写或归档存在坏行时，逐条计数为下界。启用审计以 `priming_only` 区分预热和执行写出，字段缺失或无效时将该条归为未知。写出间隔基于记录中的单调时间 `sent_ns`（ns）；缺失、无效或倒序时列出行号，判“证据不足”并省略间隔统计。|
+|`control_stop.encoded_total`/`serial_total`/`sent_total`/`priming_total`|退出摘要的计数独立于异步日志队列。`serial_total` 统计控制设定值帧完整写入串口 fd 的次数，随后因过期、状态连续性或锁存被拒绝的帧仍计入；`sent_total` 只覆盖通过写后检查的帧，`priming_total` 是其中的预热帧。正常关系为 `serial_total >= sent_total` 且 `serial_total <= encoded_total`；差值表示写完但被拒绝，关系不成立时判“未通过”且拒绝数显示“不可计算”。它只证明本地 `write()` 完成，不证明 PX4 接收或采用。旧日志没有 `serial_total` 时显示未知；字段存在但为 `null`、负数或非整数时判“证据不足”，不当成缺字段。归档可完整读取且无漏写时，核对同口径的逐条计数。|
 |`control_stop.result`、`log_dropped` 和同名 `.exit`|分别为结束摘要结果、诊断漏写数和进程退出码。旧版摘要缺少独立总数时显示为未知。|
-|`observation_match.phase`/`target_valid` 和 `vision_frame.target_valid`|`phase=udp_receive` 表示收包阶段括号检查；`target_valid` 是厂家目标位。收包匹配不等于有效目标估计。稳态窗口从归档 START 后第 20 秒起算，并要求唯一 STOP。|
+|`observation_match.phase`/`target_valid` 和 `vision_frame.target_valid`|`phase=udp_receive` 表示收包阶段括号检查，`target_valid` 是厂家目标位。稳态窗口从归档 START 后第 20 秒至 STOP 所在毫秒结束。超出会话的匹配记录会注明行号；`vision_frame.protocol_valid=false` 的报文单独计数，不参与目标位判读；协议有效帧缺少布尔 `target_valid`、或 `protocol_valid` 缺失/无效时按行号判“证据不足”。|
 
-禁发会话出现编码或写出、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少 START/STOP、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。故障记录、锁存故障、未匹配项或全部无目标帧进入**需复核**。`--scope enabled` 只审计本地编码/写出和发送间隔，不证明 PX4 接收或采用。
+禁发会话出现编码、串口整帧写出或写后接受、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少 START/STOP、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。故障记录、锁存故障、未匹配项或全部无目标帧进入**需复核**。`--scope enabled` 只审计本地编码/写出和发送间隔，不证明 PX4 接收或采用。
 
 B02 对同一稳态窗口分别统计实际接收频率、同步有效率、通过里程计检查的比例和通过检查样本的接收年龄。同步失效段从第一条失效记录计到第一条恢复记录。尾段未见恢复时，计到会话结束。段长依据已保存记录，最长接收间隔单独列出。[历史复算及原始归档](offline_report_verification_2026-11-19.md)
 

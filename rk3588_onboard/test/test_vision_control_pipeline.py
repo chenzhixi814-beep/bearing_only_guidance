@@ -69,6 +69,7 @@ try:
  assert any(r.get('type')=='control_cycle' and r.get('estimator_status')==1 for r in rows)
  stop=rows[-1];assert stop.get('type')=='control_stop'
  assert stop.get('encoded_total',0)>0 and stop.get('sent_total',0)>0
+ assert stop.get('sent_total',0)<=stop.get('serial_total',0)<=stop.get('encoded_total',0)
  print('PASS UDP to MAVLink: priming, manual engagement, tracking, loss-to-hold, observation timeout, interval restore; evidence',parent.resolve())
 finally:
  if p.poll() is None:p.terminate();p.wait(timeout=5)

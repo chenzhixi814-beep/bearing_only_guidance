@@ -89,9 +89,15 @@ int main(int argc,char **argv) {
         mavlink_set_position_target_local_ned_t target{};mavlink_msg_set_position_target_local_ned_decode(&m,&target);
         assert(target.x==0&&target.z==-3); // target must not follow the aircraft
         if(i==59) {
-            // Fault between encoding and first write cancels this packet.
+            // Model the serial owner's completion callback after a latch. In
+            // the serial loop this callback can still occur when the frame
+            // was already partially written; sent() rejects the contents, but
+            // serial_total_ counts the completed write.
             auto stale=now+bog::age+1;c.cycle(sync,stale,true);
             assert(!c.hooks.valid_packet(stale,&c));c.sent(stale);
+            auto counters=c.summary();
+            assert(counters.at("serial_total").get<unsigned long>()==60);
+            assert(counters.at("sent_total").get<unsigned long>()==59);
             assert(!c.take(stale,1,bytes,until));
         } else c.sent(now);
     }
@@ -180,10 +186,13 @@ int main(int argc,char **argv) {
             if(j.at("type")=="control_stop") {
                 dropped=j.at("log_dropped").get<unsigned long>();
                 assert(j.at("encoded_total").get<unsigned long>()>=encoded_rows);
+                assert(j.at("serial_total").get<unsigned long>()>=sent_rows);
                 assert(j.at("sent_total").get<unsigned long>()>=sent_rows);
                 assert(j.at("priming_total").get<unsigned long>()<=j.at("sent_total").get<unsigned long>());
+                assert(j.at("serial_total").get<unsigned long>()<=j.at("encoded_total").get<unsigned long>());
                 if(!dropped) {
                     assert(j.at("encoded_total").get<unsigned long>()==encoded_rows);
+                    assert(j.at("serial_total").get<unsigned long>()==encoded_rows);
                     assert(j.at("sent_total").get<unsigned long>()==sent_rows);
                 }
             }

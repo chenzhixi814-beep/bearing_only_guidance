@@ -20,7 +20,8 @@ namespace onboard {
         // 具体来源：Receiver::byte(b, now) 的 now；不是飞控报文字段。
         Time received_ns = 0;
         // 发送源 system/component、包序号及协议版本；包序号不是视觉生产帧号。
-        // 对应帧头 m.sysid / m.compid / m.seq；version 根据 m.magic 判为 MAVLink 1 或 2。
+        // 对应帧头 m.sysid / m.compid / m.seq；version 根据 m.magic 判为
+        // MAVLink 1 或 2。
         std::uint8_t system = 0, component = 0, sequence = 0, version = 0;
     };
     // 姿态观测：wxyz 为 Hamilton FRD→NED 四元数，rates 为机体系角速度 rad/s。
@@ -33,7 +34,8 @@ namespace onboard {
         std::array<double, 4> wxyz{};
         // 飞控消息 rollspeed / pitchspeed / yawspeed，按 x / y / z 保存。
         std::array<double, 3> rates{};
-        // ID 31 没有可直接使用的核实采样时间；当前留空，不能用 meta.received_ns 代替。
+        // ID 31 没有可直接使用的核实采样时间；当前留空，不能用 meta.received_ns
+        // 代替。
         std::optional<Time> sample_ns;
         // 姿态重置计数由调用方从经核实的外部状态接口补齐。
         std::optional<unsigned> reset_counter;
@@ -46,7 +48,8 @@ namespace onboard {
         Metadata meta;
         // 分别来自飞控消息 x / y / z 和 vx / vy / vz。
         std::array<double, 3> position{}, velocity{};
-        // ID 32 的 time_boot_ms 未在此核实为采样时刻；当前留空，需外部时间适配补齐。
+        // ID 32 的 time_boot_ms
+        // 未在此核实为采样时刻；当前留空，需外部时间适配补齐。
         std::optional<Time> sample_ns;
         // ID 32 不提供这两个有效标志；当前留空，尚无已接入的补齐来源。
         std::optional<bool> position_valid, velocity_valid;
@@ -77,30 +80,38 @@ namespace onboard {
         // 来源应为视觉结果经单位、轴向、安装关系转换后的角度。
         // 厂家 errx/erry 不能直接照填：其物理单位与参考关系尚待确认。
         double alpha = 0, beta = 0;
-        // 来源应为生产端明确的有效/失视状态，经视觉适配器映射；不是 UDP 校验结果。
+        // 来源应为生产端明确的有效/失视状态，经视觉适配器映射；不是 UDP
+        // 校验结果。
         VisualStatus status = VisualStatus::unknown;
         // Angles are radians in the core camera frame; sample_ns must be host
         // monotonic.
     };
-    // 来源：PX4 ODOMETRY(331)；time_usec 是否为 timestamp_sample 需核实具体固件。
-    // 时间转换与可匹配性由 odometry.h / time_match.hpp 管理，不默认填入核心输入。
-    struct Odometry { Metadata meta; mavlink_odometry_t value{}; };
+    // 来源：PX4 ODOMETRY(331)；time_usec 是否为 timestamp_sample
+    // 需核实具体固件。 时间转换与可匹配性由 odometry.h / time_match.hpp
+    // 管理，不默认填入核心输入。
+    struct Odometry {
+        Metadata meta;
+        mavlink_odometry_t value{};
+    };
     // 逐字节解析并保存最新消息；实例各自拥有独立解析状态。
     // 缓存不自动过期或喂给核心，调用方必须另行核对每类观测的时效与有效性。
     class Receiver {
         onboard_parser parser_{};
 
       public:
-        // 首次识别的 PX4 system ID；0 表示尚未识别，实例不会自动切换到其他飞机。
+        // 首次识别的 PX4 system ID；0
+        // 表示尚未识别，实例不会自动切换到其他飞机。
         unsigned system = 0;
-        // 来自匹配 PX4 HEARTBEAT(0) 时传入的 now；是接收/读取时间，不是报文采样时间。
+        // 来自匹配 PX4 HEARTBEAT(0) 时传入的
+        // now；是接收/读取时间，不是报文采样时间。
         Time heartbeat_ns = -1;
         // 来自 HEARTBEAT(0).base_mode 的 SAFETY_ARMED 位。
         bool armed = false;
         // 以下模式和状态值来自 HEARTBEAT(0) 的同名字段，保留原始值。
         std::uint32_t custom_mode = 0;
         std::uint8_t base_mode = 0, system_status = 0;
-        // health 顺序为 present/enabled/health；landed_vtol 为落地/VTOL 原始枚举。
+        // health 顺序为 present/enabled/health；landed_vtol 为落地/VTOL
+        // 原始枚举。
         // 来源：SYS_STATUS(1).onboard_control_sensors_present/enabled/health。
         std::optional<std::array<std::uint32_t, 3>> health;
         // 来源：EXTENDED_SYS_STATE(245).landed_state / vtol_state。
@@ -120,7 +131,8 @@ namespace onboard {
             if (m.msgid == 0) {
                 mavlink_heartbeat_t h{};
                 mavlink_msg_heartbeat_decode(&m, &h);
-                // 只用 PX4 autopilot、compid=1 的心跳建立身份；转发的 GCS 心跳不作为飞控。
+                // 只用 PX4 autopilot、compid=1 的心跳建立身份；转发的 GCS
+                // 心跳不作为飞控。
                 if (h.autopilot == MAV_AUTOPILOT_PX4 && m.compid == 1) {
                     if (!system)
                         system = m.sysid;
@@ -134,14 +146,17 @@ namespace onboard {
                 }
             }
             // 保留原始来源与版本。
-            Metadata meta{now,
-                          static_cast<std::uint8_t>(m.sysid),
-                          m.compid,
+            Metadata meta{now, static_cast<std::uint8_t>(m.sysid), m.compid,
                           m.seq,
                           static_cast<std::uint8_t>(m.magic == 253 ? 2 : 1)};
             // 识别身份之后才更新该飞机 compid=1 的缓存，其他来源只返回原帧。
             if (system && m.sysid == system && m.compid == 1) {
-                if(m.msgid==331){Odometry o;o.meta=meta;mavlink_msg_odometry_decode(&m,&o.value);odometry=o;}
+                if (m.msgid == 331) {
+                    Odometry o;
+                    o.meta = meta;
+                    mavlink_msg_odometry_decode(&m, &o.value);
+                    odometry = o;
+                }
                 if (m.msgid == 1) {
                     mavlink_sys_status_t a{};
                     mavlink_msg_sys_status_decode(&m, &a);
@@ -168,11 +183,14 @@ namespace onboard {
     }
     // 控制消息编码器：输入检查通过后返回字节数组，供回放验证或未来传输层使用。
     // 与上述接收状态不同：输入来自调用方，输出为待发送的设定值消息。
-    // 当前 runtime.cpp 的 replay 回调使用核心 ControlOutput 的姿态/推力或位置/航向调用它。
+    // 当前 runtime.cpp 的 replay 回调使用核心 ControlOutput
+    // 的姿态/推力或位置/航向调用它。
     struct ControlCodec {
-        // 目标飞控身份；当前编码同时使用相同 system 作为发送源、191 作为板端 component。
+        // 目标飞控身份；当前编码同时使用相同 system 作为发送源、191 作为板端
+        // component。
         std::uint8_t system, component;
-        // 身份由构造参数提供，不会自动读取 Receiver；replay 当前显式使用 system=1。
+        // 身份由构造参数提供，不会自动读取 Receiver；replay 当前显式使用
+        // system=1。
         explicit ControlCodec(unsigned s, unsigned c = 1)
             : system(s), component(c) {
             if (s < 1 || s > 255 || c < 1 || c > 255)
@@ -202,7 +220,8 @@ namespace onboard {
                 thrust < 0 || thrust > 1)
                 throw std::invalid_argument("attitude/thrust range");
             // mask=7 忽略三个机体系角速度目标，保留姿态和标量推力。
-            // ns 转为消息 time_boot_ms 的 ms 字段；最终为协议的 uint32 时间表示。
+            // ns 转为消息 time_boot_ms 的 ms 字段；最终为协议的 uint32
+            // 时间表示。
             float body[3] = {0, 0, 0};
             mavlink_message_t m{};
             mavlink_msg_set_attitude_target_pack(system, 191, &m, now / 1000000,
@@ -210,7 +229,8 @@ namespace onboard {
                                                  0, thrust, body);
             return packet(m);
         }
-        // 位置目标：p 为 NED 米，yaw 为 NED 航向 rad；先检查 double 转 float 不溢出。
+        // 位置目标：p 为 NED 米，yaw 为 NED 航向 rad；先检查 double 转 float
+        // 不溢出。
         std::vector<std::uint8_t> position(Time now, Time until,
                                            const std::array<double, 3> &p,
                                            double yaw) const {

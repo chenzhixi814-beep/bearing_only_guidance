@@ -69,6 +69,7 @@ def scenario(enabled):
              and 'velocity_valid' in r for r in cycles)
   stop=rows[-1];assert stop['type']=='control_stop'
   assert stop['priming_total']<=stop['sent_total']
+  assert stop['sent_total']<=stop['serial_total']<=stop['encoded_total']
   if enabled:
    assert len(controls)>100 and resume
    assert any(r['ready_for_manual_offboard'] for r in sent)
@@ -76,9 +77,11 @@ def scenario(enabled):
    assert gaps and .01<sorted(gaps)[len(gaps)//2]<.04
    assert any(r['type']=='control_fault' and r['latched'] for r in rows)
    assert stop['encoded_total']>0 and stop['sent_total']>0
+   assert stop['serial_total']>0
   else:
    assert not sent and not controls
    assert stop['encoded_total']==0 and stop['sent_total']==0
+   assert stop['serial_total']==0
   snapshot=json.loads((directory/'control.resolved.json').read_text());assert snapshot['board_runtime']['enable_control_tx']==enabled
   print('PASS',name,'control frames',len(controls),flush=True)
  finally:
