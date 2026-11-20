@@ -1,15 +1,36 @@
-# 纯方位制导仿真
+# Bearing-Only Guidance for PX4
 
-本仓库是 PX4/Gazebo 纯方位制导仿真的 ROS 2 工作区源码，包含仿真包、设计文档、绘图布局与 `px4_msgs` 消息定义。构建、启动和运行说明见 [bearing_only_guidance_sim/README.md](bearing_only_guidance_sim/README.md)。
+This repository contains ROS 2 workspace packages for bearing-only guidance simulation with PX4 SITL and Gazebo, a shared C++ guidance core, and a separate runtime for the RK3588 companion computer.
 
-设计与接口、运行环境、验收记录和参考资料见[文档索引](docs/README.md)。
+## Getting started
 
-目录说明：`bearing_only_guidance_sim/` 为仿真包（含配置、模型、脚本与测试），`bearing_only_guidance_msgs/` 为项目自定义消息，`px4_msgs/` 为 PX4 消息定义，`docs/` 按设计、运行、验证和参考资料分类，`environment/` 保存环境补丁，`plotjuggler/` 保存绘图布局，`structure/` 保存结构设计文件。验证报告统一位于 `docs/verification/`，运行原始产物放在忽略的 `data/` 目录；历史原始证据已清理，仅保留报告。
+- [Simulation setup and launch](bearing_only_guidance_sim/README.md)
+- [Core library and offline replay](bearing_only_guidance_core/README.md)
+- [RK3588 build and deployment](rk3588_onboard/docs/development_and_deployment.md)
+- [RK3588 test commands and log review](rk3588_onboard/TEST_COMMANDS.md)
+- [Documentation index](docs/README.md)
 
-`px4_msgs/` 作为普通目录纳入本仓库，来源为 [PX4/px4_msgs](https://github.com/PX4/px4_msgs) 的 `64775a2815731ce13e20c47eddbc5569f5df9d9b` 版本，不是 Git 子模块。更新消息定义时，需确认它与实际使用的 PX4 固件版本匹配。
+The linked guides include Chinese-language documentation.
 
-PX4-Autopilot 源码位于本仓库之外，继续独立管理；必要的仿真修改以 environment/patches 下的补丁保存，详见 [环境复现](docs/operations/environment_reproduction.md)。
+## Repository layout
 
-`build/`、`install/`、`log/`、Python 缓存、本机 VS Code 设置，以及下载的 Foxglove Bridge 二进制文件均不纳入版本管理。后者可按仿真包 README 的步骤重新安装。
+| Directory | Contents |
+| --- | --- |
+| `bearing_only_guidance_sim/` | ROS 2 simulation package with configurations, models, scripts, and tests |
+| `bearing_only_guidance_core/` | Shared C++17 library and offline replay tools |
+| `bearing_only_guidance_msgs/` | Project-specific ROS 2 message definitions |
+| `rk3588_onboard/` | Standalone C/C++ runtime, diagnostics, and bench validation tools |
+| `px4_msgs/` | Vendored PX4 message definitions |
+| `docs/` | Design notes, operating procedures, verification reports, and references |
+| `environment/` | Environment patches |
+| `plotjuggler/` | PlotJuggler layouts |
+| `structure/` | Structural design files |
 
-C/C++ 格式规则统一放在仓库根目录的 [.clang-format](.clang-format)，子目录自动向上查找，无需复制配置。VS Code 的 C/C++ 扩展使用 `C_Cpp.clang_format_style: "file"`；本机 `.vscode/settings.json` 只选择格式化工具，不重复维护规则。打开 ROS 工作区或单独打开本仓库，均以源文件所在路径查找同一份规则。Python 格式工具保持原状。
+Simulation verification reports are under [docs/verification](docs/verification/README.md). The repository retains the reports from historical runs. Raw simulation outputs are stored in the ignored `data/` directory. The [November 20, 2026 bench report](rk3588_onboard/docs/testing/board_test_run_2026-11-20.md) records local serial writes on the RK3588. PX4 receipt, use of setpoints, and flight behavior require separate verification.
+
+## Dependencies and development
+
+- [PX4/px4_msgs](https://github.com/PX4/px4_msgs) is vendored at commit `64775a2815731ce13e20c47eddbc5569f5df9d9b`. The directory is tracked directly. When updating the message definitions, check their compatibility with the PX4 firmware in use.
+- PX4-Autopilot is managed separately. Simulation patches are stored in `environment/patches/`. See the [environment reproduction guide](docs/operations/environment_reproduction.md).
+- Build output, Python caches, local VS Code settings, and downloaded Foxglove Bridge binaries are excluded from version control. The [simulation guide](bearing_only_guidance_sim/README.md) covers Foxglove Bridge installation.
+- The root [.clang-format](.clang-format) defines the C and C++ formatting rules. In VS Code, set `C_Cpp.clang_format_style` to `"file"` to use those rules.
