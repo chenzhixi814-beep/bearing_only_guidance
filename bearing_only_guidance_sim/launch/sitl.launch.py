@@ -9,6 +9,7 @@ import sys
 import traceback
 import json
 import yaml
+from dataclasses import asdict
 from pathlib import Path
 
 from ament_index_python.packages import (
@@ -42,6 +43,9 @@ from guidance_math import camera_optical_quaternion
 from vehicle_identity import MODEL_NAME, ENTITY_NAME, AIRFRAME_ID
 from vehicle_parameters import load_parameters, snapshot_vehicle, sha256
 from install_custom_airframe import check_built, NAME as AIRFRAME_NAME
+from backend_selection import resolve_backends, expected_component_states
+from onboard_backend import probe_runtime
+from session_recording import default_data_dir, relocate_session, source_root
 
 
 # SDL's default gamepad mapping treats the TX16S throttle (a2) as a trigger.
@@ -97,7 +101,6 @@ def _start(context):
 
 
 def _start_session(context):
-    from session_recording import relocate_session
     run_dir = relocate_session(launch_config.log_dir, LaunchConfiguration('data_dir').perform(context))
     # Child rclpy logs belong to this session too; launch retains its alias.
     os.environ['ROS_LOG_DIR'] = str(run_dir / 'node_logs')
@@ -125,6 +128,7 @@ def _start_session(context):
     enable_camera = enabled('enable_camera')
     enable_guidance = enabled('enable_guidance')
     enable_seeker = enabled('enable_seeker')
+    guidance_backend = LaunchConfiguration('guidance_backend').perform(context).strip().lower()
     for name in ('guidance_method', 'guidance_speed', 'guidance_interface_test',
                  'constraint_mode', 'pn_gain', 'pn_forward_accel', 'pn_accel_max'):
         if name in context.launch_configurations:
@@ -142,11 +146,55 @@ def _start_session(context):
     check_built(px4_dir, package_share / 'environment/px4/airframes' / AIRFRAME_NAME)
     limits = load_limits(LaunchConfiguration('guidance_config').perform(context), vehicle=performance)
     los_required = enable_guidance and not limits['methods']['pn']['truth']
-    enable_los_estimator = enabled('enable_los_estimator') or los_required
-    enable_seeker = enable_seeker or enable_los_estimator
+    backends = resolve_backends(
+        guidance_backend=guidance_backend,
+        enable_guidance=enable_guidance,
+        enable_los_estimator=enabled('enable_los_estimator'),
+        enable_seeker=enable_seeker,
+        los_required=los_required)
+    onboard_active = backends.onboard_active
+    ros_guidance = backends.ros_guidance
+    ros_estimator = backends.ros_estimator
+    enable_seeker = backends.enable_seeker
     los_config = LaunchConfiguration('los_estimator_config').perform(context)
     from los_estimator_core import load_config as load_los_config
-    estimator_config = load_los_config(los_config) if enable_los_estimator else None
+    estimator_config = load_los_config(los_config) if (ros_estimator or onboard_active) else None
+    if onboard_active:
+        if limits['methods']['pn']['truth']:
+            raise RuntimeError('onboard backend requires methods.pn.truth=false')
+        if limits.get('allow_unobserved_hold', False):
+            raise RuntimeError('onboard backend requires allow_unobserved_hold=false; '
+                               'the target must be visible before Offboard')
+        source = source_root(package_share)
+        build_hint = source / 'rk3588_onboard/tools/build_runtime.sh'
+        onboard_runtime = Path(LaunchConfiguration('onboard_runtime').perform(context)).expanduser()
+        onboard_vision_config = Path(LaunchConfiguration('onboard_vision_config').perform(context)).expanduser()
+        if not onboard_runtime.is_file() or not os.access(onboard_runtime, os.X_OK):
+            raise RuntimeError(
+                f'onboard runtime missing or not executable: {onboard_runtime}; '
+                f'run sh {build_hint}')
+        try:
+            probe_runtime(onboard_runtime)
+        except RuntimeError as exc:
+            raise RuntimeError(f'{exc}; rebuild with sh {build_hint}') from exc
+        if not onboard_vision_config.is_file():
+            raise RuntimeError(f'onboard vision config missing: {onboard_vision_config}')
+        onboard_baud = LaunchConfiguration('onboard_baud').perform(context)
+        if onboard_baud not in ('57600', '115200', '460800', '921600'):
+            raise RuntimeError('onboard_baud must be 57600/115200/460800/921600')
+        onboard_seconds = LaunchConfiguration('onboard_seconds').perform(context)
+        if not onboard_seconds.isdecimal() or not 1 <= int(onboard_seconds) <= 3600:
+            raise RuntimeError('onboard_seconds must be 1..3600')
+        onboard_odometry_delay_ms = LaunchConfiguration('onboard_odometry_delay_ms').perform(context)
+        try:
+            delay_ms = float(onboard_odometry_delay_ms)
+        except ValueError as exc:
+            raise RuntimeError('onboard_odometry_delay_ms must be numeric') from exc
+        if not 0 <= delay_ms <= 100:
+            raise RuntimeError('onboard_odometry_delay_ms must be 0..100')
+    else:
+        onboard_runtime = onboard_vision_config = None
+        onboard_baud = onboard_seconds = onboard_odometry_delay_ms = None
     world_timeout = LaunchConfiguration('world_timeout').perform(context)
     init_timeout = LaunchConfiguration('init_timeout').perform(context)
     imu_timeout = LaunchConfiguration('imu_timeout').perform(context)
@@ -175,14 +223,18 @@ def _start_session(context):
     qw, qx, qy, qz = camera_optical_quaternion(camera_tilt)
     run_dir.mkdir(parents=True, exist_ok=True)
     camera_path = str(run_dir / 'camera.resolved.yaml')
-    if enable_los_estimator:
+    if ros_estimator or onboard_active:
         los_config = str(run_dir / 'los_estimator.resolved.yaml')
         Path(los_config).write_text(yaml.safe_dump(estimator_config))
     guidance_path = str(run_dir / 'guidance.resolved.yaml')
     runtime = run_preflight(get_package_prefix('bearing_only_guidance_sim'), run_dir)
     agent_executable = _executable('MicroXRCEAgent')
     foxglove_prefix, foxglove_executable = _foxglove_prefix() if enable_bridge else (Path('/'), Path('/bin/true'))
-    for port, kind in [(8888, socket.SOCK_DGRAM)] + ([(int(foxglove_port), socket.SOCK_STREAM)] if enable_bridge else []):
+    ports = [(8888, socket.SOCK_DGRAM)] + ([(int(foxglove_port), socket.SOCK_STREAM)] if enable_bridge else [])
+    if onboard_active:
+        ports += [(14580, socket.SOCK_DGRAM), (14540, socket.SOCK_DGRAM),
+                  (12345, socket.SOCK_DGRAM)]
+    for port, kind in ports:
         with socket.socket(socket.AF_INET, kind) as probe:
             if kind == socket.SOCK_STREAM:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -257,13 +309,14 @@ def _start_session(context):
         com_to_optical_frd_m=CameraModel(camera_config).lever_frd)), flush=True)
     Path(guidance_path).write_text(yaml.safe_dump(limits))
     from resolved_core_config import export_resolved_core
-    if enable_guidance or enable_los_estimator:
+    if ros_guidance or ros_estimator or onboard_active:
         export_resolved_core(run_dir / 'core.resolved.json', limits, camera_config, estimator_config)
     print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_SYS_AUTOSTART': str(AIRFRAME_ID),
         'PX4_PARAM_MAV_SYS_ID': '1',
         'PX4_PARAM_MAV_COMP_ID': '1',
+        'PX4_PARAM_MAV_FWDEXTSP': '1',
         'PX4_PARAM_UXRCE_DDS_SYNCT': '0',
         # Gazebo GPS is sampled at publish time. Without this, PX4 back-dates
         # timestamp_sample by SENS_GPS0_DELAY (default 110 ms), which biases
@@ -322,8 +375,12 @@ def _start_session(context):
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
             'enable_los_estimator', 'los_estimator_config', 'enable_guidance', 'vehicle_performance_config', 'guidance_config',
-            'enable_camera')
-        } | px4_parameter_overrides, indent=2))
+            'enable_camera', 'guidance_backend', 'onboard_runtime', 'onboard_vision_config',
+            'onboard_baud', 'onboard_seconds', 'onboard_odometry_delay_ms')
+        } | px4_parameter_overrides | {
+            'backend_effective': asdict(backends),
+            'expected_components': expected_component_states(backends),
+        }, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
     parameter_dir.mkdir(exist_ok=True)
     shutil.copy2(package_share / 'environment/px4/airframes' / AIRFRAME_NAME, parameter_dir / AIRFRAME_NAME)
@@ -407,6 +464,8 @@ def _start_session(context):
             'PX4_GZ_MODEL_POSE': '0,0,0.2,0,0,0',
             **px4_parameter_overrides,
             **camera_env,
+            **({'ONBOARD_SHUTDOWN_WAIT_FILE': str(run_dir / 'onboard' / 'px4_release')}
+               if onboard_active else {}),
             'HEADLESS': '' if enable_gui else '1',
             'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join([
                 str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib'),
@@ -415,7 +474,7 @@ def _start_session(context):
             ]),
         },
         output={'both': 'log'},
-        sigterm_timeout='10',
+        sigterm_timeout='35' if onboard_active else '10',
     )
     target = TrackedExecuteProcess(
         cmd=[
@@ -527,22 +586,44 @@ def _start_session(context):
              '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
         additional_env=camera_dds_env, output='both',
         lifecycle=lifecycle, component_name='session_monitor', status_path=status_path)
-    seeker = TrackedExecuteProcess(cmd=[sys.executable, str(package_share / 'scripts/sim_seeker.py'),
-                                 target_config_path, '--camera-config', camera_path], output='both',
-                                 lifecycle=lifecycle, component_name='sim_seeker',
-                                 tracked=enable_seeker, status_path=status_path)
+    seeker_cmd = [sys.executable, str(package_share / 'scripts/sim_seeker.py'),
+                  target_config_path, '--camera-config', camera_path]
+    if onboard_active:
+        seeker_cmd += ['--vision-udp', '127.0.0.1:12345',
+                       '--vision-config', str(onboard_vision_config)]
+    seeker = TrackedExecuteProcess(cmd=seeker_cmd, output='both',
+                                   lifecycle=lifecycle, component_name='sim_seeker',
+                                   tracked=enable_seeker, status_path=status_path)
 
     core_executable = str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib/bearing_only_guidance_sim/core_nodes')
     estimator_command = [core_executable, 'estimator', str(run_dir / 'core.resolved.json')]
     guidance_command = [core_executable, 'guidance', str(run_dir / 'core.resolved.json'), tracked_target]
     estimator = TrackedExecuteProcess(cmd=estimator_command, output='both',
                                     lifecycle=lifecycle, component_name='los_estimator',
-                                    degraded=not los_required, tracked=enable_los_estimator,
+                                    degraded=not los_required, tracked=ros_estimator,
                                     status_path=status_path)
 
     guidance = TrackedExecuteProcess(cmd=guidance_command, output='both',
                                    lifecycle=lifecycle, component_name='guidance_node',
-                                   tracked=enable_guidance, status_path=status_path)
+                                   tracked=ros_guidance, status_path=status_path)
+
+    onboard = None
+    if onboard_active:
+        onboard = TrackedExecuteProcess(
+            cmd=[sys.executable, str(package_share / 'scripts/onboard_backend.py'),
+                 '--runtime', str(onboard_runtime),
+                 '--config', str(run_dir / 'core.resolved.json'),
+                 '--session-parent', str(run_dir / 'onboard'),
+                 '--vision-config', str(onboard_vision_config),
+                 '--vision-port', '12345',
+                 '--px4-local-port', '14580',
+                 '--px4-remote-port', '14540',
+                 '--baud', str(onboard_baud),
+                 '--seconds', str(onboard_seconds),
+                 '--odometry-delay-ms', str(onboard_odometry_delay_ms)],
+            output='both', sigterm_timeout='30',
+            lifecycle=lifecycle, component_name='onboard_backend',
+            status_path=status_path)
 
     motors = TrackedExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/motor_monitor.py'), vehicle_entity], output='both',
@@ -561,6 +642,7 @@ def _start_session(context):
         *camera_processes, agent, foxglove, px4, target, drone, world_system,
         truth, plotting, *camera_action, qgc, monitor, seeker, estimator,
         guidance, motors,
+        *([onboard] if onboard is not None else []),
         *([recorder] if recorder is not None else []),
     ]
     announce = {'MicroXRCEAgent', 'Foxglove Bridge', 'QGC'}
@@ -585,17 +667,19 @@ def _start_session(context):
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
         TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, selected_target, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
                                           *([seeker] if enable_seeker else []),
-                                          *([estimator] if enable_los_estimator else []),
-                                          *([guidance] if enable_guidance else []),
+                                          *([estimator] if ros_estimator else []),
+                                          *([guidance] if ros_guidance else []),
                                           *camera_action]),
+        TimerAction(period=5.0, actions=[onboard] if onboard is not None else []),
     ]
 
 
 def generate_launch_description():
-    from session_recording import default_data_dir
+    package_share = get_package_share_directory('bearing_only_guidance_sim')
+    source = source_root(package_share)
     return LaunchDescription([
         DeclareLaunchArgument('record_data', default_value='false', description='Record ROS topics excluding Image and CompressedImage to MCAP'),
-        DeclareLaunchArgument('data_dir', default_value=default_data_dir(get_package_share_directory('bearing_only_guidance_sim')), description='Root for per-session logs, PX4 ULog and optional MCAP'),
+        DeclareLaunchArgument('data_dir', default_value=default_data_dir(package_share), description='Root for per-session logs, PX4 ULog and optional MCAP'),
         DeclareLaunchArgument('px4_dir', default_value='/home/lazzzy/Projects/PX4-Autopilot'),
         DeclareLaunchArgument('qgc_appimage', default_value='/home/lazzzy/Projects/QGC/QGroundControl-x86_64.AppImage'),
         DeclareLaunchArgument('target', default_value='',
@@ -619,6 +703,20 @@ def generate_launch_description():
         DeclareLaunchArgument('los_estimator_config', default_value=str(get_package_share_directory('bearing_only_guidance_sim') + '/config/los_estimator.yaml')),
         DeclareLaunchArgument('enable_guidance', default_value='true',
                               description='Start PN attitude guidance and finite-FOV seeker'),
+        DeclareLaunchArgument('guidance_backend', default_value='ros',
+                              description='Guidance backend: ros or onboard'),
+        DeclareLaunchArgument('onboard_runtime',
+                              default_value=str(source / 'rk3588_onboard/artifacts/build/runtime/onboard_runtime'),
+                              description='Host-built onboard_runtime used by guidance_backend:=onboard'),
+        DeclareLaunchArgument('onboard_vision_config',
+                              default_value=str(source / 'rk3588_onboard/config/vision_hezi_v1.json'),
+                              description='Shared hezi v1 mapping for seeker encoder and onboard decoder'),
+        DeclareLaunchArgument('onboard_baud', default_value='460800',
+                              description='Onboard control PTY baud: 57600/115200/460800/921600'),
+        DeclareLaunchArgument('onboard_seconds', default_value='3600',
+                              description='Onboard control session limit in seconds (1..3600)'),
+        DeclareLaunchArgument('onboard_odometry_delay_ms', default_value='30',
+                              description='Sim-only ODOMETRY delivery delay in ms (0..100); emulates UART/transport'),
         DeclareLaunchArgument('vehicle_performance_config',
                               default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim')) / 'config/custom_drone.yaml'),
                               description='Required custom_drone physical configuration'),

@@ -13,6 +13,9 @@ import tty
 import time
 
 
+RELEASE_TIMEOUT = 25.0
+
+
 def signal_group(child, signum):
     try:
         os.killpg(child.pid, signum)
@@ -43,6 +46,9 @@ def main(command=None):
     original_mode = None
     child = None
     stop_at = None
+    wait_at = None
+    wait_signal = None
+    release_file = os.environ.get('ONBOARD_SHUTDOWN_WAIT_FILE')
     signals = 0
     saved_handlers = {}
 
@@ -51,14 +57,21 @@ def main(command=None):
             termios.tcsetattr(terminal, termios.TCSANOW, original_mode)
 
     def request_stop(signum, _frame):
-        nonlocal stop_at, signals
+        nonlocal stop_at, wait_at, wait_signal, signals
         signals += 1
-        stop_at = time.monotonic() + (2.0 if signals == 1 else 0.0)
         # Do not read another keystroke after an interrupt, even during setup.
         try:
             restore_terminal()
         except OSError:
             pass  # The final cleanup retries restoration independently.
+        if signals == 1 and release_file and child is not None:
+            # Keep PX4 alive while the onboard control restores message
+            # intervals; the orchestrator creates the release marker.
+            wait_at = time.monotonic() + RELEASE_TIMEOUT
+            wait_signal = signum
+            return
+        wait_at = None
+        stop_at = time.monotonic() + (2.0 if signals == 1 else 0.0)
         if child is not None:
             signal_group(child, signum)
 
@@ -103,6 +116,14 @@ def main(command=None):
         eof = False
         drain_until = None
         while True:
+            if wait_at is not None:
+                now = time.monotonic()
+                if (signals > 1 or now >= wait_at
+                        or os.path.exists(release_file)):
+                    wait_at = None
+                    stop_at = now + 2.0
+                    if child is not None:
+                        signal_group(child, wait_signal or signal.SIGINT)
             if stop_at is not None and time.monotonic() >= stop_at:
                 break
             sources = [master] if not eof and len(pending) < 65536 else []

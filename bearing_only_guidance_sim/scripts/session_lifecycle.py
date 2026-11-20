@@ -94,10 +94,29 @@ class SessionLifecycle:
                   'shutdown_errors': self.shutdown_errors,
                   'component_states': dict(self.component_states),
                   'pending_components': self.pending_components(),
-                  'shutdown_complete': self.shutdown_complete()}
+                  'shutdown_complete': self.shutdown_complete(),
+                  'cleanup_complete': bool(
+                      self.stopping and not self.failure
+                      and not self.shutdown_errors
+                      and not self.pending_components())}
         if self.first_failure:
             result.update({key: self.first_failure[key] for key in ('component', 'returncode', 'reason')})
         return result
+
+
+def cleanup_complete(status):
+    """Acceptance gate: clean_shutdown alone is not proof that cleanup ended.
+
+    Older status files lack `cleanup_complete`; the individual fields still
+    decide.  A present false value is authoritative.
+    """
+    return bool(status
+                and status.get('shutdown_complete') is True
+                and status.get('clean_shutdown') is True
+                and status.get('cleanup_complete', True) is True
+                and not status.get('pending_components')
+                and not status.get('shutdown_errors')
+                and not status.get('first_failure'))
 
 
 def write_status(path, payload):

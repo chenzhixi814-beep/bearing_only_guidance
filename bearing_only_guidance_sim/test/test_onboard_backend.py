@@ -1,0 +1,321 @@
+"""Fake-PX4/fake-child integration for the onboard backend bridge."""
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import types
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
+BACKEND = SCRIPTS / 'onboard_backend.py'
+sys.path.insert(0, str(SCRIPTS))
+import onboard_backend
+
+FAKE_RUNTIME = r'''#!/usr/bin/env python3
+import json, os, signal, sys, time
+session, pty = sys.argv[6], sys.argv[3]
+mode = os.environ.get('FAKE_MODE', 'clean')
+os.makedirs(session)
+stop = False
+def on_signal(signum, frame):
+    global stop
+    stop = True
+def on_usr1(signum, frame):
+    with open(os.path.join(session, 'sigusr1'), 'w') as marker:
+        marker.write('1')
+signal.signal(signal.SIGINT, on_signal)
+signal.signal(signal.SIGTERM, on_signal)
+signal.signal(signal.SIGUSR1, on_usr1)
+if mode == 'ignore':
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with open(os.path.join(session, 'control.jsonl'), 'w') as log:
+    log.write(json.dumps({'type': 'control_ready'}) + '\n')
+    log.flush()
+    if mode == 'ignore':
+        while True:
+            time.sleep(0.05)
+    while not stop:
+        time.sleep(0.01)
+    if mode == 'cleanup_relay':
+        with open(pty, 'wb', buffering=0) as stream:
+            stream.write(b'cleanup')
+    if mode == 'exit7':
+        sys.exit(7)
+    if mode == 'no_stop':
+        sys.exit(0)
+    log.write(json.dumps({'type': 'control_stop', 'result': 0}) + '\n')
+    log.flush()
+sys.exit(0)
+'''
+
+
+class FakePx4(threading.Thread):
+    def __init__(self, local_port, remote_port):
+        super().__init__(daemon=True)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(('127.0.0.1', local_port))
+        self.sock.settimeout(0.05)
+        self.remote = ('127.0.0.1', remote_port)
+        self.received = []
+        self.sent = False
+        self.stopped = threading.Event()
+
+    def run(self):
+        while not self.stopped.is_set():
+            try:
+                data, _ = self.sock.recvfrom(65536)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            self.received.append(data)
+            if not self.sent:
+                try:
+                    self.sock.sendto(b'PX4DATA', self.remote)
+                except OSError:
+                    pass
+                self.sent = True
+
+    def stop(self):
+        self.stopped.set()
+        self.join(timeout=2)
+        self.sock.close()
+
+
+def free_udp_ports(count):
+    socks, ports = [], []
+    try:
+        for _ in range(count):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.bind(('127.0.0.1', 0))
+            socks.append(sock)
+            ports.append(sock.getsockname()[1])
+    finally:
+        for sock in socks:
+            sock.close()
+    return ports
+
+
+def write_inputs(tmp_path, vision_port):
+    runtime = tmp_path / 'fake_runtime'
+    runtime.write_text(FAKE_RUNTIME)
+    runtime.chmod(0o755)
+    config = tmp_path / 'core.json'
+    config.write_text(json.dumps({
+        'schema_version': 1,
+        'guidance': {
+            'methods': {'pn': {'truth': False}},
+            'allow_unobserved_hold': False,
+        },
+        'los_estimator': {'alpha': 0.85, 'beta': 0.18},
+    }))
+    vision = tmp_path / 'vision.json'
+    vision.write_text(json.dumps({
+        'mapping_verified': True,
+        'units': 'deg',
+        'alpha_source': 'y',
+        'beta_source': 'x',
+        'alpha_sign': 1,
+        'beta_sign': -1,
+        'allow_approximate_time': False,
+        'port': vision_port,
+    }))
+    return runtime, config, vision
+
+
+@pytest.mark.parametrize('mode,expected_proc,expected_file,expect_cleanup', [
+    ('clean', 0, 0, False),
+    ('cleanup_relay', 0, 0, True),
+    ('no_stop', 1, 0, False),
+    ('exit7', 7, 7, False),
+    ('ignore', 137, 137, False),
+    ('sigusr1', 0, 0, False),
+])
+def test_bootstrap_relay_cleanup_and_evidence(tmp_path, mode, expected_proc,
+                                              expected_file, expect_cleanup):
+    local, remote, vision_port = free_udp_ports(3)
+    runtime, config, vision = write_inputs(tmp_path, vision_port)
+    session_parent = tmp_path / 'onboard'
+    px4 = FakePx4(local, remote)
+    px4.start()
+    proc = subprocess.Popen([
+        sys.executable, str(BACKEND),
+        '--runtime', str(runtime),
+        '--config', str(config),
+        '--session-parent', str(session_parent),
+        '--vision-config', str(vision),
+        '--vision-port', str(vision_port),
+        '--px4-local-port', str(local),
+        '--px4-remote-port', str(remote),
+        '--cleanup-seconds', '0.4',
+        '--term-seconds', '0.2',
+        '--wait-px4-timeout', '5',
+        '--bootstrap-interval', '0.05',
+    ], env={**os.environ, 'FAKE_MODE': mode},
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        control = session_parent / 'control-01' / 'control.jsonl'
+        deadline = time.monotonic() + 8
+        while not control.exists() and time.monotonic() < deadline and proc.poll() is None:
+            time.sleep(0.02)
+        if not control.exists():
+            if proc.poll() is None:
+                proc.kill()
+            out, err = proc.communicate(timeout=2)
+            pytest.fail(f'child did not start: rc={proc.returncode}\n{out}\n{err}')
+        if mode == 'sigusr1':
+            proc.send_signal(signal.SIGUSR1)
+            marker = session_parent / 'control-01' / 'sigusr1'
+            deadline = time.monotonic() + 5
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert marker.exists(), 'SIGUSR1 was not forwarded to the child'
+        proc.send_signal(signal.SIGINT)
+        out, err = proc.communicate(timeout=10)
+        assert proc.returncode == expected_proc, (proc.returncode, out, err)
+        exit_file = session_parent / 'control-01.exit'
+        assert int(exit_file.read_text().strip()) == expected_file
+        assert (session_parent / 'px4_release').exists()
+        assert not (session_parent / 'px4_uart').exists()
+        assert px4.received and px4.received[0] == b'\x00', px4.received
+        assert (b'cleanup' in px4.received) is expect_cleanup, px4.received
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.bind(('127.0.0.1', remote))
+        probe.close()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=2)
+        px4.stop()
+
+
+def test_odometry_datagram_detection():
+    def v2_frame(msgid, payload=8, incompat=0):
+        body = bytearray(12 + payload)
+        body[0] = 0xFD
+        body[1] = payload
+        body[2] = incompat
+        body[5], body[6] = 1, 1
+        body[7] = msgid & 0xFF
+        body[8] = (msgid >> 8) & 0xFF
+        body[9] = (msgid >> 16) & 0xFF
+        return bytes(body)
+
+    odometry = v2_frame(331)
+    assert onboard_backend.is_odometry_datagram(odometry)
+    assert not onboard_backend.is_odometry_datagram(v2_frame(0))
+    assert onboard_backend.is_odometry_datagram(v2_frame(0) + odometry)
+    assert not onboard_backend.is_odometry_datagram(odometry[:5])
+    signed = bytearray(v2_frame(331, incompat=1))
+    signed.extend(b'\x00' * 13)
+    assert onboard_backend.is_odometry_datagram(bytes(signed))
+    v1 = bytes([0xFE, 8, 0, 1, 1, 0]) + bytes(10)
+    assert not onboard_backend.is_odometry_datagram(v1)
+
+
+def test_odometry_delay_is_applied_only_to_331(monkeypatch):
+    bridge = onboard_backend.Bridge(types.SimpleNamespace(
+        session_parent=Path('.'), session_name='control-01',
+        odometry_delay_ns=10_000_000))
+    delivered = []
+    bridge.queue_pty = lambda data: delivered.append(data)
+
+    def frame(msgid):
+        body = bytearray(20)
+        body[0], body[1], body[5], body[6] = 0xFD, 8, 1, 1
+        body[7] = msgid & 0xFF
+        body[8] = (msgid >> 8) & 0xFF
+        body[9] = (msgid >> 16) & 0xFF
+        return bytes(body)
+
+    class FakeUdp:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def recvfrom(self, _size):
+            return self.payload, ('127.0.0.1', 0)
+
+    bridge.udp = FakeUdp(frame(331))
+    bridge.read_udp()
+    assert not delivered and len(bridge.delayed) == 1
+    due, delayed = bridge.delayed[0]
+    bridge.delayed[0] = (time.monotonic_ns() - 1, delayed)
+    bridge.flush_delayed()
+    assert delivered == [frame(331)]
+
+    bridge.udp = FakeUdp(frame(0))
+    bridge.read_udp()
+    assert delivered == [frame(331), frame(0)]
+
+
+def test_partial_pty_write_is_buffered(monkeypatch):
+    bridge = onboard_backend.Bridge(types.SimpleNamespace(
+        session_parent=Path('.'), session_name='control-01'))
+    bridge.master = 1
+    bridge.pending = bytearray(b'abcdef')
+    calls = []
+
+    def write(fd, data):
+        calls.append(bytes(data))
+        return 2
+
+    monkeypatch.setattr(onboard_backend.os, 'write', write)
+    bridge.flush_pty()
+    assert bridge.pending == b'cdef'
+    assert bridge.tx_pty == 2 and bridge.partial == 1
+    assert calls == [b'abcdef']
+
+
+@pytest.mark.parametrize('key', ['truth', 'hold'])
+def test_control_config_rejects_truth_or_unobserved_hold(tmp_path, key):
+    local, remote, vision_port = free_udp_ports(3)
+    runtime, config, vision = write_inputs(tmp_path, vision_port)
+    data = json.loads(config.read_text())
+    if key == 'truth':
+        data['guidance']['methods']['pn']['truth'] = True
+    else:
+        data['guidance']['allow_unobserved_hold'] = True
+    config.write_text(json.dumps(data))
+    result = subprocess.run([
+        sys.executable, str(BACKEND),
+        '--runtime', str(runtime),
+        '--config', str(config),
+        '--session-parent', str(tmp_path / 'onboard'),
+        '--vision-config', str(vision),
+        '--vision-port', str(vision_port),
+        '--px4-local-port', str(local),
+        '--px4-remote-port', str(remote),
+        '--wait-px4-timeout', '1',
+    ], env={**os.environ, 'FAKE_MODE': 'clean'},
+        capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    expected = 'truth=false' if key == 'truth' else 'allow_unobserved_hold=false'
+    assert expected in result.stderr
+    assert not (tmp_path / 'onboard' / 'px4_uart').exists()
+
+
+def test_vision_port_mismatch_fails_before_px4(tmp_path):
+    local, remote, vision_port = free_udp_ports(3)
+    runtime, config, vision = write_inputs(tmp_path, vision_port)
+    result = subprocess.run([
+        sys.executable, str(BACKEND),
+        '--runtime', str(runtime),
+        '--config', str(config),
+        '--session-parent', str(tmp_path / 'onboard'),
+        '--vision-config', str(vision),
+        '--vision-port', str(vision_port + 1),
+        '--px4-local-port', str(local),
+        '--px4-remote-port', str(remote),
+        '--wait-px4-timeout', '1',
+    ], env={**os.environ, 'FAKE_MODE': 'clean'},
+        capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    assert 'vision config port' in result.stderr
+    assert not (tmp_path / 'onboard' / 'px4_uart').exists()

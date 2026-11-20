@@ -14,6 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle, read_status, write_status
+from session_recording import default_data_dir, source_root
 
 
 @pytest.fixture
@@ -94,6 +95,28 @@ def test_normal_shutdown_has_no_failure():
     session.shutdown()
     assert session.process_exit('PX4', 130) is None
     assert session.failure is None
+
+
+def test_source_root_comes_from_build_provenance(tmp_path):
+    package = tmp_path / 'share'
+    package.mkdir()
+    (package / 'build_provenance.json').write_text(json.dumps(
+        {'source': {'root_at_build': '/repo'}}))
+    assert source_root(package) == Path('/repo')
+    assert default_data_dir(package) == '/repo/data/sessions'
+
+
+def test_launch_declares_onboard_backend_and_source_defaults():
+    source = (Path(__file__).resolve().parents[1] / 'launch/sitl.launch.py').read_text()
+    assert "DeclareLaunchArgument('guidance_backend', default_value='ros'" in source
+    assert 'resolve_backends(' in source
+    assert 'expected_components' in source
+    assert 'onboard_runtime' in source and 'onboard_vision_config' in source
+    assert 'probe_runtime(onboard_runtime)' in source
+    assert "'PX4_PARAM_MAV_FWDEXTSP': '1'" in source
+    assert "ONBOARD_SHUTDOWN_WAIT_FILE" in source
+    assert 'onboard_odometry_delay_ms' in source
+    assert "'--odometry-delay-ms'" in source
 
 
 def test_launch_rejects_stale_shell_before_starting_components(tmp_path):

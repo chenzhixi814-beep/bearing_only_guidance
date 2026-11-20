@@ -67,6 +67,33 @@ subprocess.run(['bash', '--noprofile', '--norc', '-c',
         os.close(slave)
 
 
+def test_release_file_holds_px4_until_marker(tmp_path, monkeypatch):
+    import threading
+    release = tmp_path / 'px4_release'
+    monkeypatch.setenv('ONBOARD_SHUTDOWN_WAIT_FILE', str(release))
+    child = ('import signal,time; '
+             'signal.signal(signal.SIGINT, signal.SIG_IGN); '
+             'signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+             'time.sleep(30)')
+
+    def interrupt():
+        time.sleep(1.0)
+        os.kill(os.getpid(), signal.SIGINT)
+        time.sleep(0.2)
+        release.write_text('1')
+
+    thread = threading.Thread(target=interrupt)
+    thread.start()
+    started = time.monotonic()
+    code = px4_terminal.main([sys.executable, '-c', child])
+    elapsed = time.monotonic() - started
+    thread.join(timeout=2)
+    assert release.exists()
+    assert elapsed >= 1.2
+    assert elapsed < 8
+    assert code != 0
+
+
 def test_early_exit_preserves_code(capfd):
     assert px4_terminal.main([sys.executable, '-c',
         "print('LAST_OUTPUT', flush=True); raise SystemExit(7)"]) == 7

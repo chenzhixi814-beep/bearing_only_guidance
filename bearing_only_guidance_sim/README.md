@@ -1,6 +1,6 @@
 # PX4 / Gazebo 仿真使用指南
 
-本包将 PX4 SITL、Gazebo、单个目标及 ROS 2 数据链路组成一个会话。**默认使用自定义机体和运动靶机，导引头、LOS 估计器与制导均开启，制导方法为 `pn`（`methods.pn.truth: true`）。** PlotJuggler 手动启动；制导接管仍需人工解锁、起飞和切入 Offboard。自动试验工具同样按当前飞机状态接管，不要求固定位置、速度或航向。
+本包将 PX4 SITL、Gazebo、单个目标及 ROS 2 数据链路组成一个会话。**默认使用自定义机体和运动靶机，导引头、LOS 估计器与制导均开启，制导方法为 `pn`；当前源码配置为 `methods.pn.truth: false`（模拟导引头 LOS）。** PlotJuggler 手动启动；制导接管仍需人工解锁、起飞和切入 Offboard。自动试验工具同样按当前飞机状态接管，不要求固定位置、速度或航向。
 
 首次使用先完成[依赖准备与构建](#依赖准备与构建)，已有安装可直接看[日常启动与关闭](#日常启动与关闭)。以下默认值以当前源码配置为准；安装副本只有重新构建后才更新。
 
@@ -24,7 +24,7 @@ attitude_guidance:
   blend_weight: 0.5 # 无量纲 [0,1]，越大越偏向居中
 ```
 
-PN 公式和输入来源保持独立：`methods.pn.truth: true` 使用同步真值，false 使用模拟导引头经 LOS 估计后的数据。两种目标共用 PN；`guidance_method`、`guidance_speed`、`guidance_interface_test` 已删除，传入会报退役错误。节点旧 `--method/--speed` 由 argparse 拒绝。
+PN 公式和输入来源保持独立：`methods.pn.truth: true` 使用同步真值，false 使用模拟导引头经 LOS 估计后的数据；当前源码配置为 false。两种目标共用 PN；`guidance_method`、`guidance_speed`、`guidance_interface_test` 已删除，传入会报退役错误。节点旧 `--method/--speed` 由 argparse 拒绝。
 
 | 模式 | 姿态 | 推力 |
 |---|---|---|
@@ -102,7 +102,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 | 桌面与图像 | 启用 Gazebo GUI、QGC、Foxglove Bridge 和相机 |
 | 导引头、LOS 估计器与制导 | 均开启，默认 `pn`（truth=true）；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
 
-看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。制导另有自己的 ready 状态，见[接管步骤](#测角与制导如何工作)。
+看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。制导另有自己的 ready 状态，见[接管步骤](#测角与制导如何工作)。`guidance_backend:=onboard` 时 `[READY]` 不覆盖板载链路，还要看 `control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
 
 结束时在 launch 终端按 **Ctrl+C**，终端设置会立即恢复，等清理完成后再启动下一次；重复 Ctrl+C 会加快 PX4 进程组回收。切换目标、路径、制导方式或安装配置都需要重启会话。
 
@@ -150,6 +150,30 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
 
 相机和 Foxglove Bridge 仍开启。需要关闭时分别追加 `enable_camera:=false`、`enable_bridge:=false`。关闭 Gazebo GUI 后，相机仍需渲染环境；本项目尚未验收无 DISPLAY 的 EGL 部署。
 
+### 7. 板载 control 后端（同机）
+
+先构建主机版板载程序（从仓库根执行）：
+
+```bash
+sh rk3588_onboard/tools/build_runtime.sh
+```
+
+再启动板载制导会话：
+
+```bash
+ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
+```
+
+- 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟导引头只通过 `127.0.0.1:12345` 的 hezi v1 UDP 交互；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
+- 前置条件：配置必须 `methods.pn.truth: false` 且 `allow_unobserved_hold: false`。目标必须在导引头视场内；板载日志出现 `display_reason="priming"`、最近的 `control_sent.priming_only=true` 持续超过 1 s 后再人工切 Offboard。目标不可见时不会建立设定值流，PX4 会拒绝 Offboard，这是实际飞行行为。
+- 失视后先出现 `holding_last_command`，超过 `target_loss_hold_timeout_s` 后转为 **msgid=84** 位置保持；PX4 是否采用看 PX4 listener/ULog，不能只看板载本地写出。
+- `[READY]` 只代表 ROS 侧数据流；板载是否就绪要看 `onboard/control-01/control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
+- 默认从构建 provenance 记录的源码根定位 host binary 和共享视觉配置；可用 `onboard_runtime:=`、`onboard_vision_config:=` 覆盖。
+- 仿真桥默认给 **ODOMETRY** 增加 30 ms 传输延迟（`onboard_odometry_delay_ms`），模拟真实 UART/传输，避免 Gazebo 仿真时钟步进使 PX4 采样时间映射到板载 `now` 之后（`future_sample`）。该延迟只作用于 ODOMETRY 帧，不改数据内容；TIMESYNC/心跳不受影响。若仍出现 `future_sample`/`odometry stale`，先查 RTF/时间基，不要改板载门槛。
+- `control.jsonl` 出现 `latched=true`/`fault_latched` 后，按板载流程先人工退出 Offboard，再对 launch 的 onboard_backend PID 执行 `kill -USR1`，并等待新鲜非 Offboard 心跳后再重新预热。
+- 静态 `target_point` 默认位于原点正上方 200 m，视线近垂直，板载估计器不会给出角速率；手动制导/预热请使用 `target:=target_drone` 或非垂直目标。
+- 结束时在 launch 终端按 Ctrl+C；板载 orchestrator 会先停 control、继续 PTY↔UDP 转发直到消息间隔恢复，再写 `px4_release` 释放 PX4。已用 PTY/控制终端验证：Ctrl+C 后 `launch_rc=0`、约 0.3 s 退出、`cleanup_complete=true`、`control_stop.result=0`、`px4_release` 写出。不要用 detached `timeout`/`kill -9` 代替；`session-status.json` 只有 `cleanup_complete=true` 才算清理完成。
+
 ## 启动参数说明
 
 以下列出全部公开 launch 参数。布尔值使用 `true` / `false`。查看当前安装版本的参数列表：
@@ -185,6 +209,19 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 | `joystick_mapping` | 内置 TX16S SDL 映射 | 显式覆盖手柄映射字符串，一般保持默认 |
 
 `enable_bridge` 控制 Foxglove Bridge；相机使用的 `ros_gz_bridge` 由 `enable_camera` 控制。
+
+### 制导后端与板载
+
+| 参数 | 默认值 | 含义 |
+|---|---|---|
+| `guidance_backend` | `ros` | `ros` 启动 ROS `core_nodes`；`onboard` 启动板载 `control`，不启动 ROS guidance/estimator |
+| `onboard_runtime` | 源码根下 `rk3588_onboard/artifacts/build/runtime/onboard_runtime` | 主机版板载程序；ARM 二进制会因架构不符在启动检查中报错 |
+| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/vision_hezi_v1.json` | seeker 编码和板载解码共用的 v1 映射 |
+| `onboard_baud` | `460800` | 板载 control 的串口/PTY 波特率，可选 57600/115200/460800/921600 |
+| `onboard_seconds` | `3600` | 板载 control 会话上限；超长会话需重新启动 |
+| `onboard_odometry_delay_ms` | `30` | 仿真专用 ODOMETRY 传输延迟（0..100 ms），只延迟 331 帧，模拟 UART/传输并避免仿真时钟步进造成 `future_sample` |
+
+`guidance_backend:=onboard` 时 `enable_guidance` 仍是总开关；板载模式强制启动模拟导引头，并要求 `enable_seeker` 未被显式关闭。`enable_los_estimator` 的 ROS 估计器在板载模式不启动。
 
 ### 外部程序路径与超时
 
@@ -285,7 +322,9 @@ PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [Plo
 | `px4_parameters.after_joystick.json` | joystick 输入后的映射复核和运行中增益调整记录 |
 | `environment.json` / `px4_parameters/` | 环境清单和启动前已有 PX4 参数文件副本 |
 | `camera.resolved.yaml` / `camera_bridge.yaml` / `models/custom_drone/` | 相机解析配置、桥接配置和会话模型；关闭相机时模型不含相机 |
-| `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown、各组件状态 component_states、未终止组件 pending_components、是否全部退出 shutdown_complete |
+| `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown、各组件状态 component_states、未终止组件 pending_components、是否全部退出 shutdown_complete、清理是否完整 cleanup_complete |
+| `onboard/control-01/control.jsonl` / `control.resolved.json` | 板载模式的逐周期/视觉/匹配/发送/故障记录和解析配置 |
+| `onboard/control-01.exit` / `onboard/bridge.jsonl` / `onboard/px4_release` | 板载子进程退出码、PTY↔UDP 桥事件和 PX4 关停释放标记 |
 
 落地验收、关闭完成/归档、环境清单与离线评估的复现和验证记录见 [2026-11-04 工具复核报告](../docs/verification/configuration-testing/2026-11-04-tooling-review-fixes.md)。
 

@@ -5,9 +5,14 @@ import os
 from pathlib import Path
 
 
-def default_data_dir(package_share):
+def source_root(package_share):
+    """Repository root recorded when this package was built/installed."""
     provenance = json.loads((Path(package_share) / 'build_provenance.json').read_text())
-    return str(Path(provenance['source']['root_at_build']) / 'data' / 'sessions')
+    return Path(provenance['source']['root_at_build'])
+
+
+def default_data_dir(package_share):
+    return str(source_root(package_share) / 'data' / 'sessions')
 
 
 def relocate_session(log_dir, data_dir):
