@@ -8,7 +8,7 @@ This repository contains ROS 2 workspace packages for bearing-only tracking simu
 
 - [Simulation setup and launch](bearing_only_guidance_sim/README.md)
 - [Core library and offline replay](bearing_only_guidance_core/README.md)
-- [RK3588 build and deployment](rk3588_onboard/docs/development_and_deployment.md)
+- [RK3588 build and deployment](rk3588_onboard/docs/operations.md#build-deploy)
 - [RK3588 test commands and log review](rk3588_onboard/TEST_COMMANDS.md)
 - [Documentation index](docs/README.md)
 
@@ -28,7 +28,7 @@ The linked guides include Chinese-language documentation.
 | `plotjuggler/` | PlotJuggler layouts |
 | `structure/` | Structural design files |
 
-Recent verification records are under [docs/verification](docs/verification/README.md); only the latest rolling 24 hours are kept. Raw simulation outputs are stored in the ignored `data/` directory. The [November 20, 2026 bench report](rk3588_onboard/docs/testing/board_test_run_2026-11-20.md) records local serial writes on the RK3588. PX4 receipt, use of setpoints, and flight behavior require separate verification.
+Recent verification records are under [docs/verification](docs/verification/README.md); only the latest rolling 24 hours are kept. Raw simulation outputs are stored in the ignored `data/` directory. The [November 20, 2026 bench report](rk3588_onboard/docs/README.md#status-2026-11-20) records local serial writes on the RK3588. PX4 receipt, use of setpoints, and flight behavior require separate verification.
 
 ## Dependencies and development
 

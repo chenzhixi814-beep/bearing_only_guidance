@@ -1,22 +1,22 @@
 # RK3588 板载程序
 
-**2026-11-20 已在 RK3588 实机台架完成串口、视觉与本地写出验证；有效目标、PX4 采用和飞行闭环仍未验收。** 详见[板载测试执行报告](docs/testing/board_test_run_2026-11-20.md)。
+**2026-11-20 已在 RK3588 实机台架完成串口、视觉与本地写出验证；有效目标、PX4 采用和飞行闭环仍未验收。** 详见[板载测试执行报告](docs/README.md#status-2026-11-20)。
 
-仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和显式授予许可后发送设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见 2026-11-20 测试报告。[构建与部署说明](docs/development_and_deployment.md) · [控制运行说明](docs/control_runtime.md)
+仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和显式授予许可后发送设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见 2026-11-20 测试报告。[构建与部署说明](docs/operations.md#build-deploy) · [控制运行说明](docs/operations.md#control-runtime)
 
-ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2_board_comparison.md)。
+ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/reference.md#ros2-board-comparison)。
 
-新版hezi先运行独立 `vision` 入口检查帧号和时间戳，不打开飞控串口；操作见[视觉接口与测试步骤](docs/vision_interface.md)。
+新版hezi先运行独立 `vision` 入口检查帧号和时间戳，不打开飞控串口；操作见[视觉接口与测试步骤](docs/operations.md#vision-v1)。
 
-手动测试及日志字段见[板载测试与日志判读](docs/testing/README.md)。所有程序入口、测试用例、正式启动和报告命令见[板载程序入口与测试指令总表](TEST_COMMANDS.md)。
+手动测试及日志字段见[板载测试与日志判读](docs/operations.md#manual-cases)。所有程序入口、测试用例、正式启动和报告命令见[板载程序入口与测试指令总表](TEST_COMMANDS.md)。
 
-ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/testing/state_match_and_offboard.md)
+ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/operations.md#state-match-offboard)
 
 这里是独立的 C/C++ 板载开发目录，不是 ROS 包。电脑负责构建和部署，RK3588 负责运行。
 
 厂家 hezi 的后续交付版本统一放在 [vendor/hezi/](vendor/hezi/README.md)，每版分别保存程序、配置及版本记录；现已预留“设备入口已释放、尚无时间戳”的 v001 和“带时间戳”的 v002 目录。
 
-待机数据流和固定 60 ms 时间是当前暂行约定；持续项目记忆见 [项目记忆](docs/project_memory.md)。
+待机数据流和固定 60 ms 时间是当前暂行约定；持续项目记忆见 [项目记忆](docs/README.md#history)。
 
 ## 编译指令（在开发电脑执行）
 
@@ -43,7 +43,7 @@ sh rk3588_onboard/tools/build_runtime.sh
 MAVLINK_HEADERS=/实际路径/mavlink/out sh rk3588_onboard/tools/build_runtime.sh
 ```
 
-上面的命令仍从仓库根目录执行。部署和运行方法见[构建、运行与部署](docs/development_and_deployment.md)。
+上面的命令仍从仓库根目录执行。部署和运行方法见[构建、运行与部署](docs/operations.md#build-deploy)。
 
 ## 软件能力
 
@@ -61,23 +61,23 @@ PX4串口 → MAVLink探针 → 原始日志 → preview预览（不控制）
 厂家视觉UDP → v1适配〔待机数据流通过〕→ 共享LOS/跟踪控制核心 → control发送〔待实机控制验收〕
 ```
 
-动态采样时间链路与操作见 [时间同步说明](docs/time_sync.md)，实测结果见 [2026-11-20 测试报告](docs/testing/board_test_run_2026-11-20.md) §5.2。
+动态采样时间链路与操作见 [时间同步说明](docs/operations.md#time-sync)，实测结果见 [2026-11-20 测试报告](docs/README.md#status-2026-11-20) §5.2。
 
 ## 阅读顺序
 
-1. [当前状态与下一步](docs/integration_status.md)：验证到了哪里、还缺什么。
-2. [构建、运行与部署](docs/development_and_deployment.md)：电脑与板卡各执行什么。
-3. [运行接口与数据语义](docs/mavlink_runtime.md)：模式、坐标系、时间与有效性。
+1. [当前状态与下一步](docs/README.md#status-2026-11-20)：验证到了哪里、还缺什么。
+2. [构建、运行与部署](docs/operations.md#build-deploy)：电脑与板卡各执行什么。
+3. [运行接口与数据语义](docs/operations.md#runtime-interfaces)：模式、坐标系、时间与有效性。
 4. [串口探针操作](tools/mavlink_probe/README.md)：采集、恢复与分析。
 
 按需查阅：
 
-- 逻辑与风险：[风险登记](docs/risk_register.md)：上飞门槛、F1–F11 风险与当前证据边界。
-- 硬件：[连接与访问](docs/hardware_and_access.md)、[载板引脚](docs/carrier_pinout.md)、[飞控串口调查](docs/px4_micoair743v2_uart.md)。
-- 视觉：[UDP 协议](docs/udp_protocol.md)、[厂家程序与串口占用（含v002更新）](docs/vendor_application.md)。
+- 逻辑与风险：[风险登记](docs/reference.md#risk-register)：上飞门槛、F1–F11 风险与当前证据边界。
+- 硬件：[连接与访问](docs/reference.md#board-access)、[载板引脚](docs/reference.md#carrier-j11)、[飞控串口调查](docs/reference.md#px4-uart)。
+- 视觉：[UDP 协议](docs/reference.md#vision-protocol)、[厂家程序与串口占用（含v002更新）](docs/reference.md#vendor-application)。
 - 高频方案：[配置与验收方法](../docs/design/guidance_telemetry_profile.md)。
-- 证据索引：[当前证据与不可恢复的原始日志](docs/evidence_index.md)、[2026-11-16 测试汇总](docs/test_summary_2026-11-16.md)。
-- 维护：[备份与恢复](docs/backup_inventory.md)、[2026-11-14 代码审查](docs/code_review_2026-11-14.md)。
+- 证据索引：[当前证据与不可恢复的原始日志](docs/reference.md#evidence-identity)、[2026-11-16 测试汇总](docs/README.md#history)。
+- 维护：[备份与恢复](docs/operations.md#backup-recovery)、[2026-11-14 代码审查](docs/reference.md#code-review)。
 
 ## 目录用途
 
@@ -243,7 +243,7 @@ build_runtime.sh
 
 ## 当前验证范围
 
-2026-11-20 已在 RK3588 实机台架完成串口、视觉待机、时间链路、300 s control 本地写出和 900 s B02 检查；有效目标观测、PX4 实际采用及飞行闭环仍缺验收证据。结果见[板载测试执行报告](docs/testing/board_test_run_2026-11-20.md)。
+2026-11-20 已在 RK3588 实机台架完成串口、视觉待机、时间链路、300 s control 本地写出和 900 s B02 检查；有效目标观测、PX4 实际采用及飞行闭环仍缺验收证据。结果见[板载测试执行报告](docs/README.md#status-2026-11-20)。
 
 当前 `run` 的 `seeker_connected=false`、`control_connected=false`、`core_input_ready=false`、`physical_control_tx=0` 是明确的实现边界，不应改标志或补假数据来宣称接通。算法编入二进制不等于已经在线运行跟踪控制。配置JSON、回放事件和日志仍是运行时文件，不编进程序。
 
@@ -257,9 +257,9 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 默认不发送设定值；`--enable-control-tx` 显式开启，且必须同时带 `--sample-verified`。打开串口、授予许可、该周期具备发送条件相互独立，实际写出看 `control.jsonl` 的 `control_cycle`/`control_write`。人工负责解锁和切换 Offboard，程序不会发送这些命令。无视觉时，只有共享配置 `guidance.allow_unobserved_hold=true` 且状态可用，才允许位置预发送／保持；该开关在 ROS2 与板端使用同一核心实现，当前默认 false。
 
-故障后不会因心跳自动回到非 Offboard 而恢复。需恢复状态、人工退出 Offboard，对进程发送 `SIGUSR1`，再等待新鲜非 Offboard 心跳和重新预热。完整参数、时间语义、日志及操作见[control 运行说明](docs/control_runtime.md)。
+故障后不会因心跳自动回到非 Offboard 而恢复。需恢复状态、人工退出 Offboard，对进程发送 `SIGUSR1`，再等待新鲜非 Offboard 心跳和重新预热。完整参数、时间语义、日志及操作见[control 运行说明](docs/operations.md#control-runtime)。
 
-本机回归、共享核心对照和 ARM64 静态编译见 [ROS 2／板端对照](docs/ros2_board_comparison.md)。
+本机回归、共享核心对照和 ARM64 静态编译见 [ROS 2／板端对照](docs/reference.md#ros2-board-comparison)。
 
 ## TODO list
 
@@ -310,8 +310,8 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 后续完成一项时，同时更新本清单、对应操作说明和验证证据，注明验证到了软件、消息、未解锁台架还是飞行闭环。
 
-正式手动测试与判读统一入口：[测试目录](docs/testing/README.md)，包括900秒双路稳定性用例、日志说明及实测报告。
+正式手动测试与判读统一入口：[测试目录](docs/operations.md#manual-cases)，包括900秒双路稳定性用例、日志说明及实测报告。
 
-统一程序的[9种运行入口与功能](docs/runtime_entrypoints.md)。
+统一程序的[9种运行入口与功能](docs/operations.md#entrypoints)。
 
-2026-11-17新版[TIMESYNC收件地址策略](docs/timesync_address_policy.md)：默认兼容，严格检查需显式开启，其他同步质量检查保留。
+2026-11-17新版[TIMESYNC收件地址策略](docs/operations.md#address-policy)：默认兼容，严格检查需显式开启，其他同步质量检查保留。

@@ -54,7 +54,7 @@ mkdir -p /root/rk3588_onboard/logs
 - 重测前换新编号。会话目录、同名 `.console.log` 和 `.exit` 三处都应不存在。Shell 会在程序启动前打开并截断已有的重定向文件。
 - 运行命令后立即用 `rc=$?` 保存进程退出码，再写入同级的 `.exit`。
 
-如果尚未部署当前二进制，参见[构建与部署说明](docs/development_and_deployment.md)。配置可从本地复制：
+如果尚未部署当前二进制，参见[构建与部署说明](docs/operations.md#build-deploy)。配置可从本地复制：
 
 ```sh
 scp -O \
@@ -489,9 +489,9 @@ python3 rk3588_onboard/tools/analyze_mavlink.py "$flight"
 
 相关文档：
 
-- [日志字段手册](docs/testing/log_reference.md)
-- [control 运行说明](docs/control_runtime.md)
-- [运行入口说明](docs/runtime_entrypoints.md)
-- [状态匹配与位置保持台架](docs/testing/state_match_and_offboard.md)
-- [配置对齐记录](docs/testing/config_alignment_2026-11-19.md)
-- [构建与部署](docs/development_and_deployment.md)
+- [日志字段手册](docs/operations.md#log-fields)
+- [control 运行说明](docs/operations.md#control-runtime)
+- [运行入口说明](docs/operations.md#entrypoints)
+- [状态匹配与位置保持台架](docs/operations.md#state-match-offboard)
+- [配置对齐记录](docs/reference.md#config-fixture-caveat)
+- [构建与部署](docs/operations.md#build-deploy)

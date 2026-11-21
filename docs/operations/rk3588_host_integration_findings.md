@@ -165,4 +165,4 @@ flowchart TD
 
 ## 资料整理（2026-11-13）
 
-runtime解包副本已核验并清理；persistent核对发现4项差异，整树保留；上述 persistent/runtime 路径为归档内部路径；分析产物未随仓库保留，见[证据索引](../../rk3588_onboard/docs/evidence_index.md)。重新分析前按[备份说明](../../rk3588_onboard/docs/backup_inventory.md)恢复到独立目录。开发入口见[板载项目](../../rk3588_onboard/README.md)。
+runtime解包副本已核验并清理；persistent核对发现4项差异，整树保留；上述 persistent/runtime 路径为归档内部路径；分析产物未随仓库保留，见[证据索引](../../rk3588_onboard/docs/reference.md#evidence-identity)。重新分析前按[备份说明](../../rk3588_onboard/docs/operations.md#backup-recovery)恢复到独立目录。开发入口见[板载项目](../../rk3588_onboard/README.md)。

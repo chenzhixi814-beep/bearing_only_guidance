@@ -1,4 +1,4 @@
-> 统一程序迁移：以下 ./mavlink_probe_aarch64 命令改为 ./onboard_runtime_aarch64 mavlink；旧构建入口转发至统一构建，不再生成独立探针。操作以[部署说明](../../docs/development_and_deployment.md)为准。
+> 统一程序迁移：以下 ./mavlink_probe_aarch64 命令改为 ./onboard_runtime_aarch64 mavlink；旧构建入口转发至统一构建，不再生成独立探针。操作以[部署说明](../../docs/operations.md#build-deploy)为准。
 
 # UART MAVLink 诊断探针
 
@@ -10,12 +10,12 @@
 |telemetry|基础遥测请求及 TIMESYNC|
 |telemetry-readback|只查询基础消息原间隔|
 |guidance-telemetry|高频方案与动态流管理，需另行实机验收|
-|time-telemetry / time-readback|ODOMETRY采样时间与持续同步，见[时间链路](../../docs/time_sync.md)|
+|time-telemetry / time-readback|ODOMETRY采样时间与持续同步，见[时间链路](../../docs/operations.md#time-sync)|
 |guidance-readback|按清单独立读回高频方案管理的所有流|
 
-共享模块与时间语义见[运行接口](../../docs/mavlink_runtime.md)。退出恢复存在延迟 ACK 关联问题，必须独立读回核对。
+共享模块与时间语义见[运行接口](../../docs/operations.md#runtime-interfaces)。退出恢复存在延迟 ACK 关联问题，必须独立读回核对。
 
-UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测证据见[2026-11-20 测试报告](../../docs/testing/board_test_run_2026-11-20.md)。不接跟踪控制核心，不发送解锁、模式或控制设定值。hezi 及其看护保持运行；测试前只检查 `/proc/*/fd` 无串口持有者，不停止用户会话，结束不自动恢复。
+UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测证据见[2026-11-20 测试报告](../../docs/README.md#status-2026-11-20)。不接跟踪控制核心，不发送解锁、模式或控制设定值。hezi 及其看护保持运行；测试前只检查 `/proc/*/fd` 无串口持有者，不停止用户会话，结束不自动恢复。
 
 ## 构建与本机验证
 
