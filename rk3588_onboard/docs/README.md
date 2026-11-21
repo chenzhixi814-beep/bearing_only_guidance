@@ -73,7 +73,7 @@
 |---|---|
 |[operations.md](operations.md)|构建/部署、9 个入口、control 门控/恢复、时间同步、视觉、日志字段、手动用例、升级/备份|
 |[reference.md](reference.md)|SSH/环境、J11/相机、PX4 UART、视觉协议、风险 F1–F11/上飞门槛、配置夹具、ROS2 对照、历史/证据|
-|[TEST_COMMANDS.md](../../TEST_COMMANDS.md)|长期维护的测试命令总表|
+|[TEST_COMMANDS.md](../TEST_COMMANDS.md)|长期维护的测试命令总表|
 |[../README.md](../README.md)|包级目录、构建和阅读顺序|
 |[厂家 v1 协议](../vendor/hezi/视觉数据帧协议_v1.md)|协议原文，字段不改写|
 
