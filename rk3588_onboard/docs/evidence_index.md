@@ -15,7 +15,7 @@
 | 代码审查：延迟 SET ACK、TIMESYNC int64 溢出 | [code_review_2026-11-14.md](code_review_2026-11-14.md) | `artifacts/logs/review-20261114` 未保留 |
 | 板端配置与仿真名义值对齐 | [testing/config_alignment_2026-11-19.md](testing/config_alignment_2026-11-19.md) | 配置 JSON 仍在仓库 |
 | 风险登记与上飞门槛 | [risk_register.md](risk_register.md) | 结论来自源码与历史日志；原文在 Git 历史 |
-| 当前二进制与源码哈希 | [artifacts/build/runtime-provenance.json](../artifacts/build/runtime-provenance.json) | 构建后刷新；`artifacts/build/` 仍在本机 |
+| 当前二进制与源码哈希 | [artifacts/build/runtime-provenance.json](../artifacts/build/runtime-provenance.json) | 2026-11-21 重建：ARM64 SHA256 `76b4399ae311b03057a97082716184f13eab65be6d9ff1c3030e112bdfb5fc35`；58 个源码和 1477 个依赖文件哈希匹配。`board_test_run_2026-11-20` 中的 `6ed34f86…` 是 11-20 历史程序 |
 
 ## 已移除但可从 Git 恢复
 
