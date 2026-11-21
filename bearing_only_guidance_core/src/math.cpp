@@ -150,7 +150,7 @@ namespace bog {
             std::min(p.maximum, std::max(r.reserve, p.closing_speed_gain *
                                                         std::max(r.error, 0.)));
         r.lateral_raw = p.gain * std::max(g.closing, 0.) * rate;
-        // 分配规则：先保护前向启动预留量，再优先满足横向制导，最后把剩余
+        // 分配规则：先保护前向启动预留量，再优先满足横向跟踪控制，最后把剩余
         // 预算分给前向。以下加速度标量及向量分量的单位均为 m/s²，平方为 m²/s⁴。
         // p.maximum 是调用方配置的净加速度模长上限，不是推力或倾角上限。
         // 横向与沿 LOS 的前向正交，因此总模长² = 横向模长² + 前向大小²。

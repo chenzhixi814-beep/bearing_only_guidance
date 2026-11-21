@@ -1,8 +1,6 @@
 # 板载程序入口与测试指令总表
 
-> **长期维护版**：`rk3588_onboard/TEST_COMMANDS.md`。
->
-> 2026-11-19 的日期快照见 docs/testing/board_test_commands_2026-11-19.md。
+> **长期维护版**：`rk3588_onboard/TEST_COMMANDS.md`。2026-11-19 的日期快照已按保留策略移除；旧版可从 `git show 96518e8:rk3588_onboard/docs/testing/board_test_commands_2026-11-19.md` 读取。
 
 本文记录 `onboard_runtime_aarch64` 的诊断入口、台架用例和本地报告命令。`/dev/ttyS9` 在最近一次心跳探测中以 **921600 bit/s** 成功识别 PX4。TIMESYNC 目标地址默认采用兼容检查。
 
@@ -80,7 +78,7 @@ scp -O \
 |`mavlink`|飞控通信、心跳、消息间隔查询/恢复|串口、秒数、波特率|是|否|
 |`run`|飞控 ODOMETRY/TIMESYNC/时间映射诊断|串口、秒数、波特率、新目录|是|否|
 |`vision`|hezi UDP 协议、帧号、时间检查|秒数、新目录、可选视觉配置|否|否|
-|`control`|共享估计器 + 制导核心|核心配置、串口、秒数、波特率、新目录、可选视觉配置|是|默认否。台架命令显式授予，实际写出看日志|
+|`control`|共享估计器 + 跟踪控制核心|核心配置、串口、秒数、波特率、新目录、可选视觉配置|是|默认否。台架命令显式授予，实际写出看日志|
 |`replay`|离线按事件流运行核心|resolved.json、标准输入 events.jsonl|否|否|
 |`inspect`|统计原始 MAVLink 数据|resolved.json、标准输入 rx.bin|否|否|
 |`preview`|跟随增长的原始 MAVLink 文件查看诊断|resolved.json、rx.bin|否|否|
@@ -111,8 +109,8 @@ echo "$?"
 |---|---|
 |`telemetry`|遥测消息请求与接收|
 |`telemetry-readback`|查询遥测消息间隔|
-|`guidance-telemetry`|制导相关高频消息接收|
-|`guidance-readback`|查询制导相关消息间隔|
+|`guidance-telemetry`|跟踪控制相关高频消息接收|
+|`guidance-readback`|查询跟踪控制相关消息间隔|
 |`time-telemetry`|TIMESYNC + ODOMETRY 时间链路采集|
 |`time-readback`|查询 ODOMETRY 消息间隔|
 
@@ -169,7 +167,7 @@ echo "$rc" > /root/rk3588_onboard/logs/vision-01.exit
 
 ## 4. `control`：联合算法运行
 
-`control` 是唯一把飞控 ODOMETRY、可选视觉 UDP、共享估计器和共享制导核心放在同一个进程里的入口。
+`control` 是唯一把飞控 ODOMETRY、可选视觉 UDP、共享估计器和共享跟踪控制核心放在同一个进程里的入口。
 
 ### 4.1 联合台架：打开串口并发送（已授予许可）
 
@@ -495,5 +493,5 @@ python3 rk3588_onboard/tools/analyze_mavlink.py "$flight"
 - [control 运行说明](docs/control_runtime.md)
 - [运行入口说明](docs/runtime_entrypoints.md)
 - [状态匹配与位置保持台架](docs/testing/state_match_and_offboard.md)
-- 配置对齐记录
+- [配置对齐记录](docs/testing/config_alignment_2026-11-19.md)
 - [构建与部署](docs/development_and_deployment.md)

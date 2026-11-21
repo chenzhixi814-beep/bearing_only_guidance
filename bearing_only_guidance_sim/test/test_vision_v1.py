@@ -1,4 +1,4 @@
-"""Contract tests for the hezi v1 encoder used by the simulated seeker."""
+"""Contract tests for the hezi v1 encoder used by the simulated sensor."""
 import json
 import math
 import socket

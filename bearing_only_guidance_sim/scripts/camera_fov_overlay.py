@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeker FOV reference on the wide-angle camera; Gazebo images with time-matched display truth."""
+"""Optical sensor FOV reference on the wide-angle camera; Gazebo images with time-matched display truth."""
 import argparse
 import math
 import signal

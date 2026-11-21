@@ -2,7 +2,7 @@
 
 > 当前运行入口为 C++ [独立核心与 ROS 适配器](independent_guidance_core.md)；下文 Python 入口保留为算法测试参考。
 
-2026-11-08：只有 PN 与姿态推力 tracking 接口；旧加速度执行、FOV 求解、PI、动态 mapping monitor 和其他制导律已退役。
+2026-11-08：只有 PN 与姿态推力 tracking 接口；旧加速度执行、FOV 求解、PI、动态 mapping monitor 和其他跟踪控制律已退役。
 
 ## 配置与数据流
 
@@ -10,7 +10,7 @@
 
 | 参数 | 类别/单位 | 参考与来源 |
 |---|---|---|
-| methods.pn | 制导；速度 m/s、加速度 m/s²、增益无量纲或 1/s | guidance.yaml；truth 决定真值或观测输入 |
+| methods.pn | 跟踪控制；速度 m/s、加速度 m/s²、增益无量纲或 1/s | guidance.yaml；truth 决定真值或观测输入 |
 | accel_max | 控制预算 m/s² | NED 净运动加速度，不含重力；只限制 PN 参考 |
 | attitude_guidance.mode | 控制选择 | pn / center / blend，默认 pn |
 | blend_weight | 控制权重，无量纲 [0,1] | 默认 0.5；pn/center 有效权重为 0/1 |
@@ -28,7 +28,7 @@
 
 pn 保持原姿态/推力；center 使用居中姿态和 thrust_max；blend 用最短路径 SLERP(R_pn,R_center,w)，推力始终沿用 PN。权重 1 仅姿态等于 center。最终四元数与上一发布姿态符号连续；这不保证方向变化率连续，也不是姿态速率限制。
 
-center 和 PN 共用 inputs.geo[0]，本轮不增加杆臂修正：truth 为质心 LOS，估计链为光心 LOS。非零杆臂时两者有残差；truth 的视场外跟踪不代表导引头捕获。
+center 和 PN 共用 inputs.geo[0]，本轮不增加杆臂修正：truth 为质心 LOS，估计链为光心 LOS。非零杆臂时两者有残差；truth 的视场外跟踪不代表测角设备捕获。
 
 ## 消息、状态与诊断
 

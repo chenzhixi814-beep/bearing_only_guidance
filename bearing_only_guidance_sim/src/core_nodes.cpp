@@ -1,7 +1,7 @@
 #include <px4_msgs/msg/vehicle_odometry.hpp>
 #include <functional>
 // 仿真 ROS 适配层：负责配置接入、消息转换、定时调度和 PX4 指令发布。
-// 视线估计、制导算法及执行状态机由 bog 核心库负责。
+// 视线估计、跟踪控制算法及执行状态机由 bog 核心库负责。
 // 启动方式：core_nodes estimator|guidance core.resolved.json [tracked_target]
 // 本文件固定使用 ROS 仿真时钟；真机宿主需另行处理时钟同步与设备通信。
 #include "bearing_only_guidance_core/runtime/json_runtime.hpp"
@@ -207,7 +207,7 @@ class GuidanceNode : public rclcpp::Node {
   rclcpp::Publisher<geometry_msgs::msg::Vector3Stamped>::SharedPtr los_,
       preview_, preview_body_, command_, command_body_;
   rclcpp::TimerBase::SharedPtr timer_;
-  // 仅为 FRD 诊断向量保留姿态历史；制导自身的姿态输入由 core_ 管理。
+  // 仅为 FRD 诊断向量保留姿态历史；跟踪控制自身的姿态输入由 core_ 管理。
   std::deque<std::pair<Time, Quat>> attitudes_;
 
 public:

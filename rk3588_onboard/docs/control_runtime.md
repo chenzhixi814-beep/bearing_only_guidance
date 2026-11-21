@@ -4,7 +4,7 @@
 
 `control` 使用 ROS2 节点同一份 `LosEstimator`、`Guidance`、配置解析器和 ODOMETRY 状态接口。板端仅适配串口、时间域、50 Hz 调度与 MAVLink 发送。ROS2 使用仿真时间；板端使用 CLOCK_MONOTONIC，飞控采样时间经既有 TIMESYNC 转换。不能把主机仿真时间戳直接送进板端观测接口。
 
-真实视觉没有接入。本轮不部署板卡、不连接飞控；本机 PTY 是串口模拟器，不能作为实机闭环验收。用户已报告上一阶段 ROS2 手动仿真初步正常，本轮新增能力的验证另行记录。
+2026-11-20 已在 RK3588 实机台架运行 `control`，完成串口、视觉待机、时间链路和本地写出验证；有效目标、PX4 采用和飞行闭环仍未验收。本机 PTY 仍是串口模拟器，不能替代实机串口；详见[板载测试执行报告](testing/board_test_run_2026-11-20.md)。
 
 ## 参数与配置来源
 
@@ -16,9 +16,9 @@
 |核心周期|控制，50 Hz / 20 ms|BoardControl::period；绝对截止时间推进，错过周期跳过，不补发|
 |状态与控制时效|控制，100 ms|共享核心 bog::age；传输完成也检查时效|
 |模式新鲜度|控制，1.2 s|匹配 PX4 心跳的真实接收时间；不以 tick 时间刷新旧心跳|
-|allow_unobserved_hold|控制策略，bool|共享 guidance 配置；缺省 false，ROS2 YAML 显式 false；重建／重启生效|
+|allow_unobserved_hold|控制策略，bool|共享跟踪控制配置；缺省 false，ROS2 YAML 显式 false；重建／重启生效|
 |enable-control-tx|传输许可，bool|control 命令行，默认关闭；不是解锁／切模式命令|
-|机体与制导参数|控制；单位沿用共享配置|一个 resolved.json；不自动复制仿真推力标定到实机|
+|机体与跟踪控制参数|控制；单位沿用共享配置|一个 resolved.json；不自动复制仿真推力标定到实机|
 |串口、采集时长、波特率|通信；设备、s、bit/s|命令行；支持57600/115200/460800/921600；两端须一致|
 |ODOMETRY 请求频率|通信，20 Hz 或显式 100 Hz|沿用 time-telemetry 选项；仅临时请求，可恢复原间隔时才设置|
 
@@ -36,7 +36,7 @@
 
 ## 数据与调度
 
-一个串口所有者完成：有限批次读取 → 逐字节成帧 → 来源筛选 → 时间映射 → 同条里程计输入核心。每到截止时间调用估计器 tick 和制导 tick，更新一个最新待发输出。没有真实视觉时不生成姿态目标。
+一个串口所有者完成：有限批次读取 → 逐字节成帧 → 来源筛选 → 时间映射 → 同条里程计输入核心。每到截止时间调用估计器 tick 和跟踪控制 tick，更新一个最新待发输出。没有真实视觉时不生成姿态目标。
 
 `BoardControl::observe(bog::Observation)` 是进程内接入点：调用方必须提供板端单调域的采样／接收时间、有效或失视状态、角度 rad、run_id 和 epoch。现可通过可选的本地UDP v1适配器调用此入口；不提供CLI假目标生成器，不改变核心算法。
 
@@ -80,13 +80,13 @@ control 模式不写传统 rx.bin、messages.csv 和 timing.jsonl；需要原始
 
 ## 2026-11-17：禁发实机诊断与提示修正
 
-新飞控300秒control禁发联合接收实测见报告，步骤见[联合台架](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
+新飞控300秒control禁发联合接收实测见[2026-11-20 测试报告](testing/board_test_run_2026-11-20.md)，步骤见[联合台架](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
 
 本地修订将未建立执行、尚无视觉估计、心跳新鲜时的preview原因改为`waiting for visual observation`，避免残留初始化`sync invalid`。仅修改输出原因，不清除故障锁存、不改变发送判定。
 
 control_stop与vision_stop增加`log_dropped_contention`（未立即取得队列锁）及`log_dropped_queue_full`（队列已满），两者之和为`log_dropped`。保持有界队列和非阻塞提交，不增加控制线程等待。旧日志只有总数，不能倒推出历史漏写原因；新分类也不直接表示传感器丢包。改动未部署板卡。
 
-验证：完整20项CTest通过；最终收紧为仅未engaged时替换提示后，重新构建并补跑5项控制、视觉和共享核心回归，全部通过。ARM64静态程序已构建，SHA256为`ce03fc039c67463c2b9f0a758ee0f0b8da13d446f5c9a861d49e2e7c4476222c`。日志保存在artifacts/verification/control-diagnostic-20261117/。提示修改位于共享核心，因此ROS2也会采用该文字；未重新运行ROS2实机或仿真会话，未验收飞行效果。
+验证：完整20项CTest通过；最终收紧为仅未engaged时替换提示后，重新构建并补跑5项控制、视觉和共享核心回归，全部通过。ARM64静态程序已构建，SHA256为`ce03fc039c67463c2b9f0a758ee0f0b8da13d446f5c9a861d49e2e7c4476222c`。当时日志目录已移除，见[证据索引](evidence_index.md)。提示修改位于共享核心，因此ROS2也会采用该文字；未重新运行ROS2实机或仿真会话，未验收飞行效果。
 
 ## 2026-11-17：同步地址默认策略更新
 

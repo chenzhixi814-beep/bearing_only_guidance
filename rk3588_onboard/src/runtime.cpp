@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
                     return;
                 auto j = bog::runtime::Json::parse(line);
                 // 合成或未来视觉的观测请求触发一次时间匹配；其他sync/odometry记录只更新缓存。
-                // 这条路径没有调用LosEstimator或Guidance，不等于已经接通完整制导核心。
+                // 这条路径没有调用LosEstimator或Guidance，不等于已经接通完整跟踪控制核心。
                 if (j.at("type") == "observation")
                     std::cout << matcher
                                      .match(j.at("sample_ns").get<bog::Time>(),
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
                           << std::endl;
             return 0;
         }
-        // 一、离线回放：事件解析、LOS 估计与制导状态机均复用核心 event_runner。
+        // 一、离线回放：事件解析、LOS 估计与跟踪控制状态机均复用核心 event_runner。
         if (mode == "replay") {
             // 测试目标 system=1，component 使用编码器默认值
             // 1；不是在线发现的身份。
@@ -239,7 +239,7 @@ int main(int argc, char **argv) {
             if (argc != 4)
                 throw std::invalid_argument("preview resolved.json rx.bin");
             // false
-            // 表示不启用测试参考模式。这里只创建制导实例，未创建视觉估计器。
+            // 表示不启用测试参考模式。这里只创建跟踪控制实例，未创建视觉估计器。
             auto j = bog::runtime::read(argv[2]);
             bog::Guidance core(bog::runtime::config(j, false));
             std::ifstream raw(argv[3], std::ios::binary);
@@ -299,7 +299,7 @@ int main(int argc, char **argv) {
         // 三、离线诊断：除上述两种模式外，仅接受 inspect。
         if (mode != "inspect")
             throw std::invalid_argument("unknown mode");
-        // 读取并构造核心配置以检查配置合法性；此分支不运行制导 tick。
+        // 读取并构造核心配置以检查配置合法性；此分支不运行跟踪控制 tick。
         auto j = bog::runtime::read(argv[2]);
         auto c = bog::runtime::config(j, false);
         bog::Guidance guidance(c);

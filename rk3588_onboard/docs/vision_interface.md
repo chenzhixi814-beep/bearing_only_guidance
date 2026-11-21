@@ -1,6 +1,6 @@
 # hezi 扩展v1视觉接口与板端测试
 
-接口已实现，使用厂家32字节协议及旧udp_terminal_v2的本地UDP入口。共享制导算法不变。新增：v1字段解码、时间/帧号检查、独立诊断入口、control中的UDP接入，以及MAVLink姿态预热。后续已完成待机数据流、串口共存和同步检查；有效目标、真实曝光精度与飞行闭环尚待验证。
+接口已实现，使用厂家32字节协议及旧udp_terminal_v2的本地UDP入口。共享跟踪控制算法不变。新增：v1字段解码、时间/帧号检查、独立诊断入口、control中的UDP接入，以及MAVLink姿态预热。后续已完成待机数据流、串口共存和同步检查；有效目标、真实曝光精度与飞行闭环尚待验证。
 
 ## 参数语义
 
@@ -60,7 +60,7 @@ tail -f /root/rk3588_onboard/logs/vision-v1-01/vision.jsonl
   --vision-config configs/vision_hezi_v1.json
 ```
 
-`configs/resolved.json`是需要另外准备并核对的机体/制导配置，不是本接口包中的视觉配置；不要把仿真夹具当作实机标定。`--legacy-timesync`仅用于此前核实存在异常目标地址字段的厂家固件。
+`configs/resolved.json`是需要另外准备并核对的机体/跟踪控制配置，不是本接口包中的视觉配置；不要把仿真夹具当作实机标定。`--legacy-timesync`仅用于此前核实存在异常目标地址字段的厂家固件。
 
 不加 `--enable-control-tx`（或缺少 `--sample-verified`）时不发控制设定值，但仍有身份心跳、时间同步、消息间隔交互。control.jsonl中的vision_frame带 `forwarded=true` 表示已经调用核心观测入口；不是飞控已执行。alpha_rad/beta_rad只在实际转发时记录。
 
@@ -82,6 +82,6 @@ UDP与串口在同一poll中等待。每轮UDP最多16报文，并在约2ms工�
 
 厂家原文保留不变：[原始协议](../vendor/hezi/视觉数据帧协议_v1.md)。旧udp_terminal_v2仍作为参考工具保留，未改写成新协议接收器。不要让旧工具与新程序同时占用相同UDP端口。
 
-本轮实机时间诊断的步骤、结果和边界见hezi v002时间链路检查。
+本轮实机时间诊断的步骤、结果和边界见[2026-11-20 测试报告](testing/board_test_run_2026-11-20.md)与[证据索引](evidence_index.md)。
 
-三轮实机结果及RTT／覆盖率／样本年龄的解释统一见测试汇总。
+三轮实机结果及RTT／覆盖率／样本年龄的解释见[2026-11-16 测试汇总](test_summary_2026-11-16.md)。

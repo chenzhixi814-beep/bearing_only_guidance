@@ -27,7 +27,7 @@ namespace onboard {
     // 姿态观测：wxyz 为 Hamilton FRD→NED 四元数，rates 为机体系角速度 rad/s。
     // sample_ns 与 reset_counter 当前不能从基础姿态消息中直接取得，须另行核实。
     // 核心适配接口的数据契约，由调用方提供；Receiver 不再解码消息31。
-    // 这是飞控报告的姿态状态，不是板端制导算法计算出的目标姿态。
+    // 这是飞控报告的姿态状态，不是板端跟踪控制算法计算出的目标姿态。
     struct Attitude {
         Metadata meta;
         // 飞控消息 q1 / q2 / q3 / q4，按 w / x / y / z 原样保存。
@@ -43,7 +43,7 @@ namespace onboard {
     // 局部位置/速度：NED 坐标，单位 m 与 m/s，位置参考 PX4 局部估计器原点。
     // 有效性与重置计数不是数值有限性或 SYS_STATUS 健康位图，未知时保持为空。
     // 核心适配接口的数据契约，由调用方提供；Receiver 不再解码消息32。
-    // 数据是飞控估计的位置/速度，不是视觉目标位置，也不是制导位置设定值。
+    // 数据是飞控估计的位置/速度，不是视觉目标位置，也不是跟踪控制位置设定值。
     struct LocalState {
         Metadata meta;
         // 分别来自飞控消息 x / y / z 和 vx / vy / vz。

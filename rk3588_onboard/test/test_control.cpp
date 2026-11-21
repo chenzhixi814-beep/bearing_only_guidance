@@ -127,7 +127,7 @@ int main(int argc,char **argv) {
     // Estimator reset while engaged requires another manual exit.
     now+=BoardControl::period;heartbeat(c,now,true);o=sample(now,1);
     c.sample(sync,&o,now,"ready");c.cycle(sync,now,true);assert(!c.take(now,1,bytes,until));
-    // The same estimator and guidance core produce attitude/thrust after a
+    // The same estimator and tracking core produce attitude/thrust after a
     // caller supplies time-aligned observations. No CLI fake-target generator.
     {
         BoardControl tracking(config(),.85,.18,true,log);bool saw_attitude=false;

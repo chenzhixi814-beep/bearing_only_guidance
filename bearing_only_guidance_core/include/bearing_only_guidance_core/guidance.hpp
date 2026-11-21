@@ -57,7 +57,7 @@ namespace bog {
         // 视线模式还要求速度有限；真值模式使用快照速度。
         bool velocity_valid = true;
 
-        // 重置计数器顺序：xy、z、vxy、vz、heading；任一变化使制导失效。
+        // 重置计数器顺序：xy、z、vxy、vz、heading；任一变化使跟踪控制失效。
         // 顺序和长度须固定；空向量表示未提供重置信息。
         std::vector<int> resets;
     };
@@ -87,7 +87,7 @@ namespace bog {
         bool armed, offboard;
     };
 
-    // 单次制导输入：真值模式使用同步快照，估计器模式组合观测与当前状态。
+    // 单次跟踪控制输入：真值模式使用同步快照，估计器模式组合观测与当前状态。
     struct GuidanceInput {
         // 真值快照或 LOS 观测时间（纳秒），与 tick() 同一时间域。
         // 估计器模式的 heading、velocity 使用当前局部状态，不对应此时间。
@@ -155,7 +155,7 @@ namespace bog {
         std::optional<GuidanceInput> input;
         std::optional<Allocation> allocation;
     };
-    // 制导状态机；不负责时钟、线程、通信、解锁或模式切换，所有方法须串行调用。
+    // 跟踪控制状态机；不负责时钟、线程、通信、解锁或模式切换，所有方法须串行调用。
     class Guidance {
       public:
         void odometry(const OdometryState &state);
@@ -186,7 +186,7 @@ namespace bog {
 
       private:
         std::optional<std::uint64_t> odometry_epoch_;
-        // 制导参数
+        // 跟踪控制参数
         GuidanceConfig config_;
         // 独立缓存运动与保持状态及各自有效性/时间。
         std::deque<TrackingState> tracking_;

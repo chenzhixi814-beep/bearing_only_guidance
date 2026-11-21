@@ -2,7 +2,7 @@
 
 # 运行接口与数据语义
 
-板端程序复用现有 LOS 估计与制导核心，不依赖 ROS。当前用于软件回放和实机预览，**没有真实控制发送器**。构建命令和运行示例见[部署说明](development_and_deployment.md)。
+板端程序复用现有 LOS 估计与跟踪控制核心，不依赖 ROS。`run`/`preview` 用于软件回放和实机预览，**没有控制发送器**；`control` 另有显式许可的发送路径。构建命令和运行示例见[部署说明](development_and_deployment.md)。
 
 ## 三种运行模式
 
@@ -14,13 +14,13 @@
 
 探针是串口唯一所有者，preview 只读文件。reader_activity_fresh 仅表示读者近期读到了心跳；它不代表采样新鲜度。预览的时间是文件读取时间，准确接收时间和频率应看探针 CSV。
 
-当前应看到 core_input_ready=false、state=preview、send=false、physical_control_tx=0。不能通过伪造 armed/offboard 或补默认有效标志使其进入控制。
+`run`/`preview` 当前应看到 core_input_ready=false、state=preview、send=false、physical_control_tx=0。`control` 可通过 `--vision-config` 接入视觉并用显式许可发送；不能通过伪造 armed/offboard 或补默认有效标志使其进入控制。
 
 ## 配置来源
 
 通过现有 resolved_core_config.py 从 guidance、camera、los_estimator 和 vehicle 配置导出完整 JSON，板端只读取这份快照，不另设一套算法默认值。
 
-已记录板端配置为 /root/rk3588_onboard/tools/runtime/preview.simulation-resolved.json，来自仿真，仅供预览与软件验证；实际机体、安装及推力标定未完成，不能用于实机控制。
+已记录板端配置为 /root/rk3588_onboard/configs/preview.simulation-resolved.json，来自仿真，仅供预览与软件验证；实际机体、安装及推力标定未完成，不能用于实机控制。
 
 ## 模块入口
 

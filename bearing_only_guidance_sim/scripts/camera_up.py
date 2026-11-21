@@ -57,11 +57,11 @@ def validate_camera_config(config):
 
 
 class CameraModel:
-    """Pinhole geometry; seeker by default, video explicitly for image consumers."""
+    """Pinhole geometry; angle-sensor view by default, video explicitly for image consumers."""
     def __init__(self, config, *, view='seeker'):
         validate_camera_config(config)
         if view not in ('video', 'seeker'):
-            raise ValueError('camera view must be video or seeker')
+            raise ValueError("camera view must be 'video' or 'seeker'")
         self.view = view
         self.config = dict(config)
         fov = config[view + '_fov']
@@ -110,7 +110,7 @@ class CameraModel:
 
 
 def default_camera(*, view='seeker'):
-    """Seeker by default; image consumers must explicitly select video."""
+    """Angle-sensor view by default; image consumers must explicitly select video."""
     return CameraModel(load_camera_config(Path(__file__).resolve().parents[1]/'config/camera_up.yaml'), view=view)
 
 def prepare_camera(model_path, run_dir, config_path):

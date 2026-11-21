@@ -176,7 +176,7 @@ class Mapping:
 
 
 class UdpSender:
-    """Emit one v1 frame per seeker observation without crashing the node.
+    """Emit one v1 frame per optical observation without crashing the node.
 
     The message is duck-typed (`header.stamp.sec/nanosec`, `valid`, `status`,
     `q_alpha`, `q_beta`) so this module stays importable without ROS.

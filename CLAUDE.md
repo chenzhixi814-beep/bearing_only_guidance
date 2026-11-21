@@ -1,8 +1,8 @@
-> 当前 PN 接口已统一：方法名 `pn`，单一参数 `methods.pn`，`truth` 布尔值选择真值/LOS。legacy 固定前向制导律及双律回放工具已删除。以包 README 的“PN 单一配置”和源码为准；历史实验不迁移。
+> 当前 PN 接口已统一：方法名 `pn`，单一参数 `methods.pn`，`truth` 布尔值选择真值/LOS。legacy 固定前向跟踪控制律及双律回放工具已删除。以包 README 的“PN 单一配置”和源码为准；历史实验不迁移。
 
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides instructions to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Repository shape
 
@@ -54,9 +54,9 @@ GUIDANCE_SITL_TEST=1 python3 -m pytest -q src/bearing_only_guidance/bearing_only
 Start the simulation:
 
 ```bash
-# PN input selection follows guidance YAML; LOS guidance requires the estimator.
+# PN input selection follows tracking YAML; LOS tracking requires the estimator.
 ros2 launch bearing_only_guidance_sim sitl.launch.py
-# Manual flight without guidance.
+# Manual flight without tracking control.
 ros2 launch bearing_only_guidance_sim sitl.launch.py enable_guidance:=false
 ```
 
@@ -81,19 +81,19 @@ Gazebo physics
   -> plot_samples.py / motor_monitor.py -> PlotJuggler-facing topics
 ```
 
-`core_nodes guidance` owns ROS transport and scheduling; the independent C++ core owns the PN state machine and math. Tracking publishes attitude/thrust, holding publishes position. Runtime never arms or switches modes. Python algorithm files are frozen regression references, not runtime entrypoints. PN is the only nominal law; truth selection and gains come from guidance YAML, resolved once per session.
+`core_nodes guidance` owns ROS transport and scheduling; the independent C++ core owns the PN state machine and math. Tracking publishes attitude/thrust, holding publishes position. Runtime never arms or switches modes. Python algorithm files are frozen regression references, not runtime entrypoints. PN is the only nominal law; truth selection and gains come from tracking YAML, resolved once per session.
 
 ## Frames and time
 
-- Gazebo world `G` is ENU; PX4 local navigation `N` is NED; PX4 body `B` is FRD. The body guidance frame `C` rotates with the camera tilt, and `+X_C` is the optical axis. Truth topics use `gazebo_world_ned`; LOS estimate/outputs use `local_ned`. Truth-method guidance commands are computed in `gazebo_world_ned` and currently assume the configured world shares PX4 local-NED yaw; this is valid for the configured ENU Baylands world but is not a general calibration. See `docs/design/coordinate_frames.md`.
-- Seeker angles are `q_beta = atan2(-z_C, x_C)` and `q_alpha = atan2(y_C, hypot(x_C, z_C))` in `body_guidance_c`. `guidance_math.los_ned(alpha, beta, q, tilt)` reconstructs the NED unit LOS; note the argument order differs from `bearing()`'s return order.
+- Gazebo world `G` is ENU; PX4 local navigation `N` is NED; PX4 body `B` is FRD. The body tracking frame `C` rotates with the camera tilt, and `+X_C` is the optical axis. Truth topics use `gazebo_world_ned`; LOS estimate/outputs use `local_ned`. Truth-method tracking commands are computed in `gazebo_world_ned` and currently assume the configured world shares PX4 local-NED yaw; this is valid for the configured ENU Baylands world but is not a general calibration. See `docs/design/coordinate_frames.md`.
+- Sensor angles are `q_beta = atan2(-z_C, x_C)` and `q_alpha = atan2(y_C, hypot(x_C, z_C))` in `body_guidance_c`. `guidance_math.los_ned(alpha, beta, q, tilt)` reconstructs the NED unit LOS; note the argument order differs from `bearing()`'s return order.
 - All live control arithmetic uses integer simulation nanoseconds. ROS headers are converted with `stamp_ns()`; PX4 `timestamp`/`timestamp_sample` fields are microseconds and are multiplied by 1000. Control and estimation nodes set `use_sim_time=True`; plotting/overlay/recording tools may intentionally use message timestamps or wall time.
 - The launch sets `PX4_PARAM_UXRCE_DDS_SYNCT=0` so PX4 sample time and Gazebo time share an epoch under lockstep. This is a SITL-specific assumption, not a general PX4-to-Gazebo mapping; `docs/design/aligned_evaluator.md` documents the explicit calibration needed for offline evaluation.
 - `AttitudeBuffer` interpolates only between bracketing samples whose interval is ≤100 ms and returns `None` for queries after the newest sample. Callers wait for the right bracket rather than extrapolating.
 
 ## Safety and failure semantics
 
-- Runtime guidance nodes do not send `VehicleCommand`; arming, takeoff, and mode switches are manual. Manual/tuning tools (`manual_los_flight.py`, `measure_performance_response.py`) do send arm/takeoff/land commands in isolated sessions.
+- Tracking-control nodes do not send `VehicleCommand`; arming, takeoff, and mode switches are manual. Manual/tuning tools (`manual_los_flight.py`, `measure_performance_response.py`) do send arm/takeoff/land commands in isolated sessions.
 - A fault while active or while PX4 reports Offboard latches `locked`; it is cleared only when PX4 reports Offboard disabled. Tests pin this behavior in `test_pn_guidance.py`, `test_los_guidance.py`, `test_execution_mapping.py`, and `test_guidance_targets.py`.
 - With `enable_fov_constraints=true`, target loss or selector infeasibility enters `holding`, publishes a fixed PX4 local position and heading, and retries automatically. A missing/stale local position while holding is a fault.
 - Launch tracks every child process through `SessionLifecycle` and `process_handlers`; a component exit not explicitly marked degraded/one-shot fails the session. New long-running nodes must be registered there.

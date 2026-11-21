@@ -1,6 +1,6 @@
 # MICOAIR743v2 与 RK3588 UART 对接
 
-本文保留 2026-11-13 接线前调查及分阶段操作记录。已完成 UART1/TELEM1 ↔ J11/ttyS9 双向心跳；后续曾将 MAV_0_RATE 调整为 4000 B/s，不能将下文早期“未修改参数”视为最新状态。当前结论见[集成状态](integration_status.md)，后续证据见运行验收。
+本文保留 2026-11-13 接线前调查及分阶段操作记录。已完成 UART1/TELEM1 ↔ J11/ttyS9 双向心跳；后续曾将 MAV_0_RATE 调整为 4000 B/s，不能将下文早期“未修改参数”视为最新状态。当前结论见[集成状态](integration_status.md)，后续证据见[2026-11-20 测试报告](testing/board_test_run_2026-11-20.md)。
 
 ## 设备与来源
 
@@ -205,7 +205,7 @@ RK3588 程序应约定串口设备、波特率、流控、MAVLink 方言/版本�
 
 已有盘点表明目标为 ARM64 Buildroot 2021.11，历史存在 `/dev/ttyS4`、`/dev/ttyS5`、`/dev/ttyS9` 和调试口 `/dev/ttyFIQ0`；`hezi` 曾打开 ttyS9。历史结果不代替当前检查，不根据这些名字猜测载板针脚对应关系。
 
-在导引头的 SSH shell 执行（不是 QGC NSH，也不是开发电脑终端）：
+在测角设备的 SSH shell 执行（不是 QGC NSH，也不是开发电脑终端）：
 
 ```sh
 ls -l /dev/ttyS* /dev/ttyFIQ* /dev/ttyUSB* /dev/ttyACM*
@@ -239,7 +239,7 @@ done
 
 `cat`/`echo` 只能处理原始字节，不能替代 MAVLink 编解码。不要用 cat 与正式程序同时读同一端口；MAVLink 是二进制，终端出现乱码不等于故障。该段为接线前历史操作说明；探针现已部署，UART1↔J11/ttyS9双向心跳已验证，其他候选端口未逐一验证。
 
-## 2026-11-13 导引头接口图与当前 SSH 证据
+## 2026-11-13 测角设备接口图与当前 SSH 证据
 
 用户提供接口板图：J7/J8 标为 RS422；J10 为 UART 调试口；J11 明确标为 TTL 串口；J14 位于其上方但没有明确的指向标注，不能仅凭位置断言为第二路 TTL。文字规格为 1 路 UDP、2 路 RS422、2 路 TTL。该图没有针序、电平或连接器到 SoC UART 的映射，不能据此直接确定 Linux 节点。
 

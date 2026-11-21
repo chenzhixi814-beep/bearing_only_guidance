@@ -12,7 +12,7 @@ def load_limits(path=None, vehicle=None):
     path = path or Path(__file__).resolve().parents[1] / 'config/guidance.yaml'
     config = yaml.safe_load(Path(path).read_text())
     if not isinstance(config, dict):
-        raise ValueError('guidance configuration must be a mapping')
+        raise ValueError('tracking configuration must be a mapping')
     retired = ('command_mode', 'enable_fov_constraints', 'acceleration_decoupled',
                'jerk_max', 'yaw_rate_max', 'solver_budget_ratio', 'solver_budget_ms',
                'solver_maxiter', 'acceleration_tracking', 'default_method')

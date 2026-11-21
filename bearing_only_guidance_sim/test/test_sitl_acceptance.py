@@ -134,7 +134,7 @@ def test_single_target_session(tmp_path, monkeypatch, target, finish, vehicle):
 @pytest.mark.parametrize('truth', [True,False])
 @pytest.mark.parametrize('attitude_mode', ['pn','center','blend'])
 def test_guidance_session(tmp_path, monkeypatch, target, path, truth, attitude_mode):
-    """Independent unarmed sessions; finite seeker may reject the initial target."""
+    """Independent unarmed sessions; finite sensor may reject the initial target."""
     import math
     import rclpy
     from rclpy.context import Context

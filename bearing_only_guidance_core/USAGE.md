@@ -27,11 +27,11 @@
 | `PnConfig` | 控制 | 速度为米/秒，加速度为米/秒²，NED 净加速度不含重力 | 部署配置中的 PN 参数 | 加载配置并构造对象 |
 | `ThrustConfig` | 控制 | 无量纲归一化推力 | 真机悬停推力标定及部署推力上下限 | 核对加载值，重建对象 |
 | `truth` | 观测来源 | 真机视觉接入固定为 false | 部署配置 | 构造 `Guidance` |
-| `camera_tilt` | 观测/控制几何 | 弧度，机体 FRD 安装倾角 | 真实相机安装标定 | 估计器与制导必须使用同一值 |
+| `camera_tilt` | 观测/控制几何 | 弧度，机体 FRD 安装倾角 | 真实相机安装标定 | 估计器与跟踪控制必须使用同一值 |
 | 滤波 `alpha/beta` | 观测 | 无量纲，均在 (0,1] | LOS 估计器配置 | 构造 `LosEstimator` |
 | `attitude_mode/blend_weight` | 控制 | `pn/center/blend`；权重 [0,1] | 部署姿态策略配置 | 构造 `Guidance` |
 | `align_yaw/loss_timeout` | 控制 | 偏航策略；超时为整数纳秒 | 部署偏航与丢失策略；秒须显式转换为纳秒 | 构造 `Guidance` |
-| `Observation` | 观测 | 相机角，弧度；曝光/采样时刻 | 视觉或导引头适配器 | 每帧 `observe()` |
+| `Observation` | 观测 | 相机角，弧度；曝光/采样时刻 | 视觉或测角设备适配器 | 每帧 `observe()` |
 | `LocalState` | 观测 | NED 米、米/秒、航向弧度；位置相对 PX4 局部原点 | PX4 局部位置消息 | 每条遥测 `position()` |
 | `Estimate` 角度、`Allocation`、状态字符串 | 诊断 | NED 角度/导数/参考加速度；不是实测加速度 | 核心计算 | 记录日志或显示，不据此绕过 `send` 发布 |
 
@@ -43,7 +43,7 @@
 - `Quat(w,x,y,z)` 表示 Hamilton 四元数，旋转方向为 FRD → NED。Eigen 的 `coeffs()` 内部是 xyzw，不能直接复制到 PX4 的 wxyz 数组。
 - 航向为弧度，0 指北，正向朝东；视线仰角向上为正。位置保持目标相对于当前 PX4 局部原点，不是经纬度或其他定位系统的原点。
 - 所有 `Time` 都是同一时间域内的整数纳秒。PX4 消息时间单位为微秒，乘以 1000 只转换单位，不能自动消除时钟偏移。视觉曝光时间、PX4 采样时间和 `tick(now)` 必须同步；不要用接收时间替代曝光时间。
-- 制导相机坐标由 `camera_axes(tilt)` 的三行定义：光轴、第二轴、第三轴。方向为 `c=(cos(alpha)cos(beta), sin(alpha), -cos(alpha)sin(beta))`。图像像素必须经内参/畸变和轴向标定转换到该定义，不能直接将像素偏移或任意相机 yaw/pitch 填入。
+- 跟踪控制相机坐标由 `camera_axes(tilt)` 的三行定义：光轴、第二轴、第三轴。方向为 `c=(cos(alpha)cos(beta), sin(alpha), -cos(alpha)sin(beta))`。图像像素必须经内参/畸变和轴向标定转换到该定义，不能直接将像素偏移或任意相机 yaw/pitch 填入。
 - `bearing()` 返回 **beta、alpha**，而 `los_ned()` 的参数是 **alpha、beta**。这是现有接口顺序，调用时需显式交换。
 
 ## 3. 构建与初始化
@@ -99,7 +99,7 @@ struct GuidanceRuntime {
 | --- | --- | --- |
 | `unit(Vec)` | 有限非零向量 | 单位向量；模长至少 1e-12，否则异常 |
 | `unit(Quat)` | 有限非零四元数 | 单位四元数；几何接口另要求模长至少 1e-12 |
-| `camera_axes(tilt)` | 有限安装倾角，弧度 | FRD → 制导相机矩阵；0 光轴向上，pi/2 向前 |
+| `camera_axes(tilt)` | 有限安装倾角，弧度 | FRD → 跟踪控制相机矩阵；0 光轴向上，pi/2 向前 |
 | `los_ned(alpha,beta,q,tilt)` | 相机角和曝光时刻姿态 | NED 单位 LOS；先相机转机体，再机体转导航 |
 | `bearing(relative,q,tilt)` | 目标减本机的 NED 相对位置 | 相机角 `(beta,alpha)`；不负责视场或遮挡判断 |
 | `yaw(q)` | FRD → NED 姿态 | 航向弧度 |
@@ -136,7 +136,7 @@ struct GuidanceRuntime {
 | Status 值 | 含义 | 接入处理 |
 | --- | --- | --- |
 | `OK=0` | 视线和导数可用 | 仍须检查 velocity_valid |
-| `TARGET_LOST=1` | 上游报告目标不可见 | 原样转给制导，不伪造有效帧 |
+| `TARGET_LOST=1` | 上游报告目标不可见 | 原样转给跟踪控制，不伪造有效帧 |
 | `WAITING_ATTITUDE=2` | 缺少姿态匹配或等待输入 | 继续送姿态与周期 tick |
 | `WAITING_RATE=3` | 导数初始化/近竖直 | 继续输入连续观测 |
 | `INPUT_TIMEOUT=4` | 输入超龄/无法及时匹配 | 排查采样、延迟和时钟 |
@@ -145,16 +145,16 @@ struct GuidanceRuntime {
 
 `Estimate.stamp` 是观测时间，`publish_stamp` 是当前估计器 tick 时间，`velocity_stamp` 是匹配速度时间，`receive_stamp` 仅供延迟诊断。不能反复修改观测 stamp 将旧帧冒充新帧。角度诊断是 NED 方位/仰角，速度单位为弧度/秒；`rate` 为单位向量导数，不是机体角速度。
 
-## 6. 制导状态机的全部接口
+## 6. 跟踪控制状态机的全部接口
 
 | 方法 | 用法与数据来源 |
 | --- | --- |
 | `Guidance(config)` | 校验并复制完整配置；构造失败不能继续控制 |
-| `position(LocalState)` | PX4 局部位置、速度、航向、有效标志及重置计数；任何计数变化使制导失效 |
-| `mode(FlightMode)` | 飞控实际报告的 `armed/offboard`；时间倒退使制导失效 |
+| `position(LocalState)` | PX4 局部位置、速度、航向、有效标志及重置计数；任何计数变化使跟踪控制失效 |
+| `mode(FlightMode)` | 飞控实际报告的 `armed/offboard`；时间倒退使跟踪控制失效 |
 | `attitude(stamp,q,counter)` | 实际姿态和姿态重置计数，供初始化与回退；此缓存不同于估计器的插值缓存 |
 | `intention(stamp,offboard)` | 用户请求是否仍为 Offboard；故障自动退出但用户开关未退出时不解除锁存 |
-| `estimate(Estimate)` | 真机 LOS 模式的输入；保持观测/发布/速度时间和有效标志；分段变化使制导失效 |
+| `estimate(Estimate)` | 真机 LOS 模式的输入；保持观测/发布/速度时间和有效标志；分段变化使跟踪控制失效 |
 | `truth(GuidanceInput)` | 本文的真机 LOS 接入不调用此接口；保持 `truth=false` |
 | `invalidate(reason)` | 宿主发现数据断段或其他不能继续的输入错误时调用；清缓存，执行期间锁存故障 |
 | `tick(now)` | 每周期计算并返回 `ControlOutput`；不发送消息，不解锁，不请求模式切换 |
@@ -198,7 +198,7 @@ o = guidance.tick(now)
 | --- | --- |
 | 公共 `age` | 100 ms：LOS 观测、估计器发布、当前局部状态、匹配速度、实际姿态等按各分支检查 |
 | 姿态插值 | 两端间隔 ≤100 ms，不外推；缓存保留 2 秒 |
-| 制导 tick 间隔 | >0.5 秒使制导失效；时钟倒退也失效 |
+| 跟踪控制 tick 间隔 | >0.5 秒使跟踪控制失效；时钟倒退也失效 |
 | 控制发布确认间隔 | 已有确认后超过 100 ms 视为故障 |
 | 模式报告 | 超过 1.2 秒视为陈旧 |
 | 目标丢失宽限 | 从最后有效 LOS 采样时刻计算，不从接收或重复发布时间计算 |
@@ -216,7 +216,7 @@ LOS 估计器的 RESET、INPUT_TIMEOUT、INVALID_INPUT 是故障路径，不属�
 | 同上 | x/y/z、vx/vy/vz、heading、位置和速度有效位 | `guidance.position()` |
 | `VehicleControlMode` | timestamp、flag_armed、flag_control_offboard_enabled | `guidance.mode()` |
 | `VehicleStatus` | timestamp、nav_state_user_intention | 与 NAVIGATION_STATE_OFFBOARD 比较后送 `guidance.intention()` |
-| 相机/导引头 | 曝光时间、标定后的 alpha/beta、目标有效性、状态原因、连续性标识 | 构造 `Observation` 后调用 `estimator.observe()` |
+| 相机/测角设备 | 曝光时间、标定后的 alpha/beta、目标有效性、状态原因、连续性标识 | 构造 `Observation` 后调用 `estimator.observe()` |
 | 核心估计器 | `estimator.tick(now)` 的返回值 | 直接送 `guidance.estimate()`，保留全部时间和有效标志 |
 
 局部重置计数向量固定为 `{xy_reset_counter,z_reset_counter,vxy_reset_counter,vz_reset_counter,heading_reset_counter}`。姿态、局部状态使用采样时间，模式使用报告时间；均先转换到核心时间域。`receive_stamp` 使用同一时间域的接收时间，仅用于诊断。
@@ -250,7 +250,7 @@ LOS 估计器的 RESET、INPUT_TIMEOUT、INVALID_INPUT 是故障路径，不属�
 1. 加载唯一部署配置，校验全部参数、相机标定和机型推力标定；记录代码/固件版本及完整配置快照。
 2. 构造 `LosEstimator` 和 `Guidance`，建立 PX4 与相机通信，启用时间映射和串行输入处理。
 3. 接收连续的姿态、局部状态、实际模式、用户意图和图像观测；核对坐标、有效位、重置计数和数据年龄。
-4. 周期运行估计器和制导，按输出发布心跳及设定值，成功发送设定值后确认。记录计算耗时、调度抖动和发送结果。
+4. 周期运行估计器和跟踪控制，按输出发布心跳及设定值，成功发送设定值后确认。记录计算耗时、调度抖动和发送结果。
 5. 通过实际飞控状态确认模式接受和执行状态；人工退出、输入故障及通信中断按既定恢复流程处理。
 
 配置对象不热更新。改参后重新构造对象，在未执行控制的状态下重新预热；不要在飞行中随意替换对象并丢弃状态。核对部署文件、宿主打印的加载值与飞控实际参数一致，不能只检查源码或配置模板。
@@ -446,7 +446,7 @@ void consume_event(RawEvent raw) {
 
 ### 9.5 周期循环与发送顺序
 
-每个周期先消费已到达输入，再运行估计器和制导。目标丢失、没有新图像时也继续 tick，不缓存一个“永远有效”的 Estimate。
+每个周期先消费已到达输入，再运行估计器和跟踪控制。目标丢失、没有新图像时也继续 tick，不缓存一个“永远有效”的 Estimate。
 
 ```mermaid
 flowchart TD

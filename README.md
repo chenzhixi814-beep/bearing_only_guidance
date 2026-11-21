@@ -1,8 +1,8 @@
-# Bearing-Only Guidance for PX4
+# Bearing-Only Tracking for PX4
 
 Simulation, estimation, and control software for bearing-only relative navigation and approach with multirotor vehicles.
 
-This repository contains ROS 2 workspace packages for bearing-only guidance simulation with PX4 SITL and Gazebo, a shared C++ guidance core, and a separate runtime for the RK3588 companion computer.
+This repository contains ROS 2 workspace packages for bearing-only tracking simulation with PX4 SITL and Gazebo, a shared C++ tracking core, and a separate runtime for the RK3588 companion computer.
 
 ## Getting started
 

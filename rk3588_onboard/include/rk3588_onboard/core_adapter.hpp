@@ -1,4 +1,4 @@
-// 把板端通信数据转换为共享制导核心输入；不采集数据，也不发送控制。
+// 把板端通信数据转换为共享跟踪控制核心输入；不采集数据，也不发送控制。
 // 调用前须由上层补齐并核实时间域、有效性、坐标与重置语义，不能用默认值冒充。
 #pragma once
 #include "bearing_only_guidance_core/estimator.hpp"
@@ -29,7 +29,7 @@ namespace onboard {
                 o.reason,
                 o.receive_ns};
     }
-    // 将同一个姿态样本分别送给 LOS 估计器和制导器，保持两者输入一致。
+    // 将同一个姿态样本分别送给 LOS 估计器和跟踪控制器，保持两者输入一致。
     inline void feed_attitude(bog::LosEstimator &estimator,
                               bog::Guidance &guidance, const Attitude &a) {
         // Validate the complete contract before either core receives a sample.
@@ -63,7 +63,7 @@ namespace onboard {
             throw std::invalid_argument("local state nonfinite");
         // 连续性计数固定顺序：xy、z、vxy、vz、heading。
         std::vector<int> resets(s.resets->begin(), s.resets->end());
-        // LOS 估计器使用速度匹配观测时刻；制导 tracking 使用速度与航向。
+        // LOS 估计器使用速度匹配观测时刻；跟踪控制 tracking 使用速度与航向。
         estimator.velocity(*s.sample_ns, v, *s.velocity_valid, resets);
         guidance.tracking(
             {*s.sample_ns, v, *heading, *s.velocity_valid, resets});

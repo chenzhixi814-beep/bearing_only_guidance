@@ -15,7 +15,7 @@
 
 共享模块与时间语义见[运行接口](../../docs/mavlink_runtime.md)。退出恢复存在延迟 ACK 关联问题，必须独立读回核对。
 
-UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测本轮证据见验证报告。不接制导核心，不发送解锁、模式或控制设定值。hezi 和其看护保持停止，结束不自动恢复。
+UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测证据见[2026-11-20 测试报告](../../docs/testing/board_test_run_2026-11-20.md)。不接跟踪控制核心，不发送解锁、模式或控制设定值。hezi 及其看护保持运行；测试前只检查 `/proc/*/fd` 无串口持有者，不停止用户会话，结束不自动恢复。
 
 ## 构建与本机验证
 
@@ -47,7 +47,7 @@ python3 rk3588_onboard/test/test_faults.py
 
 必须显式选择 telemetry，并传入全部参数。会话目录必须不存在；父目录应预先创建。运行 ID 从开发电脑生成，板卡时钟可能为1970年，不用其墙钟确定日期。stdout 建议重定向到会话目录外的 `continuous-5min.console.log`。
 
-先检查 `/proc/*/fd` 无串口持有者，以及 `hezi` / `check_hezi.sh` 未运行。程序使用 flock 和 TIOCEXCL；它们不能驱逐之前已打开设备的进程，所以不能省略启动前检查。通过现有 QGC 获取 `ver all`、`param show MAV*`、`param show SER*` 和 `mavlink status`，不争用 QGC 的 USB 口。
+先检查 `/proc/*/fd` 无串口持有者；hezi 及其看护保持运行。程序使用 flock 和 TIOCEXCL；它们不能驱逐之前已打开设备的进程，所以不能省略启动前检查。通过现有 QGC 获取 `ver all`、`param show MAV*`、`param show SER*` 和 `mavlink status`，不争用 QGC 的 USB 口。
 
 |配置/数据|类别|单位、坐标与参考点|唯一配置来源、生效|
 |---|---|---|---|
@@ -87,10 +87,10 @@ python3 rk3588_onboard/tools/analyze_mavlink.py \
 
 生成 `analysis.json`：全程及20秒后的实际接收频率、间隔中位数/P95/最大值、结束年龄、四元数有限性/模长、每来源序号缺口/重复/大跳变、生产时间回退候选和文件哈希。序号是每发送源所有消息共用，序号缺口不直接称为物理丢包率；回退也可能是重排或时间戳回绕，不能仅凭序号认定重启。
 
-验收须同时看完整300秒、PX4两侧心跳、无超过3秒心跳空档、人工转动响应；姿态最低5 Hz、位置可用时最低2 Hz。接收频率不足应如实报告，不自动调参。没有重置计数和完整有效性契约，禁止转为制导核心输入。
+验收须同时看完整300秒、PX4两侧心跳、无超过3秒心跳空档、人工转动响应；姿态最低5 Hz、位置可用时最低2 Hz。接收频率不足应如实报告，不自动调参。没有重置计数和完整有效性契约，禁止转为跟踪控制核心输入。
 
 退出码：0=见过PX4且无已发现系统/恢复错误；1=系统/日志/恢复错误或意外解锁；2=参数错误；3=未见PX4。退出0不代表链路、采集频率或飞行闭环通过。
 
-## 制导 profile（460800）
+## 跟踪控制 profile（460800）
 
 新增 `guidance-telemetry` / `guidance-readback`，原命令保持兼容；支持 460800 和串口设置独立读回。临时 profile、动态流清单、完整恢复/独立读回及验收方法见[配置与核心接口](../../../docs/design/guidance_telemetry_profile.md)。新增 PTY 验证：`python3 rk3588_onboard/test/test_guidance_profile.py`。

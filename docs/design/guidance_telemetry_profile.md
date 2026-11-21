@@ -1,4 +1,4 @@
-# 制导遥测 profile 与状态依赖拆分
+# 跟踪控制遥测 profile 与状态依赖拆分
 
 ## 状态接口
 
@@ -10,7 +10,7 @@
 
 位置或运动状态的已知重置计数变化、时间倒退继续全局失效；即使当前在跟踪，也不能忽略保持状态报告的重置。故障解除仍要求实际离开 Offboard，且用户不再请求 Offboard。
 
-兼容入口 `position(LocalState)` 按原字段分发至两个新入口。旧完整有效输入的冻结数学/制导参考不变。ROS 回调、板端适配器和 JSON 事件回放均支持拆分入口。回放新增 `tracking` 与 `hold_position` 事件，字段分别为 `stamp, velocity/position, heading, valid, reset_counters`，旧 `local` 事件继续可用。板端缺位置有效性时只令保持无效；时间、速度有效性、航向、重置元数据未知时仍拒绝完整适配，标准 MAVLink 本身不会凭空获得这些元数据。
+兼容入口 `position(LocalState)` 按原字段分发至两个新入口。旧完整有效输入的冻结数学/跟踪控制参考不变。ROS 回调、板端适配器和 JSON 事件回放均支持拆分入口。回放新增 `tracking` 与 `hold_position` 事件，字段分别为 `stamp, velocity/position, heading, valid, reset_counters`，旧 `local` 事件继续可用。板端缺位置有效性时只令保持无效；时间、速度有效性、航向、重置元数据未知时仍拒绝完整适配，标准 MAVLink 本身不会凭空获得这些元数据。
 
 代码入口：[核心](../../bearing_only_guidance_core/src/guidance.cpp)、[接口](../../bearing_only_guidance_core/include/bearing_only_guidance_core/guidance.hpp)、[板端适配](../../rk3588_onboard/include/rk3588_onboard/core_adapter.hpp)、[ROS 适配](../../bearing_only_guidance_sim/src/core_nodes.cpp)。
 
@@ -20,7 +20,7 @@
 |---|---|---|
 |SER_TEL1_BAUD=460800|通信 bit/s，8N1，无硬件/软件流控|PX4 保存、重启；命令行波特率须一致|
 |MAV_0_RATE=12000|通信 B/s，该链路各流共享|PX4 保存、重启，按设备确认映射|
-|31：100 Hz|观测，Hamilton wxyz，FRD→NED；角速度 rad/s|`telemetry.h` 制导 profile，临时 SET_MESSAGE_INTERVAL|
+|31：100 Hz|观测，Hamilton wxyz，FRD→NED；角速度 rad/s|`telemetry.h` 跟踪控制 profile，临时 SET_MESSAGE_INTERVAL|
 |32：50 Hz|观测，NED，m / m/s，局部估计器原点|同一 profile，不删字段|
 |1、245、111：1 Hz|健康、落地、同步诊断，不作为位置有效性|同一 profile；同步原质量阈值不变|
 |心跳|身份、模式状态|PX4 原频率；板端 1 Hz|

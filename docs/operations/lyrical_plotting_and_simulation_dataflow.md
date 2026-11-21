@@ -1,6 +1,6 @@
 # 当前仿真数据流
 
-> 2026-10-31 注：`velocity_los`/`velocity_guidance` 已移除，当前制导入口为 `guidance_node.py`，输出为加速度/位置保持；下文“人工速度 Offboard”章节仅作历史记录。
+> 2026-10-31 注：`velocity_los`/`velocity_guidance` 已移除，当前跟踪控制入口为 `guidance_node.py`，输出为加速度/位置保持；下文“人工速度 Offboard”章节仅作历史记录。
 
 当前 PJ 监视字段及操作以 [PlotJuggler 字段词典](plotjuggler_field_dictionary.md) 为集中入口。下文保留数据流及历史变更背景。
 
@@ -42,7 +42,7 @@ PJ 布局已从原始 `/fmu` 字段改为 `plot_samples.py` 输出的五个带 H
 
 ## 人工速度 Offboard 数据流（2026-10-19）
 
-当前仅 PN 姿态/推力制导，输入源由 methods.pn.truth 选择；运行和三模式见[模式说明](../design/command_modes.md)。
+当前仅 PN 姿态/推力跟踪控制，输入源由 methods.pn.truth 选择；运行和三模式见[模式说明](../design/command_modes.md)。
 
 
-公共系统通过 world 的 entity/system/add 服务加载，不属于任何模型。删除未选目标仅使其有效标志为 false、单体监视停发；删除所选目标使测角无效并停制导，world 时钟与其他真值仍继续。缺失实体数值为 NaN，消费者必须检查有效标志。
+公共系统通过 world 的 entity/system/add 服务加载，不属于任何模型。删除未选目标仅使其有效标志为 false、单体监视停发；删除所选目标使测角无效并停跟踪控制，world 时钟与其他真值仍继续。缺失实体数值为 NaN，消费者必须检查有效标志。

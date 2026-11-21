@@ -82,7 +82,7 @@ class SimSeeker(Node):
         self.sender = sender
         self.output = self.create_publisher(BearingObservation, '/seeker/observation', 10)
         self.create_subscription(TruthSnapshot, '/sim/truth/snapshot', self.on_snapshot, 10)
-        self.get_logger().info(f'Finite-FOV optical-origin seeker enabled; selected {tracked_target}; angles rad')
+        self.get_logger().info(f'Finite-FOV optical-origin sensor enabled; selected {tracked_target}; angles rad')
         if sender is not None:
             self.get_logger().info(
                 f'Vision v1 UDP output -> {sender.address[0]}:{sender.address[1]}, '

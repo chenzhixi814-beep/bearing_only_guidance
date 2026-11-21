@@ -55,7 +55,7 @@ inline int run_events(int argc, char **argv, std::istream &input, std::ostream &
                e.at("reason"),
                e.contains("receive_stamp") ? time(e.at("receive_stamp")) : 0});
         else if (type == "estimator_tick") {
-          // forward 决定是否将估计结果送入制导。
+          // forward 决定是否将估计结果送入跟踪控制。
           auto r = estimator->tick(time(e.at("now")));
           result = output(r);
           if (e.value("forward", false))

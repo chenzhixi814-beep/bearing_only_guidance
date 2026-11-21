@@ -39,18 +39,18 @@
 | 同上 → `twist/angular/*`, `acceleration/*` | 未提供，NaN；主机新增加速度不改变目标数据 | 当前接口留空 | 同上 |
 | `/sim/evaluation/target/relative_position` → `vector/x,y,z` | 目标减主机的世界 NED 相对位置，m | 同一步快照的两者位置相减，任一无效停发 | sim_truth → Bridge → PJ |
 | PJ `target_distance` | 目标距离，m | 上述相对位置的三维模长 | PJ 布局处理器 → 距离图 |
-| `/sim/truth/snapshot` → `custom_drone,target_point,target_drone` | 各实体的 EntityState，字段同上述 state；世界原点，无主机初始化平移 | Gazebo 同一步 PostUpdate | truth_system → sim_truth、sim_seeker、真值制导、Bridge |
+| `/sim/truth/snapshot` → `custom_drone,target_point,target_drone` | 各实体的 EntityState，字段同上述 state；世界原点，无主机初始化平移 | Gazebo 同一步 PostUpdate | truth_system → sim_truth、sim_seeker、真值跟踪控制、Bridge |
 | 同上 → `custom_drone_valid,target_point_valid,target_drone_valid` | 实体是否有效，未选目标 false | 实体存在性及状态有效性检查 | 上述消费者；先查标志再读数值 |
-| 同上 → `run_id,epoch` | 插件生命周期、世界重置段标识 | truth_system | 测角、LOS、制导继承；禁止跨段配对 |
+| 同上 → `run_id,epoch` | 插件生命周期、世界重置段标识 | truth_system | 测角、LOS、跟踪控制继承；禁止跨段配对 |
 
-## 导引头和 LOS
+## 测角设备和 LOS
 
 | 话题 / 变量 | 意义 | 数据源头 | 数据流向 |
 |---|---|---|---|
 | `/seeker/observation` → `q_beta,q_alpha` | C 系两角，rad；C 轴为光轴深度/图像向上/图像向右 | 真值相对位置 → 光心杆臂补偿 → 当前姿态及相机安装变换 → 测角 | sim_seeker → los_estimator、Bridge → PJ |
-| 同上 → `valid,status,reason` | 测角有效性、状态码与原因 | 目标/主机有效性、正深度和导引头视场检查 | 同上 |
+| 同上 → `valid,status,reason` | 测角有效性、状态码与原因 | 目标/主机有效性、正深度和测角设备视场检查 | 同上 |
 | 同上 → `run_id,epoch` | 观测所属时间段 | 输入 snapshot | 同上 |
-| `/sim/guidance/los_estimate` → `los_ned[0..2]` | 滤波 NED 单位视线，无量纲 | 两角 + 采样时刻 PX4 姿态 → 解耦 → α–β 角滤波 | los_estimator → LOS 制导、Bridge → PJ |
+| `/sim/guidance/los_estimate` → `los_ned[0..2]` | 滤波 NED 单位视线，无量纲 | 两角 + 采样时刻 PX4 姿态 → 解耦 → α–β 角滤波 | los_estimator → LOS 跟踪控制、Bridge → PJ |
 | 同上 → `los_rate_ned[0..2]` | 单位视线的 NED 时间导数，1/s | 滤波角度与角速率链式计算 | 同上 |
 | 同上 → `azimuth,elevation` | NED 方位角、高低角，rad | 滤波视线；北向零，向东/向上为正 | 同上 |
 | 同上 → `azimuth_rate,elevation_rate` | 上述角的速率，rad/s | α–β 滤波状态 | 同上 |
@@ -62,15 +62,15 @@
 
 C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)，高低=atan2(-u_D,hypot(u_N,u_E))。近竖直时角速率可能无效。
 
-## 制导状态和诊断
+## 跟踪控制状态和诊断
 
 | 话题 / 变量 | 意义 | 数据源头 | 数据流向 |
 |---|---|---|---|
 | `/sim/guidance/status` → `ready` | 是否准备好接管 | 输入和准备条件检查 | guidance_node → Bridge → PJ |
-| 同上 → `offboard_active` | 当前 Offboard 接管状态 | 控制模式与制导状态机 | 同上 |
+| 同上 → `offboard_active` | 当前 Offboard 接管状态 | 控制模式与跟踪控制状态机 | 同上 |
 | 同上 → `heartbeat_published,setpoint_published` | 心跳/轨迹是否成功发布；不证明飞机已经跟随 | ROS 发布确认 | 同上 |
 | 同上 → `observation_age` | 当前控制时间减输入采样时间，s | 仿真时钟与输入时间 | 同上 |
-| 同上 → `state,reason` | preview/tracking/holding/fault、执行原因 | 制导状态机 | 同上 |
+| 同上 → `state,reason` | preview/tracking/holding/fault、执行原因 | 跟踪控制状态机 | 同上 |
 | `/sim/guidance/constraints` → `data` | JSON，需解析后绘图 | PN、姿态生成和发布确认 | guidance_node |
 | JSON `nominal,unsaturated,guidance_reference,pn_allocation` | PN NED 净加速度参考与分配；m/s²，不是实现值 | 同一次 PN 公式 | 诊断 JSON |
 | JSON `attitude_mode,blend_weight,blend_weight_effective` | 配置模式、配置/有效权重 | 唯一 guidance.yaml | 诊断 JSON |
@@ -88,7 +88,7 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 | 话题 / 变量 | 意义 | 数据源头 | 数据流向 |
 |---|---|---|---|
 | `/sim/camera/up/image_fov` → `data,height,width,encoding,step,is_bigendian` | 原始图像字节、尺寸 px、编码、行步长和字节序 | Gazebo 相机 | camera_fov_overlay → Bridge → PJ 图像面板 |
-| `/sim/camera/up/image_fov` → 同上 | 带黄色导引头视场框的图像 | 原图 + camera_up.yaml 的 seeker_fov | camera_fov_overlay → Bridge → PJ |
+| `/sim/camera/up/image_fov` → 同上 | 带黄色测角设备视场框的图像 | 原图 + camera_up.yaml 的 seeker_fov | camera_fov_overlay → Bridge → PJ |
 | `/sim/camera/up/camera_info` → `height,width,distortion_model,d,k,r,p,binning_x,binning_y,roi` | 图像尺寸、畸变、内参/校正/投影矩阵及裁剪元数据 | Gazebo 相机及共享相机配置 | ros_gz_bridge → Bridge → 客户端 |
 | `/sim/motors/speed_command` → `name[0..3],velocity[0..3]` | 四电机名称和转速命令 rad/s，不是实测转速或功率 | Gazebo `/custom_drone_0/command/motor_speed` | motor_monitor → Bridge → PJ |
 | 同上 → `position,effort` | 未填充，空数组 | 当前监视接口 | 同上 |
@@ -102,7 +102,7 @@ C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)�
 
 构建并在启动终端重新 source install/setup.bash 后重启仿真。PJ 连接 `ws://localhost:8765`，选择所需话题、启用消息时间戳、清空旧数据并加载仓库布局，在 `acceleration_comparison` 页查看四类加速度。悬停时实际运动加速度应接近零；自由落体 NED 下向加速度应接近重力加速度。
 
-源码入口：[真值物理采样](../../bearing_only_guidance_sim/src/truth_system.cpp)、[真值监视输出](../../bearing_only_guidance_sim/scripts/sim_truth.py)、[ROS 导引及预期量输出](../../bearing_only_guidance_sim/src/core_nodes.cpp)、[制导计算](../../bearing_only_guidance_core/src/guidance.cpp)、[PX4 转发](../../bearing_only_guidance_sim/scripts/plot_samples.py)。设计契约见[仿真接口](../design/simulation_interfaces.md)，启动见[包 README](../../bearing_only_guidance_sim/README.md)。
+源码入口：[真值物理采样](../../bearing_only_guidance_sim/src/truth_system.cpp)、[真值监视输出](../../bearing_only_guidance_sim/scripts/sim_truth.py)、[ROS 导引及预期量输出](../../bearing_only_guidance_sim/src/core_nodes.cpp)、[跟踪控制计算](../../bearing_only_guidance_core/src/guidance.cpp)、[PX4 转发](../../bearing_only_guidance_sim/scripts/plot_samples.py)。设计契约见[仿真接口](../design/simulation_interfaces.md)，启动见[包 README](../../bearing_only_guidance_sim/README.md)。
 
 PJ 两份布局的 `acceleration_comparison` 页面：左列 NED、右列 FRD；每列从上到下为 x、y、z 轴，每张图叠加该轴预期加速度（蓝）与实际运动加速度（红），单位 m/s²。
 

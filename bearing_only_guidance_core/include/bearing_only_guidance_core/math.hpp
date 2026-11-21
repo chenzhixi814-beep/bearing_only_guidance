@@ -69,7 +69,7 @@ namespace bog {
     Vec unit(const Vec &v);
     // 归一化四元数；非有限值或零模长抛出 std::invalid_argument。
     Quat unit(const Quat &q);
-    // 机体 FRD → 制导相机坐标的旋转矩阵；tilt 为安装倾角（弧度）。
+    // 机体 FRD → 跟踪控制相机坐标的旋转矩阵；tilt 为安装倾角（弧度）。
     Eigen::Matrix3d camera_axes(double tilt);
     // 将相机角 alpha、beta（弧度）与采样时刻姿态转换为 NED 单位视线。
     Vec los_ned(double alpha, double beta, const Quat &attitude, double tilt);

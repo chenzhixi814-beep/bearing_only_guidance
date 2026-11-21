@@ -1,4 +1,4 @@
-# RK3588 导引头：本地程序分析与制导接入信息
+# RK3588 测角设备：本地程序分析与跟踪控制接入信息
 
 日期：2026-11-10。所有分析读取本机 `rk3588-backup-2026-11-10/` 中的解压备份，没有再次连接设备，没有执行备份内程序，没有修改原始归档。本记录接续 [宿主环境调查](rk3588_host_inventory.md)，核心输入输出契约见 [USAGE.md](../../bearing_only_guidance_core/USAGE.md)。
 
@@ -165,4 +165,4 @@ flowchart TD
 
 ## 资料整理（2026-11-13）
 
-runtime解包副本已核验并清理；persistent核对发现4项差异，整树保留；上述persistent/runtime路径为归档内部路径，分析产物移至 `../../rk3588_onboard/artifacts/2026-11-10/analysis/`。重新分析前按[备份说明](../../rk3588_onboard/docs/backup_inventory.md)恢复到独立目录。开发入口见[板载项目](../../rk3588_onboard/README.md)。
+runtime解包副本已核验并清理；persistent核对发现4项差异，整树保留；上述 persistent/runtime 路径为归档内部路径；分析产物未随仓库保留，见[证据索引](../../rk3588_onboard/docs/evidence_index.md)。重新分析前按[备份说明](../../rk3588_onboard/docs/backup_inventory.md)恢复到独立目录。开发入口见[板载项目](../../rk3588_onboard/README.md)。

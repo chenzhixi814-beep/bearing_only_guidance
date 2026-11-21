@@ -2,7 +2,7 @@
 
 本文对应当前统一程序 `onboard_runtime_aarch64`，用于手动熟悉功能及核对测试结果。命令中的路径采用固定板端布局 `/root/rk3588_onboard/bin/`、`configs/`、`logs/`。
 
-已实现v1视觉UDP及可选控制发送；本轮实机只验证待机数据流、串口和时间链路，未做有效目标或实际控制验收。详见本轮汇总。通信通过、时间映射通过和算法离线回放通过，都不等于实机闭环或飞行验收通过。本文不修改算法、消息频率默认值或飞控持久参数。
+已实现v1视觉UDP及可选控制发送；2026-11-20 实机台架验证待机数据流、串口、时间链路和本地写出，未做有效目标或 PX4 采用验收。详见[2026-11-20 测试报告](board_test_run_2026-11-20.md)。通信通过、时间映射通过和算法离线回放通过，都不等于实机闭环或飞行验收通过。本文不修改算法、消息频率默认值或飞控持久参数。
 
 ## 1. 测试前准备
 
@@ -92,7 +92,7 @@ echo $?
 
 预期：PX4未解锁、ODOMETRY实际接收接近目标频率；同步经过初始化后出现 `valid=1`；`timing.jsonl` 中逐渐出现 `reason=ready`、非空 `sample_ns`。需要分析全会话及稳态窗口，不只截取末尾一行。
 
-`live_diagnostic` 经常为 `waiting_right_sample`：当前用“现在”做查询，缺少采样时刻晚于查询时间的右样本。不是等待导引头，也不是自动宣告同步失败。程序直接从内存接收同步与里程计记录，日志是旁路输出。
+`live_diagnostic` 经常为 `waiting_right_sample`：当前用“现在”做查询，缺少采样时刻晚于查询时间的右样本。不是等待测角设备，也不是自动宣告同步失败。程序直接从内存接收同步与里程计记录，日志是旁路输出。
 
 ### T04 独立读回消息间隔（独占串口，不设置频率）
 
@@ -239,10 +239,10 @@ STOP bytes=250178 frames=1441 heartbeat=20 tx_heartbeat=10
 |---|---|
 |`type`|`live_diagnostic`实时回调诊断；`time_preview`时间文件跟随；`match`离线观测查询结果；`summary`读完汇总|
 |`now_ns`|本次查询使用的板端单调时间，ns；live用触发记录接收时刻，time-preview用当前时刻|
-|`observation_ns`|希望匹配的观测时刻，已在板端时间域；当前实时诊断用now占位，不是真实导引头曝光|
-|`matched`|该次时间/几何查询是否成功，不等于制导就绪|
+|`observation_ns`|希望匹配的观测时刻，已在板端时间域；当前实时诊断用now占位，不是真实测角设备曝光|
+|`matched`|该次时间/几何查询是否成功，不等于跟踪控制就绪|
 |`reason`|见下一表|
-|`core_input_ready`|当前固定false，完整制导输入尚未接通|
+|`core_input_ready`|当前固定false，完整跟踪控制输入尚未接通|
 |`seeker_connected` / `control_connected`|live诊断中固定false，表示对应模块未接入，不是自动硬件探测|
 |`physical_control_tx`|当前路径固定0，表示没有真实控制发送，不是硬件测量计数|
 |`records`|已摄入的sync/odometry记录数，不含合成observation请求|
@@ -256,7 +256,7 @@ STOP bytes=250178 frames=1441 heartbeat=20 tx_heartbeat=10
 |`future_observation`|观测时间为负或晚于now|
 |`observation_expired`|观测年龄超过100ms|
 |`missing_left_sample`|没有不晚于观测的左样本|
-|`waiting_right_sample`|没有不早于观测且不晚于now的右侧飞控姿态样本；不是等待导引头|
+|`waiting_right_sample`|没有不早于观测且不晚于now的右侧飞控姿态样本；不是等待测角设备|
 |`sample_gap`|包围样本距观测过远|
 |`time_matched_only`|查询成功，仅代表时间/几何匹配|
 
@@ -375,7 +375,7 @@ sync另有 `accepted`，同events中的接受标志。odometry另有：
 |`future_sample`|映射采样时间晚于接收时刻|
 |`nonadvancing_sample`|生产采样重复或正式映射时间不递增|
 |`sample_expired`|映射采样距接收超过100ms|
-|`ready`|通过本条时间/几何映射检查；不代表完整制导输入就绪|
+|`ready`|通过本条时间/几何映射检查；不代表完整跟踪控制输入就绪|
 
 这里的reason与终端匹配器reason属于不同层，不能把 `ready` 等同 `matched=true`，也不能将 `waiting_right_sample` 当作ODOMETRY校验失败。
 
@@ -416,7 +416,7 @@ sync另有 `accepted`，同events中的接受标志。odometry另有：
 |`control_transport` 与 `control_stop` 计数|`control_tx_frames` 是 82/84 整帧数，`serial_tx_frames` 是该串口全部 MAVLink 帧（含心跳、TIMESYNC、510/511）。关系为 `sent_total ≤ serial_total = control_tx_frames ≤ serial_tx_frames`。`control_transport` 还记录写错误、部分写、EAGAIN、deadline 和 poll 次数。|
 |`control_cycle.tx_enabled` 和 `send_requested`|分别是周期里的板端发送许可和核心发送请求。无许可时开关为 false；`control_write` 为空符合门控预期。|
 |`control_cycle.reason` / `display_reason`|`reason` 是共享核心原文；`display_reason` 是板端显示原因（`tx disabled`、`priming`、`send requested` 等）。旧日志没有 `display_reason` 时回退到 `reason`。|
-|`control_cycle.estimator_status`、`estimate_forwarded`、`observation_stamp`、`los_valid`/`rate_valid`/`velocity_valid`|估计器状态、是否送入制导、观测采样时间和有效位。用于区分等待、失视和有效估计；未送入时状态为 null。|
+|`control_cycle.estimator_status`、`estimate_forwarded`、`observation_stamp`、`los_valid`/`rate_valid`/`velocity_valid`|估计器状态、是否送入跟踪控制、观测采样时间和有效位。用于区分等待、失视和有效估计；未送入时状态为 null。|
 |`control_encoded` 和 `control_sent`|逐条编码和通过写后检查的完整写出记录，均带 `tx_id`。`control_sent` 只引用同一帧，不重复保存载荷。日志漏写或归档存在坏行时，逐条计数为下界。启用审计以 `priming_only` 区分预热和执行写出，字段缺失或无效时将该条归为未知。写出间隔基于记录中的单调时间 `sent_ns`（ns）；缺失、无效或倒序时列出行号，判“证据不足”并省略间隔统计。|
 |`control_stop.encoded_total`/`serial_total`/`sent_total`/`priming_total`|退出摘要的计数独立于异步日志队列。`serial_total` 统计控制设定值帧完整写入串口 fd 的次数，随后因过期、状态连续性或锁存被拒绝的帧仍计入；`sent_total` 只覆盖通过写后检查的帧，`priming_total` 是其中的预热帧。正常关系为 `serial_total >= sent_total` 且 `serial_total <= encoded_total`；差值表示写完但被拒绝，关系不成立时判“未通过”且拒绝数显示“不可计算”。它只证明本地 `write()` 完成，不证明 PX4 接收或采用。v2 要求退出摘要包含这四项计数，缺失或无效时判“证据不足”。旧日志没有 `serial_total` 时显示未知。归档可完整读取且无漏写时，`serial_total` 应等于 `control_write.result=complete` 的记录数，含正常停机期间整帧写出后被拒绝的记录。可能漏记时，已保存的整帧数是 `serial_total` 的下限。|
 |`control_stop.result`、`log_dropped` 和同名 `.exit`|分别为结束摘要结果、诊断漏写数和进程退出码。旧版摘要缺少独立总数时显示为未知。v2 会话若漏写导致 `tx_id` 无法关联，判“证据不足”。|
@@ -424,7 +424,7 @@ sync另有 `accepted`，同events中的接受标志。odometry另有：
 
 v2 会话的逐项判定：`control_write` 的 `error`/`partial` 和写后拒绝通常判为失败。停机期间收尾写完的帧标记 `rejected_stopping`，有完整清理证据且退出码为 0 时只终结该帧，仍不计入写后接受数。缺少最终帧信息时判为证据不足；`cancelled` 按 `reason` 处理——`runtime_stopping` 只终结该帧，`deadline` 保留超时证据，`validity_recheck` 保留运行时取消；同一 `tx_id` 的编码与最终写出载荷不一致判**未通过**；缺终态记录或漏写导致无法关联判**证据不足**。有许可且产生候选的连续周期超过 2 个没有成功写出时判“发送模块异常”，但调度缺口（`skipped_cycles > 0` 或 `late_cycles` 增量）、正常停机区间会先切断统计。无许可会话出现编码、串口整帧写出或写后接受、明确非零退出或有效匹配数据复算不一致时，结论为**未通过**。缺退出记录、坏行、缺少 START/STOP、缺少必要字段或在日志漏写时缺少独立总数，结论为**证据不足**。就绪后仍有未匹配观测、故障记录、锁存故障或全部无目标帧进入**需复核**。`--scope enabled` 只审计本地编码/写出和发送间隔，不证明 PX4 接收或采用。
 
-B02 对同一稳态窗口分别统计实际接收频率、同步有效率、通过里程计检查的比例和通过检查样本的接收年龄。同步失效段从第一条失效记录计到第一条恢复记录。尾段未见恢复时，计到会话结束。段长依据已保存记录，最长接收间隔单独列出。历史复算及原始归档
+B02 对同一稳态窗口分别统计实际接收频率、同步有效率、通过里程计检查的比例和通过检查样本的接收年龄。同步失效段从第一条失效记录计到第一条恢复记录。尾段未见恢复时，计到会话结束。段长依据已保存记录，最长接收间隔单独列出。历史复算及原始归档已移除，见[证据索引](../evidence_index.md)。
 
 ## 6. 电脑端分析与自动测试
 
@@ -471,7 +471,7 @@ sh rk3588_onboard/tools/build_runtime.sh
 |serial_live_pipeline|实时内部链路与离线结果一致|
 |profile_analysis|重复采样、频率不足和间断的分析识别|
 |python_reference|C++算法与Python参考对照|
-|state_machine|核心数学与制导状态机|
+|state_machine|核心数学与跟踪控制状态机|
 |runtime_contract|共享回放运行接口和输入输出约束|
 
 ## 7. 当前代码入口与其他说明

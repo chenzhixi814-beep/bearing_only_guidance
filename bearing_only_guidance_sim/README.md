@@ -1,6 +1,6 @@
 # PX4 / Gazebo 仿真使用指南
 
-本包将 PX4 SITL、Gazebo、单个目标及 ROS 2 数据链路组成一个会话。**默认使用自定义机体和移动参考机，导引头、LOS 估计器与制导均开启，制导方法为 `pn`；当前源码配置为 `methods.pn.truth: false`（模拟导引头 LOS）。** PlotJuggler 手动启动；制导接管仍需人工解锁、起飞和切入 Offboard。自动试验工具同样按当前飞机状态接管，不要求固定位置、速度或航向。
+本包将 PX4 SITL、Gazebo、单个目标及 ROS 2 数据链路组成一个会话。**默认使用自定义机体和移动参考机，测角设备、LOS 估计器与跟踪控制均开启，跟踪控制方法为 `pn`；当前源码配置为 `methods.pn.truth: false`（模拟测角设备 LOS）。** PlotJuggler 手动启动；跟踪控制接管仍需人工解锁、起飞和切入 Offboard。自动试验工具同样按当前飞机状态接管，不要求固定位置、速度或航向。
 
 首次使用先完成[依赖准备与构建](#依赖准备与构建)，已有安装可直接看[日常启动与关闭](#日常启动与关闭)。以下默认值以当前源码配置为准；安装副本只有重新构建后才更新。
 
@@ -14,9 +14,9 @@
 - [日志与常见问题](#日志与常见问题)
 - [测试与进一步阅读](#测试与进一步阅读)
 
-## PN 姿态制导与三模式
+## PN 姿态跟踪控制与三模式
 
-制导仅向 PX4 发送姿态与推力；失锁 holding 仍发送位置保持。修改 [guidance.yaml](config/guidance.yaml) 后重新构建、source 并重启：
+跟踪控制仅向 PX4 发送姿态与推力；失锁 holding 仍发送位置保持。修改 [guidance.yaml](config/guidance.yaml) 后重新构建、source 并重启：
 
 ```yaml
 attitude_guidance:
@@ -24,7 +24,7 @@ attitude_guidance:
   blend_weight: 0.5 # 无量纲 [0,1]，越大越偏向居中
 ```
 
-PN 公式和输入来源保持独立：`methods.pn.truth: true` 使用同步真值，false 使用模拟导引头经 LOS 估计后的数据；当前源码配置为 false。两种目标共用 PN；`guidance_method`、`guidance_speed`、`guidance_interface_test` 已删除，传入会报退役错误。节点旧 `--method/--speed` 由 argparse 拒绝。
+PN 公式和输入来源保持独立：`methods.pn.truth: true` 使用同步真值，false 使用模拟测角设备经 LOS 估计后的数据；当前源码配置为 false。两种目标共用 PN；`guidance_method`、`guidance_speed`、`guidance_interface_test` 已删除，传入会报退役错误。节点旧 `--method/--speed` 由 argparse 拒绝。
 
 | 模式 | 姿态 | 推力 |
 |---|---|---|
@@ -42,7 +42,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_config:=/绝对路
 
 检查新会话 `guidance.resolved.yaml`、`guidance_interface.resolved.json`、`camera.resolved.yaml` 和 PX4 请求／读回。tracking 的 heartbeat 只选 attitude，holding 只选 position。加速度观测话题保留原名，但表示 PN 参考，不是融合后或实际实现的加速度。
 
-旧加速度 Offboard、FOV 筛选、加速度 PI 与动态 mapping monitor 已删除。有限视场观测、图像和视场框仍保留；观测链接管后失锁持续重发最后发布的姿态与推力，重新捕获并恢复有效 LOS/角速度后自动恢复制导；接管尚无姿态指令时才位置保持，真值链不因模拟导引头失视停止。完整数学和字段见[姿态接口与三模式](../docs/design/command_modes.md)。
+旧加速度 Offboard、FOV 筛选、加速度 PI 与动态 mapping monitor 已删除。有限视场观测、图像和视场框仍保留；观测链接管后失锁持续重发最后发布的姿态与推力，重新捕获并恢复有效 LOS/角速度后自动恢复跟踪控制；接管尚无姿态指令时才位置保持，真值链不因模拟测角设备失视停止。完整数学和字段见[姿态接口与三模式](../docs/design/command_modes.md)。
 
 ## 依赖准备与构建
 
@@ -100,11 +100,11 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 | 主机 | 自定义机体（Gazebo 实体名为 `custom_drone_0`）在 ENU 原点附近地面出生，机头向东，需人工起飞 |
 | 移动参考机 | 从东侧 200 m、高度 50 m 出发，沿正弦路径往返 |
 | 桌面与图像 | 启用 Gazebo GUI、QGC、Foxglove Bridge 和相机 |
-| 导引头、LOS 估计器与制导 | 均开启，默认 `pn`（truth=true）；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
+| 测角设备、LOS 估计器与跟踪控制 | 均开启，默认 `pn`（truth=true）；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
 
-看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。制导另有自己的 ready 状态，见[接管步骤](#测角与制导如何工作)。`guidance_backend:=onboard` 时 `[READY]` 不覆盖板载链路，还要看 `control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
+看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。跟踪控制另有自己的 ready 状态，见[接管步骤](#测角与跟踪控制如何工作)。`guidance_backend:=onboard` 时 `[READY]` 不覆盖板载链路，还要看 `control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
 
-结束时在 launch 终端按 **Ctrl+C**，终端设置会立即恢复，等清理完成后再启动下一次；重复 Ctrl+C 会加快 PX4 进程组回收。切换目标、路径、制导方式或安装配置都需要重启会话。
+结束时在 launch 终端按 **Ctrl+C**，终端设置会立即恢复，等清理完成后再启动下一次；重复 Ctrl+C 会加快 PX4 进程组回收。切换目标、路径、跟踪控制方式或安装配置都需要重启会话。
 
 ## 按场景选择启动命令
 
@@ -126,7 +126,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
   target_speed:=20 target_path:=sine target_route_offset:=400
 ```
 
-### 2. 人工飞行，同时观察模拟导引头角度
+### 2. 人工飞行，同时观察模拟测角设备角度
 
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py \
@@ -158,20 +158,20 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
 sh rk3588_onboard/tools/build_runtime.sh
 ```
 
-再启动板载制导会话：
+再启动板载跟踪控制会话：
 
 ```bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
 ```
 
-- 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟导引头只通过 `127.0.0.1:12345` 的 hezi v1 UDP 交互；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
-- 前置条件：配置必须 `methods.pn.truth: false` 且 `allow_unobserved_hold: false`。目标必须在导引头视场内；板载日志出现 `display_reason="priming"`、最近的 `control_sent.priming_only=true` 持续超过 1 s 后再人工切 Offboard。目标不可见时不会建立设定值流，PX4 会拒绝 Offboard，这是实际飞行行为。
+- 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟测角设备只通过 `127.0.0.1:12345` 的 hezi v1 UDP 交互；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
+- 前置条件：配置必须 `methods.pn.truth: false` 且 `allow_unobserved_hold: false`。目标必须在测角设备视场内；板载日志出现 `display_reason="priming"`、最近的 `control_sent.priming_only=true` 持续超过 1 s 后再人工切 Offboard。目标不可见时不会建立设定值流，PX4 会拒绝 Offboard，这是实际飞行行为。
 - 失视后先出现 `holding_last_command`，超过 `target_loss_hold_timeout_s` 后转为 **msgid=84** 位置保持；PX4 是否采用看 PX4 listener/ULog，不能只看板载本地写出。
 - `[READY]` 只代表 ROS 侧数据流；板载是否就绪要看 `onboard/control-01/control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
 - 默认从构建 provenance 记录的源码根定位 host binary 和共享视觉配置；可用 `onboard_runtime:=`、`onboard_vision_config:=` 覆盖。
 - 仿真桥默认给 **ODOMETRY** 增加 30 ms 传输延迟（`onboard_odometry_delay_ms`），模拟真实 UART/传输，避免 Gazebo 仿真时钟步进使 PX4 采样时间映射到板载 `now` 之后（`future_sample`）。该延迟只作用于 ODOMETRY 帧，不改数据内容；TIMESYNC/心跳不受影响。若仍出现 `future_sample`/`odometry stale`，先查 RTF/时间基，不要改板载门槛。
 - `control.jsonl` 出现 `latched=true`/`fault_latched` 后，按板载流程先人工退出 Offboard，再对 launch 的 onboard_backend PID 执行 `kill -USR1`，并等待新鲜非 Offboard 心跳后再重新预热。
-- 静态 `target_point` 默认位于原点正上方 200 m，视线近垂直，板载估计器不会给出角速率；手动制导/预热请使用 `target:=target_drone` 或非垂直目标。
+- 静态 `target_point` 默认位于原点正上方 200 m，视线近垂直，板载估计器不会给出角速率；手动跟踪控制/预热请使用 `target:=target_drone` 或非垂直目标。
 - 结束时在 launch 终端按 Ctrl+C；板载 orchestrator 会先停 control、继续 PTY↔UDP 转发直到消息间隔恢复，再写 `px4_release` 释放 PX4。已用 PTY/控制终端验证：Ctrl+C 后 `launch_rc=0`、约 0.3 s 退出、`cleanup_complete=true`、`control_stop.result=0`、`px4_release` 写出。不要用 detached `timeout`/`kill -9` 代替；`session-status.json` 只有 `cleanup_complete=true` 才算清理完成。
 
 ## 启动参数说明
@@ -188,7 +188,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 |---|---|---|
 | `world` | `baylands` | PX4 `Tools/simulation/gz/worlds/` 中的世界名称，例如 `default` |
 | `target` | 空，使用 YAML | `target_drone` 移动参考机；`target_point` 静止红球。每次仅生成一个；当前 YAML 默认选移动参考机 |
-| `target_speed` | 空，使用 YAML 的 `10` | 移动参考机名义速度覆盖，只接受 `10` 或 `20`，单位 m/s；与主机制导速度无关 |
+| `target_speed` | 空，使用 YAML 的 `10` | 移动参考机名义速度覆盖，只接受 `10` 或 `20`，单位 m/s；与主机跟踪控制速度无关 |
 | `target_path` | 空，使用 YAML 的 `sine` | 移动参考机路径覆盖：`straight` 向西直线；`sine` 向西正弦曲线 |
 | `target_route_offset` | 空，使用 YAML 的 `0` | 航路中心线相对固定地面起飞点向北偏移，只接受 `0` 或 `400`，单位 m；用于 straight/sine |
 | `target_config` | 安装目录 `config/targets.yaml` | 目标 YAML 路径，提供位置、运动及默认目标；可传自定义文件的绝对路径 |
@@ -210,18 +210,18 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 
 `enable_bridge` 控制 Foxglove Bridge；相机使用的 `ros_gz_bridge` 由 `enable_camera` 控制。
 
-### 制导后端与板载
+### 跟踪控制后端与板载
 
 | 参数 | 默认值 | 含义 |
 |---|---|---|
 | `guidance_backend` | `ros` | `ros` 启动 ROS `core_nodes`；`onboard` 启动板载 `control`，不启动 ROS guidance/estimator |
 | `onboard_runtime` | 源码根下 `rk3588_onboard/artifacts/build/runtime/onboard_runtime` | 主机版板载程序；ARM 二进制会因架构不符在启动检查中报错 |
-| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/vision_hezi_v1.json` | seeker 编码和板载解码共用的 v1 映射 |
+| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/vision_hezi_v1.json` | 测角编码和板载解码共用的 v1 映射 |
 | `onboard_baud` | `460800` | 板载 control 的串口/PTY 波特率，可选 57600/115200/460800/921600 |
 | `onboard_seconds` | `3600` | 板载 control 会话上限；超长会话需重新启动 |
 | `onboard_odometry_delay_ms` | `30` | 仿真专用 ODOMETRY 传输延迟（0..100 ms），只延迟 331 帧，模拟 UART/传输并避免仿真时钟步进造成 `future_sample` |
 
-`guidance_backend:=onboard` 时 `enable_guidance` 仍是总开关；板载模式强制启动模拟导引头，并要求 `enable_seeker` 未被显式关闭。`enable_los_estimator` 的 ROS 估计器在板载模式不启动。
+`guidance_backend:=onboard` 时 `enable_guidance` 仍是总开关；板载模式强制启动模拟测角设备，并要求 `enable_seeker` 未被显式关闭。`enable_los_estimator` 的 ROS 估计器在板载模式不启动。
 
 ### 外部程序路径与超时
 
@@ -263,19 +263,19 @@ g++ -std=c++17 -Wall -Wextra \
 ros2 launch bearing_only_guidance_sim sitl.launch.py
 ```
 
-默认导引头与制导开启，LOS 估计器开启，不自动解锁；使用已并入候选真值参数的 `guidance.yaml`。
+默认测角设备与跟踪控制开启，LOS 估计器开启，不自动解锁；使用已并入候选真值参数的 `guidance.yaml`。
 显式覆盖仍支持 `vehicle_performance_config:=/绝对路径/配置.yaml`。
 项目 launch 仅运行 custom_drone。原生 X500 在外部 PX4 目录执行 `make px4_sitl gz_x500`。
 独立 airframe 安装和统一机型配置见[操作指南](../docs/operations/custom_drone_configuration.md)。
 
 该配置设置整机质量 1.2309012 kg、CAD 质心和机身中心惯量近似、234 mm 对角轴距、
-距导引头顶点 269.5 mm 的桨平面、四电机旋向和相应 PX4 控制分配。
+距测角设备顶点 269.5 mm 的桨平面、四电机旋向和相应 PX4 控制分配。
 总质量扣除了独立转子质量，并反算机身局部质心，保持整机汇总质量和质心正确。
 6:1 静推力重新计算为约 72.4261 N，二次阻力初值为 0.0231378448。
 三个角速度 K 从旧模型候选 0.28 启动；这只是待复核初值，不代表新机体已经调好。
 
 外观使用 `models/custom_drone/meshes/demo_drone_mesh.stl`，按网格 X 前、Y 上、Z 右转换，
-以网格中的导引头顶点 `(0,162,0) mm` 对齐物理模型原点。旧外观和重复转子外观已隐藏，
+以网格中的测角设备顶点 `(0,162,0) mm` 对齐物理模型原点。旧外观和重复转子外观已隐藏，
 整机 STL 内的桨叶暂不旋转，四个转子另保留临时旋转桨叶，机身保持深红色。碰撞使用半径 35 mm、长度 344.5 mm 的近似圆柱；
 长度对齐网格尾端，半径仍为占位近似，不是完整 CAD 碰撞模型。旋翼质量/惯量和电机响应为已冻结的 X500 来源近似，显式配置在 airframe 中，运行不读取上游模型。反扭矩/推力比由顶层 `moment_constant` 配置（m，四电机共用），生成模型和 PX4 分配参数同步采用该值；当前值为 0.01。修改后构建、source 并重启会话。
 按用户允许的近似，把 CAD 整机中心惯量用于机身，因此加入旋翼后实际汇总惯量会更大；
@@ -287,7 +287,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 
 网格接入、Gazebo 渲染预览与质心对齐已按上述 STL 转换检查。
 
-当前默认参数已验证配置加载、参数读回和有限工况的小幅偏航响应；降落阶段滚转、期望姿态输出、相机桥退出、极速和制导精度仍未完成验收。不能将理论 6:1 / 200 km/h 目标作为实测能力。
+当前默认参数已验证配置加载、参数读回和有限工况的小幅偏航响应；降落阶段滚转、期望姿态输出、相机桥退出、极速和跟踪控制精度仍未完成验收。不能将理论 6:1 / 200 km/h 目标作为实测能力。
 
 ## 目标与相机配置
 
@@ -298,7 +298,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 - **自定义运动**：straight/sine 的出生 x/y 来自 `motion.scenario.start_distance/route_offset`，高度来自 `position.z`。旧 hover/line 使用 `position.x/y`；circle 从红球配置中心西侧半径处开始，即使没有生成红球也可使用。旧 YAML 可省略 scenario，缺省值为 5500、0、50、1000。默认八组合采用 1 cm 位置 / 0.1% 速度误差回归门槛；任意自定义曲线只采用近似名义速度。
 - **图像相机**：当前 `tilt_deg: 0.0`，固定正上视；0° 正上视、90° 正前视。1920×1080 RGB8、50 Hz；当前飞行预览为 90°×90° 完整视场，叠框参考为 13.2°×7.4°、0.1–1000 m 成像范围。移动参考机初始水平距离约 200 m，是否出现在图像中取决于主机位置和相机朝向。
 
-相机光心位于 CAD 导引头顶点，即物理模型 base_link 原点；position_flu_m: [0.0, 0.0, 0.0] 为相对 base_link 的前、左、上位置（m），TF 使用同一平移。旧 height_m 字段会报错，需迁移为 position_flu_m。启动时从最终 SDF 读取机身质心，记录 body_com_flu_m 到会话 camera.resolved.yaml/json；该值是生成结果，不是第二套安装配置。width/height、video_fov（视频流水平/垂直完整视场）、seeker_fov（导引头水平/垂直完整视场）、安装 tilt_deg 和每侧裕量 margin_x/margin_y 唯一来源为 camera_up.yaml。两组视场均以 deg 配置并分别换算 fx/fy；Gazebo、CameraInfo 和图像监控使用 video_fov，测角与制导视场检查使用 seeker_fov。安装角和光心共用；关闭图像相机不改变导引头几何。移动参考机是无碰撞、无独立飞控的可视模型，由唯一的 C++ 世界系统驱动运动。
+相机光心位于 CAD 测角设备顶点，即物理模型 base_link 原点；position_flu_m: [0.0, 0.0, 0.0] 为相对 base_link 的前、左、上位置（m），TF 使用同一平移。旧 height_m 字段会报错，需迁移为 position_flu_m。启动时从最终 SDF 读取机身质心，记录 body_com_flu_m 到会话 camera.resolved.yaml/json；该值是生成结果，不是第二套安装配置。width/height、video_fov（视频流水平/垂直完整视场）、seeker_fov（测角设备水平/垂直完整视场）、安装 tilt_deg 和每侧裕量 margin_x/margin_y 唯一来源为 camera_up.yaml。两组视场均以 deg 配置并分别换算 fx/fy；Gazebo、CameraInfo 和图像监控使用 video_fov，测角与跟踪控制视场检查使用 seeker_fov。安装角和光心共用；关闭图像相机不改变测角设备几何。移动参考机是无碰撞、无独立飞控的可视模型，由唯一的 C++ 世界系统驱动运动。
 
 ## PlotJuggler 与话题
 
@@ -315,7 +315,7 @@ PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [Plo
 | `launch.log` | 进程输出、READY 与运行故障原因 |
 | `preflight.json` / `preflight.log` / `startup-error.log` | 启动预检和启动异常 |
 | `targets.resolved.yaml` / `launch.resolved.json` | 实际目标配置、启动参数与 PX4 环境覆盖 |
-| `guidance.resolved.yaml` / `los_estimator.resolved.yaml` | 最终制导配置，以及启用时的 LOS 滤波配置 |
+| `guidance.resolved.yaml` / `los_estimator.resolved.yaml` | 最终跟踪控制配置，以及启用时的 LOS 滤波配置 |
 | `vehicle_performance.resolved.json` | 性能/自定义机体派生参数，加载性能配置时生成 |
 | `px4_parameters.requested.json` / `px4_parameters.actual.tsv` / `px4_hte.actual.txt` | 标定会话的 PX4 请求、启动读回及 HTE 状态 |
 | `px4_parameters.after_joystick.json` | joystick 输入后的映射复核和运行中增益调整记录 |
@@ -331,7 +331,7 @@ PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [Plo
 |---|---|
 | `No module named 'bearing_only_guidance_msgs'` | 先构建，再在当前终端 source ROS 与 workspace |
 | 布局提示 target_distance 找不到红球 relative_position | 使用更新后的布局和 sim_truth，重启会话后重新连接；选择 `/sim/evaluation/target/relative_position`，不要继续使用旧布局副本 |
-| 开了 seeker，但没有制导状态或轨迹 | 还需 enable_guidance；实际轨迹还要求 ready、armed、Offboard 等条件 |
+| 开了测角输入，但没有跟踪控制状态或轨迹 | 还需 enable_guidance；实际轨迹还要求 ready、armed、Offboard 等条件 |
 | 没有图像，或图像接收率偏低 | 查看 launch.log、图像话题与相机 DDS 配置 |
 | 暂停后真值不更新 | 正常；恢复后有 2 秒宽限。运行时 clock 或真值时间戳超过 2 秒不推进会结束会话，重复时间戳不刷新健康 |
 | 删除目标、时钟回退或 epoch 改变后会话退出 | 选中目标/主机失效和模拟重置属于关键故障，需重新启动整组会话 |
@@ -361,21 +361,21 @@ GUIDANCE_GZ_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/test/
 GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/test/test_sitl_acceptance.py
 ```
 
-前者检查目标轨迹和错误起点负向用例；后者分别启动红球与移动参考机，验证 READY、单目标话题、暂停恢复、正常关闭和删除目标后的失败清理。制导会话覆盖红球、straight 移动参考机、sine 移动参考机 × 五种输入/执行组合（3 个方法名） × 筛选开关，共 30 组，验证会话/制导 ready、有限预览、心跳、无轨迹发布及进程清理。可用 `-k guidance_session` 单独运行。这些会话不解锁、不起飞、不切模式；实际轨迹门控与故障锁定由自动计算测试覆盖。完整 SITL 测试启用相机/测角，关闭 GUI、QGC 和 Foxglove。
+前者检查目标轨迹和错误起点负向用例；后者分别启动红球与移动参考机，验证 READY、单目标话题、暂停恢复、正常关闭和删除目标后的失败清理。跟踪控制会话覆盖红球、straight 移动参考机、sine 移动参考机 × 五种输入/执行组合（3 个方法名） × 筛选开关，共 30 组，验证会话/跟踪控制 ready、有限预览、心跳、无轨迹发布及进程清理。可用 `-k guidance_session` 单独运行。这些会话不解锁、不起飞、不切模式；实际轨迹门控与故障锁定由自动计算测试覆盖。完整 SITL 测试启用相机/测角，关闭 GUI、QGC 和 Foxglove。
 
 - [接口约定](../docs/design/simulation_interfaces.md)与[坐标定义](../docs/design/coordinate_frames.md)：消息、有效性和坐标变换。
 - [文档索引](../docs/README.md)：操作、设计与近期验收。
 
 ### 参数生效复核
 
-修改源码配置后重新构建、source 并重启；运行中的会话不热加载。机体参数唯一入口为 `custom_drone.yaml`，制导参数唯一入口为 `guidance.yaml`。旧安装目录如残留已删除的三个预设，不再被引用。
+修改源码配置后重新构建、source 并重启；运行中的会话不热加载。机体参数唯一入口为 `custom_drone.yaml`，跟踪控制参数唯一入口为 `guidance.yaml`。旧安装目录如残留已删除的三个预设，不再被引用。
 
 `airframe` 改变会话 SDF 的质量、质心、惯量、旋翼几何和外观；顶层推重比改变电机推力常数，阻力系数进入阻力插件，旋翼位置进入 PX4 控制分配。`level_speed_m_s` 仅为理论计算参考，不自动反算阻力。CAD 惯量作为机身惯量的既有近似保留，最终整机还会叠加旋翼贡献。
 
 核对会话 `guidance.resolved.yaml`、`vehicle_performance.resolved.json`、最终模型 SDF 和 `px4_parameters.actual.tsv`。参数加载正确不等于飞行性能通过验收。
 
 
-相机光心与机身质心分开处理：真值主机位置仍是机身质心，轨迹、距离评估与名义 PN 公式不变；测角和 LOS 估计来自光心。机身质心到光心的杆臂为 position_flu_m − body_com_flu_m（FLU），转成 FRD 后按机体姿态旋转到世界系。测角和真值制导的实际/候选视场检查从目标相对位置减去此杆臂。纯 LOS 方向无距离，不能平移补偿；LOS 制导仍采用本机速度近似，未补偿 ω×r，近距离、快速转动时可能产生误差。
+相机光心与机身质心分开处理：真值主机位置仍是机身质心，轨迹、距离评估与名义 PN 公式不变；测角和 LOS 估计来自光心。机身质心到光心的杆臂为 position_flu_m − body_com_flu_m（FLU），转成 FRD 后按机体姿态旋转到世界系。测角和真值跟踪控制的实际/候选视场检查从目标相对位置减去此杆臂。纯 LOS 方向无距离，不能平移补偿；LOS 跟踪控制仍采用本机速度近似，未补偿 ω×r，近距离、快速转动时可能产生误差。
 
 顶盖位置近似为镜头光心位于顶点，尚未完成真实镜头安装标定。保持 STL 外观和碰撞体，不添加相机盒子、相机质量、云台或遮挡检测。修改安装位置只编辑 camera_up.yaml，重新构建、source 并重启会话；历史验证记录已清理。
 
@@ -383,7 +383,7 @@ GUIDANCE_SITL_TEST=1 /usr/bin/python3 -m pytest -q bearing_only_guidance_sim/tes
 
 相机标称物理焦距与两组视场的关系不变：目前直接用视场角确定针孔内参，未新增独立焦距参数。
 
-### 视频流视场与导引头视场
+### 视频流视场与测角设备视场
 
 camera_up.yaml 中两组参数都是完整视场角，单位 deg：
 
@@ -395,10 +395,10 @@ camera_up.yaml 中两组参数都是完整视场角，单位 deg：
       vertical_fov_deg: 7.4
 
 - video_fov：Gazebo 完整图像、CameraInfo 内参和 PJ 视频显示范围，用于手动飞行观察。
-- seeker_fov：模拟导引头测角有效性、边缘裕量、真值/LOS 制导的实际及候选视场检查，以及离线导引分析。导引头之外的目标即使在完整图像中可见，也会产生无效测角；LOS 估计器按既有目标丢失契约处理。LOS 角度还原和滤波仍共用安装旋转，视场不参与角度缩放。
-- PJ 叠框：/sim/camera/up/image_fov 的黄色矩形直接取 seeker_fov；Gazebo 原图在叠加进程内消费，不发布 ROS 原图。两组视场共光心、共朝向、共主点。seeker_fov 不得超出 video_fov，以完整展示导引头范围。
+- seeker_fov：模拟测角设备测角有效性、边缘裕量、真值/LOS 跟踪控制的实际及候选视场检查，以及离线导引分析。测角设备之外的目标即使在完整图像中可见，也会产生无效测角；LOS 估计器按既有目标丢失契约处理。LOS 角度还原和滤波仍共用安装旋转，视场不参与角度缩放。
+- PJ 叠框：/sim/camera/up/image_fov 的黄色矩形直接取 seeker_fov；Gazebo 原图在叠加进程内消费，不发布 ROS 原图。两组视场共光心、共朝向、共主点。seeker_fov 不得超出 video_fov，以完整展示测角设备范围。
 
-框宽 = width × tan(seeker_hfov/2) / tan(video_hfov/2)，框高同理，进入三角函数前转 rad。当前 1920×1080、90°×90° 视频中的 13.2°×7.4° 框约为 222×70 px。框内细节仍是大视场视频分辨率，不模拟真实长焦图像放大。制导诊断中的像素/裕量使用导引头的虚拟针孔平面，不是大视场 PJ 像素。
+框宽 = width × tan(seeker_hfov/2) / tan(video_hfov/2)，框高同理，进入三角函数前转 rad。当前 1920×1080、90°×90° 视频中的 13.2°×7.4° 框约为 222×70 px。框内细节仍是大视场视频分辨率，不模拟真实长焦图像放大。跟踪控制诊断中的像素/裕量使用测角设备的虚拟针孔平面，不是大视场 PJ 像素。
 
 原顶层 horizontal_fov_deg/vertical_fov_deg 以及独立 fov_overlay 已移除，旧配置会明确提示迁移；不自动猜测两组视场含义。修改后重新构建、source 并重启。PJ 图像面板选择 /sim/camera/up/image_fov；布局 XML 未保存图像面板话题，需要切换一次。
 

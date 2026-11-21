@@ -15,7 +15,7 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 
 def with_fov(config, **updates):
-    """Legacy geometry fixtures intentionally use equal video/seeker fields."""
+    """Legacy geometry fixtures intentionally use equal video/sensor fields."""
     config = dict(config)
     fov = dict(config['seeker_fov'])
     for key in ('horizontal_fov_deg', 'vertical_fov_deg'):
@@ -171,7 +171,7 @@ def test_final_model_com_resolution(tmp_path):
                                       ((0, 0, 0), (.4, -.3)),
                                       ((.3, -.4, .7), (.2, .3))])
 def test_rendered_marker_matches_optical_projection(tmp_path, monkeypatch, rpy, offset, real_camera):
-    """Unoccluded static marker only: this does not test seeker occlusion."""
+    """Unoccluded static marker only: this does not test sensor occlusion."""
     import os
     import signal
     import subprocess

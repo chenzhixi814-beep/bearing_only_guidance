@@ -118,7 +118,7 @@ namespace onboard {
                 q = left->q.slerp(double(observation - left->stamp) /
                                       double(right->stamp - left->stamp),
                                   right->q);
-            // 返回所用段号、姿态、速度及速度采样时刻，供后续适配层判断，而非直接激活制导。
+            // 返回所用段号、姿态、速度及速度采样时刻，供后续适配层判断，而非直接激活跟踪控制。
             r["matched"] = true;
             r["reason"] = "time_matched_only";
             r["epoch"] = *epoch_;

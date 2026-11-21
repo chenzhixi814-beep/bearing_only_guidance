@@ -1,4 +1,4 @@
-# 独立 C++ 制导核心与 ROS 边界
+# 独立 C++ 跟踪控制核心与 ROS 边界
 
 核心入口在 [guidance.hpp](../../bearing_only_guidance_core/include/bearing_only_guidance_core/guidance.hpp)、
 [estimator.hpp](../../bearing_only_guidance_core/include/bearing_only_guidance_core/estimator.hpp) 和
@@ -40,11 +40,11 @@ JSON schema_version=1，C++ 不合并 YAML、不补字段；校验版本、必�
 |---|---|---|
 | camera_tilt_rad | 观测，rad，C→FRD 安装关系 | camera YAML 的 tilt_deg，经会话导出；重建安装配置并新建会话 |
 | alpha/beta | 观测，无量纲，(0,1] | los_estimator YAML；新建会话 |
-| PN gain/closing_speed/closing_speed_gain/startup_speed/forward_accel_min | 控制，无量纲、m/s、1/s、m/s、m/s² | guidance YAML methods.pn；新建会话 |
-| accel_max | 控制，NED 净加速度球形额度 m/s²，不含重力 | guidance YAML |
+| PN gain/closing_speed/closing_speed_gain/startup_speed/forward_accel_min | 控制，无量纲、m/s、1/s、m/s、m/s² | tracking YAML methods.pn；新建会话 |
+| accel_max | 控制，NED 净加速度球形额度 m/s²，不含重力 | tracking YAML |
 | hover/lower/upper thrust | 控制，归一化 [0,1] | 机体唯一标定；要求 0<min<hover<max≤1 |
-| align_yaw_to_target、attitude mode/weight | 控制；航向 NED rad；混合权重无量纲 [0,1] | guidance YAML |
-| target_loss_hold_timeout_s | 控制，s，最后有效 LOS 采样为参考 | guidance YAML；默认 3；null 只允许独立回放 --test-reference |
+| align_yaw_to_target、attitude mode/weight | 控制；航向 NED rad；混合权重无量纲 [0,1] | tracking YAML |
+| target_loss_hold_timeout_s | 控制，s，最后有效 LOS 采样为参考 | tracking YAML；默认 3；null 只允许独立回放 --test-reference |
 | speed_max/tilt_max_deg | 兼容字段，m/s、deg | 机体标定；本次没有新增限速或倾角限幅 |
 
 ## 计算与状态
@@ -86,7 +86,7 @@ ROS 保留原节点名、话题和 QoS，20 ms 为仿真控制周期；
 
 ## 导航参考系的精确定义与近似边界
 
-本文的统一 NED 是制导核心的局部平面接口约定，不能理解为已将 PX4 全部输出严格转换到起飞点固定三轴。
+本文的统一 NED 是跟踪控制核心的局部平面接口约定，不能理解为已将 PX4 全部输出严格转换到起飞点固定三轴。
 PX4 的本地投影位置、当前位置导航系速度/姿态及当前适配器的实际转换范围，见
 [PX4 导航坐标系核对](px4_navigation_frames.md)。该核对包含本地固件版本与上游实现差异。
 

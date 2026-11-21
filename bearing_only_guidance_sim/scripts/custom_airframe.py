@@ -49,7 +49,7 @@ def apply_airframe(model_path, config_path):
         raise ValueError('nonphysical rotor inertia')
     if type(config['rotor_velocity_slowdown']) is not int or config['rotor_velocity_slowdown'] <= 0:
         raise ValueError('rotor_velocity_slowdown must be a positive integer')
-    # CAD right/rear/down -> FLU front/left/up; keep the seeker tip as link origin.
+    # CAD right/rear/down -> FLU front/left/up; keep the sensor tip as link origin.
     rotation = np.array([[0., -1., 0.], [-1., 0., 0.], [0., 0., -1.]])
     com = rotation @ com
     inertia = rotation @ inertia @ rotation.T

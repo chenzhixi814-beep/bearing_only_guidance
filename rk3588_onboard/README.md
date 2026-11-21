@@ -1,14 +1,14 @@
 # RK3588 板载程序
 
-**当前未接入实机板载接口。2026-11-19 的验证在开发电脑上完成，使用既有日志和合成回归用例。** 本轮未进行板端部署、实机接口联调或飞行验证。
+**2026-11-20 已在 RK3588 实机台架完成串口、视觉与本地写出验证；有效目标、PX4 采用和飞行闭环仍未验收。** 详见[板载测试执行报告](docs/testing/board_test_run_2026-11-20.md)。
 
-仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和显式授予许可后发送设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见历史测试记录。[构建与部署说明](docs/development_and_deployment.md) · [控制运行说明](docs/control_runtime.md)
+仓库中的统一程序包含 `mavlink` 通信诊断、`run` 时间诊断、`vision` 视觉 UDP 诊断和显式授予许可后发送设定值的 `control` 入口。厂家 v1 视觉 UDP 的待机数据流、串口共存和时间链路见 2026-11-20 测试报告。[构建与部署说明](docs/development_and_deployment.md) · [控制运行说明](docs/control_runtime.md)
 
 ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/ros2_board_comparison.md)。
 
 新版hezi先运行独立 `vision` 入口检查帧号和时间戳，不打开飞控串口；操作见[视觉接口与测试步骤](docs/vision_interface.md)。
 
-手动测试及日志字段见[板载程序测试与日志字段手册](docs/testing_and_log_reference.md)。所有程序入口、测试用例、正式启动和报告命令见[板载程序入口与测试指令总表](TEST_COMMANDS.md)。
+手动测试及日志字段见[板载测试与日志判读](docs/testing/README.md)。所有程序入口、测试用例、正式启动和报告命令见[板载程序入口与测试指令总表](TEST_COMMANDS.md)。
 
 ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/testing/state_match_and_offboard.md)
 
@@ -51,17 +51,17 @@ MAVLINK_HEADERS=/实际路径/mavlink/out sh rk3588_onboard/tools/build_runtime.
 |---|---|---|
 |飞控通信|串口心跳、消息间隔查询与恢复|历史未解锁测试中，hezi v002 并行运行时 460800 波特率读回通过|
 |高频遥测与时间|ODOMETRY 与动态 TIMESYNC 映射|历史遥测接收接近 100 Hz；同步覆盖以各会话记录为准|
-|制导运行|复用 ROS2 同一 LOS／制导核心，control 按 50 Hz 运行|共享核心对照与本机模拟串口通过；ARM64 静态编译通过，未实机验收|
+|跟踪控制运行|复用 ROS2 同一 LOS／跟踪控制核心，control 按 50 Hz 运行|共享核心对照与本机模拟串口通过；ARM64 静态编译通过，未实机验收|
 |视觉输入|厂家v1 UDP解码、时间/帧号检查与observe适配|待机约50Hz数据流通过；有效目标与曝光精度未验收|
-|控制输出|control 支持姿态与位置目标发送，需显式许可|历史本机模拟测试通过；当前实机板载接口未接入|
+|控制输出|control 支持姿态与位置目标发送，需显式许可|2026-11-20 实机台架写出 14,297 帧；PX4 采用与飞行闭环未验收|
 
 ```text
 PX4串口 → MAVLink探针 → 原始日志 → preview预览（不控制）
 
-厂家视觉UDP → v1适配〔待机数据流通过〕→ 共享LOS/制导核心 → control发送〔待实机控制验收〕
+厂家视觉UDP → v1适配〔待机数据流通过〕→ 共享LOS/跟踪控制核心 → control发送〔待实机控制验收〕
 ```
 
-动态采样时间链路与操作见 [时间同步说明](docs/time_sync.md)，实测结果见 11月14日验收。
+动态采样时间链路与操作见 [时间同步说明](docs/time_sync.md)，实测结果见 [2026-11-20 测试报告](docs/testing/board_test_run_2026-11-20.md) §5.2。
 
 ## 阅读顺序
 
@@ -72,12 +72,12 @@ PX4串口 → MAVLink探针 → 原始日志 → preview预览（不控制）
 
 按需查阅：
 
-- 逻辑与风险：板载运行逻辑树与风险评审（2026-11-19）：仿真/板端逻辑树、review 风险核实、独立发现与部署门槛。
+- 逻辑与风险：[风险登记](docs/risk_register.md)：上飞门槛、F1–F11 风险与当前证据边界。
 - 硬件：[连接与访问](docs/hardware_and_access.md)、[载板引脚](docs/carrier_pinout.md)、[飞控串口调查](docs/px4_micoair743v2_uart.md)。
 - 视觉：[UDP 协议](docs/udp_protocol.md)、[厂家程序与串口占用（含v002更新）](docs/vendor_application.md)。
 - 高频方案：[配置与验收方法](../docs/design/guidance_telemetry_profile.md)。
-- 历史证据：早期遥测报告、后续运行验收。两份报告对应不同阶段。
-- 维护：[备份与恢复](docs/backup_inventory.md)、代码审查。
+- 证据索引：[当前证据与不可恢复的原始日志](docs/evidence_index.md)、[2026-11-16 测试汇总](docs/test_summary_2026-11-16.md)。
+- 维护：[备份与恢复](docs/backup_inventory.md)、[2026-11-14 代码审查](docs/code_review_2026-11-14.md)。
 
 ## 目录用途
 
@@ -161,7 +161,7 @@ bearing_only_guidance/                       # 仓库根目录
 │   │   ├── mavlink_provenance.py          # MAVLink头文件清单、CRC表和来源记录
 │   │   ├── runtime_provenance.py          # 程序源码、依赖及产物哈希记录
 │   │   ├── mavlink_probe/                 # 历史说明与兼容构建入口，无正式通信源码
-│   │   └── udp_terminal_v2/               # 厂家导引头工具；独立保留，未接入统一程序
+│   │   └── udp_terminal_v2/               # 厂家测角设备工具；独立保留，未接入统一程序
 │   │
 │   ├── docs/                              # 操作、原理与验收记录
 │   ├── reference/                         # 厂家资料和历史快照，不参与编译
@@ -174,14 +174,14 @@ bearing_only_guidance/                       # 仓库根目录
     ├── src/
     │   ├── math.cpp                        # [已编入] 共用数学计算
     │   ├── estimator.cpp                   # [已编入] 视线估计
-    │   ├── guidance.cpp                    # [已编入] 制导状态机与控制量计算
+    │   ├── guidance.cpp                    # [已编入] 跟踪控制状态机与控制量计算
     │   └── replay.cpp                      # [不编入] 独立本机回放工具入口
     └── include/bearing_only_guidance_core/
         ├── math.hpp                        # [已编入] 数学接口及共用类型
         ├── estimator.hpp                   # [已编入] 视线估计接口
-        ├── guidance.hpp                    # [已编入] 制导接口与状态类型
+        ├── guidance.hpp                    # [已编入] 跟踪控制接口与状态类型
         └── runtime/
-            ├── event_runner.hpp            # [已编入] 离线事件回放，调用估计器和制导核心
+            ├── event_runner.hpp            # [已编入] 离线事件回放，调用估计器和跟踪控制核心
             └── json_runtime.hpp            # [已编入] JSON配置及输入输出转换
 ```
 
@@ -243,13 +243,13 @@ build_runtime.sh
 
 ## 当前验证范围
 
-当前以开发电脑上的离线报告为准。历史待机 UDP 和 PX4 遥测记录可用于复算收包、同步和里程计检查。有效目标观测、PX4 实际采用及飞行闭环仍缺实机验收证据。
+2026-11-20 已在 RK3588 实机台架完成串口、视觉待机、时间链路、300 s control 本地写出和 900 s B02 检查；有效目标观测、PX4 实际采用及飞行闭环仍缺验收证据。结果见[板载测试执行报告](docs/testing/board_test_run_2026-11-20.md)。
 
-当前 `run` 的 `seeker_connected=false`、`control_connected=false`、`core_input_ready=false`、`physical_control_tx=0` 是明确的实现边界，不应改标志或补假数据来宣称接通。算法编入二进制不等于已经在线运行制导。配置JSON、回放事件和日志仍是运行时文件，不编进程序。
+当前 `run` 的 `seeker_connected=false`、`control_connected=false`、`core_input_ready=false`、`physical_control_tx=0` 是明确的实现边界，不应改标志或补假数据来宣称接通。算法编入二进制不等于已经在线运行跟踪控制。配置JSON、回放事件和日志仍是运行时文件，不编进程序。
 
 ## control 入口
 
-`run` 仍只做通信与时间诊断；实际制导使用新增的 `control`：
+`run` 仍只做通信与时间诊断；实际跟踪控制使用新增的 `control`：
 
 ```text
 onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [options]
@@ -284,10 +284,10 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 ### 3. 在线运行算法，先只观察输出
 
-- [x] control 使用单串口所有者与 50 Hz 绝对截止调度，依次执行估计和制导；本机对照测试已覆盖观测进入后的姿态输出。
+- [x] control 使用单串口所有者与 50 Hz 绝对截止调度，依次执行估计和跟踪控制；本机对照测试已覆盖观测进入后的姿态输出。
 - [x] 接通UDP到observe并通过模拟联合测试；实机待机数据流通过，未开启有效观测或控制发送。
 - [ ] 核实机体、相机安装/内参、推力与姿态输出相关参数，导出专用实机配置快照；不直接使用仿真测试夹具控制实机。
-- [ ] 不发送控制地记录LOS、角速率、制导输出及状态变化，并与相同输入的离线回放比较。
+- [ ] 不发送控制地记录LOS、角速率、跟踪控制输出及状态变化，并与相同输入的离线回放比较。
 - [ ] 验证正常帧间隔、明确失视、完全停发、姿态匹配失败、输入超时和重置的不同处理；不是所有异常都能转位置保持，位置保持也需要新鲜有效的位置。
 
 ### 4. 实现控制发送与Offboard链路
@@ -302,7 +302,7 @@ onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [o
 
 - [ ] 启动时主动检查ttyS9已有持有者并给出清楚提示；现有锁机制无法排除所有竞争。
 - [ ] 完善参数数量/未知参数错误提示、帮助信息及业务查询超时的结果表达；当前查询失败仍可能返回0，需让用户能可靠辨识。
-- [ ] 改善终端诊断可读性：区分接收年龄/采样年龄、累计计数/实际Hz、同步质量/匹配结果，明确占位查询不是导引头输入。
+- [ ] 改善终端诊断可读性：区分接收年龄/采样年龄、累计计数/实际Hz、同步质量/匹配结果，明确占位查询不是测角设备输入。
 - [x] 增加控制契约、共享核心输出对照及模拟串口端到端测试；保留 ARM64 产物与来源散列。
 - [x] v1解码、真实loopback UDP和模拟串口联合回归19/19；部署程序和配置散列已核对。
 - [x] 按用户要求替换固定入口，采用bin/configs/logs并保留旧版备份；未增加启动自动化。

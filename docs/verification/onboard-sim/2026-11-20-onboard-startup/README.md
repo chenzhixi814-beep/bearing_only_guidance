@@ -4,7 +4,7 @@
 
 ## 环境与范围
 
-- 同机：PX4 SITL + Gazebo、板载 host binary、ROS 真值/导引头/绘图。
+- 同机：PX4 SITL + Gazebo、板载 host binary、ROS 真值/测角设备/绘图。
 - 启动参数：`enable_gui:=false enable_qgc:=false enable_camera:=false enable_bridge:=false world:=default target:=target_drone`。
 - 板载程序：`rk3588_onboard/artifacts/build/runtime/onboard_runtime`（host，非 ARM）。
 - PX4：本地 `PX4-Autopilot`，HEAD `605e82136daa`；`MAV_FWDEXTSP` 请求/读回均为 1。
@@ -31,7 +31,7 @@
 
 ### 2. `target_point` 的几何限制
 
-`target_point` 默认为 `(0, 0, 200)`，位于机体正上方。板载估计器对近垂直视线重新初始化角速率，`control.jsonl` 持续 `waiting_rate`，不会进入 priming。这不是链路故障；**手动制导应使用 `target_drone` 或非垂直目标**。
+`target_point` 默认为 `(0, 0, 200)`，位于机体正上方。板载估计器对近垂直视线重新初始化角速率，`control.jsonl` 持续 `waiting_rate`，不会进入 priming。这不是链路故障；**手动跟踪控制应使用 `target_drone` 或非垂直目标**。
 
 ### 3. 时间基与 ODOMETRY 延迟
 
@@ -43,7 +43,7 @@
 - `control_ready` 出现；priming **50 帧**；`los_valid=true`、`rate_valid=true`、`sync_valid=true`、`odometry_reason=ready`、`odometry_age_ns` 约 34 ms。
 - `control_fault` 仅 3 条：启动期 `heartbeat stale`、启动期 `sync invalid`、关停 `runtime stopping`；**没有 `future_sample`/`odometry stale`**。
 - `latched=true` 只出现在关停的 `runtime stopping`；飞行阶段最后周期 `latched=false`。
-- priming 停止的原因是移动参考机离开导引头视场（`target_lost`），不是故障锁存；持续超过 1 s 的 `ready_for_manual_offboard` 需要操作者保持目标可见。
+- priming 停止的原因是移动参考机离开测角设备视场（`target_lost`），不是故障锁存；持续超过 1 s 的 `ready_for_manual_offboard` 需要操作者保持目标可见。
 - `control_stop`：`priming_total=50`、`sent_total=50`、`serial_total=50`、`encoded_total=50`、`result=0`；桥 `delayed_frames=6951`，`drops=0`。
 
 ### 4. 真实终端 Ctrl+C

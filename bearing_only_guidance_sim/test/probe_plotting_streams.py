@@ -189,7 +189,7 @@ def probe_streams(host='localhost', port=8765, duration=12, expect_seeker=False,
                 elif name == SEEKER_TOPIC:
                     if (not msg.valid or msg.status != BearingObservation.VALID or
                             not all(math.isfinite(v) for v in (msg.q_beta, msg.q_alpha))):
-                        raise RuntimeError('Ideal seeker did not produce valid finite angles')
+                        raise RuntimeError('Ideal sensor did not produce valid finite angles')
                 elif name in GUIDANCE_TOPICS[1:]:
                     values = (msg.vector.x, msg.vector.y, msg.vector.z)
                     if not all(math.isfinite(v) for v in values):

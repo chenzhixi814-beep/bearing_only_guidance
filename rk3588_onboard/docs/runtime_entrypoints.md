@@ -7,7 +7,7 @@
 |mavlink|飞控通信检查、消息间隔管理|串口|否；基本模式先接收，识别PX4后发身份心跳；子命令可查询或临时设置消息频率|
 |run|飞控里程计、时间同步及诊断日志采集|串口|否；仍有心跳、同步和间隔管理交互|
 |vision|单独检查hezi视觉数据|本机UDP|否，不打开飞控串口|
-|control|真实输入下运行共享估计与制导核心并发送设定值|串口，可选视觉UDP|是，需显式`--enable-control-tx`；实际写出看`control.jsonl`|
+|control|真实输入下运行共享估计与跟踪控制核心并发送设定值|串口，可选视觉UDP|是，需显式`--enable-control-tx`；实际写出看`control.jsonl`|
 |replay|按输入事件重新运行算法|JSON配置及标准输入事件流|否，只输出算法结果与编码诊断|
 |inspect|检查保存的MAVLink数据|JSON配置及标准输入二进制数据|否|
 |preview|跟随增长的原始MAVLink文件查看诊断|JSON配置及原始文件|否|

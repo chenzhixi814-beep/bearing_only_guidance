@@ -254,7 +254,7 @@ def test_layout_target_bindings_do_not_depend_on_target_model_name():
         assert {(i.get('topic'), i.get('field')) for i in transform.findall('input')} == {
             ('/sim/evaluation/target/relative_position', 'vector/' + axis) for axis in 'xyz'}
         assert '/sim/evaluation/target_point/' not in path.read_text()
-        # Optional seeker inputs must never become mandatory restore dependencies.
+        # Optional sensor inputs must never become mandatory restore dependencies.
         assert {i.get('topic') for i in root.findall('data_processors/transform/input')} <= {
             '/sim/estimate/custom_drone_0/attitude', '/sim/truth/custom_drone_0/state',
             '/sim/estimate/custom_drone_0/velocity',

@@ -26,7 +26,7 @@ void GuidanceConfig::validate() const {
        attitude_mode != "blend") ||
       !std::isfinite(blend_weight) || blend_weight < 0 || blend_weight > 1 ||
       !std::isfinite(camera_tilt) || (loss_timeout && *loss_timeout <= 0))
-    throw std::invalid_argument("invalid guidance config");
+    throw std::invalid_argument("invalid tracking config");
 }
 Guidance::Guidance(const GuidanceConfig &config) : config_(config) {
   config_.validate();

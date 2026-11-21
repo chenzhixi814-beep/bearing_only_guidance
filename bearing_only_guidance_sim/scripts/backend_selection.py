@@ -2,7 +2,7 @@
 
 Keeping the derivation here makes the requested/effective distinction testable:
 `enable_guidance` is the total switch, `guidance_backend` selects the source,
-and the ROS seeker/estimator coupling must stay unchanged in the ROS backend.
+and the ROS sensor/estimator coupling must stay unchanged in the ROS backend.
 """
 from dataclasses import dataclass
 
@@ -34,7 +34,7 @@ def resolve_backends(*, guidance_backend, enable_guidance,
     ros_estimator = ros_estimator_required and not onboard_active
     seeker_requested = enable_seeker
     if onboard_active and not seeker_requested:
-        raise ValueError('onboard backend requires the simulated seeker')
+        raise ValueError('onboard backend requires the simulated sensor')
     resolved_seeker = seeker_requested or ros_estimator_required or onboard_active
     return Backends(onboard_active, ros_guidance, ros_estimator_required,
                     ros_estimator, seeker_requested, resolved_seeker)

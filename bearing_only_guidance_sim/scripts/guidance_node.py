@@ -64,7 +64,7 @@ class GuidanceInput:
 
 
 class Guidance:
-    """制导计算与接管条件检查；tick() 计算消息，实际发布由 ROS 节点完成。"""
+    """跟踪控制计算与接管条件检查；tick() 计算消息，实际发布由 ROS 节点完成。"""
     def __init__(self, tracked_target="target_point", camera=None, limits=None):
         if tracked_target not in ('target_point', 'target_drone'):
             raise ValueError('tracked_target must be target_point or target_drone')
@@ -217,7 +217,7 @@ class Guidance:
         self.nav_state_user_intention = msg.nav_state_user_intention
 
     def tick(self, now):
-        """计算一次制导，now 为当前仿真时间（ns）。
+        """计算一次跟踪控制，now 为当前仿真时间（ns）。
 
         返回 (状态, Offboard 心跳, PX4 轨迹指令, NED 视线)。
         除状态外，其余可以为 None，表示本周期不发布对应消息。
@@ -676,7 +676,7 @@ def main():
     camera = CameraModel(load_camera_config(args.camera_config), view='seeker')
     node = GuidanceNode(camera=camera, limits=limits,
                         tracked_target=config['tracked_target'])
-    node.get_logger().info('resolved guidance config: ' + json.dumps(limits, sort_keys=True))
+    node.get_logger().info('resolved tracking config: ' + json.dumps(limits, sort_keys=True))
     executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
     executor.add_node(node)
     try:

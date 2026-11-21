@@ -311,7 +311,7 @@ def _start_session(context):
     from resolved_core_config import export_resolved_core
     if ros_guidance or ros_estimator or onboard_active:
         export_resolved_core(run_dir / 'core.resolved.json', limits, camera_config, estimator_config)
-    print('[GUIDANCE CONFIG] ' + yaml.safe_dump(limits), flush=True)
+    print('[TRACKING CONFIG] ' + yaml.safe_dump(limits), flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_SYS_AUTOSTART': str(AIRFRAME_ID),
         'PX4_PARAM_MAV_SYS_ID': '1',
@@ -702,7 +702,7 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_los_estimator', default_value='true'),
         DeclareLaunchArgument('los_estimator_config', default_value=str(get_package_share_directory('bearing_only_guidance_sim') + '/config/los_estimator.yaml')),
         DeclareLaunchArgument('enable_guidance', default_value='true',
-                              description='Start PN attitude guidance and finite-FOV seeker'),
+                              description='Start PN attitude tracking and finite-FOV sensor'),
         DeclareLaunchArgument('guidance_backend', default_value='ros',
                               description='Guidance backend: ros or onboard'),
         DeclareLaunchArgument('onboard_runtime',
@@ -710,7 +710,7 @@ def generate_launch_description():
                               description='Host-built onboard_runtime used by guidance_backend:=onboard'),
         DeclareLaunchArgument('onboard_vision_config',
                               default_value=str(source / 'rk3588_onboard/config/vision_hezi_v1.json'),
-                              description='Shared hezi v1 mapping for seeker encoder and onboard decoder'),
+                              description='Shared hezi v1 mapping for sensor encoder and onboard decoder'),
         DeclareLaunchArgument('onboard_baud', default_value='460800',
                               description='Onboard control PTY baud: 57600/115200/460800/921600'),
         DeclareLaunchArgument('onboard_seconds', default_value='3600',

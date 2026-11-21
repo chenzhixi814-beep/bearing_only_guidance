@@ -23,7 +23,7 @@ ARM64 程序静态链接，板端无需安装 ROS、Python 或开发头文件。
 
 ## 板卡：运行
 
-历史部署目录：旧探针在 /root/rk3588_onboard/tools/mavlink_probe/。统一运行程序及配置部署至 /root/rk3588_onboard/tools/runtime/ 下新版本目录，会话日志在 /root/rk3588_onboard/logs/。
+统一运行程序部署至固定入口 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`；配置在 `/root/rk3588_onboard/configs/`，会话日志在 `/root/rk3588_onboard/logs/`。旧探针仅在 `/root/rk3588_onboard/tools/mavlink_probe/` 保留历史用途。
 
 进入运行程序目录后执行；示例文件名需替换为实际路径：
 
@@ -51,7 +51,7 @@ ARM64 程序静态链接，板端无需安装 ROS、Python 或开发头文件。
 
 按用户要求更新固定入口 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置用configs、会话用logs，替换前保留回退并校验新旧散列，不另设并行运行文件名。本轮用户明确授权的/root/hezi替换也已备份并校验；后续不自动改厂家程序或启动项。
 
-当前链路实测460800 bit/s、ODOMETRY读回10000µs，MAV_0_RATE沿用既有30000 B/s记录（本轮未重新读该持久参数）；57600/4000 B/s是早期阶段。详见本轮测试汇总。高频参数与回退步骤见[专门说明](../../docs/design/guidance_telemetry_profile.md)。恢复二进制不能代替飞控参数回退，现场配置须重新读回。
+当前链路实测 460800 bit/s、ODOMETRY 读回 10000 µs，MAV_0_RATE 沿用既有 30000 B/s 记录（本轮未重新读该持久参数）；57600/4000 B/s 是早期阶段。详见[2026-11-16 测试汇总](test_summary_2026-11-16.md)。高频参数与回退步骤见[专门说明](../../docs/design/guidance_telemetry_profile.md)。恢复二进制不能代替飞控参数回退，现场配置须重新读回。
 
 artifacts/logs/ 与 artifacts/packages/ 中的验收证据、源码快照、配置和哈希需一起保留并单独备份；构建目录可重建，原始日志不作为临时文件清理。[备份与恢复](backup_inventory.md)。
 
@@ -73,7 +73,7 @@ mavlink后面的参数保持原探针语义。run使用相同时间遥测配置�
 仅生产端采样时间语义已确认时才能加--sample-verified，默认关闭。波特率和持续秒数必须显式提供，不改变历史默认频率。
 run通过C回调直接传递同步状态与里程计结构体，由C++适配层更新同一个TimeMatcher；不读取日志作为在线输入。
 日志仍保留原始时间与映射用于复现。显示约1Hz不等于采样频率。没有视觉观测，诊断以当前单调时间查询，可能等待右样本。
-导引头和控制发送尚未接入，core_input_ready=false、physical_control_tx=0，不把通信就绪视为制导就绪。
+`run`/`preview` 路径不接入视觉和发送；`control` 已实现显式许可的设定值发送，实机飞行仍未验收。不把通信就绪视为跟踪控制就绪。
 各离线子命令保持兼容。只允许一个进程持有串口，退出仍执行原有恢复状态机。
 
 |参数|类别|单位与参考|唯一来源、生效|

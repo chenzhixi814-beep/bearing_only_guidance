@@ -4,8 +4,8 @@
 
 | 输入 | 目标不可见／输入等待 | 恢复 |
 |---|---|---|
-| 模拟导引头 LOS 估计 | 位置 holding，不发姿态或 center 满推力 | 新鲜有效 LOS 与实际姿态到达后恢复 |
-| 同步真值 | 不受模拟导引头失视影响；短快照空窗先 holding | 新鲜快照恢复；超时按故障锁存 |
+| 模拟测角设备 LOS 估计 | 位置 holding，不发姿态或 center 满推力 | 新鲜有效 LOS 与实际姿态到达后恢复 |
+| 同步真值 | 不受模拟测角设备失视影响；短快照空窗先 holding | 新鲜快照恢复；超时按故障锁存 |
 
 估计器 RESET/INPUT_TIMEOUT/INVALID_INPUT、时间回退、接管中发布空窗等沿用故障锁存；人工切出 Offboard 后才能重入。holding 需要新鲜有效局部位置。实际状态和原因查看 GuidanceStatus；LOS 是否有效查看 LosEstimate，图像框颜色不表示滤波器已恢复。
 

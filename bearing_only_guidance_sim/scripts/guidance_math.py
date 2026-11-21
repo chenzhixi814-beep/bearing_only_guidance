@@ -92,7 +92,7 @@ def los_ned(alpha, beta, q, tilt=0.):
 def yaw(q):
     """从 B -> N 姿态提取 NED 航向角，单位 rad，范围约为 [-pi, pi]。
 
-    北向为 0，东向为 +pi/2。制导调用方在每次接管时锁存此航向。
+    北向为 0，东向为 +pi/2。跟踪控制调用方在每次接管时锁存此航向。
     """
     w, x, y, z = unit(q)
     return math.atan2(2*(w*z+x*y), 1-2*(y*y+z*z))

@@ -1,4 +1,4 @@
-# Independent guidance core
+# Independent tracking core
 
 中文接口、数据来源、调用顺序及 PX4 部署边界见 [核心库使用指南](USAGE.md)。
 

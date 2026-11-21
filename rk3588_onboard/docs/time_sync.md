@@ -47,7 +47,7 @@ sh rk3588_onboard/tools/build_runtime.sh
 
 `--sample-verified`：仅在核实实际固件把 time_usec 用作采样时间后增加。默认仍解析并记录原始 ODOMETRY，但 sample_ns 为空、reason=sample_semantics_unverified。
 
-`--legacy-timesync`：仅为已观察到 TIMESYNC 扩展目标地址异常的旧厂家固件显式启用。仍核对已识别 PX4 sysid/compid 和本次请求 ts1，异常地址写入 events.log；默认严格检查目标地址。
+`--legacy-timesync`：兼容旧命令的别名。当前默认已忽略 TIMESYNC 目标地址异常，仍核对已识别 PX4 sysid/compid 和本次请求 ts1，异常地址写入 events.log；只有 `--strict-timesync-address` 才启用严格目标地址检查。详见[地址策略](timesync_address_policy.md)。
 
 `--odometry-hz=100`：把本会话 ODOMETRY 请求从默认20 Hz提高到100 Hz。每帧约245字节，需至少24500 B/s再加其他流开销；460800链路建议实测30000 B/s预算。它只改变临时请求，不会修改 MAV_0_RATE；预算须在QGC核对。
 
