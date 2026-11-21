@@ -1,6 +1,6 @@
 # UDP 协议与接收
 
-当前使用扩展v1，见[厂家原文](../vendor/hezi/视觉数据帧协议_v1.md)、[接入说明](vision_interface.md)及[实机汇总](test_summary_2026-11-16.md)。用户已确认X向右/Y向上、单位度，映射alpha=Y、beta=−X后转rad；以下“单位待确认”属于旧版调查记录。
+当前使用扩展v1，见[厂家原文](../vendor/hezi/视觉数据帧协议_v1.md)、[接入说明](vision_interface.md)及实机汇总。用户已确认X向右/Y向上、单位度，映射alpha=Y、beta=−X后转rad；以下“单位待确认”属于旧版调查记录。
 
 以下为旧版协议0参考，不作为新版v1的唯一实现依据：[解析源码](../tools/udp_terminal_v2/feikong_protocol.c)；完整字段见[原说明](../tools/udp_terminal_v2/README.txt)。
 

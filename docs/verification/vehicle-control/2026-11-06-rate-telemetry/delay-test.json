@@ -1,6 +1,0 @@
-{
-  "injected_wall_delay_s": 0.25,
-  "feedback_sample_ns": 1234567000,
-  "target_generation_ns": 1230000000,
-  "replaced_by_receipt_time": false
-}

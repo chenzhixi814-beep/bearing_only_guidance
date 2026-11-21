@@ -13,9 +13,9 @@
 |time-telemetry / time-readback|ODOMETRY采样时间与持续同步，见[时间链路](../../docs/time_sync.md)|
 |guidance-readback|按清单独立读回高频方案管理的所有流|
 
-共享模块与时间语义见[运行接口](../../docs/mavlink_runtime.md)。退出恢复存在[延迟 ACK 关联问题](../../docs/code_review_2026-11-14.md)，必须独立读回核对。
+共享模块与时间语义见[运行接口](../../docs/mavlink_runtime.md)。退出恢复存在延迟 ACK 关联问题，必须独立读回核对。
 
-UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测本轮证据见[验证报告](../../docs/telemetry_verification_2026-11-13.md)。不接制导核心，不发送解锁、模式或控制设定值。hezi 和其看护保持停止，结束不自动恢复。
+UART1/TELEM1 ↔ RK3588 J11/ttyS9 已完成双向心跳验证；遥测本轮证据见验证报告。不接制导核心，不发送解锁、模式或控制设定值。hezi 和其看护保持停止，结束不自动恢复。
 
 ## 构建与本机验证
 

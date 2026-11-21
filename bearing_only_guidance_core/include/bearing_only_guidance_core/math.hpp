@@ -84,7 +84,7 @@ namespace bog {
         std::deque<std::pair<Time, Quat>> samples;
         // 按时间递增加入并归一化；同时间替换，时间倒退抛异常。
         void add(Time stamp, const Quat &q);
-        // 精确命中或在间隔不超过 age 的两样本间插值，否则返回空。
+        // 精确匹配或在间隔不超过 age 的两样本间插值，否则返回空。
         std::optional<Quat> at(Time stamp) const;
     };
     struct Geometry {

@@ -104,7 +104,7 @@ struct GuidanceRuntime {
 | `bearing(relative,q,tilt)` | 目标减本机的 NED 相对位置 | 相机角 `(beta,alpha)`；不负责视场或遮挡判断 |
 | `yaw(q)` | FRD → NED 姿态 | 航向弧度 |
 | `AttitudeBuffer::add(t,q)` | 按时间非递减的姿态 | 同时刻替换，保留最近 2 秒；倒退异常 |
-| `AttitudeBuffer::at(t)` | 观测时间 | 精确命中或两端间隔 ≤100 ms 的插值；无包围样本返回空，不外推 |
+| `AttitudeBuffer::at(t)` | 观测时间 | 精确匹配或两端间隔 ≤100 ms 的插值；无包围样本返回空，不外推 |
 | `geometry(r,v)` | 同步 `r=target_position-own_position`，`v=target_velocity-own_velocity` | `los=r/‖r‖`，`rate=(v-los*(los·v))/‖r‖`，`closing=-los·v`；距离须 >1e-6 米 |
 | `PnConfig::validate()` | 已初始化全部字段 | gain、closing_speed、closing_speed_gain、startup_speed、maximum 均正有限；forward_accel_min 在 [0,maximum] |
 | `ThrustConfig::validate()` | 已初始化全部字段 | `0 < lower < hover < upper <= 1`，均有限 |
@@ -239,7 +239,7 @@ LOS 估计器的 RESET、INPUT_TIMEOUT、INVALID_INPUT 是故障路径，不属�
 
 1. 宿主选定统一时间域，建立相机曝光时钟、PX4 时钟和控制调度时钟之间的映射。对输出时间戳按所用传输接口要求转换；单纯乘除 1000 不能完成时钟同步。
 2. 核心限制 PN 加速度模长和归一化推力，**没有速度或倾角上限控制接口**。不能假定 PX4 位置控制器的速度/倾角参数会限制姿态 Offboard 指令；需针对目标固件、控制路径和机型落实所需约束及保护。
-3. `center` 使用配置推力上限；`blend` 旋转姿态但保留 PN 推力，因此修正后的实际加速度通常不同于 PN 参考。核心不补偿这种差异，不包含避障、地理围栏、目标距离终止或拦截完成判定。
+3. `center` 使用配置推力上限；`blend` 旋转姿态但保留 PN 推力，因此修正后的实际加速度通常不同于 PN 参考。核心不补偿这种差异，不包含避障、地理围栏、目标距离终止或到达判定。
 4. 悬停推力及上下限必须依据真实机型、电源和载荷标定。时间阈值是代码常量，设备曝光/传输延迟超过预算时需分析并验证，不能通过修改观测时间戳掩盖超时。
 5. 真机部署应显式设置有限、正数的 `loss_timeout`。C++ 配置允许 nullopt 关闭此超时，宿主需在加载部署配置时拒绝这种设置，避免目标丢失后无限重复旧指令。
 

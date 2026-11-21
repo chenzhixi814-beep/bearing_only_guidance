@@ -8,7 +8,7 @@
 
 `/sim/guidance/constraints` 的 `command_source` 区分 `open_loop_preview`、`closed_loop_execution`、关闭 PI 时的 `open_loop_execution` 和 `unavailable`；`executed` 仅记录本周期成功发送的轨迹。缺曲线时检查 Bridge 话题选择、输入健康与连接状态，不需要为加载布局解锁或切模式。
 
-配置或代码修改后需构建并启动新会话；单纯加载布局不需要重启。详细原理见 [加速度跟踪设计](../docs/design/acceleration_tracking.md)。
+配置或代码修改后需构建并启动新会话；单纯加载布局不需要重启。当前姿态接口见 [PN 姿态接口与三模式](../docs/design/command_modes.md)。
 
 ## 第一视角与角速率调参
 
@@ -32,6 +32,6 @@
 
 本次已重建 ROS 包和外部 PX4；下一次正常启动仿真即可使用新链路。复现到另一 PX4 checkout 时，在已有 `environment/patches/px4.patch` 后应用 [px4-rate-telemetry.patch](../environment/patches/px4-rate-telemetry.patch)，运行 `make px4_sitl_default`，再按包 README 构建 ROS 工作区。
 
-详细语义、验证结果与边界见 [角速率与时间轴验证](../docs/verification/vehicle-control/2026-11-06-rate-telemetry/README.md)。
+详细语义与时间轴边界见上文说明；历史验证报告已清理。
 
 源头时间修复：审计还发现 PX4 `GZBridge::imuCallback` 使用回调 HRT 时间标记 IMU，现已改为使用 Gazebo IMU 消息的 `header.stamp`（同一仿真时基，转换为 µs；无效/零时间不发布）。这也修正旧布局 IMU 及新反馈角速率的上游时间语义。另一 checkout 需一并应用 [px4-imu-sample-time.patch](../environment/patches/px4-imu-sample-time.patch) 后重建 PX4。低通滤波本身的相位延迟会保留，不能通过移动时间轴消除。

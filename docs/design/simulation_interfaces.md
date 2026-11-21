@@ -18,7 +18,7 @@
 
 固定目标位置取实际模型位姿，速度零。运动目标位置取实际应用的位姿，速度取同一系统本步执行的解析轨迹导数，**不使用静态可视模型默认速度组件**。新 `straight` 向西无限前进；`sine` 按周期弧长表反解进度、沿曲线近似保持名义速度并面向速度方向。两者的捷径中心线以固定地面起飞点为参考，主机移动不改变参考。旧往返 `line` 折返点采用离开端点的单侧速度，瞬时不连续；圆周速度与圆切线一致。参考公式仍在 `target_drone_trajectory.py`，真实 C++ 系统由集成测试核对。
 
-`sim_truth` 将选中目标的同一 EntityState 发布到公共 `/sim/truth/target/state`，不再创建 `/sim/truth/target_point/state` 或 `/sim/truth/target_drone/state`。`/sim/evaluation/target/relative_position` 使用同一世界快照中的选中目标位置减主机位置，保持原 Header，红球和靶机都可用。选中目标无效时停发公共状态；目标或主机无效时停发相对位置，不使用 EKF 补偿后的主机位置混算。旧 `/sim/evaluation/target_point/relative_position` 也不再发布，评估统一使用公共接口。主机的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
+`sim_truth` 将选中目标的同一 EntityState 发布到公共 `/sim/truth/target/state`，不再创建 `/sim/truth/target_point/state` 或 `/sim/truth/target_drone/state`。`/sim/evaluation/target/relative_position` 使用同一世界快照中的选中目标位置减主机位置，保持原 Header，红球和移动参考机都可用。选中目标无效时停发公共状态；目标或主机无效时停发相对位置，不使用 EKF 补偿后的主机位置混算。旧 `/sim/evaluation/target_point/relative_position` 也不再发布，评估统一使用公共接口。主机的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
 
 用于 PJ 位置对比的 `/sim/truth/custom_drone_0/state`（`EntityState`）直接采用补偿位置，删除临时 `state_spawn_relative` 话题。原点改为 **EKF 建立局部参考的仿真时刻对应的主机真值位置**，不再采用模型刚生成的首帧。节点等待 PX4 局部位置中的有效全局参考，以 `ref_timestamp` 选择真值历史样本；不足整采样点时线性插值，括区最大 40 ms，历史最多 3000 个样本。原点的三轴数值只取 Gazebo 真值，不使用 PX4 的估计位置或参考经纬高计算平移。
 
@@ -49,7 +49,7 @@ uORB 原始时间字段通常为 PX4 启动后微秒。DDS 客户端可能根据
 
 精确离线评估入口为 [`aligned_evaluator.py`](../../bearing_only_guidance_sim/scripts/aligned_evaluator.py)。它读取归一化 JSONL 真值/估计记录、显式时间分段映射与空间标定，输出独立 JSONL 误差记录；不会订阅、改写或重发布既有曲线。映射段必须按已知初始化条件或独立标定产生，不能通过整段估计轨迹拟合得到。缺失段、超出标定区间、真值插值区间过大、PX4 重置计数不匹配及跨 `(run_id, epoch)` 配对均拒绝给出有效误差。接口和记录格式见 [`aligned_evaluator.md`](aligned_evaluator.md)。目前尚无经独立标定的本机时间映射和 `T_NG` 数值，故工具不会自行生成可用于实验结论的标定。
 
-当前已实现无噪声/延迟、零杆臂的有限矩形视场测角、独立 LOS 估计器、两类 LOS 加速度制导、三类同步真值加速度制导和目标相对位置评估。相机安装与视场参数共享，支持即时视场诊断/筛选；详见 [即时约束设计](../history/2026-11-08-retired-static_fov_guidance.md)。遮挡、固定 F 系冻结、自动减速和预测控制留待后续。
+当前已实现无噪声/延迟、零杆臂的有限矩形视场测角、独立 LOS 估计器、两类 LOS 加速度制导、三类同步真值加速度制导和目标相对位置评估。相机安装与视场参数共享，支持即时视场诊断/筛选；筛选参数与状态见 `guidance.yaml` 和本次会话日志。遮挡、固定 F 系冻结、自动减速和预测控制留待后续。
 
 Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1Link.html)，速度检查在 PreUpdate 中启用。
 

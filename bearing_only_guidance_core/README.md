@@ -30,7 +30,6 @@ find_package(bearing_only_guidance_core 1 REQUIRED)
 target_link_libraries(my_program PRIVATE bearing_only_guidance_core::core)
 ```
 
-See [architecture and event contract](../docs/design/independent_guidance_core.md)
-and [verification](../docs/verification/core/2026-11-08-core-migration.md).
+See [architecture and event contract](../docs/design/independent_guidance_core.md).
 
 跟踪与位置保持现已使用独立状态入口，旧 `LocalState` 入口继续兼容；字段、有效性、回放事件及失视回退见[接口说明](../docs/design/guidance_telemetry_profile.md)。

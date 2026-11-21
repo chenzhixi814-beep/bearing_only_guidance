@@ -80,7 +80,7 @@ control 模式不写传统 rx.bin、messages.csv 和 timing.jsonl；需要原始
 
 ## 2026-11-17：禁发实机诊断与提示修正
 
-新飞控300秒control禁发联合接收实测见[报告](../vendor/logs/control-dry-report.md)，步骤见[联合台架](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
+新飞控300秒control禁发联合接收实测见报告，步骤见[联合台架](testing/control_dry_run.md)。验证了同进程接收、稳定阶段同步、约50Hz周期记录和禁发；未验证有效视觉或Offboard执行。
 
 本地修订将未建立执行、尚无视觉估计、心跳新鲜时的preview原因改为`waiting for visual observation`，避免残留初始化`sync invalid`。仅修改输出原因，不清除故障锁存、不改变发送判定。
 

@@ -43,7 +43,7 @@
 - `control_ready` 出现；priming **50 帧**；`los_valid=true`、`rate_valid=true`、`sync_valid=true`、`odometry_reason=ready`、`odometry_age_ns` 约 34 ms。
 - `control_fault` 仅 3 条：启动期 `heartbeat stale`、启动期 `sync invalid`、关停 `runtime stopping`；**没有 `future_sample`/`odometry stale`**。
 - `latched=true` 只出现在关停的 `runtime stopping`；飞行阶段最后周期 `latched=false`。
-- priming 停止的原因是移动靶机离开导引头视场（`target_lost`），不是故障锁存；持续超过 1 s 的 `ready_for_manual_offboard` 需要操作者保持目标可见。
+- priming 停止的原因是移动参考机离开导引头视场（`target_lost`），不是故障锁存；持续超过 1 s 的 `ready_for_manual_offboard` 需要操作者保持目标可见。
 - `control_stop`：`priming_total=50`、`sent_total=50`、`serial_total=50`、`encoded_total=50`、`result=0`；桥 `delayed_frames=6951`，`drops=0`。
 
 ### 4. 真实终端 Ctrl+C

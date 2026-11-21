@@ -155,7 +155,7 @@ class Guidance:
         if not (msg.custom_drone_valid and getattr(msg, self.tracked_target + '_valid')):
             self.invalidate('invalid truth snapshot')
             return
-        # r、v 均采用“目标减无人机”，直接读取同一快照的世界 NED 数据。
+        # r、v 均采用“目标减机体”，直接读取同一快照的世界 NED 数据。
         # 不经过 C 系测角，也不通过角度差分估计 LOS 角速率。
         r = tuple(getattr(target.pose.position, a)-getattr(msg.custom_drone.pose.position, a) for a in 'xyz')
         v = tuple(getattr(target.twist.linear, a)-getattr(msg.custom_drone.twist.linear, a) for a in 'xyz')

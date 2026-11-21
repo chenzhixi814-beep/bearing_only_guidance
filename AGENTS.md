@@ -40,7 +40,7 @@ Use short, imperative commit subjects that identify the changed area, such as `s
 
 ## RK3588 Integration Memory (2026-11-16)
 
-- 持续项目记忆见 [rk3588_onboard/docs/project_memory.md](rk3588_onboard/docs/project_memory.md)，本轮证据入口见 [测试汇总](rk3588_onboard/docs/test_summary_2026-11-16.md)；后续板端任务先读相关部分，避免沿用旧版“hezi仍占串口/无视觉接口”的结论。
+- 持续项目记忆见 [rk3588_onboard/docs/project_memory.md](rk3588_onboard/docs/project_memory.md)；后续板端任务先读相关部分，避免沿用旧版“hezi仍占串口/无视觉接口”的结论。
 - 用户要求固定部署入口 `/root/hezi` 和 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，保留回退，不另设并行运行文件名，不自动启动程序。
 - 用户确认视觉X水平向右正、Y垂直向上正、单位度；核心alpha=Y×π/180、beta=−X×π/180。hezi固定60ms按暂行约定处理；室内不要求锁定，只验数据流，不擅自放宽有效位或时效约束。
 - hezi v002释放ttyS9、待机UDP约50Hz、飞控ODOMETRY约100Hz及动态时间同步已完成本轮检查；不等于有效目标或飞行闭环验收。每次仍检查串口/UDP占用，不自动停止hezi或用户会话。

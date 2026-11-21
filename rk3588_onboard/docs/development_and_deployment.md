@@ -51,7 +51,7 @@ ARM64 程序静态链接，板端无需安装 ROS、Python 或开发头文件。
 
 按用户要求更新固定入口 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置用configs、会话用logs，替换前保留回退并校验新旧散列，不另设并行运行文件名。本轮用户明确授权的/root/hezi替换也已备份并校验；后续不自动改厂家程序或启动项。
 
-当前链路实测460800 bit/s、ODOMETRY读回10000µs，MAV_0_RATE沿用既有30000 B/s记录（本轮未重新读该持久参数）；57600/4000 B/s是早期阶段。详见[本轮测试汇总](test_summary_2026-11-16.md)。高频参数与回退步骤见[专门说明](../../docs/design/guidance_telemetry_profile.md)。恢复二进制不能代替飞控参数回退，现场配置须重新读回。
+当前链路实测460800 bit/s、ODOMETRY读回10000µs，MAV_0_RATE沿用既有30000 B/s记录（本轮未重新读该持久参数）；57600/4000 B/s是早期阶段。详见本轮测试汇总。高频参数与回退步骤见[专门说明](../../docs/design/guidance_telemetry_profile.md)。恢复二进制不能代替飞控参数回退，现场配置须重新读回。
 
 artifacts/logs/ 与 artifacts/packages/ 中的验收证据、源码快照、配置和哈希需一起保留并单独备份；构建目录可重建，原始日志不作为临时文件清理。[备份与恢复](backup_inventory.md)。
 

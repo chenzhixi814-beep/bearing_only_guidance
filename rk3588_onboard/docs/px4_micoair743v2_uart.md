@@ -1,6 +1,6 @@
 # MICOAIR743v2 与 RK3588 UART 对接
 
-本文保留 2026-11-13 接线前调查及分阶段操作记录。已完成 UART1/TELEM1 ↔ J11/ttyS9 双向心跳；后续曾将 MAV_0_RATE 调整为 4000 B/s，不能将下文早期“未修改参数”视为最新状态。当前结论见[集成状态](integration_status.md)，后续证据见[运行验收](runtime_verification_2026-11-13.md)。
+本文保留 2026-11-13 接线前调查及分阶段操作记录。已完成 UART1/TELEM1 ↔ J11/ttyS9 双向心跳；后续曾将 MAV_0_RATE 调整为 4000 B/s，不能将下文早期“未修改参数”视为最新状态。当前结论见[集成状态](integration_status.md)，后续证据见运行验收。
 
 ## 设备与来源
 

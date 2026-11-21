@@ -7,7 +7,7 @@
 - [control_hold_bench.json](../../config/control_hold_bench.json)：`allow_unobserved_hold=true`，无视觉目标时也会产生位置保持写出，用于本台架。
 - [control_dry_run.json](../../config/control_dry_run.json)：只差 `allow_unobserved_hold=false`，用于核对"无目标不写位置保持帧"。
 
-两者都是仿真/台架夹具，不是实机标定；truth=false，camera_tilt_rad=0.1745 rad（10°）是仿真相机安装角。对齐来源见 [config_alignment_2026-11-19.md](config_alignment_2026-11-19.md)。
+两者都是仿真/台架夹具，不是实机标定；truth=false，camera_tilt_rad=0.1745 rad（10°）是仿真相机安装角。对齐来源见 config_alignment_2026-11-19.md。
 
 |设置|含义与生效|
 |---|---|

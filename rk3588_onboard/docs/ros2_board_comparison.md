@@ -12,7 +12,7 @@
 
 ## 外围差异及影响
 
-仿真以 YAML 为输入，启动时生成 `core.resolved.json`。板端台架配置与仿真 JSON 快照共用 `schema_version`、`camera_tilt_rad`、`guidance` 和 LOS 分支的 `los_estimator` 字段结构。板端 `control_dry_run.json` 的仿真相关参数已按同一组名义值复制；`control_hold_bench.json` 仅保留 `allow_unobserved_hold=true` 的台架开关差异，其余相同。两边仍是各自保存的快照，不共享文件。独立的 [常规视觉配置](../config/vision_hezi_v1.json) 和 [近似时间配置](../config/vision_hezi_v1_approximate.json) 由板端 UDP 诊断读取。配置对齐记录见 [2026-11-19 配置对齐](testing/config_alignment_2026-11-19.md)。
+仿真以 YAML 为输入，启动时生成 `core.resolved.json`。板端台架配置与仿真 JSON 快照共用 `schema_version`、`camera_tilt_rad`、`guidance` 和 LOS 分支的 `los_estimator` 字段结构。板端 `control_dry_run.json` 的仿真相关参数已按同一组名义值复制；`control_hold_bench.json` 仅保留 `allow_unobserved_hold=true` 的台架开关差异，其余相同。两边仍是各自保存的快照，不共享文件。独立的 [常规视觉配置](../config/vision_hezi_v1.json) 和 [近似时间配置](../config/vision_hezi_v1_approximate.json) 由板端 UDP 诊断读取。配置对齐记录见 2026-11-19 配置对齐。
 
 |环节|ROS2 仿真|RK3588 control|影响|
 |---|---|---|---|
@@ -40,4 +40,4 @@
 
 这证明所测输入序列下板端封装与共享核心计算一致；不是完整的 ROS executor、DDS、PX4 接收端及动力学对照飞行测试。ROS2 侧另有构建和包回归，用户也报告上一阶段手动仿真初步正常。真实视觉、RK3588 运行、真实飞控接收和飞行效果仍未验收。
 
-操作与配置见[control运行说明](control_runtime.md)，本轮测试证据见[软件验证记录](control_runtime_verification_2026-11-16.md)。
+操作与配置见[control运行说明](control_runtime.md)，本轮测试证据见软件验证记录。

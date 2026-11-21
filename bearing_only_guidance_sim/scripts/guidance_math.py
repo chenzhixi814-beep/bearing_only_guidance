@@ -120,7 +120,7 @@ class AttitudeBuffer:
             self.samples.popleft()
 
     def at(self, stamp):
-        """取指定时刻的姿态；命中原始样本直接返回，否则做最短弧 SLERP。"""
+        """取指定时刻的姿态；匹配原始样本直接返回，否则做最短弧 SLERP。"""
         previous = None
         for time, q in self.samples:
             if time == stamp:

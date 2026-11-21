@@ -1,6 +1,6 @@
 # 飞控采样时间与 RK3588 动态时间同步
 
-本页说明时间链路；run/time-*诊断不发控制。当前统一程序固定在 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置/会话用configs/logs；旧time_sync/releases布局属于历史。v1视觉接口已接入，实际控制由显式启用的control负责。[2026-11-16并行同步检查](time_sync_hezi_v002_verification_2026-11-16.md)和[RTT/覆盖/样本年龄解释](test_summary_2026-11-16.md)为本轮证据。
+本页说明时间链路；run/time-*诊断不发控制。当前统一程序固定在 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置/会话用configs/logs；旧time_sync/releases布局属于历史。v1视觉接口已接入，实际控制由显式启用的control负责。2026-11-16并行同步检查和RTT/覆盖/样本年龄解释为本轮证据。
 
 ## 代码阅读入口
 

@@ -1,7 +1,0 @@
-..                                                                       [100%]
-=============================== warnings summary ===============================
-../../../../usr/lib/python3/dist-packages/google/protobuf/internal/well_known_types.py:91
-  Warning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-2 passed, 14 deselected, 1 warning in 25.07s

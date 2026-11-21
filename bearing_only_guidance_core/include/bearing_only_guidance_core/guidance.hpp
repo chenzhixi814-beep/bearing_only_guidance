@@ -199,7 +199,7 @@ namespace bog {
         std::deque<Estimate> estimates_;
         // 真值模式使用的同步输入快照
         std::deque<GuidanceInput> truths_;
-        // 无人机的实际姿态以及对应时间
+        // 机体的实际姿态以及对应时间
         std::deque<std::pair<Time, Quat>> attitudes_;
         // 局部估计器上次报告的重置计数
         std::optional<std::vector<int>> tracking_reset_, hold_reset_;

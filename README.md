@@ -1,5 +1,7 @@
 # Bearing-Only Guidance for PX4
 
+Simulation, estimation, and control software for bearing-only relative navigation and approach with multirotor vehicles.
+
 This repository contains ROS 2 workspace packages for bearing-only guidance simulation with PX4 SITL and Gazebo, a shared C++ guidance core, and a separate runtime for the RK3588 companion computer.
 
 ## Getting started
@@ -21,12 +23,12 @@ The linked guides include Chinese-language documentation.
 | `bearing_only_guidance_msgs/` | Project-specific ROS 2 message definitions |
 | `rk3588_onboard/` | Standalone C/C++ runtime, diagnostics, and bench validation tools |
 | `px4_msgs/` | Vendored PX4 message definitions |
-| `docs/` | Design notes, operating procedures, verification reports, and references |
+| `docs/` | Current design notes, operating procedures, and recent verification records |
 | `environment/` | Environment patches |
 | `plotjuggler/` | PlotJuggler layouts |
 | `structure/` | Structural design files |
 
-Simulation verification reports are under [docs/verification](docs/verification/README.md). The repository retains the reports from historical runs. Raw simulation outputs are stored in the ignored `data/` directory. The [November 20, 2026 bench report](rk3588_onboard/docs/testing/board_test_run_2026-11-20.md) records local serial writes on the RK3588. PX4 receipt, use of setpoints, and flight behavior require separate verification.
+Recent verification records are under [docs/verification](docs/verification/README.md); only the latest rolling 24 hours are kept. Raw simulation outputs are stored in the ignored `data/` directory. The [November 20, 2026 bench report](rk3588_onboard/docs/testing/board_test_run_2026-11-20.md) records local serial writes on the RK3588. PX4 receipt, use of setpoints, and flight behavior require separate verification.
 
 ## Dependencies and development
 

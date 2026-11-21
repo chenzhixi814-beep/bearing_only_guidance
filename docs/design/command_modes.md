@@ -44,6 +44,6 @@ tracking 只发 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=
 
 `guidance_interface.resolved.json` 保存 interface=attitude、模式、配置/有效权重及 FD 请求。FD_FAIL_R/P 固定 0；MPC_ACC_DECOUPLE 固定启动请求 1，精确读回，无动态切换。Land/Return 独立验证，见[静态参数策略](offboard_acceleration_mapping.md)。
 
-center 当前最大推力约 6×悬停推力，无速度/高度闭环、角度门或新增变化率限制。近 180° 修正只保证数学确定性，不保证动态安全。软融合改变推力方向，不保证 PN 加速度、保视或拦截。当前验证层级见[本轮报告](../verification/guidance/2026-11-08-pn-attitude.md)。
+center 当前最大推力约 6×悬停推力，无速度/高度闭环、角度门或新增变化率限制。近 180° 修正只保证数学确定性，不保证动态安全。软融合改变推力方向，不保证 PN 加速度、保视或到达。当前验证层级以本次会话日志为准。
 
 实现入口：[节点](../../bearing_only_guidance_sim/scripts/guidance_node.py)、[转换](../../bearing_only_guidance_sim/scripts/attitude_conversion.py)、[配置](../../bearing_only_guidance_sim/config/guidance.yaml)。

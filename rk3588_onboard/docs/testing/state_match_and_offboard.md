@@ -67,6 +67,6 @@ python3 rk3588_onboard/tools/report_control.py 会话目录 --scope inhibited --
 python3 rk3588_onboard/tools/report_control.py 会话目录 --scope enabled --output 新报告路径.md
 ```
 
-报告将 `observation_match` 计为 UDP 收包时的里程计括号检查。逐帧观察 `vision_frame.target_valid`，单独判读图像是否带有效目标。启用模式只审计本地编码/写出、发送间隔和故障记录，不证明 PX4 接收或采用。归档 60 秒会话的稳态匹配为 1,991/1,991，保存的 2,884 帧均为无目标。60 秒和 300 秒会话的日志均有漏写，退出记录缺少独立编码和写出总数，禁发证据判为不足。[归档复算](offline_report_verification_2026-11-19.md)
+报告将 `observation_match` 计为 UDP 收包时的里程计括号检查。逐帧观察 `vision_frame.target_valid`，单独判读图像是否带有效目标。启用模式只审计本地编码/写出、发送间隔和故障记录，不证明 PX4 接收或采用。归档 60 秒会话的稳态匹配为 1,991/1,991，保存的 2,884 帧均为无目标。60 秒和 300 秒会话的日志均有漏写，退出记录缺少独立编码和写出总数，禁发证据判为不足。归档复算
 
 报告不会覆盖旧文件。PX4端listener证据另存文本，与会话一同归档；程序报告不能自行证明PX4采用。独立离线复核应以同段原始ODOMETRY重算括号和插值结果。正式测试应保留完整帧号、有效位和时间类型证据。

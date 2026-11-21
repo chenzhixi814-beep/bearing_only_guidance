@@ -2,7 +2,7 @@
 
 > **长期维护版**：`rk3588_onboard/TEST_COMMANDS.md`。
 >
-> 2026-11-19 的日期快照见 [docs/testing/board_test_commands_2026-11-19.md](docs/testing/board_test_commands_2026-11-19.md)。
+> 2026-11-19 的日期快照见 docs/testing/board_test_commands_2026-11-19.md。
 
 本文记录 `onboard_runtime_aarch64` 的诊断入口、台架用例和本地报告命令。`/dev/ttyS9` 在最近一次心跳探测中以 **921600 bit/s** 成功识别 PX4。TIMESYNC 目标地址默认采用兼容检查。
 
@@ -495,5 +495,5 @@ python3 rk3588_onboard/tools/analyze_mavlink.py "$flight"
 - [control 运行说明](docs/control_runtime.md)
 - [运行入口说明](docs/runtime_entrypoints.md)
 - [状态匹配与位置保持台架](docs/testing/state_match_and_offboard.md)
-- [配置对齐记录](docs/testing/config_alignment_2026-11-19.md)
+- 配置对齐记录
 - [构建与部署](docs/development_and_deployment.md)
