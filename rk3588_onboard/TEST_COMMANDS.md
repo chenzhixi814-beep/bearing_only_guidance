@@ -15,7 +15,7 @@
 | §4.1 | 飞控和视觉联合台架 | `control` | 写出记录及 `report_control.py --scope enabled` |
 | §4.2 | 无目标保持与无保持对照 | `control` | 帧型、周期决策和退出汇总 |
 | §5 | 双路短烟测或 900 秒 B02 | `run` + `vision` | 短烟测看两路日志，B02 用 `report_stability.py` |
-| §7 | 离线复算或跟随日志 | 离线入口 | 标准输出 |
+| §7 | 原始帧统计、旁路读取、时间匹配复算/跟随 | `inspect`、`preview`、`time-inspect`、`time-preview` | 标准输出/摘要 |
 
 常用区别：
 
@@ -73,17 +73,33 @@ scp -O \
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 <入口> ...
 ```
 
-|入口|用途|关键输入|是否打开串口|控制设定值发送许可|
+|入口|实际功能|关键输入|是否打开串口|控制设定值发送许可|
 |---|---|---|---|---|
-|`mavlink`|飞控通信、心跳、消息间隔查询/恢复|串口、秒数、波特率|是|否|
-|`run`|飞控 ODOMETRY/TIMESYNC/时间映射诊断|串口、秒数、波特率、新目录|是|否|
-|`vision`|hezi UDP 协议、帧号、时间检查|秒数、新目录、可选视觉配置|否|否|
-|`control`|共享估计器 + 跟踪控制核心|核心配置、串口、秒数、波特率、新目录、可选视觉配置|是|默认否。台架命令显式授予，实际写出看日志|
-|`replay`|离线按事件流运行核心|resolved.json、标准输入 events.jsonl|否|否|
-|`inspect`|统计原始 MAVLink 数据|resolved.json、标准输入 rx.bin|否|否|
-|`preview`|跟随增长的原始 MAVLink 文件查看诊断|resolved.json、rx.bin|否|否|
-|`time-inspect`|离线检查时间同步/匹配记录|标准输入，文件用重定向|否|否|
-|`time-preview`|跟随时间记录文件显示匹配诊断|timing.jsonl|否|否|
+|`mavlink`|串口心跳/身份识别、遥测接收、消息间隔查询与恢复；子命令 `telemetry`、`telemetry-readback`、`guidance-telemetry`、`guidance-readback`、`time-telemetry`、`time-readback`|串口、秒数、波特率；子命令可带新目录和时间选项|是|否|
+|`run`|`mavlink time-telemetry` 的封装：TIMESYNC + ODOMETRY 时间链路、动态映射、诊断日志；不把视觉或控制接进来|串口、秒数、波特率、新目录、时间选项|是|否|
+|`vision`|只监听 hezi UDP，解码 v1、检查帧号/时间/协议、写视觉日志；不打开飞控串口、不跑核心|秒数、新目录、可选视觉配置|否|否|
+|`control`|同一进程接入 ODOMETRY、可选视觉、共享估计器与跟踪控制核心；按 50 Hz 调度，发送受三重门控|核心配置、串口、秒数、波特率、新目录、可选视觉配置、发送许可|是|默认否；需显式 `--enable-control-tx` + `--sample-verified`，实际写出看日志|
+|`replay`|离线按事件流重放共享核心；stdout 为核心 JSONL，stderr 为测试编码的 hex 包；不访问硬件|`resolved.json`、stdin `events.jsonl`|否|否|
+|`inspect`|离线统计原始 MAVLink 文件：解析并计数 CRC 有效帧、识别 PX4 sysid、验证配置；不解码 31/32 载荷、不运行核心 tick|`resolved.json`、stdin `rx.bin`|否|否|
+|`preview`|跟随探针正在写的 `rx.bin`：持续解析帧/身份/读取新鲜度，约 1 Hz 输出诊断；只 tick 核心，不把数据喂入核心|`resolved.json`、`rx.bin` 路径|否|否|
+|`time-inspect`|离线重放 `timing.jsonl` 的同步/ODOMETRY 记录到 `TimeMatcher`；可插入合成 `type=observation` 行测试匹配；结束输出 summary；不重算 TIMESYNC|stdin `timing.jsonl`（参数写 `-`）|否|否|
+|`time-preview`|跟随 `timing.jsonl` 新增完整行，约 1 Hz 用当前时刻查询匹配并输出 `type=time_preview`；不打开串口、不控制|`timing.jsonl` 路径|否|否|
+
+另有 `--help`：只打印入口/选项说明并退出 0，不是运行入口，不打开串口。
+
+<a id="offline-entrypoints"></a>
+### 2.1 四个离线入口到底测什么
+
+这四项都不连接飞控、不发送设定值，但用途不同：
+
+- **`inspect`（原始字节体检）**：把一次 `run`/`mavlink` 会话的 `rx.bin` 从 stdin 喂入，统计 CRC 有效的 MAVLink 帧总数和发现的 PX4 sysid，确认文件不是空的、帧结构能解析。它**不**解码 31/32 载荷，**不**使用接收时间，**不**调用估计器或跟踪控制。输出示例：
+  ```json
+  {"frames":1234,"px4_system":1,"core_input_ready":false,"reason":"missing sample time validity reset and visual contracts","physical_control_tx":0}
+  ```
+  适用：验证抓包文件、排查“为什么回放没数据”、确认 PX4 身份。配置只用于构造核心对象并校验合法性，不会运行核心。
+- **`preview`（实时旁路观察）**：串口仍由探针/其他进程独占，`preview` 只跟随它写出的 `rx.bin`。它解析帧、维护身份和读取活动计数，每 20 ms 读新增字节，约 1 Hz 输出诊断；核心只 `tick`，**不喂入任何观测**，所以 `core_input_ready=false`、`physical_control_tx=0`。`timestamp_semantics` 明确为“raw reader time”，不是原始接收/采样时间。适用：在不抢占串口的情况下确认探针还在收包、心跳是否新鲜；不是算法预览，也不是控制预览。
+- **`time-inspect`（离线时间匹配复算）**：从 stdin 读取 `timing.jsonl`，用其中的 sync/ODOMETRY 记录重建 `TimeMatcher`，按记录里的 `received_ns` 和映射结果检查匹配。若在输入末尾追加 `{"type":"observation","sample_ns":...,"now_ns":...}`，可对指定观测时刻做一次匹配并输出结果；文件结束打印 `{"type":"summary","records":N,"physical_control_tx":0}`。它不重新发 TIMESYNC、不打开串口。适用：复现某次会话的匹配原因、验证 reset/epoch 隔离、测试“某观测时刻能否找到左右样本”。
+- **`time-preview`（实时时间匹配观察）**：跟随正在增长的 `timing.jsonl`，只消费完整 JSON 行，约 1 Hz 以当前时刻 `match(now,now)` 输出 `type=time_preview`。因为实时查询常缺“不早于 now 的右样本”，`waiting_right_sample` 是常见结果，不代表同步故障；应结合 `sync_valid`、`records` 和实际采样时刻判断。适用：运行 `run` 期间在第二个终端观察同步/匹配状态，不干扰串口。
 
 入口自检无需连接飞控。以下命令应退出 0，并列出串口开启、发送许可和周期发送条件三个独立状态，以及发送所需的两个选项。
 
@@ -347,13 +363,13 @@ flight=rk3588_onboard/artifacts/verification/run-01/run-01
 "$runtime" time-preview "$flight/timing.jsonl"
 ```
 
-|入口|通过条件|
+|入口|通过条件与判读|
 |---|---|
-|`replay`|退出码 0，标准输出有回放结果。仓库夹具可用同目录的 `guidance.expected.jsonl` 核对对应核心事件。|
-|`inspect`|退出码 0，JSON 摘要有 `frames > 0` 和采集时的 `px4_system`。|
-|`time-inspect`|退出码 0，出现 `type=summary` 且 `records > 0`。匹配结果需要输入包含 `observation` 事件。|
-|`preview`|周期输出 JSON 诊断，其中 `core_input_ready=false`、`physical_control_tx=0`。|
-|`time-preview`|出现 `type=time_preview` 且 `records > 0`。跟随正在增长的输入时，新增完整记录应使计数增长。|
+|`replay`|退出码 0，标准输出有核心回放 JSONL；仓库夹具可用同目录 `guidance.expected.jsonl` 核对。它只验证核心事件/编码，不访问硬件。|
+|`inspect`|退出码 0；JSON 有 `frames > 0`，且 `px4_system=1` 表示识别到 PX4（0 表示文件里没有已识别心跳，不能据此判 PX4）。`core_input_ready=false`、`physical_control_tx=0` 是预期；它不运行核心。|
+|`time-inspect`|退出码 0，文件末尾有 `{"type":"summary","records":N,"physical_control_tx":0}` 且 `N>0`。若输入含 `type=observation` 行，每行前会输出该观测的匹配结果；没有 observation 行时没有匹配输出是正常的。|
+|`preview`|持续输出约 1 Hz JSON；应含 `core_input_ready=false`、`physical_control_tx=0`、`timestamp_semantics="raw reader time, not original receive or sample time"`。`reader_activity_fresh` 只表示近期读到心跳，不表示原始采样新鲜；`armed` 来自心跳。按 Ctrl+C 结束。|
+|`time-preview`|持续输出 `type=time_preview` 且 `records>0`；新增完整记录应使计数增长。实时 `now/now` 查询出现 `waiting_right_sample` 很常见，不代表同步失败。按 Ctrl+C 结束。|
 
 ## 8. 拉回日志
 

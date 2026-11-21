@@ -44,10 +44,10 @@ pgrep -af '[o]nboard_runtime'
 |`vision`|独立视觉 UDP 诊断|本机 UDP|否，不打开飞控串口|
 |`control`|共享估计/跟踪控制核心并发送设定值|串口，可选视觉 UDP|显式许可后才可能写出|
 |`replay`|按事件重新运行算法|JSON 配置 + stdin 事件|否|
-|`inspect`|检查保存的 MAVLink 数据|JSON 配置 + stdin 原始字节|否|
-|`preview`|跟随增长中的原始文件查看诊断|JSON 配置 + 文件|否|
-|`time-inspect`|离线检查同步/里程计记录|stdin 或时间记录文件|否|
-|`time-preview`|跟随时间记录并显示匹配诊断|时间记录文件|否|
+|`inspect`|离线统计原始 MAVLink 帧/身份；不运行核心|JSON 配置 + stdin 原始字节|否|
+|`preview`|旁路跟随 `rx.bin` 输出读取/身份诊断；不喂核心|JSON 配置 + 文件|否|
+|`time-inspect`|离线重建 `TimeMatcher` 并复算匹配；可插合成观测|stdin `timing.jsonl`|否|
+|`time-preview`|跟随 `timing.jsonl`，约 1 Hz 输出匹配诊断|时间记录文件|否|
 
 ```text
 程序 mavlink 串口 时长秒 波特率
@@ -57,6 +57,8 @@ pgrep -af '[o]nboard_runtime'
 ```
 
 `mavlink` 子命令包括 `telemetry`、`telemetry-readback`、`guidance-telemetry`、`guidance-readback`、`time-telemetry`、`time-readback`。readback 只查询，其他对应命令可临时请求频率并在结束时恢复。同一时间只能有一个串口读取者；`vision` 与接入视觉的 `control` 不能同时占 UDP 12345。离线入口不访问飞控，程序不会自动解锁或切模式。
+
+四个离线入口的区别：`inspect` 只统计原始帧/身份且不运行核心；`preview` 只旁路读取 `rx.bin`，核心 tick 但不喂观测；`time-inspect` 从 stdin 复算已记录的同步/匹配；`time-preview` 跟随时间记录并做 `now/now` 查询。完整功能、通过条件和输出示例见 [TEST_COMMANDS §2.1](../TEST_COMMANDS.md#offline-entrypoints)。
 
 <a id="runtime-interfaces"></a>
 ## 3. 运行接口与数据语义
