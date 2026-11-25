@@ -482,10 +482,13 @@ class Bridge:
                str(o.seconds), str(o.baud), str(self.session),
                '--enable-control-tx',
                '--odometry-hz=100', '--vision-config', str(o.vision_config)]
+        if self.stop_requested:
+            return False
         self.child = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=None, stderr=None,
             close_fds=True, start_new_session=True)
         self.log('child_start', pid=self.child.pid, argv=cmd, runtime_sha256=runtime_sha256)
+        return True
 
     def relay(self):
         phase = None
@@ -543,8 +546,7 @@ class Bridge:
         exit_code = 1
         try:
             self.setup()
-            if self.wait_for_px4():
-                self.start_child()
+            if self.wait_for_px4() and not self.stop_requested and self.start_child():
                 self.relay()
                 ok, reasons, _stop = evidence_status(self.session, self.child_code)
                 self.log('evidence', ok=ok, reasons=reasons, child_code=self.child_code)
@@ -554,6 +556,7 @@ class Bridge:
                 exit_code = final_exit_code(self.child_code, ok)
             else:
                 self.log('startup_aborted_before_px4')
+                exit_code = 0
         except Exception as exc:
             self.log('failure', error=str(exc))
             print(f'onboard_backend: {exc}', file=sys.stderr)

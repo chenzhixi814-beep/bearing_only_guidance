@@ -8,13 +8,15 @@ import math
 import yaml
 from pathlib import Path
 import rosbag2_py
-from rclpy.serialization import deserialize_message
+from rclpy.impl.implementation_singleton import rclpy_implementation
+from rclpy.serialization import deserialize_message, serialize_message
 from rosidl_runtime_py.utilities import get_message
 from first_approach import FirstApproach
 
 
 _TRUTH_TOPIC = '/sim/truth/snapshot'
 _TRUTH_TYPE = 'bearing_only_guidance_msgs/msg/TruthSnapshot'
+_LEGACY_TRUTH_TYPE = 'bearing_only_guidance_msgs/msg/TruthSnapshotV1'
 _LEGACY_TRUTH_HASH = 'RIHS01_c7d2b5fcb4815c7d21ccbbe6f9c99dd3dacedc889278156e20f8bd668d52a592'
 
 
@@ -26,11 +28,40 @@ def recorded_message_type_names(reader):
     for topic in topics:
         definition = definitions.get(topic.type)
         recorded_hash = topic.type_description_hash or (definition.type_hash if definition else '')
-        if topic.name == _TRUTH_TOPIC and topic.type == _TRUTH_TYPE and recorded_hash == _LEGACY_TRUTH_HASH:
-            types[topic.name] = 'bearing_only_guidance_msgs/msg/TruthSnapshotV1'
-        else:
-            types[topic.name] = topic.type
+        kind = topic.type
+        if topic.name == _TRUTH_TOPIC and topic.type == _TRUTH_TYPE:
+            if recorded_hash == _LEGACY_TRUTH_HASH:
+                kind = _LEGACY_TRUTH_TYPE
+            elif not recorded_hash:
+                kind = None  # No layout identified yet.
+                if definition and definition.encoding == 'ros2msg':
+                    root = definition.encoded_message_definition.split('\n===', 1)[0]
+                    fields = [line.split('#', 1)[0].split() for line in root.splitlines()]
+                    fields = [('boolean' if field[0] == 'bool' else field[0], field[1])
+                              for field in fields if len(field) == 2]
+                    for candidate in (_TRUTH_TYPE, _LEGACY_TRUTH_TYPE):
+                        expected = get_message(candidate).get_fields_and_field_types()
+                        if fields == [(field_type, name) for name, field_type in expected.items()]:
+                            kind = candidate
+                            break
+        types[topic.name] = kind
     return types
+
+
+def decode_recorded_message(data, type_name):
+    if type_name is not None:
+        return deserialize_message(data, get_message(type_name))
+    try:
+        return deserialize_message(data, get_message(_TRUTH_TYPE))
+    except rclpy_implementation.RMWError as current_error:
+        try:
+            legacy = deserialize_message(data, get_message(_LEGACY_TRUTH_TYPE))
+        except rclpy_implementation.RMWError:
+            raise current_error from None
+        # A legacy decoder may ignore trailing bytes from a truncated newer sample.
+        if len(serialize_message(legacy)) != len(data):
+            raise
+        return legacy
 
 
 def analyze(directory, target, active_start_ns=None, response=False):
@@ -48,7 +79,7 @@ def analyze(directory, target, active_start_ns=None, response=False):
         topic, data, received = reader.read_next()
         counts[topic] = counts.get(topic, 0)+1
         coverage.setdefault(topic, [received, received])[1] = received
-        msg = deserialize_message(data, get_message(decode_types[topic]))
+        msg = decode_recorded_message(data, decode_types[topic])
         sim_stamp = None
         if hasattr(msg, 'header'):
             sim_stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
@@ -158,11 +189,11 @@ def onboard_truth(directory, target, active, errors):
         reader = rosbag2_py.SequentialReader()
         reader.open(rosbag2_py.StorageOptions(uri=str(directory / 'rosbag'), storage_id='mcap'),
                     rosbag2_py.ConverterOptions('', ''))
-        kind = get_message(recorded_message_type_names(reader)[_TRUTH_TOPIC])
+        kind = recorded_message_type_names(reader)[_TRUTH_TOPIC]
         reader.set_filter(rosbag2_py.StorageFilter(topics=[_TRUTH_TOPIC]))
         while reader.has_next():
             _, raw, *_ = reader.read_next_ext()
-            msg = deserialize_message(raw, kind)
+            msg = decode_recorded_message(raw, kind)
             if not msg.custom_drone_valid or not getattr(msg, target + '_valid'):
                 continue
             stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
@@ -202,16 +233,26 @@ def px4_setpoint_matches(log, sends):
     if not any(name in datasets for name in interfaces.values()):
         raise KeyError('PX4 setpoint datasets missing')
     matches = {}
-    for sent, encoded, cycle in sends:
+    used_samples = set()
+
+    def send_time(item):
+        sent, _, cycle = item
+        return (sent['sent_ns'] + cycle['sync_offset_ns']) // 1000, sent['tx_id']
+
+    for sent, encoded, cycle in sorted(sends, key=send_time):
         interface = sent['interface']
         data = datasets.get(interfaces.get(interface))
         if data is None:
             continue
         # TIMESYNC offset is PX4 minus host. Tolerances are for evidence matching.
-        px4_us = (sent['sent_ns'] + cycle['sync_offset_ns']) // 1000
+        px4_us, tx_id = send_time((sent, encoded, cycle))
         stamps = data['timestamp']
-        for i in range(bisect_left(stamps, px4_us - 100_000),
-                       bisect_right(stamps, px4_us + 100_000)):
+        candidates = range(bisect_left(stamps, px4_us - 100_000),
+                           bisect_right(stamps, px4_us + 100_000))
+        for i in sorted(candidates, key=lambda i: (abs(int(stamps[i]) - px4_us), i)):
+            sample = (interface, int(stamps[i]))
+            if sample in used_samples:
+                continue
             j = bisect_right(mode['timestamp'], stamps[i]) - 1
             control_flag = ('flag_control_attitude_enabled' if interface == 'attitude'
                             else 'flag_control_position_enabled')
@@ -228,7 +269,8 @@ def px4_setpoint_matches(log, sends):
                 yaw_error = math.remainder(float(data['yaw'][i]) - encoded['yaw'], math.tau)
                 equivalent = math.dist(position, encoded['position']) <= 0.001 and abs(yaw_error) <= 0.001
             if equivalent:
-                matches[sent['tx_id']] = (interface, int(stamps[i]))
+                matches[tx_id] = sample
+                used_samples.add(sample)
                 break
     return matches
 

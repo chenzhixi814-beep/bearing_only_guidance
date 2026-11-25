@@ -197,6 +197,58 @@ def test_bootstrap_relay_cleanup_and_evidence(tmp_path, mode, expected_proc,
         px4.stop()
 
 
+@pytest.mark.parametrize('outcome', ['cancel', 'timeout', 'release_error'])
+def test_stop_while_waiting_for_px4(tmp_path, outcome):
+    from session_lifecycle import SessionLifecycle
+
+    local, remote, vision_port = free_udp_ports(3)
+    runtime, config, vision = write_inputs(tmp_path, vision_port)
+    session = tmp_path / 'onboard'
+    release = session / 'px4_release'
+    if outcome == 'release_error':
+        release = config / 'px4_release'  # Parent is a regular file.
+    command = [
+        sys.executable, str(BACKEND), '--runtime', str(runtime), '--config', str(config),
+        '--vision-config', str(vision), '--session-parent', str(session),
+        '--px4-local-port', str(local), '--px4-remote-port', str(remote),
+        '--shutdown-wait-file', str(release),
+        '--wait-px4-timeout', '0.2' if outcome == 'timeout' else '10',
+    ]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        log = session / 'bridge.jsonl'
+        if outcome != 'timeout':
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and process.poll() is None:
+                if log.exists() and '"event": "bootstrap"' in log.read_text():
+                    break
+                time.sleep(0.01)
+            else:
+                pytest.fail('bridge did not reach the PX4 wait')
+            process.send_signal(signal.SIGINT)
+        output = process.communicate(timeout=5)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=2)
+    events = {row['event'] for row in map(json.loads, log.read_text().splitlines())}
+    assert process.returncode == (0 if outcome == 'cancel' else 1), output
+    assert ('startup_aborted_before_px4' in events) == (outcome != 'timeout')
+    assert ('failure' in events) == (outcome == 'timeout')
+    assert release.is_file() == (outcome != 'release_error')
+    assert not {'child_start', 'evidence'} & events
+    assert (session / 'control-01.exit').read_text().strip() == '1'
+    assert not (session / 'px4_uart').exists()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(('127.0.0.1', remote))
+    lifecycle = SessionLifecycle()
+    lifecycle.process_started('onboard_backend')
+    if outcome != 'timeout':
+        lifecycle.shutdown()
+    lifecycle.process_exit('onboard_backend', process.returncode)
+    assert lifecycle.status()['cleanup_complete'] == (outcome == 'cancel')
+
+
 def test_mavlink_datagram_splitting():
     def v2_frame(msgid, payload=8, incompat=0):
         body = bytearray(12 + payload)

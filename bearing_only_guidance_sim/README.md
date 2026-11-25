@@ -137,7 +137,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
 板载后端要求 `methods.pn.truth: false`。无可用视觉时可用有效局部位置预热，接管后锁存当前位置。在 QGroundControl 中人工起飞并让目标进入测角设备视场。确认本次会话的 `onboard/control-01/control.jsonl` 中仍在预热，且最新的 `control_sent` 记录为 `ready_for_manual_offboard=true` 后，再人工切换 Offboard。用 PX4 listener 或 ULog 确认 PX4 进入 Offboard 并采用板载设定值。
 
 - 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟测角设备通过 hezi v1 UDP 交互，默认 `127.0.0.1:12345`，端口由视觉 JSON 的 `port` 指定；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
-- `TruthSnapshot.header.stamp` 仍是 Gazebo 仿真时间。新增的 `capture_monotonic_ns` 来自同一个 Gazebo 采样点，直接写入 v1 采集时间。结果时间取测角计算结束时的主机 `CLOCK_MONOTONIC`，两者单位均为 ns。重复、乱序或时间无效的快照会跳过，采样源切换或世界重置后需重启会话。离线分析器按类型哈希读取旧布局 MCAP。旧包中的主机时间不可用于新会话。
+- `TruthSnapshot.header.stamp` 仍是 Gazebo 仿真时间。新增的 `capture_monotonic_ns` 来自同一个 Gazebo 采样点，直接写入 v1 采集时间。结果时间取测角计算结束时的主机 `CLOCK_MONOTONIC`，两者单位均为 ns。重复、乱序或时间无效的快照会跳过，采样源切换或世界重置后需重启会话。离线分析器用类型哈希或内嵌定义识别 MCAP 布局，也能在缺少版本信息时读取符合旧布局的记录。旧布局只有仿真时间，可用于离线统计。主机时间只用于录制它的会话。
 - 启动后可在 `launch.resolved.json` 的 `onboard_effective` 核对运行时 SHA-256、两端端口和视觉快照路径，在 `vision.resolved.json` 与 `onboard/control-01/control.resolved.json` 核对发送与接收映射。采样以仿真时间每 20 ms 为计划周期，板载 UDP 接收频率以主机单调时间统计。
 - 失视后先出现 `holding_last_command`，超过 `target_loss_hold_timeout_s` 后转为 **msgid=84** 位置保持；PX4 是否采用看 PX4 listener/ULog，不能只看板载本地写出。
 - `[READY]` 只代表 ROS 侧数据流；板载是否就绪要看 `onboard/control-01/control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
@@ -372,7 +372,7 @@ PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [Plo
 | `camera.resolved.json` / `camera.resolved.yaml` / `camera_bridge.yaml` / `models/custom_drone/` | 相机解析配置、桥接配置和会话模型。JSON 含质心到光学原点的 FRD 杆臂。关闭相机时模型不含相机 |
 | `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown、各组件状态 component_states、未终止组件 pending_components、是否全部退出 shutdown_complete、清理是否完整 cleanup_complete |
 | `onboard/control-01/control.jsonl` / `control.resolved.json` | 板载模式的逐周期/视觉/匹配/发送/故障记录和解析配置 |
-| `onboard/control-01.exit` / `onboard/bridge.jsonl` / `onboard/px4_release` | 板载子进程退出码、PTY↔UDP 桥事件和 PX4 关停释放标记 |
+| `onboard/control-01.exit` / `onboard/bridge.jsonl` / `onboard/px4_release` | 板载子进程退出码、PTY↔UDP 桥事件和 PX4 关停释放标记。等待 PX4 首包时主动取消会记 `startup_aborted_before_px4`，此时 `.exit` 中的 `1` 表示板载子进程未启动 |
 
 落地验收、关闭完成/归档、环境清单与离线评估以本次会话的 `environment.json`、`session-status.json` 和离线分析输出为准；历史验证报告已清理。
 
