@@ -2,6 +2,17 @@
 import math
 
 
+def closest_on_relative_segment(start, end):
+    """Return the fraction and range at the closest point between two samples."""
+    delta = tuple(b - a for a, b in zip(start, end))
+    squared_length = sum(d * d for d in delta)
+    if not squared_length:
+        return 0., math.hypot(*start)
+    fraction = -sum(a * d for a, d in zip(start, delta)) / squared_length
+    fraction = max(0., min(1., fraction))
+    return fraction, math.hypot(*(a + fraction * d for a, d in zip(start, delta)))
+
+
 class FirstApproach:
     def __init__(self, post_seconds=2.):
         self.post_seconds = post_seconds
@@ -33,12 +44,9 @@ class FirstApproach:
                 self.minimum = record
             if self.previous and self.previous[3] > 0 and closing <= 0:
                 before, r0, _, _ = self.previous
-                # Closest point on the sampled relative-position chord, not a flight model.
-                delta = [b-a for a, b in zip(r0, position)]
-                norm = sum(d*d for d in delta)
-                fraction = max(0., min(1., -sum(a*d for a, d in zip(r0, delta))/norm)) if norm else 0.
+                fraction, interpolated_range = closest_on_relative_segment(r0, position)
                 self.interpolated = dict(stamp_ns=round(before+fraction*(stamp-before)),
-                    range_m=math.hypot(*(a+fraction*d for a, d in zip(r0, delta))),
+                    range_m=interpolated_range,
                     estimator='linear_relative_position_chord')
                 self.crossing_ns = stamp
         self.previous = stamp, tuple(position), tuple(velocity), closing

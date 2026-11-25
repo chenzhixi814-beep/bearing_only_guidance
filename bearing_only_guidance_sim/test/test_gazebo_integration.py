@@ -148,6 +148,9 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         active = samples if scenario else samples[-100:]
         if scenario: assert stamp(active[-1])-start_time >= 1000
         assert all(stamp(b) - stamp(a) == pytest.approx(.1 if scenario else .02, abs=1e-8) for a, b in zip(active, active[1:]))
+        captures = [sample.capture_monotonic_ns for sample in active]
+        assert 0 < captures[0] <= captures[-1] <= time.monotonic_ns()
+        assert all(a < b for a, b in zip(captures, captures[1:]))
         max_position_error = max_speed_error = 0.
         for msg in active:
             assert msg.custom_drone_valid and not msg.target_point_valid and msg.target_drone_valid

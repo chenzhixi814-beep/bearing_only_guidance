@@ -11,6 +11,7 @@
 #include <bearing_only_guidance_msgs/msg/los_rate_ned.hpp>
 #include <bearing_only_guidance_msgs/msg/truth_snapshot.hpp>
 #include <cstdlib>
+#include <cmath>
 #include <geometry_msgs/msg/vector3_stamped.hpp>
 #include <px4_msgs/msg/offboard_control_mode.hpp>
 #include <px4_msgs/msg/trajectory_setpoint.hpp>
@@ -71,7 +72,7 @@ Estimate estimate(const msgs::LosEstimate &m) {
   if (m.status <= INVALID_INPUT)
     e.status = static_cast<Status>(m.status);
   else {
-    e.status = INVALID_INPUT;
+    e.status = RESET;
     e.los_valid = e.rate_valid = e.velocity_valid = false;
   }
   e.reason = m.status <= INVALID_INPUT ? m.reason : "invalid LOS status";
@@ -196,6 +197,7 @@ class GuidanceNode : public rclcpp::Node {
   bog::runtime::Json resolved_;
   GuidanceConfig config_;
   Guidance core_;
+  Interface previous_interface_ = Interface::none;
   std::string target_;
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
   rclcpp::Publisher<msgs::GuidanceStatus>::SharedPtr status_;
@@ -322,8 +324,14 @@ public:
     // 20 ms 是仿真时钟下的调度周期（50 Hz），不代表传感器采样或接收频率。
     timer_ = rclcpp::create_timer(
         this, get_clock(), std::chrono::milliseconds(20), [this] { cycle(); });
-    // 启动日志保存完整解析配置，便于与部署文件和调参记录核对。
-    RCLCPP_INFO(get_logger(), "C++ core config: %s", j.dump().c_str());
+    RCLCPP_INFO(get_logger(),
+                "C++ core config: pn.source=%s attitude_guidance.mode=%s gain=%g closing=%gm/s "
+                "accel_max=%gm/s^2 hover=%.4f thrust=[%g,%g] "
+                "camera_tilt=%gdeg -> core.resolved.json",
+                config_.truth ? "truth" : "los", config_.attitude_mode.c_str(), config_.pn.gain,
+                config_.pn.closing_speed, config_.pn.maximum,
+                config_.thrust.hover, config_.thrust.lower, config_.thrust.upper,
+                config_.camera_tilt * 180.0 / std::acos(-1.0));
   }
   // 输入：订阅回调写入 core_ 的飞控状态、姿态及真值/LOS 输入，还有当前仿真时间。
   // 调用方：构造函数注册的 ROS 定时器，由 executor 每 20 ms 仿真时间调度。
@@ -336,6 +344,13 @@ public:
     Time t = now().nanoseconds();
     auto start = std::chrono::steady_clock::now();
     auto o = core_.tick(t);
+    if (o.interface != previous_interface_) {
+      const char *name = o.interface == Interface::position ? "position" :
+                         o.interface == Interface::attitude ? "attitude" : "none";
+      RCLCPP_INFO(get_logger(), "guidance_interface=%s engaged=%d reason=%s",
+                  name, o.engaged, o.reason.c_str());
+      previous_interface_ = o.interface;
+    }
     msgs::GuidanceStatus s;
     s.header.stamp = stamp(t);
     s.header.frame_id = "local_ned";

@@ -13,3 +13,7 @@ simulation_interfaces/EntityState target_drone
 bool custom_drone_valid
 bool target_point_valid
 bool target_drone_valid
+
+# Host CLOCK_MONOTONIC at the Gazebo PostUpdate sample, in nanoseconds.
+# Zero means unavailable. A recorded value is meaningful only in its live session.
+uint64 capture_monotonic_ns

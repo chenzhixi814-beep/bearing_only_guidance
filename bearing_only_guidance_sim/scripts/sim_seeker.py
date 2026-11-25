@@ -6,10 +6,9 @@ control runtime.  The ROS topic remains the existing sim path; `--vision-udp`
 is only passed by the onboard launch backend.
 """
 import argparse
-import json
 import math
 import signal
-from pathlib import Path
+import time
 
 import rclpy
 from rclpy.signals import SignalHandlerOptions
@@ -19,7 +18,7 @@ from bearing_only_guidance_msgs.msg import BearingObservation, TruthSnapshot
 from target_config import load_target_config
 from guidance_math import bearing
 from camera_up import CameraModel, load_camera_config, default_camera
-from vision_v1 import Mapping, UdpSender
+from vision_v1 import LOOPBACK, UdpSender, load_vision_config
 
 
 def observation(snapshot, tracked_target="target_point", camera=None):
@@ -58,8 +57,8 @@ def parse_udp(value):
         host, port_text = '127.0.0.1', value
     host = host or '127.0.0.1'
     port = int(port_text)
-    if not 1 <= port <= 65535:
-        raise ValueError('UDP port must be 1..65535')
+    if host != LOOPBACK or not 1 <= port <= 65535:
+        raise ValueError('vision UDP must use loopback with port 1..65535')
     return host, port
 
 
@@ -67,9 +66,11 @@ def load_udp_sender(parser, udp_value, config_path):
     if not config_path:
         parser.error('--vision-config is required with --vision-udp')
     try:
-        mapping = Mapping.from_config(json.loads(Path(config_path).read_text()))
-        host, port = parse_udp(udp_value)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        mapping, _ = load_vision_config(config_path)
+        host, port = parse_udp(udp_value) if udp_value else (LOOPBACK, mapping.port)
+        if port != mapping.port:
+            raise ValueError(f'vision config port {mapping.port} does not match --vision-udp {port}')
+    except (OSError, ValueError) as exc:
         parser.error(f'vision UDP setup failed: {exc}')
     return UdpSender(mapping, host, port)
 
@@ -90,9 +91,14 @@ class SimSeeker(Node):
 
     def on_snapshot(self, msg):
         observation_msg = observation(msg, self.tracked_target, camera=self.camera)
-        self.output.publish(observation_msg)
         if self.sender is not None:
-            self.sender.send(observation_msg, self.get_clock().now().nanoseconds)
+            result_ns = time.monotonic_ns()
+            had_source_changed = self.sender.source_changed
+            self.sender.send(observation_msg, msg.capture_monotonic_ns, result_ns)
+            if not had_source_changed and self.sender.source_changed:
+                self.get_logger().error(
+                    'Vision sample source changed. Restart the SITL session to resume vision UDP.')
+        self.output.publish(observation_msg)
 
 
 def main():
@@ -100,13 +106,13 @@ def main():
     parser.add_argument('target_config')
     parser.add_argument('--camera-config', required=True)
     parser.add_argument('--vision-udp',
-                        help='host:port for hezi v1 output; omit for ROS-only')
+                        help='optional loopback endpoint assertion for hezi v1 output')
     parser.add_argument('--vision-config',
-                        help='mapping JSON; required with --vision-udp')
+                        help='enable hezi v1 output using this mapping JSON')
     args = parser.parse_args()
     camera = CameraModel(load_camera_config(args.camera_config), view='seeker')
     config = load_target_config(args.target_config)
-    sender = load_udp_sender(parser, args.vision_udp, args.vision_config) if args.vision_udp else None
+    sender = load_udp_sender(parser, args.vision_udp, args.vision_config) if args.vision_config or args.vision_udp else None
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stop_requested = False
     def request_stop(_signum, _frame):
@@ -128,7 +134,7 @@ def main():
         if sender is not None:
             node.get_logger().info(
                 f'Vision UDP summary: sent={sender.sent} lost={sender.lost} '
-                f'stale={sender.stale} errors={sender.errors}')
+                f'skipped={sender.skipped} errors={sender.errors}')
             sender.close()
         executor.shutdown()
         node.destroy_node()

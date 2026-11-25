@@ -1,3 +1,6 @@
+// 共享核心的类型转换示例。先确认输入契约，再把同一份状态分发给估计器与制导。
+// 在线 control 入口主要在 BoardControl 中直接接入 ODOMETRY。这里也用于适配契约测试。
+
 // 把板端通信数据转换为共享跟踪控制核心输入；不采集数据，也不发送控制。
 // 调用前须由上层补齐并核实时间域、有效性、坐标与重置语义，不能用默认值冒充。
 #pragma once
@@ -18,6 +21,7 @@ namespace onboard {
             throw std::invalid_argument("visual angles nonfinite");
         // 保留采样时间、角度、运行/连续性标识、原因和接收时间。
         // lost 映射为核心 TARGET_LOST；frame_id 当前不在此处传入核心。
+        // 同一帧分别携带采样时刻和接收时刻；前者用于匹配姿态，后者用于计时和诊断。
         return {*o.sample_ns,
                 o.alpha,
                 o.beta,

@@ -1,3 +1,6 @@
+// MAVLink 字节流拆帧。串口一次 read() 可以只读到半帧，也可以读到多帧。
+// 循环逐字节调用 onboard_parse()，由解析器在多次 read() 之间保留已经收到的内容。
+
 // 逐字节 MAVLink 解析的最小 C 接口；不负责串口读写或业务处理。
 #ifndef ONBOARD_PARSER_H
 #define ONBOARD_PARSER_H
@@ -15,6 +18,7 @@ typedef struct {
 // CRC 正确不等于来源已认证，PX4 身份筛选由上层负责。
 static inline int onboard_parse(onboard_parser *p, uint8_t b,
                                 mavlink_message_t *m) {
+    // result 是本次解析的状态输出，真正需要跨调用保存的是 p->status。
     mavlink_status_t result;
     return mavlink_frame_char_buffer(&p->buffer, &p->status, b, m, &result) ==
            MAVLINK_FRAMING_OK;

@@ -1,24 +1,226 @@
-// 板载运行入口（不依赖 ROS）：
-//   replay  resolved.json < events.jsonl  离线运行核心，并记录测试控制消息。
-//   inspect resolved.json < rx.bin       统计原始 MAVLink 文件中的有效帧。
-//   preview resolved.json rx.bin         跟随探针日志，持续输出未就绪诊断。
-// resolved.json 是从现有配置导出的完整快照；当前仿真参数不代表实机标定。
-// mavlink/run打开串口；没有向飞控发送控制设定值的传输接口。
+// 统一可执行文件的入口。先读文件下部 main() 的子命令分发，再回来看对应函数。
+// inspect、time-inspect 和 replay 读取日志或事件。run、mavlink、vision、control 分别进入在线诊断或控制。
 
 #include "bearing_only_guidance_core/runtime/event_runner.hpp"
-#include "rk3588_onboard/clock.h"
 #include "rk3588_onboard/communication.h"
 #include "rk3588_onboard/control_runtime.hpp"
 #include "rk3588_onboard/mavlink.hpp"
 #include "rk3588_onboard/time_match.hpp"
-#include <chrono>
-#include <csignal>
+#include <algorithm>
+#include <charconv>
+#include <cstring>
+#include <fstream>
 #include <iomanip>
-#include <thread>
-// 信号处理器只修改退出标志，主循环随后自行结束；不在处理器内执行 I/O。
-static volatile std::sig_atomic_t running = 1;
-static void stop(int) { running = 0; }
-// 统一退出码：参数数量不足为 2；下方捕获的异常为 1；正常结束为 0。
+#include <limits>
+#include <string_view>
+
+using bog::runtime::Json;
+
+static constexpr char inspect_usage[] = "inspect <rx.bin|->";
+static constexpr char time_inspect_usage[] =
+    "time-inspect <timing.jsonl|-> [--sample-ns N --now-ns N] [--assert]";
+
+static bool input_path(const char *arg) {
+    return arg[0] != '\0' && (arg[0] != '-' || arg[1] == '\0');
+}
+
+// 用 from_chars 解析十进制整数并检查整段输入，避免把带尾随字符的时间值当成有效。
+static bool parse_time(const char *arg, bog::Time &value) {
+    auto end = arg + std::strlen(arg);
+    auto result = std::from_chars(arg, end, value);
+    return *arg != '-' && result.ec == std::errc{} && result.ptr == end;
+}
+
+// 返回要读的输入流；“-”使用 stdin，其余路径由调用方传入的 ifstream 持有。
+static std::istream &offline_input(const char *path, std::ifstream &file) {
+    if (std::string_view(path) == "-")
+        return std::cin;
+    file.open(path, std::ios::binary);
+    if (!file)
+        throw std::runtime_error(std::string("cannot open ") + path);
+    return file;
+}
+
+static void check_read(const std::istream &input, const char *path) {
+    if (input.bad() || !input.eof())
+        throw std::runtime_error(std::string("read failed: ") + path);
+}
+
+// 逐字节扫描记录的 MAVLink 数据并汇总消息。它与在线通信共用协议解析器。
+static int inspect(int argc, char **argv) {
+    if (argc != 3 || !input_path(argv[2])) {
+        std::cerr << inspect_usage << '\n';
+        return 2;
+    }
+
+    std::ifstream file;
+    auto &input = offline_input(argv[2], file);
+    onboard::Receiver receiver;
+    std::uint64_t count = 0;
+    char byte;
+    // 原始帧文件没有接收时刻。0 只用于解析器的元数据占位。
+    while (input.get(byte))
+        if (receiver.byte(static_cast<std::uint8_t>(byte), 0))
+            ++count;
+    check_read(input, argv[2]);
+
+    std::cout << Json({{"frames", count},
+                       {"px4_system", receiver.system},
+                       {"core_input_ready", false},
+                       {"reason", "missing sample time validity reset and "
+                                  "visual contracts"},
+                       {"physical_control_tx", 0}})
+                     .dump()
+              << '\n';
+    return count == 0 ? 1 : 0;
+}
+
+// 不指定查询时刻时按输入里的 observation 记录批量查询。指定时刻时重放单点历史窗口。
+struct TimeInspectOptions {
+    std::optional<bog::Time> sample_ns;
+    std::optional<bog::Time> now_ns;
+    bool assert_matches = false;
+};
+
+static bool parse_time_options(int argc, char **argv, TimeInspectOptions &options) {
+    if (argc < 3 || !input_path(argv[2]))
+        return false;
+    for (int i = 3; i < argc; ++i) {
+        std::string_view option = argv[i];
+        if (option == "--assert" && !options.assert_matches) {
+            options.assert_matches = true;
+            continue;
+        }
+        auto *value = option == "--sample-ns" ? &options.sample_ns
+                      : option == "--now-ns"  ? &options.now_ns
+                                              : nullptr;
+        bog::Time time;
+        if (!value || value->has_value() || ++i == argc ||
+            !parse_time(argv[i], time))
+            return false;
+        *value = time;
+    }
+    return options.sample_ns.has_value() == options.now_ns.has_value();
+}
+
+// 接受能在核心时间类型中精确表示的 JSON 整数，便于离线重放保留纳秒精度。
+static bog::Time record_time(const Json &value) {
+    if (!value.is_number_integer() ||
+        (value.is_number_unsigned() &&
+         value.get<std::uint64_t>() >
+             std::uint64_t(std::numeric_limits<bog::Time>::max())))
+        throw std::runtime_error("invalid timing timestamp");
+    return value.get<bog::Time>();
+}
+
+// 检查被时间窗口排除的行也符合 TimeMatcher 消费的记录格式。
+// 检查每类时间记录至少包含匹配器需要的字段，再交给 TimeMatcher。
+static void validate_timing_record(const Json &record, const std::string &type) {
+    const auto &epoch = record.at("epoch");
+    if (!epoch.is_number_integer() ||
+        (!epoch.is_number_unsigned() && epoch.get<std::int64_t>() < 0))
+        throw std::runtime_error("invalid timing epoch");
+    bool sync_valid = record.at("sync_valid").get<bool>();
+    if (type == "sync") {
+        if (sync_valid)
+            (void)record.value("accepted", false);
+        return;
+    }
+    if (!sync_valid)
+        return;
+    const auto reason = record.at("reason").get<std::string>();
+    if (reason != "ready" || record.at("sample_ns").is_null())
+        return;
+
+    (void)record_time(record.at("sample_ns"));
+    for (auto [field, size] : {std::pair{"q", 4u}, std::pair{"velocity", 3u}}) {
+        const auto &array = record.at(field);
+        if (!array.is_array() || array.size() != size ||
+            !std::all_of(array.begin(), array.end(),
+                         [](const Json &v) { return v.is_number(); }))
+            throw std::runtime_error(std::string("invalid timing ") + field);
+    }
+}
+
+static int time_inspect(int argc, char **argv) {
+    TimeInspectOptions options;
+    if (!parse_time_options(argc, argv, options)) {
+        std::cerr << time_inspect_usage << '\n';
+        return 2;
+    }
+
+    std::ifstream file;
+    auto &input = offline_input(argv[2], file);
+    onboard::TimeMatcher matcher;
+    std::uint64_t records = 0, queries = 0, matched = 0, skipped = 0;
+    auto query = [&](bog::Time sample, bog::Time now) {
+        auto result = matcher.match(sample, now);
+        ++queries;
+        if (result.at("matched").get<bool>())
+            ++matched;
+        std::cout << result.dump() << '\n';
+    };
+
+    // 批量模式沿用文件行序。单点模式先收集历史窗口，再按接收时间重放。
+    std::vector<std::pair<bog::Time, Json>> history;
+    std::string line;
+    while (std::getline(input, line)) {
+        if (input.eof())
+            throw std::runtime_error("truncated timing record");
+        if (line.size() > 65536)
+            throw std::runtime_error("timing record too large");
+        if (line.empty())
+            continue;
+        auto record = Json::parse(line);
+        auto type = record.at("type").get<std::string>();
+        if (type == "observation") {
+            if (!options.now_ns)
+                query(record_time(record.at("sample_ns")),
+                      record_time(record.at("now_ns")));
+            continue;
+        }
+        if (type != "sync" && type != "odometry")
+            throw std::runtime_error("unknown timing record type: " + type);
+        if (options.now_ns &&
+            (!record.contains("received_ns") || record.at("received_ns").is_null())) {
+            ++skipped;
+            continue;
+        }
+        auto received = record_time(record.at("received_ns"));
+        if (received < 0)
+            throw std::runtime_error("invalid received_ns");
+        validate_timing_record(record, type);
+        if (!options.now_ns) {
+            matcher.ingest(record);
+            ++records;
+        } else if (received <= *options.now_ns) {
+            history.emplace_back(received, std::move(record));
+        }
+    }
+    check_read(input, argv[2]);
+
+    // 把可见历史按接收时间稳定排序，确保同一接收时刻仍按日志原顺序处理。
+    if (options.now_ns) {
+        std::stable_sort(history.begin(), history.end(),
+                         [](const auto &a, const auto &b) { return a.first < b.first; });
+        for (const auto &entry : history)
+            matcher.ingest(entry.second);
+        records = history.size();
+        query(*options.sample_ns, *options.now_ns);
+    }
+    std::cout << Json({{"type", "summary"},
+                       {"records", records},
+                       {"physical_control_tx", 0},
+                       {"queries", queries},
+                       {"matched", matched},
+                       {"unmatched", queries - matched},
+                       {"skipped_missing_received_ns", skipped}})
+                     .dump()
+              << '\n';
+    return options.assert_matches && (queries == 0 || queries != matched) ? 1 : 0;
+}
+
+// run 的在线回调将同步记录和里程计转换为 TimeMatcher 输入，并节流输出诊断。
 static int live_event(const onboard_timesync *sync, const onboard_odometry *o,
                       int64_t received, int accepted, const char *reason,
                       void *context) {
@@ -54,11 +256,12 @@ static int live_event(const onboard_timesync *sync, const onboard_odometry *o,
         return 1;
     }
 }
-// replay 直接返回共享回放器的退出码，由回放器报告事件错误。
+// 根据子命令进入在线控制、视觉诊断或离线工具。
 int main(int argc, char **argv) {
     if (argc > 1 && (std::string(argv[1]) == "control" ||
                      std::string(argv[1]) == "vision")) {
         try {
+            // control 通过参数指定串口设备，实机用物理串口，SITL 用 PTY。
             return std::string(argv[1]) == "vision"
                        ? onboard::vision_main(argc, argv)
                        : onboard::control_main(argc, argv);
@@ -72,13 +275,12 @@ int main(int argc, char **argv) {
                      "config device seconds baud session [--enable-control-tx] "
                      "[--vision-config file] [time options] | control --help | "
                      "mavlink <original probe arguments> | run device seconds "
-                     "baud session [time options] | replay config | inspect "
-                     "config | preview config rx.bin | time-inspect - | "
-                     "time-preview timing.jsonl\n"
+                     "baud session [time options] | replay config | "
+                  << inspect_usage << " | " << time_inspect_usage << "\n"
                      "control opens the serial port, but sending control "
-                     "setpoints needs --enable-control-tx and --sample-verified;"
+                     "setpoints needs --enable-control-tx;"
                      " arming and Offboard stay manual.\n"
-                     "Time options: --sample-verified --odometry-hz=100 "
+                     "Time options: --odometry-hz=100 "
                      "--strict-timesync-address\n"
                      "TIMESYNC target-address check defaults OFF; "
                      "--legacy-timesync is a compatibility alias.\n";
@@ -86,6 +288,7 @@ int main(int argc, char **argv) {
     }
     if (argc > 1 && std::string(argv[1]) == "mavlink")
         return onboard_mavlink_main(argc - 1, argv + 1);
+    // run 注册临时诊断回调，复用 time-telemetry 收包。通信返回后清除指向栈对象的回调上下文。
     if (argc > 1 && std::string(argv[1]) == "run") {
         onboard::TimeMatcher matcher;
         onboard_sink = live_event;
@@ -103,97 +306,22 @@ int main(int argc, char **argv) {
         onboard_sink_context = nullptr;
         return result;
     }
-    if (argc < 3) {
-        std::cerr << "usage: onboard_runtime replay|inspect resolved.json; "
-                     "preview resolved.json rx.bin; time-inspect -; "
-                     "time-preview timing.jsonl\n"
-                     "Time options: --sample-verified --odometry-hz=100 "
-                     "--strict-timesync-address\n"
-                     "TIMESYNC target-address check defaults OFF; "
-                     "--legacy-timesync is a compatibility alias.\n";
+    if (argc < 2) {
+        std::cerr << "usage: onboard_runtime <command> (see --help)\n";
         return 2;
     }
     try {
-        std::string mode = argv[1];
-        // 时间链路离线诊断：输入 timing.jsonl；可追加 type=observation
-        // 的合成匹配请求。 跟随模式只消费完整 JSON 行，避免读到尚未写完的记录。
-        if (mode == "time-inspect" || mode == "time-preview") {
-            // 这里不打开串口或重算TIMESYNC，只消费探针已记录的接收时间、动态映射及质量状态。
-            onboard::TimeMatcher matcher;
-            std::uint64_t records = 0;
-            std::string pending;
-            std::ifstream file;
-            std::istream *input = &std::cin;
-            if (mode == "time-preview") {
-                file.open(argv[2]);
-                if (!file)
-                    throw std::runtime_error("cannot open timing log");
-                input = &file;
-                std::signal(SIGINT, stop);
-                std::signal(SIGTERM, stop);
-            }
-            auto process = [&](const std::string &line) {
-                if (line.empty())
-                    return;
-                auto j = bog::runtime::Json::parse(line);
-                // 合成或未来视觉的观测请求触发一次时间匹配；其他sync/odometry记录只更新缓存。
-                // 这条路径没有调用LosEstimator或Guidance，不等于已经接通完整跟踪控制核心。
-                if (j.at("type") == "observation")
-                    std::cout << matcher
-                                     .match(j.at("sample_ns").get<bog::Time>(),
-                                            j.at("now_ns").get<bog::Time>())
-                                     .dump()
-                              << std::endl;
-                else {
-                    matcher.ingest(j);
-                    records++;
-                }
-            };
-            onboard::Time report = 0;
-            std::streamoff offset = 0;
-            while (running) {
-                char b;
-                while (input->get(b)) {
-                    offset++;
-                    if (b == '\n') {
-                        process(pending);
-                        pending.clear();
-                    } else
-                        pending += b;
-                    if (pending.size() > 65536)
-                        throw std::runtime_error("timing record too large");
-                }
-                if (mode == "time-inspect") {
-                    if (!pending.empty())
-                        throw std::runtime_error("truncated timing record");
-                    break;
-                }
-                if (input->bad())
-                    throw std::runtime_error("timing read failed");
-                // 清除EOF并回到已消费字节位置，下一轮继续跟随新增记录；半行JSON保存在pending中。
-                input->clear();
-                file.seekg(offset);
-                auto now = onboard_now_ns();
-                // 预览每秒以当前时刻查询，常因尚无右侧样本而等待；这不是在伪造真实相机曝光数据。
-                if (now - report >= 1000000000LL) {
-                    auto r = matcher.match(now, now);
-                    r["type"] = "time_preview";
-                    r["records"] = records;
-                    std::cout << r.dump() << std::endl;
-                    report = now;
-                }
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            }
-            if (mode == "time-inspect")
-                std::cout << bog::runtime::Json({{"type", "summary"},
-                                                 {"records", records},
-                                                 {"physical_control_tx", 0}})
-                                 .dump()
-                          << std::endl;
-            return 0;
-        }
+        std::string_view mode = argv[1];
+        if (mode == "inspect")
+            return inspect(argc, argv);
+        if (mode == "time-inspect")
+            return time_inspect(argc, argv);
         // 一、离线回放：事件解析、LOS 估计与跟踪控制状态机均复用核心 event_runner。
         if (mode == "replay") {
+            if (argc < 3) {
+                std::cerr << "replay resolved.json\n";
+                return 2;
+            }
             // 测试目标 system=1，component 使用编码器默认值
             // 1；不是在线发现的身份。
             onboard::ControlCodec codec(1);
@@ -234,91 +362,8 @@ int main(int argc, char **argv) {
                     std::cerr << std::dec << "\",\"physical_control_tx\":0}\n";
                 });
         }
-        // 二、在线日志预览：串口仍由探针独占，本分支仅跟随它写出的 rx.bin。
-        if (mode == "preview") {
-            if (argc != 4)
-                throw std::invalid_argument("preview resolved.json rx.bin");
-            // false
-            // 表示不启用测试参考模式。这里只创建跟踪控制实例，未创建视觉估计器。
-            auto j = bog::runtime::read(argv[2]);
-            bog::Guidance core(bog::runtime::config(j, false));
-            std::ifstream raw(argv[3], std::ios::binary);
-            if (!raw)
-                throw std::runtime_error("cannot open raw stream");
-            // Receiver 保存解析状态、PX4 身份和遥测缓存，不会自动向核心喂数据。
-            // report 是上次显示时间（ns），offset 是已消费的文件字节数。
-            onboard::Receiver rx;
-            std::signal(SIGINT, stop);
-            std::signal(SIGTERM, stop);
-            onboard::Time report = 0;
-            std::streamoff offset = 0;
-            while (running) {
-                // CLOCK_MONOTONIC 为本机单调时钟。now 是本轮文件读取时间，
-                // 不是探针原始接收时间，更不是相机曝光或飞控采样时间。
-                auto now = onboard_now_ns();
-                // 消费当前可读字节；同一轮字节都带本轮 now，仅供读取活动诊断。
-                // 到 EOF 后 clear 清除流状态，seekg
-                // 回到已消费位置，下一轮才能继续读新增内容。
-                char b;
-                while (raw.get(b)) {
-                    rx.byte(static_cast<std::uint8_t>(b), now);
-                    offset++;
-                }
-                raw.clear();
-                raw.seekg(offset);
-                // 真实输入尚缺采样时间、重置、估计有效性和视觉契约，因此不调用核心输入接口。
-                // 只推进核心 tick，保留 preview/不发送状态；rx.armed
-                // 也仅用于下面的显示。
-                auto out = core.tick(now);
-                // 最多约每秒输出一次 JSON 诊断。reader_activity_fresh
-                // 只检查最近读取的心跳，
-                // 不能作为原始消息或传感器的新鲜度依据；core_input_ready
-                // 当前明确固定为 false。
-                if (now - report >= 1000000000LL) {
-                    auto record = bog::runtime::output(out);
-                    record["core_input_ready"] = false;
-                    record["contract_reason"] =
-                        "missing verified sample time, reset, estimator "
-                        "validity and visual input";
-                    record["physical_control_tx"] = 0;
-                    record["timestamp_semantics"] =
-                        "raw reader time, not original receive or sample time";
-                    record["px4_system"] = rx.system;
-                    record["reader_activity_fresh"] = rx.fresh(now);
-                    record["armed"] = rx.armed;
-                    std::cout << record.dump() << std::endl;
-                    report = now;
-                }
-                // 每轮工作后休眠 20 ms，目标约 50
-                // Hz；这不是严格定周期，实际还包含读取耗时。 核心 tick、1 Hz
-                // 显示与遥测/视觉采样频率是不同概念。
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            }
-            return 0;
-        }
-        // 三、离线诊断：除上述两种模式外，仅接受 inspect。
-        if (mode != "inspect")
-            throw std::invalid_argument("unknown mode");
-        // 读取并构造核心配置以检查配置合法性；此分支不运行跟踪控制 tick。
-        auto j = bog::runtime::read(argv[2]);
-        auto c = bog::runtime::config(j, false);
-        bog::Guidance guidance(c);
-        onboard::Receiver receiver;
-        char b;
-        std::uint64_t count = 0;
-        // 每解析出一个 CRC 有效的完整帧就计数（包含非 PX4
-        // 来源），不是按字节计数。 离线文件没有原始接收时刻，传 0
-        // 占位，不用于时间同步或新鲜度判断。
-        while (std::cin.get(b))
-            if (receiver.byte(static_cast<std::uint8_t>(b), 0))
-                count++;
-        std::cout << "{\"frames\":" << count
-                  << ",\"px4_system\":" << receiver.system
-                  << ",\"core_input_ready\":false,\"reason\":\"missing sample "
-                     "time validity reset and visual "
-                     "contracts\",\"physical_control_tx\":0}\n";
-        return 0;
-        // 配置、文件打开、模式或编码等异常统一输出到 stderr，并返回失败。
+        std::cerr << "unknown mode: " << mode << " (see --help)\n";
+        return 2;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

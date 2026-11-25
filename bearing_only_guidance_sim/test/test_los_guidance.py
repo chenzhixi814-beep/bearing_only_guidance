@@ -84,8 +84,8 @@ def test_transient_wait_holds_and_recovers_without_latching(wait):
     assert tick(g, T+40_000_000)[0].state == 'tracking' and not g.locked
 
 
-@pytest.mark.parametrize('status', [LosEstimate.RESET, LosEstimate.INPUT_TIMEOUT, LosEstimate.INVALID_INPUT])
-def test_fault_latches_until_manual_exit(status):
+def test_fault_latches_until_manual_exit():
+    status = LosEstimate.RESET
     g = Guidance(truth=False)
     feed(g, T); tick(g, T)
     feed(g, T+20_000_000, status=status)

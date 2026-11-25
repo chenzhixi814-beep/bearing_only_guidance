@@ -1,3 +1,6 @@
+// 串口底层。上层传入设备路径和波特率，获得可由 poll() 监听的描述符。
+// SITL 可传入 PTY 从端路径，板端可传入物理串口路径。
+
 // Linux 串口资源管理：独占打开、设置 8N1/无流控、读回检查、退出恢复。
 // 这里只管理设备，不解析 MAVLink，也不执行飞控消息间隔恢复。
 #ifndef ONBOARD_SERIAL_H
@@ -49,6 +52,7 @@ static inline int onboard_serial_open(onboard_serial *s, const char *path,
     // 读取不要求凑足最小字节数，也不设置 termios 读取超时；等待策略由上层负责。
     t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = 0;
+    // 将 CLI 的整数波特率转换成 termios 的 B* 常量。只有入口校验允许的四种速率会到达这里。
     speed_t speed = baud == 57600    ? B57600
                     : baud == 460800 ? B460800
                     : baud == 921600 ? B921600
@@ -85,6 +89,7 @@ static inline int onboard_serial_open(onboard_serial *s, const char *path,
 static inline int onboard_serial_close(onboard_serial *s) {
     if (s->fd < 0)
         return 0;
+    // 依次尝试三项清理；恢复 termios 失败时仍会尝试解除独占并关闭。
     int r = tcsetattr(s->fd, TCSANOW, &s->original);
     if (ioctl(s->fd, TIOCNXCL))
         r = -1;

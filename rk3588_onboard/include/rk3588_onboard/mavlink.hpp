@@ -1,3 +1,6 @@
+// C++ MAVLink 工具。Receiver 用于观察已解析帧；ControlCodec 将共享核心的结果编码成消息。
+// 实际串口传输由 communication.c 引入的遥测循环完成。
+
 // 板端 C++ 数据类型、MAVLink 接收缓存与控制编码。
 // 此文件不打开串口；Receiver 只解析，ControlCodec 只生成字节。
 #pragma once
@@ -15,6 +18,7 @@ namespace onboard {
     using Time = std::int64_t;
     // 帧的通信元数据；收到一帧不等于其中的观测已具备核心所需契约。
     // 来源：Receiver::byte 根据解码后的 MAVLink 帧头和调用方传入的 now 构造。
+    // 记录帧从哪个系统/组件收到，以及序号、协议版本和本机接收时刻。
     struct Metadata {
         // 串口路径中应由接收方提供；文件模式中仅为读取时间。
         // 具体来源：Receiver::byte(b, now) 的 now；不是飞控报文字段。
@@ -185,6 +189,7 @@ namespace onboard {
     // 与上述接收状态不同：输入来自调用方，输出为待发送的设定值消息。
     // 当前 runtime.cpp 的 replay 回调使用核心 ControlOutput
     // 的姿态/推力或位置/航向调用它。
+    // 一个编码器绑定目标系统和组件。调用方每次编码时提供截止时刻，返回可交给传输层的字节。
     struct ControlCodec {
         // 目标飞控身份；当前编码同时使用相同 system 作为发送源、191 作为板端
         // component。
@@ -198,6 +203,7 @@ namespace onboard {
         }
         // now 与 until 使用同一 ns 时间域；编码当下必须尚未过期。
         // 这里只在编码时检查，无法保证未来排队或发送后仍在有效期内。
+        // 编码前排除无效或已经过期的时间区间；是否最终写出由传输层继续检查。
         static void deadline(Time now, Time until) {
             if (now < 0 || now >= until)
                 throw std::invalid_argument("expired control");

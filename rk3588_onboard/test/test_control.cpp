@@ -12,7 +12,7 @@ namespace onboard {
 }
 static bog::GuidanceConfig config() {
     bog::GuidanceConfig c{{3,30,1,2,2,60},{1./6,.03,1}};
-    c.allow_unobserved_hold=true; return c;
+    return c;
 }
 static void heartbeat(BoardControl &c, bog::Time t, bool offboard=false) {
     mavlink_message_t m{};
@@ -64,7 +64,7 @@ int main(int argc,char **argv) {
     onboard_timesync sync{};sync.samples=5;sync.last=start;
     uint8_t bytes[MAVLINK_MAX_PACKET_LEN];int64_t until=0;
     {
-        auto cfg=config();cfg.allow_unobserved_hold=false;
+        auto cfg=config();
         bog::Guidance waiting(cfg);
         waiting.invalidate("sync invalid");
         waiting.mode({start,false,false});
@@ -72,7 +72,7 @@ int main(int argc,char **argv) {
         waiting.odometry({start,bog::Quat::Identity(),{0,0,-3},{0,0,0},0});
         auto output=waiting.tick(start);
         assert(output.state=="preview" && output.reason=="waiting for visual observation");
-        assert(!output.send && !output.heartbeat && !output.attitude);
+        assert(!output.send && output.heartbeat && !output.attitude);
         auto stale=waiting.tick(start+1200000001LL);
         assert(stale.reason!="waiting for visual observation" && !stale.send);
     }
@@ -82,10 +82,10 @@ int main(int argc,char **argv) {
         assert(!dry.take(start,1,bytes,until));
     }
     {
-        auto c=config();c.allow_unobserved_hold=false;
+        auto c=config();
         BoardControl gated(c,.85,.18,true,log);
         heartbeat(gated,start);auto o=sample(start);gated.sample(sync,&o,start,"ready");gated.cycle(sync,start,true);
-        assert(!gated.take(start,1,bytes,until));
+        assert(gated.take(start,1,bytes,until)>0);
     }
     BoardControl c(config(),.85,.18,true,log);
     for(int i=0;i<60;++i) {
@@ -96,7 +96,7 @@ int main(int argc,char **argv) {
         for(int j=0;j<n;++j)if(onboard_parse(&p,bytes[j],&m))parsed=true;
         assert(parsed&&m.msgid==84);
         mavlink_set_position_target_local_ned_t target{};mavlink_msg_set_position_target_local_ned_decode(&m,&target);
-        assert(target.x==0&&target.z==-3); // target must not follow the aircraft
+        assert(target.x==i&&target.z==-3); // Prewarm follows the latest position.
         if(i==59) {
             // Model the serial owner's completion callback after a latch. In
             // the serial loop this callback can still occur when the frame
@@ -147,7 +147,8 @@ int main(int argc,char **argv) {
             auto estimate=direct_estimator.tick(t);if(i>=5)direct.estimate(estimate);
             auto expected=direct.tick(t);
             int n=tracking.take(t,1,bytes,until);
-            assert(bool(n)==expected.send);
+            assert(bool(n)==(expected.send || (!expected.engaged && expected.heartbeat &&
+                   expected.interface==bog::Interface::position)));
             if(!n)continue;
             onboard_parser parser{};mavlink_message_t message{};
             for(int b=0;b<n;++b)if(onboard_parse(&parser,bytes[b],&message))
@@ -166,7 +167,7 @@ int main(int argc,char **argv) {
                 assert(std::abs(a.z-expected.position.z())<1e-6&&std::abs(a.yaw-expected.heading)<1e-6);
                 assert(a.type_mask==2552&&a.coordinate_frame==MAV_FRAME_LOCAL_NED);
             }
-            tracking.sent(t);direct.published(expected);
+            tracking.sent(t);if(expected.send)direct.published(expected);
         }
         assert(saw_attitude);
     }

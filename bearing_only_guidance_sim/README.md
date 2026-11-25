@@ -80,6 +80,23 @@ source install/setup.bash
 | [los_estimator.yaml](config/los_estimator.yaml) | LOS α–β 滤波参数 | `los_estimator_config` |
 | [custom_drone.yaml](config/custom_drone.yaml) | 顶层性能、控制初值及 `airframe` 中的质量、几何、惯量和外观 | `vehicle_performance_config` |
 
+### 构建主机版板载程序
+
+使用板载后端时，完成上面的 ROS 2 工作空间构建，再执行以下命令。首次使用板载后端或更新其源码后都需要构建主机版。
+
+```bash
+cd /home/lazzzy/Projects/ros2_ws
+source /opt/ros/lyrical/setup.bash
+cmake -S src/bearing_only_guidance/rk3588_onboard \
+  -B src/bearing_only_guidance/rk3588_onboard/artifacts/build/runtime \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DMAVLINK_HEADERS="${MAVLINK_HEADERS:-/home/lazzzy/Projects/mavlink/out}"
+cmake --build src/bearing_only_guidance/rk3588_onboard/artifacts/build/runtime \
+  --target onboard_runtime -j 4
+```
+
+默认从构建 provenance 记录的源码根定位 host binary 和共享视觉配置；可用 `onboard_runtime:=`、`onboard_vision_config:=` 覆盖。
+
 ## 日常启动与关闭
 
 已经构建好的工作空间，在**每个实际启动的终端**执行：
@@ -102,9 +119,49 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py
 | 桌面与图像 | 启用 Gazebo GUI、QGC、Foxglove Bridge 和相机 |
 | 测角设备、LOS 估计器与跟踪控制 | 均开启，默认 `pn`（truth=true）；输入有效时发布心跳与预览，实际轨迹仍需人工进入 Offboard |
 
-看到 `[STARTED]` 表示进程已启动；看到 `[READY] Complete session` 表示会话基础数据流已就绪。跟踪控制另有自己的 ready 状态，见[接管步骤](#测角与跟踪控制如何工作)。`guidance_backend:=onboard` 时 `[READY]` 不覆盖板载链路，还要看 `control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
+launch 的 PID 行表示进程已启动。`[READY] Complete session` 表示会话基础数据流已就绪。跟踪控制另有自己的 ready 状态，见[接管步骤](#测角与跟踪控制如何工作)。
 
 结束时在 launch 终端按 **Ctrl+C**，终端设置会立即恢复，等清理完成后再启动下一次；重复 Ctrl+C 会加快 PX4 进程组回收。切换目标、路径、跟踪控制方式或安装配置都需要重启会话。
+
+### 用板载程序运行同机 SITL 闭环
+
+板载后端沿用 ROS 2 仿真的启动默认值。目标类型、速度、路径和航路偏移默认读取已安装的 [targets.yaml](config/targets.yaml)，临时覆盖某项时才传对应的启动参数。修改仓库中的 `config/targets.yaml` 后，重新构建再启动。也可以用 `target_config:=/绝对路径/targets.yaml` 直接指定配置文件。
+
+```bash
+cd /home/lazzzy/Projects/ros2_ws
+source /opt/ros/lyrical/setup.bash
+source install/setup.bash
+ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
+```
+
+板载后端要求 `methods.pn.truth: false`。无可用视觉时可用有效局部位置预热，接管后锁存当前位置。在 QGroundControl 中人工起飞并让目标进入测角设备视场。确认本次会话的 `onboard/control-01/control.jsonl` 中仍在预热，且最新的 `control_sent` 记录为 `ready_for_manual_offboard=true` 后，再人工切换 Offboard。用 PX4 listener 或 ULog 确认 PX4 进入 Offboard 并采用板载设定值。
+
+- 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟测角设备通过 hezi v1 UDP 交互，默认 `127.0.0.1:12345`，端口由视觉 JSON 的 `port` 指定；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
+- `TruthSnapshot.header.stamp` 仍是 Gazebo 仿真时间。新增的 `capture_monotonic_ns` 来自同一个 Gazebo 采样点，直接写入 v1 采集时间。结果时间取测角计算结束时的主机 `CLOCK_MONOTONIC`，两者单位均为 ns。重复、乱序或时间无效的快照会跳过，采样源切换或世界重置后需重启会话。离线分析器按类型哈希读取旧布局 MCAP。旧包中的主机时间不可用于新会话。
+- 启动后可在 `launch.resolved.json` 的 `onboard_effective` 核对运行时 SHA-256、两端端口和视觉快照路径，在 `vision.resolved.json` 与 `onboard/control-01/control.resolved.json` 核对发送与接收映射。采样以仿真时间每 20 ms 为计划周期，板载 UDP 接收频率以主机单调时间统计。
+- 失视后先出现 `holding_last_command`，超过 `target_loss_hold_timeout_s` 后转为 **msgid=84** 位置保持；PX4 是否采用看 PX4 listener/ULog，不能只看板载本地写出。
+- `[READY]` 只代表 ROS 侧数据流；板载是否就绪要看 `onboard/control-01/control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
+- 仿真桥默认给 **ODOMETRY** 增加 30 ms 传输延迟（`onboard_odometry_delay_ms`），模拟真实 UART/传输，避免 Gazebo 仿真时钟步进使 PX4 采样时间映射到板载 `now` 之后（`future_sample`）。该延迟只作用于 ODOMETRY 帧，不改数据内容；TIMESYNC/心跳不受影响。若仍出现 `future_sample`/`odometry stale`，先查 RTF/时间基，不要改板载门槛。
+- `control.jsonl` 出现 `latched=true`/`fault_latched` 后，按板载流程先人工退出 Offboard，再对 launch 的 onboard_backend PID 执行 `kill -USR1`，并等待新鲜非 Offboard 心跳后再重新预热。
+- 静态 `target_point` 默认位于原点正上方 200 m，视线近垂直，板载估计器不会给出角速率；手动跟踪控制/预热请使用 `target:=target_drone` 或非垂直目标。
+- 结束时在 launch 终端按 Ctrl+C；板载 orchestrator 会先停 control、继续 PTY↔UDP 转发直到消息间隔恢复，再写 `px4_release` 释放 PX4。已用 PTY/控制终端验证：Ctrl+C 后 `launch_rc=0`、约 0.3 s 退出、`cleanup_complete=true`、`control_stop.result=0`、`px4_release` 写出。不要用 detached `timeout`/`kill -9` 代替；`session-status.json` 只有 `cleanup_complete=true` 才算清理完成。
+
+#### 板载 SITL 验收报告
+
+正式复验启动时加 `record_data:=true`。按上面的流程人工接管，完成后 Ctrl+C，等会话退出。把会话目录作为输入，在仓库根目录的已 source 终端运行以下命令，`SESSION` 指向刚结束的会话，`REPORT` 使用一个尚不存在的路径。
+
+```bash
+SESSION="$PWD/data/sessions/实际会话目录名"
+REPORT="$SESSION.sitl-report.json"
+/usr/bin/python3 bearing_only_guidance_sim/scripts/analyze_performance_trial.py \
+  "$SESSION" --onboard-session --output "$REPORT"
+```
+
+报告用有效观测的 `observation_stamp` 对照 MCAP 采集时刻，再用 `tx_id`、TIMESYNC 和 ULog 核对非预热设定值。`observation_match.phase=udp_receive` 只描述包刚到时的插值区间，等待后续 ODOMETRY 的观测仍可能被估计器使用。仅在 PX4 已解锁 Offboard 且时间和设定值数值相符时计入采用证据。匹配窗口为 ±100 ms，用于离线核对。
+
+报告单独给出首次连续 Offboard 窗口内的最近距离、失视和恢复、推力指令触限次数，以及指令倾角达到统计阈值的次数。阈值来源及其与板端控制的关系见[板端配置说明](../rk3588_onboard/config/README.md)。真值采样频率使用仿真时间，视觉接收频率使用主机单调时间。证据不足时报告仍会写出，命令返回 1。硬件验收见 [RK3588 台架报告](../rk3588_onboard/docs/README.md#status-2026-11-20)。
+
+2026-11-23 复验中，开启相机时复现 `camera ros_gz_bridge` 退出 SIGSEGV。即使板载程序完成间隔恢复并正常退出，该会话仍记为 `cleanup_complete=false`，报告会保留相机桥的退出码。
 
 ## 按场景选择启动命令
 
@@ -150,30 +207,6 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py \
 
 相机和 Foxglove Bridge 仍开启。需要关闭时分别追加 `enable_camera:=false`、`enable_bridge:=false`。关闭 Gazebo GUI 后，相机仍需渲染环境；本项目尚未验收无 DISPLAY 的 EGL 部署。
 
-### 7. 板载 control 后端（同机）
-
-先构建主机版板载程序（从仓库根执行）：
-
-```bash
-sh rk3588_onboard/tools/build_runtime.sh
-```
-
-再启动板载跟踪控制会话：
-
-```bash
-ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
-```
-
-- 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟测角设备只通过 `127.0.0.1:12345` 的 hezi v1 UDP 交互；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
-- 前置条件：配置必须 `methods.pn.truth: false` 且 `allow_unobserved_hold: false`。目标必须在测角设备视场内；板载日志出现 `display_reason="priming"`、最近的 `control_sent.priming_only=true` 持续超过 1 s 后再人工切 Offboard。目标不可见时不会建立设定值流，PX4 会拒绝 Offboard，这是实际飞行行为。
-- 失视后先出现 `holding_last_command`，超过 `target_loss_hold_timeout_s` 后转为 **msgid=84** 位置保持；PX4 是否采用看 PX4 listener/ULog，不能只看板载本地写出。
-- `[READY]` 只代表 ROS 侧数据流；板载是否就绪要看 `onboard/control-01/control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
-- 默认从构建 provenance 记录的源码根定位 host binary 和共享视觉配置；可用 `onboard_runtime:=`、`onboard_vision_config:=` 覆盖。
-- 仿真桥默认给 **ODOMETRY** 增加 30 ms 传输延迟（`onboard_odometry_delay_ms`），模拟真实 UART/传输，避免 Gazebo 仿真时钟步进使 PX4 采样时间映射到板载 `now` 之后（`future_sample`）。该延迟只作用于 ODOMETRY 帧，不改数据内容；TIMESYNC/心跳不受影响。若仍出现 `future_sample`/`odometry stale`，先查 RTF/时间基，不要改板载门槛。
-- `control.jsonl` 出现 `latched=true`/`fault_latched` 后，按板载流程先人工退出 Offboard，再对 launch 的 onboard_backend PID 执行 `kill -USR1`，并等待新鲜非 Offboard 心跳后再重新预热。
-- 静态 `target_point` 默认位于原点正上方 200 m，视线近垂直，板载估计器不会给出角速率；手动跟踪控制/预热请使用 `target:=target_drone` 或非垂直目标。
-- 结束时在 launch 终端按 Ctrl+C；板载 orchestrator 会先停 control、继续 PTY↔UDP 转发直到消息间隔恢复，再写 `px4_release` 释放 PX4。已用 PTY/控制终端验证：Ctrl+C 后 `launch_rc=0`、约 0.3 s 退出、`cleanup_complete=true`、`control_stop.result=0`、`px4_release` 写出。不要用 detached `timeout`/`kill -9` 代替；`session-status.json` 只有 `cleanup_complete=true` 才算清理完成。
-
 ## 启动参数说明
 
 以下列出全部公开 launch 参数。布尔值使用 `true` / `false`。查看当前安装版本的参数列表：
@@ -216,7 +249,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 |---|---|---|
 | `guidance_backend` | `ros` | `ros` 启动 ROS `core_nodes`；`onboard` 启动板载 `control`，不启动 ROS guidance/estimator |
 | `onboard_runtime` | 源码根下 `rk3588_onboard/artifacts/build/runtime/onboard_runtime` | 主机版板载程序；ARM 二进制会因架构不符在启动检查中报错 |
-| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/vision_hezi_v1.json` | 测角编码和板载解码共用的 v1 映射 |
+| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/vision_hezi_v1.json` | 测角编码和板载解码共用的 v1 映射，`port` 缺省 12345 |
 | `onboard_baud` | `460800` | 板载 control 的串口/PTY 波特率，可选 57600/115200/460800/921600 |
 | `onboard_seconds` | `3600` | 板载 control 会话上限；超长会话需重新启动 |
 | `onboard_odometry_delay_ms` | `30` | 仿真专用 ODOMETRY 传输延迟（0..100 ms），只延迟 331 帧，模拟 UART/传输并避免仿真时钟步进造成 `future_sample` |
@@ -308,19 +341,35 @@ PJ 连接步骤、分类变量的意义、源头与流向，统一维护在 [Plo
 
 ## 日志与常见问题
 
-每次启动的 ROS 会话日志目录会显示在终端输出中，包含：
+### 启动终端输出说明
+
+| 阶段 | 终端上看到的内容 |
+|---|---|
+| 框架与会话准备 | ROS launch 日志路径、`[SESSION DATA]`、两行 `[CONFIG]`、`[STARTING]` 和 ROS 2 字样 |
+| 进程拉起 | launch 的进程名与 PID、QGC 进程启动时的字样、相机静态变换 |
+| PX4 与 Gazebo 引导 | PX4 原版 ASCII 标志、Gazebo 世界启动时的字样、模型启动及 PX4 预检告警 |
+| 数据流就绪 | 世界系统与目标状态、`[WORLD AVAILABLE]`、`[PX4 PARAMS]`、`[READY]` |
+| 运行 | PX4 状态变化、故障告警和最近距离事件 |
+| 关停 | `[SHUTDOWN]`、进程退出与异常 |
+
+制导后端进程启动时会显示 `[BACKEND] ROS 2 Offboard` 或 `[BACKEND] Onboard` 及各自的 ASCII 字样。设置 `enable_guidance:=false` 时省略后端标识。
+
+并行进程的消息可能交错。更详细的时间线、原始日志位置及已知相机桥关停问题见[启动终端输出详解](../docs/operations/startup_console.md)。
+
+终端的 `[SESSION DATA]` 给出会话目录。完整解析配置可查 `camera.resolved.json`、`guidance.resolved.yaml` 及启用核心时的 `core.resolved.json`。PX4 PTY 的全量字节保存在 `px4_console.log`。
 
 | 文件 | 用途 |
 |---|---|
 | `launch.log` | 进程输出、READY 与运行故障原因 |
+| `px4_console.log` | 过滤前的 PX4 及其 PTY 中继的 Gazebo 输出 |
 | `preflight.json` / `preflight.log` / `startup-error.log` | 启动预检和启动异常 |
 | `targets.resolved.yaml` / `launch.resolved.json` | 实际目标配置、启动参数与 PX4 环境覆盖 |
-| `guidance.resolved.yaml` / `los_estimator.resolved.yaml` | 最终跟踪控制配置，以及启用时的 LOS 滤波配置 |
+| `guidance.resolved.yaml` / `core.resolved.json` / `los_estimator.resolved.yaml` | 最终跟踪控制配置，以及启用时的核心输入和 LOS 滤波配置 |
 | `vehicle_performance.resolved.json` | 性能/自定义机体派生参数，加载性能配置时生成 |
 | `px4_parameters.requested.json` / `px4_parameters.actual.tsv` / `px4_hte.actual.txt` | 标定会话的 PX4 请求、启动读回及 HTE 状态 |
 | `px4_parameters.after_joystick.json` | joystick 输入后的映射复核和运行中增益调整记录 |
 | `environment.json` / `px4_parameters/` | 环境清单和启动前已有 PX4 参数文件副本 |
-| `camera.resolved.yaml` / `camera_bridge.yaml` / `models/custom_drone/` | 相机解析配置、桥接配置和会话模型；关闭相机时模型不含相机 |
+| `camera.resolved.json` / `camera.resolved.yaml` / `camera_bridge.yaml` / `models/custom_drone/` | 相机解析配置、桥接配置和会话模型。JSON 含质心到光学原点的 FRD 杆臂。关闭相机时模型不含相机 |
 | `session-status.json` | status、首个运行故障 first_failure、所有组件退出 component_exits、关闭异常 shutdown_errors、关闭是否干净 clean_shutdown、各组件状态 component_states、未终止组件 pending_components、是否全部退出 shutdown_complete、清理是否完整 cleanup_complete |
 | `onboard/control-01/control.jsonl` / `control.resolved.json` | 板载模式的逐周期/视觉/匹配/发送/故障记录和解析配置 |
 | `onboard/control-01.exit` / `onboard/bridge.jsonl` / `onboard/px4_release` | 板载子进程退出码、PTY↔UDP 桥事件和 PX4 关停释放标记 |
@@ -451,7 +500,11 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py record_data:=true
 `recording.json` 仅记载录制请求，不是完整性验收证明。原始数据可离线生成分析摘要；
 这里不并行启动另一套 JSONL 记录器。启动终端 `[SESSION DATA]` 显示真实保存位置。
 
-最小距离显示在 `/sim/camera/up/image_fov` 的 Az/El 下方，使用同步真值的质心三维距离（m），不参与 LOS 控制。每次已解锁进入 Offboard 重置，失视继续统计，退出后保留 Last min distance。
+PlotJuggler 图像上的 `Min center distance` 由 [camera_fov_overlay.py](scripts/camera_fov_overlay.py) 写入 `/sim/camera/up/image_fov`。它显示 Gazebo 世界 NED 系中本机 `base_link` 质心到目标模型原点的三维距离（m），仅用于显示。每次已解锁进入 Offboard 时重置，失视时继续使用有效真值，退出后保留 `Last min center distance`。
+
+Gazebo 以仿真时间 20 ms 为计划周期发布同步真值。叠字对同一时段内相邻有效样本的相对位置做线性插值，求三维线段到原点的最近点。跨无效样本、仿真重置或超过 30 ms 的间隔时只计入有效采样点。图像刷新率只影响数字在屏幕上的刷新速度。模型轮廓重叠时，两个参考点之间仍可能有实际间距。重新构建并启动新会话后生效。
+
+退出 Offboard 或结束仍在 Offboard 的会话后，在会话目录运行 `rg 'Closest center distance' launch.log`。`sampled_min_m` 是只计采样点的最短距离，`min_m` 是叠字采用的最短距离，`correction_m` 是两者的差值。`sim_time_ns` 是最近点的仿真时间，`skipped_gaps` 统计超过 30 ms 而跳过插值的间隔，`target_minus_vehicle_ned_m` 依次为目标相对本机质心的北、东、下偏差（m）。
 
 ### Independent C++ guidance
 

@@ -71,10 +71,18 @@ void LosEstimator::observe(const Observation &o) {
   if (segment_ && segment == *segment_ &&
       std::find(seen_.begin(), seen_.end(), o.stamp) != seen_.end())
     return;
-  if (segment_ && segment != *segment_)
-    reset("observation segment changed");
-  else if (observation_time_ && o.stamp < *observation_time_)
-    reset("observation time moved backward");
+  if ((segment_ && segment != *segment_) ||
+      (observation_time_ && o.stamp < *observation_time_)) {
+    pending_.clear();
+    filter_.reset();
+    result_.reset();
+    observation_time_.reset();
+    last_due_.reset();
+    first_due_.reset();
+    seen_.clear();
+    if (!event_ || event_->first != RESET)
+      event_ = {{WAITING_ATTITUDE, "observation continuity changed"}};
+  }
   segment_ = segment;
   if (observation_time_ && o.stamp == *observation_time_)
     return;

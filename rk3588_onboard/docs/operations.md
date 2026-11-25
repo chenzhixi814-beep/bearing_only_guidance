@@ -30,12 +30,12 @@ ssh root@192.168.1.164
 pgrep -af '[o]nboard_runtime'
 ```
 
-确认没有测试进程后，备份并同目录替换；`--help` 成功只证明入口可执行，不代表串口、PX4 或飞行验收。回退时恢复备份文件并重新核对哈希。构建目录可重建；`artifacts/verification` 中的原始证据需单独保留。
+确认没有测试进程后，备份并同目录替换；`--help` 成功只证明入口可执行，不代表串口、PX4 或飞行验收。回退时成对恢复旧二进制及其配套的完整 JSON，并重新核对哈希。旧程序要求两个现已可选的字段，详见[板端配置说明](../config/README.md)。构建目录可重建；`artifacts/verification` 中的原始证据需单独保留。
 
 <a id="entrypoints"></a>
-## 2. 九个运行入口
+## 2. 七个运行入口
 
-同一个程序提供 9 个入口，另有 `--help`。入口名跟在程序名后，不需要安装 9 个程序。
+同一个程序提供 7 个入口，另有 `--help`。入口名跟在程序名后。
 
 |入口|用途|输入|控制发送|
 |---|---|---|---|
@@ -44,32 +44,32 @@ pgrep -af '[o]nboard_runtime'
 |`vision`|独立视觉 UDP 诊断|本机 UDP|否，不打开飞控串口|
 |`control`|共享估计/跟踪控制核心并发送设定值|串口，可选视觉 UDP|显式许可后才可能写出|
 |`replay`|按事件重新运行算法|JSON 配置 + stdin 事件|否|
-|`inspect`|离线统计原始 MAVLink 帧/身份；不运行核心|JSON 配置 + stdin 原始字节|否|
-|`preview`|旁路跟随 `rx.bin` 输出读取/身份诊断；不喂核心|JSON 配置 + 文件|否|
-|`time-inspect`|离线重建 `TimeMatcher` 并复算匹配；可插合成观测|stdin `timing.jsonl`|否|
-|`time-preview`|跟随 `timing.jsonl`，约 1 Hz 输出匹配诊断|时间记录文件|否|
+|`inspect`|统计 CRC 有效帧及首个 PX4 心跳的 system ID|`rx.bin` 路径或 `-`|否|
+|`time-inspect`|复算时间匹配，支持按行重放和历史单点查询|`timing.jsonl` 路径或 `-`，可选时间参数与 `--assert`|否|
 
 ```text
 程序 mavlink 串口 时长秒 波特率
 程序 run 串口 时长秒 波特率 新日志目录 [时间选项]
 程序 vision 时长秒 新日志目录 [--vision-config 配置]
 程序 control 核心配置 串口 时长秒 波特率 新日志目录 [选项]
+程序 inspect <rx.bin|->
+程序 time-inspect <timing.jsonl|-> [--sample-ns N --now-ns N] [--assert]
 ```
 
 `mavlink` 子命令包括 `telemetry`、`telemetry-readback`、`guidance-telemetry`、`guidance-readback`、`time-telemetry`、`time-readback`。readback 只查询，其他对应命令可临时请求频率并在结束时恢复。同一时间只能有一个串口读取者；`vision` 与接入视觉的 `control` 不能同时占 UDP 12345。离线入口不访问飞控，程序不会自动解锁或切模式。
 
-四个离线入口的区别：`inspect` 只统计原始帧/身份且不运行核心；`preview` 只旁路读取 `rx.bin`，核心 tick 但不喂观测；`time-inspect` 从 stdin 复算已记录的同步/匹配；`time-preview` 跟随时间记录并做 `now/now` 查询。完整功能、通过条件和输出示例见 [TEST_COMMANDS §2.1](../TEST_COMMANDS.md#offline-entrypoints)。
+`inspect` 和 `time-inspect` 的输入参数写 `-` 时从 stdin 读取。`replay` 执行共享算法，`inspect` 检查 MAVLink 原始帧，`time-inspect` 使用日志中的接收时刻和映射样本复算时间匹配。输出字段和退出码见 [TEST_COMMANDS §2.1](../TEST_COMMANDS.md#offline-entrypoints)。
 
 <a id="runtime-interfaces"></a>
 ## 3. 运行接口与数据语义
 
 - `replay`：完整配置 JSON + stdin 事件 JSONL，stdout 为核心 JSONL。
-- `inspect`：完整配置 + 原始 MAVLink 字节，输出帧数、身份和契约诊断。
-- `preview`：跟随 `rx.bin` 查看诊断，核心 20 ms tick；不把缺契约的实机观测喂入核心。
+- `inspect` 读取原始 MAVLink 字节，输出有效帧数、PX4 身份和固定契约诊断字段。
+- `time-inspect` 默认按日志行序处理，遇到内嵌观测即查询。单点模式用同次板端启动的单调时钟纳秒值，按接收时刻重放截至历史计算时刻的同步与里程计，再查询一次。
 - `run`：单串口所有者，接收心跳、TIMESYNC、ODOMETRY，写诊断日志；不发送控制设定值。
 - `control`：同一 50 Hz 循环先估计、后跟踪控制；可选视觉 UDP；发送默认关闭。
 
-配置由共享导出器从 `guidance`、`camera`、`los_estimator`、`vehicle` 生成 `core.resolved.json`；板端只读该快照。ODOMETRY 要求 `frame_id`/`child_frame_id` 为 `LOCAL_NED`，位置 m、速度 m/s、四元数 wxyz 为 FRD→NED。采样时间 `time_usec` 仅在核实固件语义后用 `--sample-verified` 接入；转换见 §5。位置与速度有效性分别检查，quality 不作为门槛。
+配置由共享导出器从 `guidance`、`camera`、`los_estimator`、`vehicle` 生成 `core.resolved.json`；板端只读该快照。ODOMETRY 要求 `frame_id`/`child_frame_id` 为 `LOCAL_NED`，位置 m、速度 m/s、四元数 wxyz 为 FRD→NED。采样时间 `time_usec` 按 PX4 生产端契约表示 `timestamp_sample`；转换见 §5。位置与速度有效性分别检查，quality 不作为门槛。
 
 82/84 编码：82 为 `SET_ATTITUDE_TARGET`（q + thrust，mask=7）；84 为 `SET_POSITION_TARGET_LOCAL_NED`（位置 + yaw，mask=2552）。完整写出只代表本地 OS 接受字节，不代表 PX4 接收或采用。
 
@@ -83,7 +83,7 @@ pgrep -af '[o]nboard_runtime'
 2. 是否授予 `--enable-control-tx`；
 3. 该调度周期是否具备发送条件（`control_cycle.tx_block_reason`）。
 
-`--sample-verified` 是硬前置，必须同时提供。许可不解锁、不切模式；程序不发送解锁或模式命令。默认不发送；实际写出看 `control.jsonl` 的 `control_cycle`、`control_write`、`control_sent`。
+许可不解锁、不切模式；程序不发送解锁或模式命令。默认不发送；实际写出看 `control.jsonl` 的 `control_cycle`、`control_write`、`control_sent`。
 
 <a id="control-scheduling"></a>
 ### 4.2 调度与时效
@@ -93,11 +93,10 @@ pgrep -af '[o]nboard_runtime'
 |核心周期|50 Hz / 20 ms，绝对截止时间推进，错过周期跳过，不补发|
 |状态/控制时效|100 ms（共享 `bog::age`），传输完成也检查|
 |模式新鲜度|1.2 s；按 PX4 心跳真实接收时间，不以 tick 刷新旧心跳|
-|`allow_unobserved_hold`|共享配置，缺省 false；true 才允许无观测位置保持|
 |串口/时长/波特率|命令行；支持 57600/115200/460800/921600，两端一致|
 |ODOMETRY 请求|默认 20 Hz，可显式 100 Hz；仅临时请求，能恢复原间隔才设置|
 
-位置无效禁止保持，速度无效禁止追踪，二者独立。`allow_unobserved_hold=true` 只允许锁存新鲜位置/航向并发送位置流，不是飞行标定。
+位置无效禁止保持，速度无效禁止追踪，二者独立。无视觉时可以用当前位置预热，确认接管后才锁存保持点。
 
 <a id="fault-recovery"></a>
 ### 4.3 故障锁存与人工恢复
@@ -170,10 +169,10 @@ sample_ns = time_usec_µs × 1000 − offset_ns
 |---|---|
 |X/Y|int16/100 度；X 水平向右正、Y 垂直向上正|
 |alpha/beta|`alpha=Y×π/180`，`beta=−X×π/180`；相机 C 系 rad|
-|`capture_time_ns`|帧 14–21，`CLOCK_MONOTONIC`；只用有效采集时间匹配历史里程计|
+|`capture_time_ns`|帧 14–21，`CLOCK_MONOTONIC` 纳秒。bit1 置位且通过校验时，用于匹配历史里程计。|
 |`result_time_ns`|帧 22–29；bit3 有效时检查 `capture ≤ result ≤ receive`|
 |目标有效|帧 30 bit0；false 明确失视|
-|近似时间|bit2；`allow_approximate_time` 默认 false，显式 true 才送核心|
+|采集时间精度|bit2 标注本帧唯一的采集时间是否近似。两种采集时间均可用，日志字段为 `capture_approximate`。|
 |年龄|100 ms；UDP 先检查接收年龄，核心再检查|
 |video_mode|可配 0/32/160/128；未指定时固定本会话首个可接入模式|
 |帧号|uint32，mod 2³² 回绕；同帧同内容去重，同号不同内容拒绝|
@@ -228,9 +227,11 @@ timing.jsonl    每行同步或 ODOMETRY 时间记录
 - T03 实时遥测/时间同步：`run` 采集，核对 ODOMETRY、TIMESYNC 和日志。
 - T04 独立读回消息间隔：查询后必须有 ACK 和可核对原值；退出 0 不够。
 - T05 Ctrl+C 正常退出与恢复：确认消息间隔恢复或 `RESTORE_REQUIRED`。
-- T06 离线时间日志检查：`time-inspect`。
-- T07 历史日志跟随与过期检查：`time-preview`。
-- T08 回放/检查/预览：`replay`、`inspect`、`preview`。
+- T06 用 `time-inspect` 批量检查时间日志。
+- T07 用 `time-inspect` 的时间选项复现单点匹配和同步过期。
+- T08 用 `replay` 回放算法，用 `inspect` 检查原始帧。
+
+命令与判读见 [TEST_COMMANDS §7](../TEST_COMMANDS.md#offline-diagnostics)。
 
 <a id="cases-b01-b05"></a>
 ### 8.2 B01–B05
@@ -241,7 +242,7 @@ timing.jsonl    每行同步或 ODOMETRY 时间记录
 - B04 有效观测与算法：有效目标、方向、匹配、回放；不等于飞行。
 - B05 控制接口：独立 `control` 台架；发送与 PX4 采用分别验收。
 
-B02 在电脑开两个 SSH 终端登录同一板卡，分别启动 `run` 和 `vision`，使用新会话目录，不覆盖旧日志。视觉建议 900 s；飞控 `run` 使用 `--sample-verified --odometry-hz=100`。两路退出后保存各自 `.exit`，执行：
+B02 在电脑开两个 SSH 终端登录同一板卡，分别启动 `run` 和 `vision`，使用新会话目录，不覆盖旧日志。视觉建议 900 s；飞控 `run` 使用 `--odometry-hz=100`。两路退出后保存各自 `.exit`，执行：
 
 ```sh
 python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
@@ -252,14 +253,14 @@ python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
 <a id="control-bench"></a>
 ### 8.3 control 联合台架
 
-`control_hold_bench.json`：`allow_unobserved_hold=true`，无目标时也产生位置保持写出。`control_dry_run.json`：只差 `allow_unobserved_hold=false`，用于核对无目标不写保持帧。两者都是仿真/台架夹具，不是实机标定；truth=false、10° 相机安装角、悬停推力等来自仿真。
+`control.json` 是台架配置，发送授权决定是否写出预热帧。truth=false、10° 相机安装角、悬停推力等来自仿真。
 
 ```sh
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
- /root/rk3588_onboard/configs/control_hold_bench.json /dev/ttyS9 300 921600 \
+ /root/rk3588_onboard/configs/control.json /dev/ttyS9 300 921600 \
  /root/rk3588_onboard/logs/control-hold-01 \
- --enable-control-tx --sample-verified --odometry-hz=100 \
- --vision-config /root/rk3588_onboard/configs/vision_hezi_v1_approximate.json \
+ --enable-control-tx --odometry-hz=100 \
+ --vision-config /root/rk3588_onboard/configs/vision_hezi_v1.json \
  > /root/rk3588_onboard/logs/control-hold-01.console.log 2>&1
 ```
 
@@ -268,7 +269,7 @@ python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
 <a id="state-match-offboard"></a>
 ### 8.4 状态匹配与未解锁 Offboard 台架
 
-先用 `control_dry_run.json` 做 300 s 不发送匹配；再用 `control_hold_bench.json` 打开许可。QGC 先记录：
+两次都用 `control.json`。先做 300 s 无发送许可的匹配，再明确授予发送许可。QGC 先记录：
 
 ```sh
 param show COM_OF_LOSS_T

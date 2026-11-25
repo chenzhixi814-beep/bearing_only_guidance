@@ -30,11 +30,13 @@ Estimate sample(Time t, Status status = OK) {
   return e;
 }
 void feed(Guidance &g, Time t, Status status = OK, double x = 0,
-          bool offboard = true) {
+          bool offboard = true, unsigned epoch = 0) {
   g.position({t, {x, 0, -10}, {2, 0, 0}, .4, true, true, {0, 0, 0, 0, 0}});
   g.mode({t, true, offboard});
   g.attitude(t, Quat::Identity());
-  g.estimate(sample(t, status));
+  auto estimate = sample(t, status);
+  estimate.epoch = epoch;
+  g.estimate(estimate);
 }
 void loss_test(const std::string &mode) {
   auto c = config();
@@ -47,16 +49,16 @@ void loss_test(const std::string &mode) {
   g.published(initial);
   std::cout << "mode=" << mode << " initial_tilt_rad=" << initial.attitude->tilt
             << " initial_thrust=" << initial.attitude->thrust
-            << " position_interface_at_ns=" << start + 3020000000LL << "\n";
+            << " position_interface_at_ns=" << start + 3000000000LL << "\n";
   for (int i = 1; i <= 170; ++i) {
     Time t = start + i * 20000000LL;
     feed(g, t, TARGET_LOST, i);
     auto o = g.tick(t);
     check(!g.locked(), "loss is not a fault");
-    if (i <= 150) {
+    if (i < 150) {
       check(o.state == "holding_last_command" &&
                 o.interface == Interface::attitude && o.send,
-            "inclusive 3 s grace");
+            "exclusive 3 s grace");
       check(o.attitude->quaternion.angularDistance(
                 initial.attitude->quaternion) < 1e-12,
             "repeat published attitude");
@@ -66,21 +68,24 @@ void loss_test(const std::string &mode) {
       check(o.state == "holding" && o.interface == Interface::position &&
                 o.send && !o.attitude,
             "position hold after boundary");
-      check(o.position.x() == 151 && o.heading == .4, "hold latch");
+      check(o.position.x() == 150 && o.heading == .4, "hold latch");
     }
     g.published(o);
   }
-  Time t = start + 171 * 20000000LL;
-  feed(g, t);
-  auto o = g.tick(t);
-  check(o.state == "tracking" && o.interface == Interface::attitude,
-        "automatic recovery");
-  g.published(o);
-  for (int i = 172; i <= 322; ++i) {
-    t = start + i * 20000000LL;
+  ControlOutput o;
+  for (int i = 171; i <= 176; ++i) {
+    Time t = start + i * 20000000LL;
+    feed(g, t);
+    o = g.tick(t);
+    check(o.state == (i < 176 ? "holding" : "tracking"),
+          "automatic recovery needs 100 ms of distinct matches");
+    g.published(o);
+  }
+  for (int i = 177; i <= 326; ++i) {
+    Time t = start + i * 20000000LL;
     feed(g, t, TARGET_LOST);
     o = g.tick(t);
-    check(o.state == (i <= 321 ? "holding_last_command" : "holding"),
+    check(o.state == (i < 326 ? "holding_last_command" : "holding"),
           "new loss interval starts at recovered sample");
     g.published(o);
   }
@@ -98,8 +103,8 @@ void split_state_tests() {
       g.mode({t,true,true}); g.attitude(t,Quat::Identity());
       g.estimate(sample(t,i==0?OK:TARGET_LOST));
       auto o=g.tick(t);
-      if(i==151) check(o.state=="fault" && !o.send && g.locked(),
-                       "loss without hold position faults after grace");
+      if(i>=150) check(o.state=="hold_unavailable" && !o.send && !o.heartbeat && !g.locked(),
+                       "loss without hold position suspends after grace");
       else {
         check(o.state==(i==0?"tracking":"holding_last_command"),
               "position-free tracking and grace");
@@ -111,12 +116,13 @@ void split_state_tests() {
     Guidance g(config());
     g.hold_position({start,{1,2,-3},.4,true,resets});
     g.mode({start,true,true});g.attitude(start,Quat::Identity());g.estimate(sample(start));
-    check(!g.tick(start).heartbeat,"position cannot substitute for missing velocity");
+    check(g.tick(start).interface == Interface::position, "position holds without velocity");
   }
   {
     Guidance g(config());feed(g,start);g.published(g.tick(start));
     Time t=start+20000000;feed(g,t);auto e=sample(t);e.velocity_valid=false;g.estimate(e);
-    check(!g.tick(t).heartbeat && g.locked(),"current velocity cannot substitute for observation velocity");
+    check(g.tick(t).state == "holding_last_command" && !g.locked(),
+          "missing matched velocity does not authorize a new attitude");
   }
   // Hold is independent of motion freshness, but its own position must remain fresh.
   {
@@ -134,7 +140,8 @@ void split_state_tests() {
   {
     Guidance g(config());feed(g,start);g.published(g.tick(start));
     g.tracking({start+20000000,{2,0,0},.4,false,resets});
-    check(!g.tick(start+20000000).send && g.locked(),"invalid velocity faults");
+    check(g.tick(start+20000000).interface == Interface::position && !g.locked(),
+          "invalid velocity allows position hold");
   }
   for(bool backward : {false,true}){
     Guidance g(config());feed(g,start);g.published(g.tick(start));
@@ -144,9 +151,64 @@ void split_state_tests() {
           "hold continuity faults even during tracking");
   }
 }
+void offboard_position_recovery() {
+  auto cfg = config();
+  cfg.loss_timeout = 1000000000;
+  Guidance g(cfg);
+  const Time start = 1000000000;
+  const Time step = 20000000;
+  feed(g, start, TARGET_LOST, 1, false);
+  auto out = g.tick(start);
+  check(out.interface == Interface::position && !out.send && out.position.x() == 1,
+        "position prewarm is a candidate");
+  feed(g, start + step, TARGET_LOST, 2, false);
+  check(g.tick(start + step).position.x() == 2, "prewarm follows latest position");
+  feed(g, start + 2 * step, TARGET_LOST, 3);
+  out = g.tick(start + 2 * step);
+  check(out.send && out.position.x() == 3, "engagement captures current position");
+  g.published(out);
+  for (int i = 3; i <= 8; ++i) {
+    const auto t = start + i * step;
+    feed(g, t, OK, i, true, 1);
+    out = g.tick(t);
+    if (i != 8)
+      check(out.interface == Interface::position && out.position.x() == 3,
+            "keep the anchor while confirming recovery");
+    else
+      check(out.state == "tracking", "track at 100 ms of recovered matches");
+    g.published(out);
+  }
+  for (int i = 9; i <= 58; ++i) {
+    const auto t = start + i * step;
+    feed(g, t, INPUT_TIMEOUT, i, true, 1);
+    out = g.tick(t);
+    check(out.state == (i < 58 ? "holding_last_command" : "holding"),
+          "visual timeout uses the precise one-second boundary");
+    g.published(out);
+  }
+  auto t = start + 59 * step;
+  feed(g, t, INVALID_INPUT, 0, true, 1);
+  g.hold_position({t, {0, 0, 0}, nan(), false, {0, 0, 0, 0, 0}});
+  out = g.tick(t);
+  check(!out.heartbeat && !out.send && !g.locked(), "temporary hold invalidity");
+  t += step;
+  feed(g, t, INVALID_INPUT, 60, true, 1);
+  out = g.tick(t);
+  check(out.send && out.position.x() == 60, "relatch after valid position returns");
+  g.published(out);
+  for (int i = 1; i <= 6; ++i) {
+    g.mode({t + i * step, true, true});
+    g.position({t + i * step, {60, 0, -10}, {2, 0, 0}, .4, true, true, {0, 0, 0, 0, 0}});
+    out = g.tick(t + i * step);
+    if (out.send)
+      g.published(out);
+  }
+  check(!out.send && g.locked(), "silent estimator is a latched fault");
+}
 int main() {
   try {
     split_state_tests();
+    offboard_position_recovery();
     for (auto mode : {"pn", "center", "blend"})
       loss_test(mode);
     {
@@ -183,7 +245,8 @@ int main() {
             "future mode is not current mode");
     }
     // Explicit estimator faults never receive a target-loss grace period.
-    for (auto status : {RESET, INPUT_TIMEOUT, INVALID_INPUT}) {
+    {
+      const auto status = RESET;
       Guidance g(config());
       Time t = 1000000000;
       feed(g, t);
@@ -273,7 +336,7 @@ int main() {
         Time n = t + i * 20000000LL;
         feed(g, n, TARGET_LOST);
         auto o = g.tick(n);
-        check(o.state == (i <= 150 ? "holding_last_command" : "holding"),
+        check(o.state == (i < 150 ? "holding_last_command" : "holding"),
               "loss age uses source sample");
         g.published(o);
       }
@@ -290,6 +353,19 @@ int main() {
       auto o = g.tick(t);
       check(!o.engaged && !o.preview_error.empty() && !o.attitude,
             "failed preview must not provide an attitude command");
+      c.truth = false;
+      Guidance los(c);
+      los.mode({t, false, false});
+      los.tracking({t, Vec::Zero(), 0., true, {}});
+      los.hold_position({t, {2., 3., -4.}, 0., true, {}});
+      auto observation = sample(t);
+      observation.los = Vec::UnitZ();
+      observation.rate = observation.velocity = Vec::Zero();
+      los.estimate(observation);
+      o = los.tick(t);
+      check(!o.preview_error.empty() && o.interface == Interface::position &&
+                o.heartbeat && !o.send && o.position.x() == 2.,
+            "unusable attitude preview falls back to current position prewarm");
     }
     // Unified telemetry must not require unavailable PX4 validity/axis counters.
     {

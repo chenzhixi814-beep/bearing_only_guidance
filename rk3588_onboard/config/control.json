@@ -1,7 +1,6 @@
 {
   "camera_tilt_rad": 0.17453292519943295,
   "guidance": {
-    "allow_unobserved_hold": true,
     "accel_max": 60.0,
     "align_yaw_to_target": true,
     "attitude_guidance": {
@@ -19,11 +18,9 @@
         "truth": false
       }
     },
-    "speed_max": 60.0,
     "target_loss_hold_timeout_s": 1.0,
     "thrust_max": 1.0,
-    "thrust_min": 0.03,
-    "tilt_max_deg": 82.0
+    "thrust_min": 0.03
   },
   "los_estimator": {
     "alpha": 0.85,

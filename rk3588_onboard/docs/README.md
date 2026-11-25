@@ -20,7 +20,7 @@
 
 - 串口 `/dev/ttyS9` 921600，PX4 识别、心跳和身份正确；
 - 300 s `run`：ODOMETRY 连续接收 99.70 Hz、同步 100%、消息间隔恢复；
-- 视觉待机：约 50 Hz、协议/帧号/时间检查正常；严格配置拒绝近似时间，近似配置接纳；
+- 视觉待机：约 50 Hz、协议/帧号/时间检查正常。当时按配置决定是否接纳近似时间，现行规则见[视觉 v1](operations.md#vision-v1)。
 - 300 s `control`：14,297 帧 `complete + accepted`，0 写错误、0 漏写，84 位置设定值本地整帧写出；
 - 900 s B02：飞控 99.74 Hz、视觉 50.00 Hz、同步保持、漏写 0，报告“通过”。
 
@@ -57,12 +57,12 @@
 <a id="safety-rules"></a>
 ## 5. 安全规则速查
 
-- **发送门控**：串口打开、`--enable-control-tx`、周期 `tx_block_reason` 是三个独立状态；`--sample-verified` 是硬前置；默认不发送；程序不发送解锁/模式命令。
+- **发送门控**：串口打开、`--enable-control-tx`、周期 `tx_block_reason` 是三个独立状态；默认不发送；程序不发送解锁/模式命令。
 - **本地写出 ≠ PX4 采用**；`published`/`complete` 只代表本地 OS 写入；`priming_only` 只代表预热。
 - **时间**：RTT ≤20 ms、≥5 样本、3 s 时效、残差 >5 ms 重建、alpha-beta 1/2 与 1/4；ODOMETRY 年龄 100 ms；心跳 1.2 s。
 - **故障**：已发送状态下同步/串口/状态异常会锁存停发；恢复必须人工退出 Offboard + `SIGUSR1` + 新鲜非 Offboard 心跳 + 重新预热。
 - **视觉**：bit0 目标有效、bit2 近似时间、bit3 result 有效；capture/result ns；帧号 mod 2³²；同帧冲突拒绝；100 ms 年龄。
-- **配置是夹具**：`control_dry_run.json`/`control_hold_bench.json` 是仿真复制，不是实机标定；`tilt_max_deg`/`speed_max` 不执行限幅。
+- **配置用途**：控制 JSON 用于仿真和台架。参数边界、旧字段和运行时核对见[板端配置说明](../config/README.md)。
 - **hezi 保持运行**：测试前只查 `/proc/*/fd` 和端口占用，不停止用户会话、不 `pkill -9`。
 - **接线**：J11 针 1 悬空，不接飞控 5 V/电源；线束颜色未用万用表确认前不得上电。详见 reference。
 
@@ -71,7 +71,7 @@
 
 |入口|内容|
 |---|---|
-|[operations.md](operations.md)|构建/部署、9 个入口、control 门控/恢复、时间同步、视觉、日志字段、手动用例、升级/备份|
+|[operations.md](operations.md)|构建/部署、7 个入口、control 门控/恢复、时间同步、视觉、日志字段、手动用例、升级/备份|
 |[reference.md](reference.md)|SSH/环境、J11/相机、PX4 UART、视觉协议、风险 F1–F11/上飞门槛、配置夹具、ROS2 对照、历史/证据|
 |[TEST_COMMANDS.md](../TEST_COMMANDS.md)|长期维护的测试命令总表|
 |[../README.md](../README.md)|包级目录、构建和阅读顺序|

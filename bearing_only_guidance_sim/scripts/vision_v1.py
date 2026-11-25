@@ -12,13 +12,17 @@ beta_sign=-1, units=deg`:
     X_raw = round(-degrees(q_beta) * 100)
     Y_raw = round( degrees(q_alpha) * 100)
 """
+import json
 import math
 import socket
 import struct
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 FRAME_SIZE = 32
+LOOPBACK = '127.0.0.1'
+DEFAULT_PORT = 12345
 HEADER = b'\xee\x16'
 VERSION = 1
 INFO1_TRACKING = 0x04  # bit2: not standby; bit7 follows the video mode.
@@ -42,27 +46,6 @@ def _int16(value):
     return max(-32768, min(32767, int(value)))
 
 
-def translate_capture(sample_sim_ns, sim_now_ns, mono_now_ns, last_capture_ns,
-                      max_age_ns=50_000_000):
-    """Map a sim-time sample instant into the receiver's CLOCK_MONOTONIC.
-
-    Returns (capture_ns, result_ns, stale).  The age is preserved so the
-    onboard adapter cannot match an old bearing to a fresh attitude; stale
-    samples are still emitted as target-lost by the caller, not silently
-    relabelled with a fresh capture time.
-    """
-    for name, value in (('sample_sim_ns', sample_sim_ns), ('sim_now_ns', sim_now_ns),
-                        ('mono_now_ns', mono_now_ns), ('last_capture_ns', last_capture_ns)):
-        if type(value) is not int:
-            raise ValueError(name + ' must be integer nanoseconds')
-    if max_age_ns <= 0:
-        raise ValueError('max_age_ns must be positive')
-    age = max(0, sim_now_ns - sample_sim_ns)
-    capture = max(1, mono_now_ns - age, last_capture_ns + 1)
-    result = max(capture, mono_now_ns)
-    return capture, result, age > max_age_ns
-
-
 @dataclass(frozen=True)
 class Mapping:
     """Validated inverse of the onboard alpha/beta mapping."""
@@ -73,7 +56,7 @@ class Mapping:
     alpha_sign: int
     beta_sign: int
     mode: int = 0x00
-    allow_approximate_time: bool = False
+    port: int = DEFAULT_PORT
 
     @classmethod
     def from_config(cls, config):
@@ -82,12 +65,11 @@ class Mapping:
         unknown = set(config) - _ALLOWED_KEYS
         if unknown:
             raise ValueError('unknown vision config key: ' + ', '.join(sorted(unknown)))
-        if config.get('bind_address', '127.0.0.1') != '127.0.0.1':
+        if config.get('bind_address', LOOPBACK) != LOOPBACK:
             raise ValueError('vision bind_address must be 127.0.0.1')
-        if 'port' in config:
-            port = config['port']
-            if type(port) is not int or not 1 <= port <= 65535:
-                raise ValueError('invalid vision port')
+        port = config.get('port', DEFAULT_PORT)
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError('invalid vision port')
         if config.get('mapping_verified') is not True:
             raise ValueError('vision mapping_verified must be true')
         units = config.get('units')
@@ -106,34 +88,28 @@ class Mapping:
         if type(beta_sign) is not int or beta_sign not in (-1, 1):
             raise ValueError('beta_sign must be -1 or 1')
         mode = config.get('video_mode', 0)
+        if type(mode) is not int:
+            raise ValueError('vision video_mode must be integer')
         if mode == -1:
             mode = 0
         if mode not in _MODES:
             raise ValueError('invalid vision video_mode')
-        approximate = config.get('allow_approximate_time', False)
-        if type(approximate) is not bool:
+        # Old configs can still be read, with either boolean value.
+        if type(config.get('allow_approximate_time', False)) is not bool:
             raise ValueError('allow_approximate_time must be boolean')
         return cls(units, alpha_source, beta_source, alpha_sign, beta_sign,
-                   mode, approximate)
+                   mode, port)
 
     def _scale(self):
         return math.pi / 180.0 if self.units == 'deg' else 1.0
 
-    def x_raw(self, alpha, beta):
-        """Inverse-map core alpha/beta (rad) to the int16 X raw value."""
+    def raw_angles(self, alpha, beta):
         scale = self._scale()
-        alpha_units = alpha / (self.alpha_sign * scale)
-        beta_units = beta / (self.beta_sign * scale)
-        source = {self.alpha_source: alpha_units, self.beta_source: beta_units}
-        return _int16(round(source['x'] * 100.0))
-
-    def y_raw(self, alpha, beta):
-        """Inverse-map core alpha/beta (rad) to the int16 Y raw value."""
-        scale = self._scale()
-        alpha_units = alpha / (self.alpha_sign * scale)
-        beta_units = beta / (self.beta_sign * scale)
-        source = {self.alpha_source: alpha_units, self.beta_source: beta_units}
-        return _int16(round(source['y'] * 100.0))
+        source = {
+            self.alpha_source: alpha / (self.alpha_sign * scale),
+            self.beta_source: beta / (self.beta_sign * scale),
+        }
+        return tuple(_int16(round(source[axis] * 100.0)) for axis in ('x', 'y'))
 
     def encode(self, alpha, beta, valid, frame_id, capture_ns, result_ns,
                approximate=False):
@@ -151,15 +127,10 @@ class Mapping:
                 raise ValueError(name + ' must be uint64')
         if result_ns < capture_ns:
             raise ValueError('result_ns precedes capture_ns')
-        if approximate:
-            if not self.allow_approximate_time:
-                raise ValueError('approximate time is not enabled')
-            if not valid:
-                raise ValueError('approximate bit is only meaningful for valid frames')
         if valid:
             if not all(math.isfinite(v) for v in (alpha, beta)):
                 raise ValueError('valid frame requires finite angles')
-            x_raw, y_raw = self.x_raw(alpha, beta), self.y_raw(alpha, beta)
+            x_raw, y_raw = self.raw_angles(alpha, beta)
         else:
             x_raw = y_raw = 0
         flags = FLAG_CAPTURE | FLAG_RESULT
@@ -175,42 +146,51 @@ class Mapping:
         return bytes(packet)
 
 
+def load_vision_config(path):
+    config = json.loads(Path(path).read_text())
+    mapping = Mapping.from_config(config)
+    config.pop('allow_approximate_time', None)
+    return mapping, dict(config, bind_address=LOOPBACK, port=mapping.port)
+
+
 class UdpSender:
-    """Emit one v1 frame per optical observation without crashing the node.
+    """Emit v1 frames from live samples in a single simulation segment."""
 
-    The message is duck-typed (`header.stamp.sec/nanosec`, `valid`, `status`,
-    `q_alpha`, `q_beta`) so this module stays importable without ROS.
-    """
-
-    def __init__(self, mapping, host, port, max_age_ns=50_000_000):
+    def __init__(self, mapping, host, port):
         self.mapping = mapping
         self.address = (host, port)
-        self.max_age_ns = max_age_ns
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setblocking(False)
+        self.segment = None
+        self.source_changed = False
         self.frame_id = 0
+        self.last_sample = -1
         self.last_capture = 0
-        self.sent = self.errors = self.stale = self.lost = 0
+        self.sent = self.errors = self.skipped = self.lost = 0
 
-    def send(self, msg, sim_now_ns):
+    def send(self, msg, capture_ns, result_ns):
+        segment = (msg.run_id, msg.epoch)
+        if self.segment is None:
+            self.segment = segment
+        if segment != self.segment:
+            self.source_changed = True
+        sample_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        if (self.source_changed or sample_ns <= self.last_sample
+                or not self.last_capture < capture_ns <= result_ns):
+            self.skipped += 1
+            return
         valid = bool(msg.valid and msg.status == VALID_STATUS
                      and math.isfinite(msg.q_alpha) and math.isfinite(msg.q_beta))
-        sample_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
-        mono_now = time.monotonic_ns()
+        if not valid:
+            self.lost += 1
         try:
-            capture, result, stale = translate_capture(
-                sample_ns, sim_now_ns, mono_now, self.last_capture, self.max_age_ns)
-            if stale:
-                valid = False
-                self.stale += 1
-            if not valid:
-                self.lost += 1
             packet = self.mapping.encode(
-                msg.q_alpha, msg.q_beta, valid, self.frame_id, capture, result)
+                msg.q_alpha, msg.q_beta, valid, self.frame_id, capture_ns, result_ns)
         except (ValueError, OverflowError):
             self.errors += 1
             return
-        self.last_capture = capture
+        self.last_sample = sample_ns
+        self.last_capture = capture_ns
         self.frame_id = (self.frame_id + 1) & 0xFFFFFFFF
         try:
             self.sock.sendto(packet, self.address)

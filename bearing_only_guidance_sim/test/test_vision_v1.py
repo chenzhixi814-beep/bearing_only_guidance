@@ -3,7 +3,6 @@ import json
 import math
 import socket
 import struct
-import time
 import types
 from pathlib import Path
 import sys
@@ -11,7 +10,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from vision_v1 import Mapping, FRAME_SIZE, HEADER, UdpSender, translate_capture
+from vision_v1 import Mapping, FRAME_SIZE, HEADER, UdpSender, load_vision_config
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPO = PACKAGE.parent
@@ -22,7 +21,6 @@ CONFIG = {
     'beta_source': 'x',
     'alpha_sign': 1,
     'beta_sign': -1,
-    'allow_approximate_time': False,
 }
 
 
@@ -113,12 +111,11 @@ def test_info1_tracks_video_mode(mode, info1):
     assert bool(info1_value & 0x80) == (mode_value in (0xA0, 0x80))
 
 
-def test_approximate_flag_requires_explicit_permission():
-    with pytest.raises(ValueError):
-        Mapping.from_config(CONFIG).encode(0.0, 0.0, True, 1, 1, 1, approximate=True)
-    mapping = Mapping.from_config(dict(CONFIG, allow_approximate_time=True))
-    *_, flags, _ = fields(mapping.encode(0.0, 0.0, True, 1, 1, 1, approximate=True))
-    assert flags == 0x0F
+@pytest.mark.parametrize('valid,expected_flags', [(True, 0x0F), (False, 0x0E)])
+def test_approximate_flag_describes_capture_time(valid, expected_flags):
+    mapping = Mapping.from_config(CONFIG)
+    *_, flags, _ = fields(mapping.encode(0.0, 0.0, valid, 1, 1, 1, approximate=True))
+    assert flags == expected_flags
 
 
 def test_time_and_frame_id_contract():
@@ -142,70 +139,68 @@ def test_uint32_frame_id_boundaries():
         assert encoded_id == frame_id
 
 
-def test_capture_translation_preserves_age_and_monotonicity():
-    sim_now, mono_now = 5_000_000_000, 900_000_000_000
-    capture, result, stale = translate_capture(sim_now, sim_now, mono_now, 0)
-    assert (capture, result, stale) == (mono_now, mono_now, False)
-    capture, result, stale = translate_capture(sim_now - 20_000_000, sim_now,
-                                               mono_now, 0)
-    assert (capture, result, stale) == (mono_now - 20_000_000, mono_now, False)
-    capture, result, stale = translate_capture(sim_now - 60_000_000, sim_now,
-                                               mono_now, 0)
-    assert (capture, result, stale) == (mono_now - 60_000_000, mono_now, True)
-    capture, result, stale = translate_capture(sim_now, sim_now, mono_now,
-                                               mono_now + 10)
-    assert capture == mono_now + 11 and result == capture and not stale
-    capture, result, stale = translate_capture(sim_now + 1_000_000, sim_now,
-                                               mono_now, 0)
-    assert (capture, result, stale) == (mono_now, mono_now, False)
-
-
-def test_capture_translation_rejects_bad_inputs():
-    with pytest.raises(ValueError):
-        translate_capture(1, 1, 1, 1, max_age_ns=0)
-    with pytest.raises(ValueError):
-        translate_capture(1.0, 1, 1, 1)
-
-
-def message(alpha, beta, valid=True, status=0, sec=5, nsec=0):
+def message(alpha, beta, valid=True, status=0, nsec=0, epoch=0, run_id='sample'):
     return types.SimpleNamespace(
         header=types.SimpleNamespace(
-            stamp=types.SimpleNamespace(sec=sec, nanosec=nsec)),
-        valid=valid, status=status, q_alpha=alpha, q_beta=beta)
+            stamp=types.SimpleNamespace(sec=5, nanosec=nsec)),
+        run_id=run_id, epoch=epoch, valid=valid, status=status,
+        q_alpha=alpha, q_beta=beta)
 
 
-def test_udp_sender_emits_valid_lost_and_stale_frames():
-    receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    receiver.bind(('127.0.0.1', 0))
-    receiver.settimeout(1.0)
-    sender = UdpSender(Mapping.from_config(CONFIG), '127.0.0.1',
-                       receiver.getsockname()[1])
-    try:
-        sender.send(message(math.radians(1.0), math.radians(-2.0)),
-                    5_000_000_000)
-        packet, _ = receiver.recvfrom(64)
-        assert_checksum(packet)
-        assert fields(packet)[5:7] == (200, 100)
-        assert (fields(packet)[7], fields(packet)[10]) == (0, 0x0B)
+def test_udp_sender_preserves_capture_through_callback_delay():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(('127.0.0.1', 0))
+        receiver.settimeout(1)
+        sender = UdpSender(Mapping.from_config(CONFIG), *receiver.getsockname())
+        try:
+            first = message(math.radians(1), math.radians(-2))
+            sender.send(first, 1_000_000_000, 1_200_000_000)
+            packet, _ = receiver.recvfrom(64)
+            assert_checksum(packet)
+            assert fields(packet)[5:11] == (200, 100, 0, 1_000_000_000, 1_200_000_000, 0x0B)
 
-        sender.send(message(math.nan, math.nan, valid=False, status=3,
-                            sec=5, nsec=20_000_000), 5_020_000_000)
-        packet, _ = receiver.recvfrom(64)
-        *_, x_raw, y_raw, frame_id, _, _, flags, _ = fields(packet)
-        assert (x_raw, y_raw) == (0, 0)
-        assert (frame_id, flags) == (1, 0x0A)
+            # A repeated snapshot and an advancing snapshot with an invalid
+            # capture time must leave both the packet and frame counter alone.
+            sender.send(first, 1_001_000_000, 1_201_000_000)
+            sender.send(message(0, 0, nsec=20), 0, 1_250_000_000)
+            sender.send(message(0, 0, nsec=20), 1_300_000_000, 1_250_000_000)
+            sender.send(message(0, 0, nsec=20), 999_000_000, 1_250_000_000)
 
-        # 200 ms old sample: mark lost instead of re-labelling it as fresh.
-        sender.send(message(math.radians(1.0), math.radians(-2.0),
-                            sec=5, nsec=0), 5_200_000_000)
-        packet, _ = receiver.recvfrom(64)
-        *_, _, _, frame_id, _, _, flags, _ = fields(packet)
-        assert (frame_id, flags) == (2, 0x0A)
-        assert sender.sent == 3 and sender.errors == 0
-        assert sender.stale == 1 and sender.lost == 2
-    finally:
-        sender.close()
-        receiver.close()
+            lost = message(math.nan, math.nan, False, 3, nsec=20)
+            sender.send(lost, 1_020_000_000, 1_250_000_000)
+            packet, _ = receiver.recvfrom(64)
+            assert fields(packet)[5:11] == (0, 0, 1, 1_020_000_000, 1_250_000_000, 0x0A)
+            sender.send(first, 1_030_000_000, 1_250_000_000)
+            assert (sender.sent, sender.errors, sender.skipped, sender.lost) == (2, 0, 5, 1)
+
+            sender.send(message(0, 0, epoch=1), 1_030_000_000, 1_250_000_000)
+            sender.send(message(0, 0, nsec=40), 1_040_000_000, 1_250_000_000)
+            assert sender.source_changed and sender.sent == 2
+            receiver.settimeout(0.05)
+            with pytest.raises(socket.timeout):
+                receiver.recvfrom(64)
+        finally:
+            sender.close()
+
+
+def test_sim_vision_config_resolves_default_and_custom_port(tmp_path):
+    path = tmp_path / 'vision.json'
+    path.write_text(json.dumps(CONFIG))
+    mapping, resolved = load_vision_config(path)
+    assert resolved['port'] == mapping.port == 12345
+    assert resolved['bind_address'] == '127.0.0.1'
+    path.write_text(json.dumps(dict(CONFIG, port=23456)))
+    mapping, resolved = load_vision_config(path)
+    assert resolved['port'] == mapping.port == 23456
+
+
+@pytest.mark.parametrize('legacy_value', [False, True])
+def test_legacy_time_switch_is_ignored_and_omitted_from_snapshot(tmp_path, legacy_value):
+    path = tmp_path / 'vision.json'
+    path.write_text(json.dumps(dict(CONFIG, allow_approximate_time=legacy_value)))
+    mapping, resolved = load_vision_config(path)
+    assert 'allow_approximate_time' not in resolved
+    assert mapping == Mapping.from_config(CONFIG)
 
 
 def test_project_vision_config_is_encodable():
@@ -214,3 +209,60 @@ def test_project_vision_config_is_encodable():
     packet = mapping.encode(math.radians(1.0), math.radians(-2.0), True, 1, 1, 2)
     assert_checksum(packet)
     assert fields(packet)[5:7] == (200, 100)
+
+
+def test_sim_sender_against_onboard_decoder(tmp_path):
+    import signal
+    import subprocess
+    import time
+
+    runtime = REPO / 'rk3588_onboard/artifacts/build/runtime/onboard_runtime'
+    if not runtime.is_file():
+        pytest.skip('native onboard_runtime is not built')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reservation:
+        reservation.bind(('127.0.0.1', 0))
+        port = reservation.getsockname()[1]
+    config_path = tmp_path / 'vision.json'
+    config_path.write_text(json.dumps(dict(CONFIG, port=port)))
+    mapping, _ = load_vision_config(config_path)
+    session = tmp_path / 'session'
+    console_path = tmp_path / 'console.log'
+    sender = UdpSender(mapping, '127.0.0.1', port)
+    with console_path.open('w') as console:
+        process = subprocess.Popen(
+            [str(runtime), 'vision', '5', str(session), '--vision-config', str(config_path)],
+            stdout=console, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 3
+            while 'Listening exclusively' not in console_path.read_text():
+                assert process.poll() is None and time.monotonic() < deadline, console_path.read_text()
+                time.sleep(0.01)
+            result_ns = time.monotonic_ns()
+            capture_ns = result_ns - 5_000_000
+            sender.send(message(0, 0), result_ns - 150_000_000, result_ns)
+            alpha, beta = math.radians(1.23), math.radians(-4.56)
+            sender.send(message(alpha, beta, nsec=20), capture_ns, result_ns)
+            sender.sock.sendto(mapping.encode(alpha, beta, True, 1, capture_ns, result_ns),
+                               sender.address)
+            sender.send(message(0, 0, valid=False, nsec=40), capture_ns + 1, result_ns)
+            deadline = time.monotonic() + 2
+            log_path = session / 'vision.jsonl'
+            while time.monotonic() < deadline:
+                if log_path.is_file() and log_path.read_text().count('"type":"vision_frame"') == 4:
+                    break
+                time.sleep(0.01)
+            process.send_signal(signal.SIGINT)
+            assert process.wait(timeout=3) == 0, console_path.read_text()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            sender.close()
+
+    rows = [json.loads(line) for line in log_path.read_text().splitlines()]
+    frames = [row for row in rows if row['type'] == 'vision_frame']
+    assert [frame['reason'] for frame in frames] == [
+        'capture_expired', 'accepted', 'duplicate', 'target_lost']
+    assert (frames[1]['x_raw'], frames[1]['y_raw']) == (456, 123)
+    assert frames[1]['capture_time_ns'] == capture_ns
+    assert frames[1]['result_time_ns'] == result_ns

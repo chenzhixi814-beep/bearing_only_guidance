@@ -1,3 +1,7 @@
+// 板载在线控制和独立视觉诊断入口。先读文件末尾 control_main() 确认配置与回调，再跟读 BoardControl。
+// 主路径为 PX4 心跳与里程计、视觉观测、共享估计和制导、设定值候选、串口写出反馈。
+// ControlLog 单独写盘，日志按周期编号 cycle_id 和发送编号 tx_id 串起各阶段记录。
+
 #pragma once
 #include "bearing_only_guidance_core/runtime/json_runtime.hpp"
 #include "communication.h"
@@ -6,6 +10,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -16,6 +21,7 @@
 #include <thread>
 
 namespace onboard {
+    // 信号回调只记请求，故障解除仍由主线程根据后续心跳状态处理。
     inline volatile std::sig_atomic_t control_rearm_requested = 0;
     inline void request_control_rearm(int) { control_rearm_requested = 1; }
     // Only the writer thread touches disk after startup. Producers never wait
@@ -33,6 +39,7 @@ namespace onboard {
         std::atomic<unsigned long> dropped{0};
         std::atomic<unsigned long> dropped_contention{0}, dropped_queue_full{0};
         std::atomic<bool> failed{false};
+        // 后台线程交换出整批待写日志，释放队列锁后再写盘。
         explicit ControlLog(const std::filesystem::path &path) : file_(path) {
             if (!file_)
                 throw std::runtime_error("cannot open control log");
@@ -59,6 +66,7 @@ namespace onboard {
                     failed = true;
             });
         }
+        // 生产者入队前序列化 JSON；队列满时计数并放弃本条日志，保持内存有界。
         void put(const bog::runtime::Json &value) {
             auto line = value.dump();
             // The lock only covers queue bookkeeping; disk writes happen after
@@ -84,6 +92,7 @@ namespace onboard {
             wake_.notify_one();
             writer_.join();
         }
+        // 主循环返回后先等待日志线程写完，再在文件尾写最终会话摘要。
         void finish(int result, const char *type = "control_stop",
                     bog::runtime::Json extra = bog::runtime::Json::object()) {
             // The serial loop has stopped: drain first, then guarantee the
@@ -106,14 +115,14 @@ namespace onboard {
         ~ControlLog() { close(); }
     };
 
-    // Single-threaded controller. observe() is an in-process extension point
-    // only; visual UDP is optional and drained by the same serial event loop.
+    // 串口事件循环在同一线程处理 PX4 遥测、可选的视觉 UDP 和控制周期。
+    // 板载适配层把这些输入交给共享的 LosEstimator 和 Guidance。
     class BoardControl {
         friend struct BoardControlTestAccess;
         bog::GuidanceConfig config_;
         bog::Guidance guidance_;
         bog::LosEstimator estimator_;
-        bog::StateBuffer match_states_;
+        bog::StateBuffer match_states_; // 供视觉包到达时的诊断查询。
         ControlLog &log_;
         bool enabled_, has_observation_ = false, latched_ = false,
                        sent_any_ = false;
@@ -122,6 +131,7 @@ namespace onboard {
         bog::Time hb_ = -1, fault_hb_ = -1, last_cycle_ = 0;
         std::optional<bog::OdometryState> state_;
         std::optional<std::uint64_t> epoch_;
+        // latest_ 等待取走，inflight_ 已交给串口。新周期可替换未取走的候选；已取走的由串口回报结果。
         std::optional<bog::ControlOutput> latest_, inflight_;
         std::optional<bog::ControlOutput> write_output_;
         std::uint64_t write_tx_ = 0, write_cycle_ = 0;
@@ -156,6 +166,13 @@ namespace onboard {
                     "control requires LOS configuration (truth=false)");
             return c;
         }
+        static bool priming(const bog::ControlOutput &o) {
+            return !o.engaged && o.heartbeat &&
+                   ((o.interface == bog::Interface::attitude && o.attitude &&
+                     o.preview_error.empty()) ||
+                    (o.interface == bog::Interface::position &&
+                     o.position.allFinite() && std::isfinite(o.heading)));
+        }
         std::string display_reason(const bog::ControlOutput &o,
                                    const bog::Estimate &e,
                                    bool forwarded) const {
@@ -167,8 +184,7 @@ namespace onboard {
                 return "tx disabled";
             if (o.send)
                 return "send requested";
-            if (!o.engaged && o.heartbeat && o.attitude &&
-                o.preview_error.empty())
+            if (priming(o))
                 return "priming";
             if (o.state == "holding_last_command")
                 return "holding last command";
@@ -241,6 +257,7 @@ namespace onboard {
         }
         // One record per executed scheduling slot. block==NULL means this cycle
         // held send permission and produced a candidate for the send queue.
+        // 控制周期统一写 control_cycle。它说明本周期做了什么、为何阻止输出以及采用了哪条估计。
         void decision(const onboard_timesync &sync, bog::Time now,
                       const char *block, unsigned skipped,
                       const bog::ControlOutput *o = nullptr,
@@ -283,7 +300,6 @@ namespace onboard {
                 {"armed", armed_},
                 {"offboard", offboard_},
                 {"mode", mode_name()},
-                {"allow_unobserved_hold", config_.allow_unobserved_hold},
                 {"heartbeat_age_ns",
                  hb_ < 0 ? bog::runtime::Json(nullptr)
                          : bog::runtime::Json(now - hb_)},
@@ -304,7 +320,8 @@ namespace onboard {
                 {"has_latest", latest_.has_value()},
                 {"priming", priming},
                 {"output_interface",
-                 o ? bog::runtime::Json(o->interface == bog::Interface::position
+                 o && o->interface != bog::Interface::none
+                       ? bog::runtime::Json(o->interface == bog::Interface::position
                                             ? "position"
                                             : "attitude")
                    : bog::runtime::Json(nullptr)},
@@ -345,6 +362,7 @@ namespace onboard {
             device_ = device;
             baud_ = baud;
         }
+        // 构造共享核心对象，再注册 C 回调。回调通过 context 找回当前控制对象。
         BoardControl(bog::GuidanceConfig c, double alpha, double beta,
                      bool enabled, ControlLog &log)
             : config_(board_config(c)), guidance_(config_),
@@ -406,6 +424,7 @@ namespace onboard {
                 static_cast<BoardControl *>(p)->link_stats(*s);
             };
         }
+        // 将视觉 UDP 的文件描述符注册到串口事件循环。
         void attach_vision(const VisionConfig &config, const std::string &run) {
             vision_ = std::make_unique<VisionUdp>(config, run);
             hooks.input_fd = vision_->fd();
@@ -415,6 +434,8 @@ namespace onboard {
                     c.vision_->drain([&](const VisionResult &r,
                                          bog::runtime::Json &j) {
                         if (r.observation) {
+                            // 这里只记录到包时能否插值。估计器会保留观测，
+                            // 等后续 ODOMETRY 到齐再尝试匹配。
                             auto m = c.match_states_.at(
                                 r.observation->stamp,
                                 r.observation->receive_stamp);
@@ -461,6 +482,7 @@ namespace onboard {
                 }
             };
         }
+        // 故障清理旧观测和待发候选。已有发送或已解锁 Offboard 时锁存，等待显式恢复流程。
         void fault(const std::string &reason) {
             if (inflight_) {
                 if (reason == "runtime stopping")
@@ -502,6 +524,7 @@ namespace onboard {
             }
         }
         void request_rearm() { rearm_requested_ = true; }
+        // 从已识别的 PX4 心跳更新解锁和 Offboard 状态。
         void frame(const mavlink_message_t &m, bog::Time now) {
             if (m.msgid != MAVLINK_MSG_ID_HEARTBEAT || m.compid != 1)
                 return;
@@ -517,6 +540,7 @@ namespace onboard {
             armed_ = h.base_mode & MAV_MODE_FLAG_SAFETY_ARMED;
             offboard_ = (h.base_mode & MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) &&
                         ((h.custom_mode >> 16) & 255) == 6;
+            // 解除锁存要求运行中收到恢复请求，并观察到故障之后的新鲜非 Offboard 心跳。
             if (latched_ && rearm_requested_ && !offboard_ && hb_ > fault_hb_) {
                 rearm_requested_ = false;
                 latched_ = false;
@@ -551,6 +575,8 @@ namespace onboard {
                 logged_offboard_ = offboard_;
             }
         }
+        // 接收经过 TIMESYNC 映射的 ODOMETRY。通过检查后，把采样时刻、
+        // 姿态、位置和速度写入共享估计器与制导核心。
         void sample(const onboard_timesync &sync, const onboard_odometry *o,
                     bog::Time now, const char *reason) {
             if (!o)
@@ -579,6 +605,8 @@ namespace onboard {
                 fault("odometry continuity changed");
             epoch_ = o->epoch;
             if (!o->mapped) {
+                // 重复或倒退的单个样本被跳过，已有状态的年龄继续增长。
+                // 其余映射错误按故障处理，清掉当前状态和待发候选。
                 if (!reason || std::string(reason) != "nonadvancing_sample")
                     fault(reason ? reason : "unmapped odometry");
                 return;
@@ -594,8 +622,7 @@ namespace onboard {
             guidance_.odometry(s);
             estimator_.odometry(s);
         }
-        // Caller must supply RK3588 monotonic sample/receive timestamps and
-        // angles.
+        // 观测角度用弧度，采集和接收时刻都用运行主机的单调时钟（纳秒）。
         void observe(const bog::Observation &o) {
             if (o.run_id.empty() || o.stamp < 0 || o.receive_stamp < o.stamp)
                 throw std::invalid_argument("observation time/run contract");
@@ -603,6 +630,8 @@ namespace onboard {
             last_observation_ = o.receive_stamp;
             estimator_.observe(o);
         }
+        // 按单调时间每 20 ms 调度。先检查心跳、同步和状态时效，
+        // 再更新 LOS 估计并推进共享制导状态机。
         void cycle(const onboard_timesync &sync, bog::Time now, bool fresh) {
             if (now < hooks.next_tick_ns)
                 return;
@@ -668,6 +697,7 @@ namespace onboard {
             // This is local enablement, not an assertion of PX4's user
             // intention.
             guidance_.intention(now, enabled_ || offboard_);
+            // 先更新估计，再把估计结果交给制导核心。两次计算使用本周期同一单调时刻。
             auto estimate = estimator_.tick(now);
             const bool estimate_forwarded = has_observation_;
             if (estimate_forwarded)
@@ -684,9 +714,13 @@ namespace onboard {
             // before engagement. Send only a valid core preview, with explicit
             // TX permission, and do not acknowledge that preview as tracking
             // execution.
-            const bool prime = !output.engaged && output.heartbeat &&
-                               output.attitude && output.preview_error.empty();
+            // MAVLink 预热发送的是可用设定值。接管前的预热与接管后的控制分别记录。
+            const bool prime = priming(output);
             const bool produce = output.send || prime;
+            if (inflight_ && inflight_generation_ == generation_ &&
+                (!produce || output.interface != inflight_->interface ||
+                 output.engaged != inflight_->engaged))
+                ++generation_;
             if (produce) {
                 if (latest_) {
                     log_.put({{"type", "control_candidate"},
@@ -737,6 +771,7 @@ namespace onboard {
                 return;
             }
         }
+        // 串口可接收下一帧时取走最新候选，核对许可、目标系统和时效后编码。
         int take(bog::Time now, unsigned sys, uint8_t *out, int64_t &until) {
             last_take_block_.clear();
             if (!enabled_) {
@@ -830,10 +865,8 @@ namespace onboard {
             return static_cast<int>(bytes.size());
         }
         void sent(bog::Time now) {
-            // The serial owner invokes this only after the OS serial interface
-            // has accepted the complete frame. Count before validation so a
-            // frame that is then rejected as expired, generation-mismatched,
-            // or latched remains visible as a completed serial write.
+            // 操作系统串口接口接收整帧后才回调。先记本地写出，
+            // 再核对时效、输出代次和锁存状态。PX4 采用需另查飞控侧证据。
             ++serial_total_;
             if (!inflight_) {
                 post_write_.clear();
@@ -864,15 +897,16 @@ namespace onboard {
                 return;
             }
             post_write_ = "accepted";
-            if (o.send)
+            if (o.engaged && o.send)
                 guidance_.published(o);
             ++sent_total_;
-            if (!o.send)
+            if (!o.engaged)
                 ++priming_total_;
             sent_any_ = true;
             if (!last_sent_ || now - *last_sent_ > bog::age)
                 first_sent_ = now;
             last_sent_ = now;
+            // 记录本地连续发送窗口。人工接管提示依据这个窗口，飞控模式仍由心跳确认。
             log_.put({{"type", "control_sent"},
                       {"tx_id", write_tx_},
                       {"cycle_id", write_cycle_},
@@ -881,7 +915,7 @@ namespace onboard {
                       {"interface", o.interface == bog::Interface::position
                                         ? "position"
                                         : "attitude"},
-                      {"priming_only", !o.send},
+                      {"priming_only", !o.engaged},
                       {"ready_for_manual_offboard",
                        first_sent_ && now - *first_sent_ > 1000000000LL}});
         }
@@ -898,6 +932,7 @@ namespace onboard {
             return out;
         }
         // Terminal state of one candidate that reached the serial write path.
+        // 关联最终串口终态与候选编号，区分完整、部分、失败或取消，供离线核对。
         void tx_result(const onboard_tx_result &r) {
             const bool framing_error = r.reason && !std::strcmp(r.reason, "framing_error");
             if (framing_error) {
@@ -979,6 +1014,7 @@ namespace onboard {
             write_cycle_ = 0;
             post_write_.clear();
         }
+        // 汇总整个串口的发送量与控制帧计数，并单独统计写入错误、部分写入和超时。
         void link_stats(const onboard_link_stats &s) {
             link_ = s;
             log_.put({{"type", "control_transport"},
@@ -995,6 +1031,7 @@ namespace onboard {
         }
         // The serial owner closes framed packets before returning. If a new
         // exit path omits that callback, record the missing result explicitly.
+        // 最后清理仍留在内存的候选；若缺少应有的传输回调，日志显式标记。
         void close_pending() {
             if (latest_) {
                 log_.put({{"type", "control_candidate"},
@@ -1019,6 +1056,7 @@ namespace onboard {
 
     inline volatile std::sig_atomic_t vision_running = 1;
     inline void stop_vision(int) { vision_running = 0; }
+    // 独立视觉诊断入口，共用 UDP 解码和日志。跟踪控制请从下面的 control_main() 进入。
     inline int vision_main(int argc, char **argv) {
         // vision seconds NEW_SESSION [--vision-config file]
         if (argc != 4 && argc != 6)
@@ -1092,6 +1130,7 @@ namespace onboard {
         return log.failed ? 1 : result;
     }
 
+    // 按顺序读取控制和通信参数、保存配置快照、注册回调、进入串口循环。
     inline int control_main(int argc, char **argv) {
         // control resolved.json device seconds baud NEW_SESSION [options]
         if (argc >= 3 && std::string(argv[2]) == "--help") {
@@ -1101,12 +1140,10 @@ namespace onboard {
                 << "  Serial open, send permission and per-cycle send conditions\n"
                 << "  are independent states; control.jsonl records the decision.\n"
                 << "  --enable-control-tx   grant control setpoint permission\n"
-                << "  --sample-verified     operator verified ODOMETRY sample semantics\n"
                 << "  --vision-config PATH  attach hezi UDP input\n"
                 << "  Time options: --odometry-hz=100 --strict-timesync-address "
                    "--legacy-timesync\n"
-                << "Sending requires both --enable-control-tx and "
-                   "--sample-verified.\n";
+                << "Sending requires --enable-control-tx.\n";
             return 0;
         }
         if (argc < 7)
@@ -1115,11 +1152,11 @@ namespace onboard {
         bool enabled = false;
         std::optional<VisionConfig> vision_config;
         std::vector<char *> arguments{argv[0]};
+        // control 复用 time-telemetry 的串口循环，通过回调接入制导。
         char mode[] = "time-telemetry";
         arguments.push_back(mode);
         for (int i = 3; i <= 6; ++i)
             arguments.push_back(argv[i]);
-        bool sample_verified = false;
         bool strict_timesync_address = false;
         for (int i = 7; i < argc; ++i) {
             if (std::string(argv[i]) == "--enable-control-tx")
@@ -1129,27 +1166,25 @@ namespace onboard {
                     throw std::invalid_argument(
                         "--vision-config requires one path");
                 vision_config = read_vision_config(argv[i]);
-            } else {
+            } else if (std::string(argv[i]) != "--sample-verified") {
                 arguments.push_back(argv[i]);
-                if (std::string(argv[i]) == "--sample-verified")
-                    sample_verified = true;
                 if (std::string(argv[i]) == "--strict-timesync-address")
                     strict_timesync_address = true;
             }
         }
-        if (enabled && !sample_verified)
-            throw std::invalid_argument(
-                "control transmission requires verified sample semantics");
         std::ifstream input(argv[2]);
         bog::runtime::Json j;
         if (!input || !(input >> j))
             throw std::invalid_argument("cannot read resolved config");
         auto c = bog::runtime::config(j);
+        const bool ignored_hold = j["guidance"].erase("allow_unobserved_hold") != 0;
+        if (ignored_hold)
+            std::cerr << "deprecated guidance.allow_unobserved_hold ignored\n";
         const auto alpha =
             bog::runtime::number(j.at("los_estimator").at("alpha"));
         const auto beta =
             bog::runtime::number(j.at("los_estimator").at("beta"));
-        // Validate before creating a session or opening the serial port.
+        // 先校验配置，再创建会话目录和打开串口。
         if (c.truth)
             throw std::invalid_argument("control config truth must be false");
         bog::LosEstimator validate(c.camera_tilt, alpha, beta);
@@ -1162,8 +1197,11 @@ namespace onboard {
             {"enable_control_tx", enabled},
             {"device", argv[3]},
             {"baud", argv[5]},
-            {"allow_unobserved_hold", c.allow_unobserved_hold},
-            {"sample_verified", sample_verified},
+            {"ignored_legacy_hold_option", ignored_hold},
+            {"sample_time_source", "ODOMETRY.time_usec"},
+            {"px4_firmware_revision",
+             std::getenv("PX4_FIRMWARE_REVISION") ?
+                 std::getenv("PX4_FIRMWARE_REVISION") : "unknown"},
             {"strict_timesync_address", strict_timesync_address}};
         j["board_runtime"]["argv"] = bog::runtime::Json::array();
         for (int i = 1; i < argc; ++i)
@@ -1185,6 +1223,7 @@ namespace onboard {
         controller.link(argv[3], argv[5]);
         if (vision_config)
             controller.attach_vision(*vision_config, path.filename().string());
+        // 注册 C 通信层回调，由事件循环驱动视觉、里程计和控制。
         onboard_control = &controller.hooks;
         onboard_sink_context = &controller;
         onboard_sink = [](const onboard_timesync *s, const onboard_odometry *o,
@@ -1203,6 +1242,7 @@ namespace onboard {
         auto old_rearm = std::signal(SIGUSR1, request_control_rearm);
         const int result = onboard_mavlink_main(
             static_cast<int>(arguments.size() - 1), arguments.data());
+        // 通信循环返回后，结清待发送记录，再写 control_stop 会话摘要。
         std::signal(SIGUSR1, old_rearm);
         controller.close_pending();
         onboard_control = nullptr;

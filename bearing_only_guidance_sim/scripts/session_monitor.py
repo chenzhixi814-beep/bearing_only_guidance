@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import json
 import os
 import socket
 import time
@@ -268,6 +269,11 @@ def main():
             if not parameters_verified:
                 from vehicle_parameters import verify_startup
                 parameters_verified = verify_startup(args.log_dir)
+                if parameters_verified:
+                    verified_path = Path(args.log_dir) / 'px4_parameters.initial.verified.json'
+                    count = len(json.loads(verified_path.read_text()))
+                    print(f'[PX4 PARAMS] verified {count} applied parameters -> '
+                          'px4_parameters.actual.tsv', flush=True)
             missing = [topic for topic in OUTPUT_TYPES if topic not in plotting_received]
             if not parameters_verified:
                 missing.append('verified startup vehicle parameters')

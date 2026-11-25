@@ -1,3 +1,6 @@
+// 视觉 UDP 的设备侧入口。监听本机回环端口，将每个数据报交给 vision.hpp，并生成原始数据与处理结果日志。
+// 在线控制和独立视觉诊断共用这个类。
+
 #pragma once
 #include "clock.h"
 #include "vision.hpp"
@@ -20,6 +23,7 @@ namespace onboard {
       public:
         VisionUdp(const VisionConfig &config, const std::string &run)
             : adapter_(config, run) {
+            // 设置非阻塞和执行其他程序时关闭描述符；构造成功后由本对象负责关闭套接字。
             fd_ = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
             if (fd_ < 0)
                 throw std::runtime_error("vision socket: " +
@@ -46,6 +50,7 @@ namespace onboard {
         VisionUdp &operator=(const VisionUdp &) = delete;
         int fd() const { return fd_; }
         void reset() { adapter_.reset(); }
+        // 每次最多读 16 个包或使用约 2 ms，避免视觉数据占满串口事件循环。
         template <class Handler> void drain(Handler handler) {
             const auto start = onboard_now_ns();
             for (unsigned count = 0;
@@ -53,6 +58,7 @@ namespace onboard {
                 std::array<uint8_t, 2048> data{};
                 sockaddr_in peer{};
                 socklen_t length = sizeof(peer);
+                // MSG_TRUNC 让返回值保留原数据报长度；记录原始十六进制时只遍历接收缓冲区已有的字节。
                 ssize_t n = recvfrom(
                     fd_, data.data(), data.size(), MSG_DONTWAIT | MSG_TRUNC,
                     reinterpret_cast<sockaddr *>(&peer), &length);
@@ -69,6 +75,7 @@ namespace onboard {
                 if (!first_)
                     first_ = now;
                 last_ = now;
+                // 此处刚读取数据报，now 是本机接收时刻。采集和结果时刻仍从包内字段读取。
                 auto result = adapter_.ingest(data.data(), size_t(n), now);
                 if (result.frame.valid)
                     ++valid_;
@@ -126,9 +133,11 @@ namespace onboard {
                         j["result_to_receive_ns"] = uint64_t(now) - f.result_ns;
                     }
                 }
+                // 在线调用方可在转发观测后更新 forwarded，再将同一条 JSON 写入会话日志。
                 handler(result, j);
             }
         }
+        // 按主机单调时间累计速率；接收包数、新帧数和可交给估计器的观测数分别统计。
         bog::runtime::Json summary(bog::Time now) const {
             double elapsed = first_ ? double(now - *first_) / 1e9 : 0;
             return {

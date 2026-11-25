@@ -19,4 +19,3 @@ target_loss_hold_timeout_s: 1.0
 
 # Shared control policy: true permits position priming/hold before a visual target.
 # Uses fresh NED position; does not enable physical transmission on the board.
-allow_unobserved_hold: false

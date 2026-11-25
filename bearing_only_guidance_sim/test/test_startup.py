@@ -113,7 +113,7 @@ def test_launch_declares_onboard_backend_and_source_defaults():
     assert 'expected_components' in source
     assert 'onboard_runtime' in source and 'onboard_vision_config' in source
     assert 'probe_runtime(onboard_runtime)' in source
-    assert "'PX4_PARAM_MAV_FWDEXTSP': '1'" in source
+    assert "px4_parameter_overrides['PX4_PARAM_MAV_FWDEXTSP'] = '1'" in source
     assert "ONBOARD_SHUTDOWN_WAIT_FILE" in source
     assert 'onboard_odometry_delay_ms' in source
     assert "'--odometry-delay-ms'" in source

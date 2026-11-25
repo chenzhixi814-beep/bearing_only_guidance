@@ -59,7 +59,9 @@ def analyze(path):
             'receive_hz':(len(odom)-1)/span if span else None,'interval_ms':quantiles(intervals),
             'sample_repeats':repeats,'sample_regressions':regressions,
             'odometry_reset_changes':sum(a['reset_counter']!=b['reset_counter'] for a,b in zip(odom,odom[1:])),
-            'sample_time_semantics_verified':bool(odom) and any(r['reason']!='sample_semantics_unverified' for r in odom),
+            'sample_time_source': 'ODOMETRY.time_usec' if 'sample_time_source=ODOMETRY.time_usec' in events else None,
+            'sample_time_semantics_verified': (None if 'sample_time_source=ODOMETRY.time_usec' in events
+                                              else 'sample_verified=1' in events),
             'sync_responses':len(sync),'sync_accepted':len(accepted),'sync_valid_responses':sum(r['sync_valid'] for r in sync),
             'accepted_rtt_ms':quantiles([r['rtt_ns']/1e6 for r in accepted]),
             'offset_remote_minus_local_ns':quantiles([r['offset_ns'] for r in accepted]),

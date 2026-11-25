@@ -15,6 +15,7 @@ Lifecycle contract:
 """
 import argparse
 import errno
+import hashlib
 import json
 import os
 import pty
@@ -23,14 +24,18 @@ import signal
 import socket
 import subprocess
 import sys
-import termios
+import tty
 import time
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
+
+from vision_v1 import load_vision_config
 
 BOOTSTRAP = b'\x00'
 SUPPORTED_BAUD = {57600, 115200, 460800, 921600}
 POLL_SECONDS = 0.05
+BUFFER_LIMIT = 256 * 1024
 
 
 def probe_runtime(path, timeout=10.0):
@@ -99,36 +104,29 @@ def evidence_status(session, returncode):
     return not reasons, reasons, stop
 
 
-def is_odometry_datagram(data):
-    """Return True when a raw MAVLink datagram contains an ODOMETRY frame.
-
-    The bytes are not modified; the bridge only uses this to apply the optional
-    sim-only transport delay.  Only complete frames are considered.
-    """
-    index, size = 0, len(data)
-    while index < size:
-        if data[index] == 0xFD and index + 12 <= size:
-            length = data[index + 1]
-            end = index + 12 + length
-            if data[index + 2] & 0x01:
-                end += 13  # MAVLink 2 signature
-            if end > size:
-                return False
-            msgid = data[index + 7] | (data[index + 8] << 8) | (data[index + 9] << 16)
-            if msgid == 331:
-                return True
-            index = end
-        elif data[index] == 0xFE and index + 8 <= size:
-            length = data[index + 1]
-            end = index + 8 + length
-            if end > size:
-                return False
-            if data[index + 5] == 331:
-                return True
-            index = end
+def mavlink_frames(data):
+    """Split a complete datagram without decoding or changing any frame bytes."""
+    frames = []
+    index = 0
+    while index < len(data):
+        available = len(data) - index
+        marker = data[index]
+        if marker == 0xFD and available >= 12:
+            size = 12 + data[index + 1]
+            if data[index + 2] & 1:
+                size += 13
+            msgid = int.from_bytes(data[index + 7:index + 10], 'little')
+        elif marker == 0xFE and available >= 8:
+            size = 8 + data[index + 1]
+            msgid = data[index + 5]
         else:
-            return False
-    return False
+            return []
+        if size > available:
+            return []
+        end = index + size
+        frames.append((msgid, data[index:end]))
+        index = end
+    return frames
 
 
 def load_control_config(path):
@@ -139,23 +137,8 @@ def load_control_config(path):
     pn = guidance.get('methods', {}).get('pn', {})
     if pn.get('truth') is not False:
         raise ValueError('control config requires guidance.methods.pn.truth=false')
-    if guidance.get('allow_unobserved_hold', False) is not False:
-        raise ValueError('onboard sim requires guidance.allow_unobserved_hold=false')
     if not isinstance(data.get('los_estimator'), dict):
         raise ValueError('control config requires los_estimator alpha/beta')
-    return data
-
-
-def load_vision_config(path, expected_port):
-    data = json.loads(Path(path).read_text())
-    if data.get('mapping_verified') is not True:
-        raise ValueError('vision mapping_verified must be true')
-    if data.get('allow_approximate_time', False) is not False:
-        raise ValueError('vision approximate time must be false for sim input')
-    port = data.get('port', 12345)
-    if port != expected_port:
-        raise ValueError(
-            f'vision config port {port} does not match --vision-port {expected_port}')
     return data
 
 
@@ -166,7 +149,7 @@ class Options:
     session_parent: Path
     session_name: str
     vision_config: Path
-    vision_port: int
+    vision_port: int | None
     px4_local_port: int
     px4_remote_port: int
     pty_link: Path
@@ -196,14 +179,18 @@ class Bridge:
         self.px4_seen = False
         self.last_bootstrap = 0.0
         self.pending = bytearray()
-        self.delayed = []
+        self.delayed = deque()
+        self.delayed_pending_bytes = 0
         self.delayed_frames = self.delayed_bytes = 0
+        self.unclassified_datagrams = self.ignored_peer_datagrams = 0
         self.bootstrap_count = 0
         self.rx_udp = self.tx_udp = self.rx_pty = self.tx_pty = 0
         self.drops = self.partial = 0
         self.log_file = None
         self.cleaned = False
         self.session_owned = False
+        self.pty_owned = False
+        self.release_ok = False
         self.old_handlers = {}
 
     # -- logging ---------------------------------------------------------
@@ -229,18 +216,17 @@ class Bridge:
         self.exit_path.unlink(missing_ok=True)
         self.log_file = self.options.log_path.open('w')
         load_control_config(o.config)
-        load_vision_config(o.vision_config, o.vision_port)
+        mapping, _ = load_vision_config(o.vision_config)
+        if o.vision_port is not None and o.vision_port != mapping.port:
+            raise ValueError(f'vision config port {mapping.port} does not match --vision-port {o.vision_port}')
         if not o.runtime.is_file() or not os.access(o.runtime, os.X_OK):
             raise RuntimeError(f'onboard runtime is not executable: {o.runtime}')
         self.master, self.slave = pty.openpty()
-        mode = termios.tcgetattr(self.slave)
-        mode[1] &= ~termios.ONLCR
-        termios.tcsetattr(self.slave, termios.TCSANOW, mode)
+        tty.setraw(self.slave)
         os.set_blocking(self.master, False)
         o.pty_link.parent.mkdir(parents=True, exist_ok=True)
-        if o.pty_link.exists() or o.pty_link.is_symlink():
-            o.pty_link.unlink()
         os.symlink(os.ttyname(self.slave), str(o.pty_link))
+        self.pty_owned = True
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.udp.setblocking(False)
         self.udp.bind(('127.0.0.1', o.px4_remote_port))
@@ -262,6 +248,7 @@ class Bridge:
         try:
             self.options.shutdown_wait_file.parent.mkdir(parents=True, exist_ok=True)
             self.options.shutdown_wait_file.touch()
+            self.release_ok = True
             self.log('px4_release', path=str(self.options.shutdown_wait_file))
         except OSError as exc:
             self.log('px4_release_error', error=str(exc))
@@ -283,12 +270,17 @@ class Bridge:
         if self.child is not None:
             self.child_code = self.child.returncode
         self.write_exit()
-        self.touch_release()
+        if self.session_owned and (self.child is None or self.child_code is not None):
+            self.touch_release()
+        elif self.child is not None:
+            self.log('px4_release_error', error='child still running')
         self.log('summary', child_code=self.child_code, bootstrap=self.bootstrap_count,
                  rx_udp=self.rx_udp, tx_udp=self.tx_udp, rx_pty=self.rx_pty,
                  tx_pty=self.tx_pty, drops=self.drops, partial=self.partial,
                  px4_seen=self.px4_seen, delayed_frames=self.delayed_frames,
-                 delayed_bytes=self.delayed_bytes)
+                 delayed_bytes=self.delayed_bytes,
+                 unclassified_datagrams=self.unclassified_datagrams,
+                 ignored_peer_datagrams=self.ignored_peer_datagrams)
         for fd_name in ('master', 'slave'):
             fd = getattr(self, fd_name)
             if fd is not None:
@@ -304,7 +296,8 @@ class Bridge:
                 pass
             self.udp = None
         try:
-            self.options.pty_link.unlink(missing_ok=True)
+            if self.pty_owned:
+                self.options.pty_link.unlink(missing_ok=True)
         except OSError:
             pass
         if self.log_file is not None:
@@ -359,7 +352,7 @@ class Bridge:
 
     def read_udp(self):
         try:
-            data, _ = self.udp.recvfrom(65536)
+            data, peer = self.udp.recvfrom(65536)
         except BlockingIOError:
             return
         except OSError as exc:
@@ -367,22 +360,34 @@ class Bridge:
             return
         if not data:
             return
+        if peer != ('127.0.0.1', self.options.px4_local_port):
+            self.ignored_peer_datagrams += 1
+            return
         self.px4_seen = True
         self.rx_udp += len(data)
-        if self.options.odometry_delay_ns > 0 and is_odometry_datagram(data):
-            self.delayed.append(
-                (time.monotonic_ns() + self.options.odometry_delay_ns, bytes(data)))
-            self.delayed_frames += 1
-            self.delayed_bytes += len(data)
-        else:
+        delay_ns = self.options.odometry_delay_ns
+        frames = mavlink_frames(data) if delay_ns else []
+        if delay_ns and not frames:
+            self.unclassified_datagrams += 1
+        if not frames or all(msgid != 331 for msgid, _ in frames):
             self.queue_pty(data)
+            return
+        due = time.monotonic_ns() + delay_ns
+        for msgid, frame in frames:
+            if msgid == 331:
+                self.check_buffer_limit(len(frame))
+                self.delayed.append((due, frame))
+                self.delayed_pending_bytes += len(frame)
+                self.delayed_frames += 1
+                self.delayed_bytes += len(frame)
+            else:
+                self.queue_pty(frame)
 
     def flush_delayed(self):
-        if not self.delayed:
-            return
         now = time.monotonic_ns()
         while self.delayed and self.delayed[0][0] <= now:
-            _due, data = self.delayed.pop(0)
+            _, data = self.delayed.popleft()
+            self.delayed_pending_bytes -= len(data)
             self.queue_pty(data)
 
     def next_delay_timeout(self):
@@ -391,7 +396,12 @@ class Bridge:
         remaining = self.delayed[0][0] - time.monotonic_ns()
         return min(POLL_SECONDS, max(0.0, remaining / 1e9))
 
+    def check_buffer_limit(self, size):
+        if len(self.pending) + self.delayed_pending_bytes + size > BUFFER_LIMIT:
+            raise RuntimeError(f'PTY buffer limit exceeded ({BUFFER_LIMIT} bytes)')
+
     def queue_pty(self, data):
+        self.check_buffer_limit(len(data))
         self.pending += data
         self.flush_pty()
 
@@ -421,21 +431,20 @@ class Bridge:
         except OSError:
             self.drops += 1
 
-    def drain_master(self):
-        """Flush bytes the child wrote just before exiting."""
-        while True:
-            try:
-                data = os.read(self.master, 65536)
-            except BlockingIOError:
-                return
-            except OSError as exc:
-                if exc.errno == errno.EIO:
-                    return
-                raise
-            if not data:
-                return
-            self.rx_pty += len(data)
-            self.send_udp(data)
+    def read_master(self):
+        try:
+            data = os.read(self.master, 65536)
+        except BlockingIOError:
+            return False
+        except OSError as exc:
+            if exc.errno == errno.EIO:
+                return False
+            raise
+        if not data:
+            return False
+        self.rx_pty += len(data)
+        self.send_udp(data)
+        return True
 
     # -- phases ----------------------------------------------------------
     def wait_for_px4(self):
@@ -461,19 +470,22 @@ class Bridge:
                 continue
             if self.udp in ready:
                 self.read_udp()
-        self.log('px4_seen', bytes=self.rx_udp)
+        # The runtime's control_ready independently requires a valid PX4 heartbeat.
+        self.log('px4_seen', bytes=self.rx_udp, evidence='udp_peer_datagram')
         return True
 
     def start_child(self):
         o = self.options
+        with o.runtime.open('rb') as executable:
+            runtime_sha256 = hashlib.file_digest(executable, 'sha256').hexdigest()
         cmd = [str(o.runtime), 'control', str(o.config), str(o.pty_link),
                str(o.seconds), str(o.baud), str(self.session),
-               '--enable-control-tx', '--sample-verified',
+               '--enable-control-tx',
                '--odometry-hz=100', '--vision-config', str(o.vision_config)]
         self.child = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=None, stderr=None,
             close_fds=True, start_new_session=True)
-        self.log('child_start', pid=self.child.pid, argv=cmd)
+        self.log('child_start', pid=self.child.pid, argv=cmd, runtime_sha256=runtime_sha256)
 
     def relay(self):
         phase = None
@@ -482,7 +494,8 @@ class Bridge:
             if self.child.poll() is not None:
                 self.child_code = self.child.returncode
                 try:
-                    self.drain_master()
+                    while self.read_master():
+                        pass
                 except OSError as exc:
                     self.log('drain_error', error=str(exc))
                 self.log('child_exit', returncode=self.child_code)
@@ -517,17 +530,7 @@ class Bridge:
             if self.master in ready_w:
                 self.flush_pty()
             if self.master in ready_r:
-                try:
-                    data = os.read(self.master, 65536)
-                except BlockingIOError:
-                    data = b''
-                except OSError as exc:
-                    if exc.errno != errno.EIO:
-                        raise
-                    data = b''
-                if data:
-                    self.rx_pty += len(data)
-                    self.send_udp(data)
+                self.read_master()
             if self.udp in ready_r:
                 self.read_udp()
 
@@ -537,26 +540,26 @@ class Bridge:
             self.old_handlers[signum] = signal.signal(signum, self.on_stop)
         self.old_handlers[signal.SIGUSR1] = signal.signal(
             signal.SIGUSR1, self.on_sigusr1)
+        exit_code = 1
         try:
             self.setup()
-            if not self.wait_for_px4():
+            if self.wait_for_px4():
+                self.start_child()
+                self.relay()
+                ok, reasons, _stop = evidence_status(self.session, self.child_code)
+                self.log('evidence', ok=ok, reasons=reasons, child_code=self.child_code)
+                if reasons:
+                    print('onboard_backend: evidence incomplete: ' +
+                          ', '.join(reasons), file=sys.stderr)
+                exit_code = final_exit_code(self.child_code, ok)
+            else:
                 self.log('startup_aborted_before_px4')
-                return 1
-            self.start_child()
-            self.relay()
-            ok, reasons, _stop = evidence_status(self.session, self.child_code)
-            self.log('evidence', ok=ok, reasons=reasons,
-                     child_code=self.child_code)
-            if reasons:
-                print('onboard_backend: evidence incomplete: ' +
-                      ', '.join(reasons), file=sys.stderr)
-            return final_exit_code(self.child_code, ok)
         except Exception as exc:
             self.log('failure', error=str(exc))
             print(f'onboard_backend: {exc}', file=sys.stderr)
-            return 1
         finally:
             self.cleanup()
+        return exit_code or (0 if self.release_ok else 1)
 
 
 def parse_args(argv=None):
@@ -566,7 +569,7 @@ def parse_args(argv=None):
     parser.add_argument('--session-parent', required=True)
     parser.add_argument('--session-name', default='control-01')
     parser.add_argument('--vision-config', required=True)
-    parser.add_argument('--vision-port', type=int, default=12345)
+    parser.add_argument('--vision-port', type=int, help='optional vision config port assertion')
     parser.add_argument('--px4-local-port', type=int, default=14580)
     parser.add_argument('--px4-remote-port', type=int, default=14540)
     parser.add_argument('--pty-link')
@@ -584,7 +587,7 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if not 1 <= args.seconds <= 3600:
         parser.error('--seconds must be 1..3600')
-    if not 1 <= args.vision_port <= 65535:
+    if args.vision_port is not None and not 1 <= args.vision_port <= 65535:
         parser.error('--vision-port must be 1..65535')
     if not 1 <= args.px4_local_port <= 65535 or not 1 <= args.px4_remote_port <= 65535:
         parser.error('PX4 ports must be 1..65535')

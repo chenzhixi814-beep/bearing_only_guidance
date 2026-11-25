@@ -1,3 +1,7 @@
+// 扩展串口事件循环，由 communication.c 在同一 C 编译单元引入。
+// 推荐先读 telemetry_main() 的初始化和 while 循环，再分开跟踪心跳、时间映射、消息间隔和控制写出。
+// 在线 control 与诊断模式共用一个串口所有者；回调把业务处理交给上层。
+
 /* Serial owner shared by diagnostic and explicitly enabled control runtimes. */
 #include "rk3588_onboard/odometry.h"
 #include "rk3588_onboard/parser.h"
@@ -10,6 +14,7 @@
 #include <sys/stat.h>
 
 // Transport lifecycle/restore evidence goes to the bounded async control log.
+// control 模式将文本事件交给异步 JSON 日志，独立诊断则写入已打开的文本文件。
 static void event_log(FILE *file, const char *format, ...) {
     va_list args;
     va_start(args, format);
@@ -43,10 +48,13 @@ static void control_tx_result(int outcome, const char *reason, int bytes,
     }
     onboard_control->tx_result(&r, onboard_control->context);
 }
+// target 是临时请求的消息间隔，original 是读回的原间隔，单位微秒。
+// known 标记原值是否已知，dirty 标记这一路可能已改动而需要恢复。
 struct stream_request {
     unsigned id;
     int target, original, known, dirty;
 };
+// 从动态管理名单中排除协议管理和控制所需条目。
 static int protected_message(unsigned id) {
     // Identity, parameter/mission/command services, interval replies and
     // events.
@@ -103,19 +111,20 @@ static int protected_message(unsigned id) {
         return 0;
     }
 }
+// mode 选择基础遥测、制导遥测或时间遥测。各自的 readback 变体只查询消息间隔。
 static int telemetry_main(int argc, char **argv, int mode) {
     int query_only = mode == 1 || mode == 3 || mode == 5,
         guidance_profile = mode == 2 || mode == 3, time_profile = mode >= 4;
-    // 时间模式选项分别控制采样语义确认、旧固件目标地址兼容和临时请求频率；不改持久参数。
+    // 时间模式选项控制旧固件目标地址兼容和临时请求频率。
     // 默认兼容未正确填写TIMESYNC目标扩展字段的固件；来源、请求和时间质量检查仍保留。
-    int sample_verified = 0, legacy_timesync = 1, odometry_interval_us = 50000;
+    int legacy_timesync = 1, odometry_interval_us = 50000;
     int strict_address = 0, explicit_legacy = 0;
     if (time_profile) {
         if (argc < 5 || argc > 8)
             return 2;
         for (int k = 5; k < argc; k++) {
             if (!strcmp(argv[k], "--sample-verified"))
-                sample_verified = 1;
+                continue; // Accepted for older launch scripts.
             else if (!strcmp(argv[k], "--legacy-timesync"))
                 explicit_legacy = 1;
             else if (!strcmp(argv[k], "--strict-timesync-address"))
@@ -179,6 +188,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
     signal(SIGINT, stop);
     signal(SIGTERM, stop);
     signal(SIGHUP, stop);
+    // 整理会话要查询的消息列表；时间模式将目标限定在 ODOMETRY。
     struct stream_request req[256] = {{31, 100000, 0, 0, 0},
                                       {32, 200000, 0, 0, 0},
                                       {245, 1000000, 0, 0, 0},
@@ -247,10 +257,13 @@ static int telemetry_main(int argc, char **argv, int mode) {
     unsigned long write_errors = 0, partial_writes = 0, eagain = 0,
                   deadline_misses = 0, poll_count = 0;
     unsigned sys = 0;
+    // index 指向当前消息，waiting 表示命令已发出。ACK 说明命令结果，
+    // got_interval 说明收到了所需的间隔值，两者分别核对。
     int result = 0, index = 0, phase = 0, waiting = 0, ack = -1,
         got_interval = 0, cleanup = 0, disconnected = 0;
     /* phase 0=query, 1=set; cleanup restores every possibly applied SET,
      * including ACK timeout. */
+    // 共享输出缓冲只装一帧。olen 是总长，opos 是已写出的字节数。
     uint8_t out[MAVLINK_MAX_PACKET_LEN];
     size_t olen = 0, opos = 0;
     int control_packet = 0;
@@ -264,9 +277,11 @@ static int telemetry_main(int argc, char **argv, int mode) {
               "passive_ms=10000 duration=%ld\n",
               (unsigned long long)start, argv[1], baud, seconds);
     event_log(events,
-              "CLOCK_POLICY algorithm=alpha_beta_v1 sample_verified=%d "
+              "CLOCK_POLICY algorithm=alpha_beta_v1 sample_time_source=ODOMETRY.time_usec "
               "legacy_timesync=%d odometry_interval_us=%d\n",
-              sample_verified, legacy_timesync, odometry_interval_us);
+              legacy_timesync, odometry_interval_us);
+    // 循环依次处理退出条件、poll、已收到的串口和视觉数据、控制周期及发送。
+    // 退出有单独的收尾阶段，此时串口保持可用以完成消息间隔恢复。
     while (1) {
         uint64_t now = ms();
         int fresh = sys && now - last_hb < 3000;
@@ -292,6 +307,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                 olen = 0;
                 control_packet = 0;
             }
+            // 记录进入收尾的状态并重置间隔事务游标。已有部分写出的帧优先完成。
             cleanup = 1;
             index = 0;
             waiting = 0;
@@ -319,6 +335,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             }
             break;
         }
+        // 等待上限为 20 ms。接近下一控制周期时进一步缩短 poll() 的等待。
         int wait_ms = 20;
         if (onboard_control && !cleanup) {
             int64_t remain = onboard_control->next_tick_ns - onboard_now_ns();
@@ -349,6 +366,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             disconnected = 1;
             continue;
         }
+        // 诊断先保存本次原始串口字节，再逐字节解析；一条 read() 与一条 MAVLink 消息并无固定对应关系。
         if (p.revents & POLLIN) {
             uint8_t buf[2048];
             ssize_t n = read(fd, buf, sizeof(buf));
@@ -396,6 +414,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                             }
                         }
                     }
+                    // 只有首次确认的 PX4 主组件更新同步、里程计及消息间隔应答。
                     int px4 = sys && msg.sysid == sys && msg.compid == 1;
                     // TIMESYNC接收入口：先筛选已识别的PX4来源，再区分请求(tc1=0)与响应(tc1>0)。
                     if (px4 && msg.msgid == 111) {
@@ -454,7 +473,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                     if (px4 && msg.msgid == 331) {
                         const char *reason = onboard_odometry_update_checked(
                             &odometry, &msg, &sync, onboard_now_ns(),
-                            sample_verified, !onboard_control);
+                            !onboard_control);
                         onboard_odometry_log(timing, &odometry, &sync, reason,
                                              sys, msg.seq);
                         if (onboard_sink &&
@@ -554,6 +573,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
         }
         now = ms();
         fresh = sys && now - last_hb < 3000;
+        // 本轮先处理视觉输入，再检查是否到了控制周期。
         if (onboard_control && !cleanup && running && !result &&
             polls[1].revents) {
             if ((polls[1].revents & (POLLERR | POLLHUP | POLLNVAL)) ||
@@ -580,6 +600,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             olen = 0;
             control_packet = 0;
         }
+        // 待发控制帧有单调时钟截止时刻。写出前失效可以取消；已写出部分后超时则记录链路失败。
         if (control_packet && onboard_now_ns() >= control_until) {
             deadline_misses++;
             onboard_control->fault("control transmission deadline",
@@ -599,6 +620,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             olen = 0;
             control_packet = 0;
         }
+        // 允许部分写入。EAGAIN 代表当前缓冲区不可写，保留偏移等待下一轮。
         if (olen && (p.revents & POLLOUT)) {
             ssize_t n = write(fd, out + opos, olen - opos);
             if (n > 0) {
@@ -639,6 +661,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                 eagain++;
             }
         }
+        // 处理当前消息间隔事务的应答或超时。收尾阶段按原间隔设置，再通过查询确认。
         if (waiting && (!olen) &&
             ((ack >= 0 && ack != MAV_RESULT_IN_PROGRESS &&
               ((cleanup ? phase != 2 : phase != 0) ||
@@ -652,6 +675,8 @@ static int telemetry_main(int argc, char **argv, int mode) {
                       : phase ? "set"
                               : "query",
                       req[index].id, ack, got_interval, req[index].original);
+            // 正常阶段先 GET 原值（0），再按需 SET（1）。收尾阶段先 SET 原值（0），
+            // 再进入 phase=2 做 GET；只有 ACK 成功且读回值等于原值才清除 dirty。
             if (cleanup) {
                 if (phase == 0) {
                     phase = 2;
@@ -685,6 +710,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                       (unsigned long long)now, nreq);
             profile_reported = 1;
         }
+        // 退出阶段只处理可能改动过的消息间隔，恢复后读回确认。
         if (cleanup && !waiting) {
             while (index < nreq && !req[index].dirty)
                 index++;
@@ -747,6 +773,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             opos = 0;
             next_sync = now + 1000;
         }
+        // 只有当前公共发送缓冲空闲、且运行阶段允许时，才向 C++ 索取下一条控制帧。
         if (onboard_control && !olen && !cleanup && !result && running) {
             int size =
                 onboard_control->take(onboard_now_ns(), sys, out,
@@ -819,6 +846,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
         }
     }
     for (int j = 0; j < nreq; j++)
+        // 收尾未确认的间隔必须留出明确日志和失败退出码。随后仍尝试关闭串口和日志。
         if (req[j].dirty) {
             event_log(events,
                       "RESTORE_REQUIRED id=%u original_interval_us=%d\n",

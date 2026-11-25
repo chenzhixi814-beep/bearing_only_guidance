@@ -1,3 +1,6 @@
+// 里程计入口。先保存 MAVLink 原字段，然后检查 PX4 采样时间、坐标系和数值质量。
+// 返回原因字符串供日志使用。调用方用 mapped 判断是否可以读取映射后的 sample_ns。
+
 // 时间链路第三步：解码ODOMETRY并将经核实的采样时间转换到板端域。
 // 调用入口在src/telemetry_internal.h的msgid=331分支；与TIMESYNC共享同一个同步状态。
 #ifndef ONBOARD_ODOMETRY_H
@@ -22,10 +25,10 @@ typedef struct {
     // mapped表示本条样本时间、坐标与姿态检查通过；各位置/速度分量可用性由消费者独立判断。
     int have_reset, mapped;
 } onboard_odometry;
-/* verified 只能在生产固件的 time_usec=timestamp_sample 已被核实后启用。 */
+/* PX4 ODOMETRY.time_usec carries timestamp_sample. */
 static inline const char *
 onboard_odometry_update_checked(onboard_odometry *o, const mavlink_message_t *m,
-                                onboard_timesync *s, int64_t now, int verified,
+                                onboard_timesync *s, int64_t now,
                                 int require_velocity) {
     mavlink_msg_odometry_decode(m, &o->value);
     o->received_ns = now;
@@ -52,9 +55,6 @@ onboard_odometry_update_checked(onboard_odometry *o, const mavlink_message_t *m,
         o->last_mapped = 0;
         o->epoch = s->epoch;
     }
-    // verified来自显式--sample-verified选项，不能用TIMESYNC成功或CRC正确代替语义核实。
-    if (!verified)
-        return "sample_semantics_unverified";
     if (repeated)
         return "nonadvancing_sample";
     // 当前匹配接口只支持姿态参考LOCAL_NED且速度也是LOCAL_NED；不自动猜测或转换其他帧。
@@ -89,11 +89,12 @@ onboard_odometry_update_checked(onboard_odometry *o, const mavlink_message_t *m,
 // Diagnostic time matching still requires velocity; control checks each field
 // independently so an unavailable velocity does not block a usable position
 // hold.
+// 独立时间诊断还要求速度可用于匹配；在线控制按调用模式检查所需字段。
 static inline const char *onboard_odometry_update(onboard_odometry *o,
                                                   const mavlink_message_t *m,
                                                   onboard_timesync *s,
-                                                  int64_t now, int verified) {
-    return onboard_odometry_update_checked(o, m, s, now, verified, 1);
+                                                  int64_t now) {
+    return onboard_odometry_update_checked(o, m, s, now, 1);
 }
 /* 非有限浮点用 JSON null 保存；结构化记录不能依赖文件读取时间恢复同步。 */
 static inline void onboard_json_float(FILE *f, float v) {
@@ -102,6 +103,7 @@ static inline void onboard_json_float(FILE *f, float v) {
     else
         fputs("null", f);
 }
+// 保留 PX4 微秒、板端单调纳秒及实际时钟偏移，便于离线重现接收时的判断。
 static inline void onboard_odometry_log(FILE *f, const onboard_odometry *o,
                                         const onboard_timesync *s,
                                         const char *reason, unsigned sys,
@@ -118,7 +120,7 @@ static inline void onboard_odometry_log(FILE *f, const onboard_odometry *o,
         fprintf(f, "%lld", (long long)o->sample_ns);
     else
         fputs("null", f);
-    // mapped_candidate_ns仅为公式换算诊断：即使采样语义未核实也可能有值。
+    // mapped_candidate_ns仅为公式换算诊断，可能未通过样本校验。
     // 正式sample_ns仍受mapped保护，两者不能互换。
     int64_t candidate = 0;
     fputs(",\"mapped_candidate_ns\":", f);

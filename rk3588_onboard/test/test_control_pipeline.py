@@ -13,8 +13,9 @@ cfg=parent/'resolved.json';cfg.write_text(json.dumps(config))
 def scenario(enabled):
  m,s=pty.openpty();before=termios.tcgetattr(s);name='enabled' if enabled else 'dry'
  directory=parent/name;console=(parent/(name+'.console.log')).open('wb')
- command=[str(EXE),'control',str(cfg),os.ttyname(s),'24' if enabled else '17','460800',str(directory),'--sample-verified','--odometry-hz=100']
+ command=[str(EXE),'control',str(cfg),os.ttyname(s),'24' if enabled else '17','460800',str(directory),'--odometry-hz=100']
  if enabled:command.append('--enable-control-tx')
+ else:command.append('--sample-verified')  # Legacy flag is compatible, not send authorization.
  p=subprocess.Popen(command,stdout=console,stderr=subprocess.PIPE)
  start=time.monotonic();next_rx=start+.1;buf=b'';current=10000;restored=False;sets=0;controls=[];stale_at=None;rearm=False;resume=False;engaged=False
  captured_payloads=Counter()
@@ -111,15 +112,6 @@ def scenario(enabled):
  finally:
   if p.poll() is None:p.terminate();p.wait(timeout=5)
   console.close();os.close(m);os.close(s)
-def rejected_without_sample_verification():
- directory=parent/'rejected'
- p=subprocess.run([str(EXE),'control',str(cfg),'/dev/null','5','460800',str(directory),'--enable-control-tx'],
-                  capture_output=True)
- assert p.returncode==2,p.returncode
- assert b'verified sample semantics' in p.stderr,p.stderr
- assert not directory.exists(),'rejected session must not create a directory'
- print('PASS rejected without sample verification',flush=True)
 scenario(False)
 scenario(True)
-rejected_without_sample_verification()
 print('Evidence:',parent.resolve())

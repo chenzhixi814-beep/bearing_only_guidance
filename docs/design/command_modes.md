@@ -32,7 +32,7 @@ center 和 PN 共用 inputs.geo[0]，本轮不增加杆臂修正：truth 为质�
 
 ## 消息、状态与诊断
 
-tracking 只发 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=[0,0,−u]，OffboardControlMode 仅 attitude=true。holding 只发位置 TrajectorySetpoint，heartbeat 仅 position=true。预览不发控制、不提交历史；LOS 无效 holding 不做转换，不发 center 满推力。重捕获使用新鲜实际姿态初始化。
+tracking 只发 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=[0,0,−u]，OffboardControlMode 仅 attitude=true。holding 只发位置 TrajectorySetpoint，heartbeat 仅 position=true。接管前 ROS 只发布选定接口的心跳，板端 MAVLink 在授权后发送同接口预热帧。预热不提交执行历史或锁存保持点。进入 holding 后，连续 100 ms 新匹配才恢复，姿态由新鲜的实际姿态初始化。宽限内恢复沿用最后成功发布的指令作为参考。
 
 发布顺序为心跳→控制→状态；只有成功 publish 才更新历史和 executed。ROS 发布成功不证明 PX4 接受。输入/估计器故障沿用锁存，需要人工离开 Offboard 后重入。
 

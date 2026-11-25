@@ -36,10 +36,12 @@ void Guidance::clear_execution() {
   last_publish_.reset();
   hold_.reset();
   last_valid_los_.reset();
+  first_recovery_sample_.reset();
+  last_recovery_sample_.reset();
 }
 void Guidance::invalidate(const std::string &reason) {
   // 执行期间失效会锁存故障；真值模式也覆盖尚未首次发布的接管阶段。
-  locked_ = locked_ || active_ ||
+  locked_ = locked_ || active_ || previous_engaged_ ||
             (config_.truth && !modes_.empty() && modes_.back().armed &&
              modes_.back().offboard);
   truths_.clear();
@@ -50,6 +52,7 @@ void Guidance::invalidate(const std::string &reason) {
   holds_.clear();
   modes_.clear();
   since_.reset();
+  position_preview_ = false;
   fixed_heading_.reset();
   nominal_heading_.reset();
   active_ = false;
@@ -85,11 +88,9 @@ void Guidance::tracking(const TrackingState &v) {
   tracking_reset_ = v.resets;
   if (!tracking_.empty() && v.stamp < tracking_.back().stamp)
     invalidate("velocity time moved backward");
-  if ((!config_.truth && (!v.valid || !v.velocity.allFinite())) || !std::isfinite(v.heading)) {
-    invalidate("invalid local estimate");
-    return;
-  }
-  push(tracking_, v);
+  auto sample = v;
+  sample.valid = v.valid && v.velocity.allFinite() && std::isfinite(v.heading);
+  push(tracking_, sample);
 }
 void Guidance::hold_position(const HoldState &v) {
   if (hold_reset_ && *hold_reset_ != v.resets)
@@ -118,9 +119,16 @@ void Guidance::attitude(Time stamp, const Quat &q, int counter) {
 }
 void Guidance::estimate(const Estimate &v) {
   auto segment = std::make_pair(v.run_id, v.epoch);
-  if (estimate_segment_ && segment != *estimate_segment_)
-    invalidate("LOS observation segment changed");
-  estimate_segment_ = segment;
+  if (!v.run_id.empty()) {
+    if (estimate_segment_ && segment.first != estimate_segment_->first)
+      invalidate("LOS observation source changed");
+    else if (estimate_segment_ && segment.second != estimate_segment_->second) {
+      estimates_.clear();
+      first_recovery_sample_.reset();
+      last_recovery_sample_.reset();
+    }
+    estimate_segment_ = segment;
+  }
   push(estimates_, v);
 }
 void Guidance::truth(const GuidanceInput &v) {
@@ -144,9 +152,10 @@ std::optional<Quat> Guidance::actual(Time now) const {
   return {};
 }
 ControlOutput Guidance::tick(Time now) {
-  if (last_now_ && now < *last_now_)
+  if (last_now_ && now < *last_now_) {
+    last_estimate_publication_.reset();
     invalidate("simulation time moved backward");
-  else if (last_now_ && now - *last_now_ > 500000000)
+  } else if (last_now_ && now - *last_now_ > 500000000)
     invalidate("control cycle gap exceeded 0.5 s");
   last_now_ = now;
   auto local = latest(tracking_, [&](auto &v) { return v.stamp <= now; });
@@ -165,8 +174,14 @@ ControlOutput Guidance::tick(Time now) {
   if (flight && !engaged) {
     active_ = false;
     fixed_heading_.reset();
-    if (!config_.allow_unobserved_hold || was_engaged)
+    if (was_engaged || config_.truth)
       clear_execution();
+  } else {
+    position_preview_ = false;
+    if (!was_engaged) {
+      first_recovery_sample_.reset();
+      last_recovery_sample_.reset();
+    }
   }
   ControlOutput out;
   out.stamp = now;
@@ -193,34 +208,29 @@ ControlOutput Guidance::tick(Time now) {
   } else {
     auto m =
         latest(estimates_, [&](auto &v) { return v.publish_stamp <= now; });
-    if (!m) {
-      if (config_.allow_unobserved_hold)
-        wait = "waiting for visual observation";
-      else if (active_)
-        invalidate("missing LOS estimator");
-    } else if (now - m->publish_stamp > age)
+    if (m)
+      last_estimate_publication_ = m->publish_stamp;
+    if (last_estimate_publication_ && now - *last_estimate_publication_ > age)
       invalidate("LOS estimator publication timeout");
-    else if (m->status == RESET || m->status == INPUT_TIMEOUT ||
-             m->status == INVALID_INPUT)
+    else if (m && m->status == RESET)
       invalidate("LOS estimator: " + m->reason);
-    else if (m->status == TARGET_LOST || m->status == WAITING_ATTITUDE ||
-               !m->los_valid)
+    else if (engaged && hold && now - hold->stamp > age)
+      invalidate("local odometry timeout");
+    else if (!m)
+      wait = "waiting for visual observation";
+    else if (m->status != OK || !m->los_valid || !m->rate_valid)
       wait = m->reason;
-    else if (!local || now - local->stamp > age) {
-      if (active_ || since_)
-        invalidate("missing or stale current local estimate");
-    }
     else if (m->stamp > now || now - m->stamp > age)
-      invalidate("stale LOS observation");
-    else if (!m->rate_valid)
-      wait = m->reason;
+      wait = "stale LOS observation";
+    else if (!local || now - local->stamp > age || !local->valid ||
+             !local->velocity.allFinite())
+      wait = "current tracking velocity unavailable";
     else if (!m->velocity_valid || m->velocity_stamp > m->stamp ||
-             m->stamp - m->velocity_stamp > age)
-      invalidate("missing observation-time velocity");
+             m->stamp - m->velocity_stamp > age || !m->velocity.allFinite())
+      wait = "missing observation-time velocity";
     else if (!m->los.allFinite() || !m->rate.allFinite() ||
-             !m->velocity.allFinite() || !local->velocity.allFinite() ||
              std::abs(m->los.norm() - 1) > 1e-6)
-      invalidate("invalid LOS estimate fields");
+      wait = "invalid LOS estimate fields";
     else {
       // LOS 模式不需要目标距离；接近速度采用本机沿 LOS 的速度近似。
       input = GuidanceInput{
@@ -230,6 +240,23 @@ ControlOutput Guidance::tick(Time now) {
           m->run_id,        m->epoch,
           m->receive_stamp};
       last_valid_los_ = m->stamp;
+    }
+    if (!input) {
+      first_recovery_sample_.reset();
+      last_recovery_sample_.reset();
+    } else if (hold_ || position_preview_) {
+      if (!last_recovery_sample_ || input->stamp > *last_recovery_sample_) {
+        if (!first_recovery_sample_)
+          first_recovery_sample_ = input->stamp;
+        last_recovery_sample_ = input->stamp;
+      }
+      if (*last_recovery_sample_ - *first_recovery_sample_ < age) {
+        input.reset();
+        wait = "confirming visual recovery";
+      } else {
+        first_recovery_sample_.reset();
+        last_recovery_sample_.reset();
+      }
     }
   }
   out.input = input;
@@ -253,7 +280,8 @@ ControlOutput Guidance::tick(Time now) {
   }
   out.heading = heading;
   std::optional<std::string> reason;
-  if (engaged && !config_.align_yaw && !fixed_heading_)
+  if (engaged && !config_.align_yaw && !fixed_heading_ &&
+      (config_.truth || input))
     reason = "missing or stale local heading for yaw hold";
   else if ((!input && !wait) || !flight || now - flight->stamp > 1200000000)
     reason = (locked_ || (!config_.truth && !input && !wait))
@@ -291,9 +319,11 @@ ControlOutput Guidance::tick(Time now) {
                          : "priming heartbeat (>1 s)";
   bool grace =
       !config_.loss_timeout ||
-      (last_valid_los_ && now - *last_valid_los_ <= *config_.loss_timeout);
+      (last_valid_los_ && now - *last_valid_los_ < *config_.loss_timeout);
   // 仅目标暂不可用且仍在宽限内时，重复最后已成功发布的姿态/推力。
-  if (engaged && !config_.truth && wait && last_command_ && grace) {
+  if (engaged && !config_.truth && wait && last_command_ && grace &&
+      local && local->valid && now - local->stamp <= age &&
+      local->velocity.allFinite() && actual(now)) {
     out.attitude = last_command_;
     out.send = true;
     out.state = "holding_last_command";
@@ -301,27 +331,41 @@ ControlOutput Guidance::tick(Time now) {
         "target unavailable: repeating last published attitude and thrust";
     return out;
   }
-  if (wait && (engaged || config_.allow_unobserved_hold)) {
+  const bool hold_available = hold && now - hold->stamp <= age && hold->valid &&
+                              hold->position.allFinite() && std::isfinite(hold->heading);
+  if (wait && (engaged || !config_.truth)) {
     last_command_.reset();
-    if (!hold || now - hold->stamp > age || !hold->valid ||
-        !hold->position.allFinite() || !std::isfinite(hold->heading)) {
-      invalidate("missing or stale local position for hold");
-      out.state = "fault";
-      out.reason = fault_;
+    if (!hold_available) {
+      if (config_.truth) {
+        invalidate("missing or stale local position for hold");
+        out.state = "fault";
+        out.reason = fault_;
+      } else {
+        clear_execution();
+        since_.reset();
+        position_preview_ = false;
+        out.state = engaged ? "hold_unavailable" : "preview";
+        out.reason = "missing or invalid local position/heading for hold";
+      }
+      out.ready = false;
       out.heartbeat = false;
       out.interface = Interface::none;
       return out;
     }
     // 进入保持时仅锁存一次位置，避免目标随本机移动。
-    if (!hold_)
+    if (engaged && !hold_)
       hold_ = std::make_pair(hold->position, hold->heading);
+    position_preview_ = !engaged;
     out.interface = Interface::position;
-    out.state = "holding";
+    out.state = engaged ? "holding" : "preview";
     out.reason = *wait;
-    out.position = hold_->first;
-    out.heading = config_.align_yaw ? hold_->second : *fixed_heading_;
-    out.send = !last_publish_ || *last_publish_ != now;
+    out.position = engaged ? hold_->first : hold->position;
+    out.heading = engaged ? (config_.align_yaw ? hold_->second :
+                             fixed_heading_.value_or(hold_->second)) :
+                            hold->heading;
+    out.send = engaged && (!last_publish_ || *last_publish_ != now);
   } else if (input && !wait) {
+    position_preview_ = false;
     try {
       auto previous = last_command_
                           ? std::optional<Quat>(last_command_->quaternion)
@@ -351,6 +395,19 @@ ControlOutput Guidance::tick(Time now) {
       if (!engaged) {
         out.preview_error = e.what();
         out.attitude.reset();
+        if (!config_.truth) {
+          out.reason = "attitude preview unavailable";
+          position_preview_ = hold_available;
+          if (hold_available) {
+            out.interface = Interface::position;
+            out.position = hold->position;
+            out.heading = hold->heading;
+          } else {
+            since_.reset();
+            out.ready = out.heartbeat = false;
+            out.interface = Interface::none;
+          }
+        }
       }
       if (engaged) {
         invalidate(e.what());
@@ -365,7 +422,7 @@ ControlOutput Guidance::tick(Time now) {
   return out;
 }
 void Guidance::published(const ControlOutput &o) {
-  if (!o.send || !o.heartbeat || o.interface == Interface::none)
+  if (!o.engaged || !o.send || !o.heartbeat || o.interface == Interface::none)
     throw std::invalid_argument("cannot acknowledge absent command");
   // 仅成功发布更新看门狗；重复旧指令不刷新有效 LOS 时间。
   last_publish_ = o.stamp;

@@ -8,6 +8,7 @@
 #include <string>
 #include <random>
 #include <iostream>
+#include <time.h>
 #include <gz/plugin/Register.hh>
 #include <gz/sim/System.hh>
 #include <gz/sim/Model.hh>
@@ -255,6 +256,11 @@ class TruthSystem : public gz::sim::System, public gz::sim::ISystemConfigure,
     if (next_ns < 0) next_ns = ns;
     do { next_ns += 20000000; } while (next_ns <= ns);
     Snapshot msg; msg.header.stamp = tick.clock; msg.header.frame_id = "gazebo_world_ned";
+    timespec capture{};
+    if (clock_gettime(CLOCK_MONOTONIC, &capture) == 0) {
+      msg.capture_monotonic_ns =
+          static_cast<uint64_t>(capture.tv_sec) * 1000000000ULL + capture.tv_nsec;
+    }
     msg.run_id = run_id; msg.epoch = epoch;
     msg.custom_drone = Missing(ns); msg.target_point = Missing(ns); msg.target_drone = Missing(ns);
     auto vehicle = Find(ecm, vehicle_entity), point = Find(ecm, "target_point");

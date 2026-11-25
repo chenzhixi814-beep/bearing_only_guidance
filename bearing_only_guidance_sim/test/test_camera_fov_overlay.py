@@ -16,7 +16,7 @@ import yaml
 SCRIPTS = Path(__file__).resolve().parents[1]/'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from camera_up import CameraModel, load_camera_config
-from camera_fov_overlay import rectangle, annotate
+from camera_fov_overlay import MinimumDistance, rectangle, annotate
 
 
 def camera():
@@ -74,6 +74,75 @@ def test_equal_fovs_fit_image_edges():
     msg = SimpleNamespace(encoding='rgb8', width=c.width, height=c.height,
                           step=c.width*3, data=bytes(c.width*c.height*3))
     assert len(annotate(msg, c)) == len(msg.data)
+
+
+def distance_snapshot(ms, own, goal=(0., 0., 0.), *, valid=True, epoch=0,
+                      target='target_point'):
+    def entity(position):
+        return SimpleNamespace(pose=SimpleNamespace(
+            position=SimpleNamespace(**dict(zip('xyz', position)))))
+
+    return SimpleNamespace(
+        header=SimpleNamespace(stamp=SimpleNamespace(sec=0, nanosec=ms * 1_000_000)),
+        run_id='distance-test', epoch=epoch, custom_drone_valid=True,
+        custom_drone=entity(own), **{target: entity(goal), target + '_valid': valid})
+
+
+def distance_mode(ms, *, offboard=True):
+    return SimpleNamespace(timestamp=ms * 1_000, flag_armed=True,
+                           flag_control_offboard_enabled=offboard)
+
+
+@pytest.mark.parametrize('target,goal_start,goal_end,offset', [
+    ('target_point', (0., 0., 0.), (0., 0., 0.), 0.),
+    ('target_drone', (1., 2., 3.), (1.4, 2., 3.), 0.12),
+])
+def test_minimum_distance_finds_closest_point_between_samples(target, goal_start, goal_end, offset):
+    minimum = MinimumDistance()
+    minimum.modes.append(distance_mode(0))
+    start = (goal_start[0] - .35, goal_start[1], goal_start[2] + offset)
+    end = (goal_end[0] + .35, goal_end[1], goal_end[2] + offset)
+    minimum.update(distance_snapshot(20, start, goal_start, target=target), target)
+    assert minimum.minimum == pytest.approx(math.hypot(.35, offset))
+    minimum.update(distance_snapshot(40, end, goal_end, target=target), target)
+    assert minimum.minimum == pytest.approx(offset)
+    assert minimum.label() == f'Min center distance: {offset:.2f} m'
+    sampled = math.hypot(.35, offset)
+    summary = minimum.summary()
+    assert f'sampled_min_m={sampled:.4f} min_m={offset:.4f}' in summary
+    assert f'correction_m={sampled - offset:.4f} sim_time_ns=30000000' in summary
+    assert minimum.closest[2] == pytest.approx((0., 0., -offset))
+
+
+@pytest.mark.parametrize('interruption', ['invalid', 'nonfinite', 'gap', 'offboard', 'epoch', 'rewind'])
+def test_minimum_distance_does_not_interpolate_across_discontinuities(interruption):
+    target = 'target_point'
+    minimum = MinimumDistance()
+    minimum.modes.append(distance_mode(0))
+    minimum.update(distance_snapshot(20, (-.35, 0., 0.)), target)
+    end_ms = 40
+    if interruption == 'invalid':
+        minimum.update(distance_snapshot(30, (0., 0., 0.), valid=False), target)
+    elif interruption == 'nonfinite':
+        minimum.update(distance_snapshot(30, (math.nan, 0., 0.)), target)
+    elif interruption == 'gap':
+        end_ms = 60
+    elif interruption == 'offboard':
+        minimum.modes.append(distance_mode(30, offboard=False))
+        minimum.update(distance_snapshot(30, (0., 0., 0.)), target)
+        assert minimum.label() == 'Last min center distance: 0.35 m'
+        minimum.modes.append(distance_mode(40))
+    elif interruption == 'rewind':
+        end_ms = 10
+    minimum.update(distance_snapshot(end_ms, (.45, 0., 0.), epoch=int(interruption == 'epoch')), target)
+    if interruption in ('rewind', 'epoch'):
+        assert minimum.label() == 'Min center distance: --'
+        minimum.modes.append(distance_mode(end_ms))
+        minimum.update(distance_snapshot(end_ms + 20, (.45, 0., 0.), epoch=int(interruption == 'epoch')), target)
+    expected = .45 if interruption in ('offboard', 'rewind', 'epoch') else .35
+    assert minimum.minimum == pytest.approx(expected)
+    assert minimum.sampled_minimum == pytest.approx(expected)
+    assert minimum.skipped_gaps == int(interruption == 'gap')
 
 
 def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
@@ -134,7 +203,8 @@ def test_ros_overlay_transport_and_clean_shutdown(tmp_path, monkeypatch):
             assert (result.width, result.height, result.encoding, result.step, result.is_bigendian) == (
                 image.width, image.height, image.encoding, image.step, image.is_bigendian)
             from camera_fov_overlay import target_marker
-            assert bytes(result.data) == annotate(image, c, target_marker(truth, c, 'target_point'), 'Min distance: --')
+            assert bytes(result.data) == annotate(image, c, target_marker(truth, c, 'target_point'),
+                                                  'Min center distance: --')
             assert not any(name == '/sim/camera/up/image_raw' for name, _ in node.get_topic_names_and_types())
             assert bytes(image.data) == bytes([80])*(image.step*image.height)
         finally:

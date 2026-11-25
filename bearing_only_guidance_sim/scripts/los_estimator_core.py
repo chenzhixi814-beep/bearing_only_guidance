@@ -86,10 +86,13 @@ class LosEstimator:
         segment = (run_id, epoch)
         if segment == self.segment and stamp in self.seen:
             return
-        if self.segment is not None and segment != self.segment:
-            self.reset('observation segment changed')
-        elif self.observation_time is not None and stamp < self.observation_time:
-            self.reset('observation time moved backward')
+        if ((self.segment is not None and segment != self.segment)
+                or (self.observation_time is not None and stamp < self.observation_time)):
+            self.pending.clear()
+            self.seen.clear()
+            self.filter = self.result = self.observation_time = self.last_due = self.first_due = None
+            if not self.event or self.event[0] != RESET:
+                self.event = (WAITING_ATTITUDE, 'observation continuity changed')
         self.segment = segment
         if stamp == self.observation_time:
             return

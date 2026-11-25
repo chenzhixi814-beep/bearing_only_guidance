@@ -114,7 +114,8 @@ def test_reset_clears_history(kind):
         if kind == 'velocity': e.velocity(T+1, (1, 0, 0), reset_counter=(1,))
         if kind == 'observation': e.observe(T-1, 0., 0., True, 'test', 1)
         r = e.tick(T+1)
-    assert r.status == RESET and not r.los_valid
+    expected = WAITING_ATTITUDE if kind in ('segment', 'observation') else RESET
+    assert r.status == expected and not r.los_valid
     assert e.filter is None and e.result is None
 
 

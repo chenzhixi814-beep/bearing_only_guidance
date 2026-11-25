@@ -13,7 +13,7 @@ int main(){
     auto config=VisionConfig::parse({{"mapping_verified",true},{"units","deg"},{"alpha_source","y"},{"beta_source","x"},{"alpha_sign",1},{"beta_sign",-1}});
     const uint64_t t=10000000000ULL;auto b=packet(1,t);put(b,6,1000,2);checksum(b);
     VisionAdapter a(config,"test");auto r=a.ingest(b.data(),32,t+2000000);
-    assert(r.observation&&r.observation->valid);
+    assert(r.observation&&r.observation->valid&&r.observation->stamp==bog::Time(t)&&!r.frame.approximate());
     auto los=bog::los_ned(r.observation->alpha,r.observation->beta,bog::Quat::Identity(),std::acos(-1.)/2);
     assert(los.x()>0&&los.y()>0&&std::abs(los.z())<1e-10); // right => east/body right
     assert(a.ingest(b.data(),32,t+3000000).reason=="duplicate");
@@ -26,11 +26,14 @@ int main(){
     auto lost=packet(2,t+30000000);lost[30]=0xa;checksum(lost);r=a.ingest(lost.data(),32,t+32000000);
     assert(r.observation&&!r.observation->valid&&r.observation->status==3);
     auto approximate=packet(3,t+40000000);approximate[30]=0xf;checksum(approximate);
-    assert(a.ingest(approximate.data(),32,t+42000000).reason=="approximate_time_not_enabled");
-    auto no_capture=packet(4,t+50000000);no_capture[30]=9;checksum(no_capture);
+    r=a.ingest(approximate.data(),32,t+42000000);
+    assert(r.reason=="accepted"&&r.frame.approximate());
+    assert(r.observation&&r.observation->valid&&r.observation->stamp==bog::Time(t+40000000));
+    auto no_capture=packet(4,t+50000000);no_capture[30]=13;checksum(no_capture);
     assert(a.ingest(no_capture.data(),32,t+52000000).reason=="capture_time_invalid");
     auto future=packet(5,t+60000000);assert(a.ingest(future.data(),32,t+59000000).reason=="future_capture");
-    auto stale=packet(6,t+70000000);assert(a.ingest(stale.data(),32,t+200000000).reason=="capture_expired");
+    auto stale=packet(6,t+70000000);stale[30]=15;checksum(stale);
+    assert(a.ingest(stale.data(),32,t+200000000).reason=="capture_expired");
     auto invalid=packet(7,t+80000000);put(invalid,22,t+70000000,8);checksum(invalid);
     assert(a.ingest(invalid.data(),32,t+82000000).reason=="result_time_order");
     invalid=packet(7,t+80000000);invalid[31]^=1;assert(!VisionFrame::decode(invalid.data(),32).valid);

@@ -39,22 +39,30 @@ int main(){
  onboard_timesync s{};s.samples=5;s.last=10000000000LL;s.offset=500000000;
  mavlink_odometry_t v{};v.time_usec=10450000;v.frame_id=MAV_FRAME_LOCAL_NED;v.child_frame_id=MAV_FRAME_LOCAL_NED;v.q[0]=1;v.vx=2;
  mavlink_message_t msg{};mavlink_msg_odometry_encode(1,1,&msg,&v);onboard_odometry o{};
- check(std::string(onboard_odometry_update(&o,&msg,&s,10000000000LL,0))=="sample_semantics_unverified");
- o={}; // 语义未知与语义已核实分别测试首次样本，不把重复包当成新采样。
- check(std::string(onboard_odometry_update(&o,&msg,&s,10000000000LL,1))=="ready");check(o.sample_ns==9950000000LL);
- check(std::string(onboard_odometry_update(&o,&msg,&s,10000000000LL,1))=="nonadvancing_sample");
+ // ODOMETRY always uses the PX4 sample timestamp contract.
+ check(std::string(onboard_odometry_update(&o,&msg,&s,10000000000LL))=="ready");check(o.sample_ns==9950000000LL);
+ check(std::string(onboard_odometry_update(&o,&msg,&s,10000000000LL))=="nonadvancing_sample");
  // 回归：同一time_usec遇到offset下调，映射值会前进，但仍必须拒绝。
  s.offset-=1000000;
- check(std::string(onboard_odometry_update(&o,&msg,&s,10001000000LL,1))=="nonadvancing_sample");
+ check(std::string(onboard_odometry_update(&o,&msg,&s,10001000000LL))=="nonadvancing_sample");
  check(!o.mapped&&o.last_mapped==9950000000LL);
  // 下一条真正的新观测应被接受；负漂移同样不能刷新重复观测。
  v.time_usec+=1000;mavlink_msg_odometry_encode(1,1,&msg,&v);
- check(std::string(onboard_odometry_update(&o,&msg,&s,10002000000LL,1))=="ready");
+ check(std::string(onboard_odometry_update(&o,&msg,&s,10002000000LL))=="ready");
  s.drift_ppb=-1000000;
- check(std::string(onboard_odometry_update(&o,&msg,&s,10003000000LL,1))=="nonadvancing_sample");
+ check(std::string(onboard_odometry_update(&o,&msg,&s,10003000000LL))=="nonadvancing_sample");
  check(!o.mapped);
- v.reset_counter=1;mavlink_msg_odometry_encode(1,1,&msg,&v);check(std::string(onboard_odometry_update(&o,&msg,&s,10003000000LL,1))=="ready");check(s.samples==5&&s.epoch==1);
- v.time_usec=100;mavlink_msg_odometry_encode(1,1,&msg,&v);onboard_odometry_update(&o,&msg,&s,10000000000LL,1);check(s.samples==0&&s.epoch==2);
+ v.reset_counter=1;mavlink_msg_odometry_encode(1,1,&msg,&v);check(std::string(onboard_odometry_update(&o,&msg,&s,10003000000LL))=="ready");check(s.samples==5&&s.epoch==1);
+ v.time_usec=100;mavlink_msg_odometry_encode(1,1,&msg,&v);onboard_odometry_update(&o,&msg,&s,10000000000LL);check(s.samples==0&&s.epoch==2);
+ // Removing the declaration does not allow future or expired samples.
+ onboard_timesync timing{};timing.samples=5;timing.last=10000000000LL;
+ for (const auto &invalid : {std::pair<uint64_t,const char*>{10001000,"future_sample"},
+                             {9899000,"sample_expired"}}) {
+  onboard_odometry candidate{};
+  v.time_usec=invalid.first;mavlink_msg_odometry_encode(1,1,&msg,&v);
+  check(std::string(onboard_odometry_update(&candidate,&msg,&timing,10000000000LL))==invalid.second);
+  check(!candidate.mapped);
+ }
  // 回归：2.9秒到达的请求/拒绝响应不能将3秒有效期延长到5.9秒。
  for(int packet=0;packet<3;packet++){
   onboard::TimeMatcher expiry;expiry.ingest(sync());

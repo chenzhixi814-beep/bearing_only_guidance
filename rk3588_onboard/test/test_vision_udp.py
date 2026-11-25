@@ -32,7 +32,9 @@ with (OUT/'console.log').open('w') as console:
 sock.close()
 rows=[json.loads(l) for l in (OUT/'session/vision.jsonl').read_text().splitlines()]
 frames=[r for r in rows if r['type']=='vision_frame'];reasons={r['reason'] for r in frames}
-assert {'accepted','duplicate','target_lost','approximate_time_not_enabled','legacy_version','capture_expired','bad_checksum','bad_length','future_capture','capture_time_invalid'}<=reasons,reasons
+assert {'accepted','duplicate','target_lost','legacy_version','capture_expired','bad_checksum','bad_length','future_capture','capture_time_invalid'}<=reasons,reasons
+assert [(r['frame_id'],r['capture_approximate']) for r in frames if r['reason']=='accepted']==[(1,False),(3,True),(9,False)]
+assert 'allow_approximate_time' not in json.loads((OUT/'session/vision.resolved.json').read_text())
 assert len(frames)==12 and all(not r['forwarded'] for r in frames)
 assert any(r.get('raw_truncated') for r in frames)
 assert rows[-1]['type']=='vision_stop'

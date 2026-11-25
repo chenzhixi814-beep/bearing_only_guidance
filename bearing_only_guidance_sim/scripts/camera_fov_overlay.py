@@ -11,6 +11,12 @@ import cv2
 
 import numpy as np
 from camera_up import CameraModel, load_camera_config
+from first_approach import closest_on_relative_segment
+
+
+# Truth is scheduled at 20 ms in simulation time. Allow step jitter without
+# joining samples across a missed nominal tick.
+MAX_DISTANCE_SAMPLE_GAP_NS = 30_000_000
 
 
 def rectangle(camera):
@@ -93,36 +99,81 @@ class Matcher:
 
 
 class MinimumDistance:
-    """Sampled COM distance during armed Offboard intervals, display only."""
+    """Closest center distance during armed Offboard intervals, display only."""
     def __init__(self):
         self.modes = deque(maxlen=200)
         self.segment = None
         self.active = False
-        self.minimum = None
+        self.sampled_minimum = self.closest = None
+        self.skipped_gaps = 0
         self.last_stamp = None
+        self.previous = None
+
+    @property
+    def minimum(self):
+        return self.closest[0] if self.closest is not None else None
 
     def update(self, snapshot, target):
-        stamp = snapshot.header.stamp.sec*10**9 + snapshot.header.stamp.nanosec
+        stamp = stamp_ns(snapshot)
         segment = (snapshot.run_id, snapshot.epoch)
         if segment != self.segment or (self.last_stamp is not None and stamp < self.last_stamp):
-            self.active, self.minimum = False, None
+            self.active = False
+            self.sampled_minimum = self.closest = None
+            self.skipped_gaps = 0
+            self.previous = None
             if self.segment is not None:
                 self.modes.clear()
+        elif stamp == self.last_stamp:
+            return
         self.segment, self.last_stamp = segment, stamp
         mode = next((m for m in reversed(self.modes) if m.timestamp*1000 <= stamp), None)
         active = bool(mode and mode.flag_armed and mode.flag_control_offboard_enabled)
         if active and not self.active:
-            self.minimum = None
+            self.sampled_minimum = self.closest = None
+            self.skipped_gaps = 0
         self.active = active
-        if active and snapshot.custom_drone_valid and getattr(snapshot, target+'_valid'):
-            a, b = snapshot.custom_drone.pose.position, getattr(snapshot, target).pose.position
-            distance = math.hypot(a.x-b.x, a.y-b.y, a.z-b.z)
-            if math.isfinite(distance):
-                self.minimum = distance if self.minimum is None else min(self.minimum, distance)
+
+        previous, self.previous = self.previous, None
+        if not (active and snapshot.custom_drone_valid and getattr(snapshot, target + '_valid')):
+            return
+        own = snapshot.custom_drone.pose.position
+        goal = getattr(snapshot, target).pose.position
+        relative = (goal.x - own.x, goal.y - own.y, goal.z - own.z)
+        distance = math.hypot(*relative)
+        if not math.isfinite(distance):
+            return
+        if self.sampled_minimum is None or distance < self.sampled_minimum:
+            self.sampled_minimum = distance
+        closest_stamp, closest_relative = stamp, relative
+        if previous is not None:
+            previous_stamp, previous_relative = previous
+            gap = stamp - previous_stamp
+            if gap > MAX_DISTANCE_SAMPLE_GAP_NS:
+                self.skipped_gaps += 1
+            else:
+                fraction, segment_distance = closest_on_relative_segment(previous_relative, relative)
+                if segment_distance < distance:
+                    distance = segment_distance
+                    closest_stamp = previous_stamp + round(fraction * gap)
+                    closest_relative = tuple(a + fraction * (b - a)
+                                             for a, b in zip(previous_relative, relative))
+        self.previous = stamp, relative
+        if self.closest is None or distance < self.minimum:
+            self.closest = distance, closest_stamp, closest_relative
 
     def label(self):
         value = '--' if self.minimum is None else f'{self.minimum:.2f} m'
-        return ('Min distance: ' if self.active or self.minimum is None else 'Last min distance: ')+value
+        prefix = 'Min center distance: ' if self.active or self.minimum is None else 'Last min center distance: '
+        return prefix + value
+
+    def summary(self):
+        if self.closest is None:
+            return 'Closest center distance: no valid truth samples'
+        distance, stamp, (north, east, down) = self.closest
+        return (f'Closest center distance: sampled_min_m={self.sampled_minimum:.4f} '
+                f'min_m={distance:.4f} correction_m={self.sampled_minimum - distance:.4f} '
+                f'sim_time_ns={stamp} skipped_gaps={self.skipped_gaps} target_minus_vehicle_ned_m='
+                f'({north:+.4f}, {east:+.4f}, {down:+.4f})')
 
 
 def annotate(msg, camera, marker=None, minimum_label=None):
@@ -235,8 +286,11 @@ def main():
     matcher, lock = Matcher(), threading.Lock()
     def truth(msg):
         with lock:
+            was_active = minimum.active
             minimum.update(msg, args.target)
             matcher.add_truth(msg)
+        if was_active and not minimum.active and minimum.closest is not None:
+            node.get_logger().info(minimum.summary())
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', truth, 10)
     def on_image(source):
         if source.pixel_format_type != RGB_INT8:
@@ -276,6 +330,8 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        if minimum.active:
+            node.get_logger().info(minimum.summary())
         transport.unsubscribe(camera.config['gz_image_topic'])
         node.destroy_node()
         if rclpy.ok():

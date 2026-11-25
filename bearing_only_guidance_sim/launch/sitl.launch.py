@@ -45,6 +45,7 @@ from vehicle_parameters import load_parameters, snapshot_vehicle, sha256
 from install_custom_airframe import check_built, NAME as AIRFRAME_NAME
 from backend_selection import resolve_backends, expected_component_states
 from onboard_backend import probe_runtime
+from vision_v1 import LOOPBACK, load_vision_config
 from session_recording import default_data_dir, relocate_session, source_root
 
 
@@ -56,6 +57,48 @@ _TX16S_SDL_MAPPING = (
     'leftstick:b13,rightstick:b14,leftshoulder:b6,rightshoulder:b7,'
     'leftx:a0,lefty:a1,rightx:a3,righty:a2,righttrigger:a5,'
 )
+_PX4_LOCAL_PORT = 14580
+_PX4_REMOTE_PORT = 14540
+
+_ROS_WORDMARK = r""" _____      ____      _____          ___
+|  __ \    / __ \    / ____|        |__ \
+| |__) |  | |  | |  | (___             ) |
+|  _  /   | |  | |   \___ \           / /
+| | \ \   | |__| |   ____) |         / /_
+|_|  \_\   \____/   |_____/         |____|"""
+
+_QGC_WORDMARK = r"""  ____      _____     _____
+ / __ \    / ____|   / ____|
+| |  | |  | |  __   | |
+| |  | |  | | |_ |  | |
+| |__| |  | |__| |  | |____
+ \___\_\   \_____/   \_____|"""
+
+_ROS_OFFBOARD_WORDMARK = (
+    r"""[BACKEND] ROS 2 Offboard
+  ____    ______   ______   ____     ____       _      _____    _____
+ / __ \  |  ____| |  ____| |  _ \   / __ \     / \    |  __ \  |  __ \
+| |  | | | |__    | |__    | |_) | | |  | |   / _ \   | |__) | | |  | |
+| |  | | |  __|   |  __|   |  _ <  | |  | |  / /_\ \  |  _  /  | |  | |
+| |__| | | |      | |      | |_) | | |__| | |  ___  | | | \ \  | |__| |
+ \____/  |_|      |_|      |____/   \____/  |_|   |_| |_|  \_\ |_____/"""
+)
+
+_ONBOARD_WORDMARK = (
+    r"""[BACKEND] Onboard
+  ____    _   _   ____     ____       _      _____    _____
+ / __ \  | \ | | |  _ \   / __ \     / \    |  __ \  |  __ \
+| |  | | |  \| | | |_) | | |  | |   / _ \   | |__) | | |  | |
+| |  | | | . ` | |  _ <  | |  | |  / /_\ \  |  _  /  | |  | |
+| |__| | | |\  | | |_) | | |__| | |  ___  | | | \ \  | |__| |
+ \____/  |_| \_| |____/   \____/  |_|   |_| |_|  \_\ |_____/"""
+)
+
+_PROCESS_WORDMARKS = {
+    'QGC': _QGC_WORDMARK,
+    'guidance_node': _ROS_OFFBOARD_WORDMARK,
+    'onboard_backend': _ONBOARD_WORDMARK,
+}
 
 
 def _executable(name):
@@ -162,9 +205,6 @@ def _start_session(context):
     if onboard_active:
         if limits['methods']['pn']['truth']:
             raise RuntimeError('onboard backend requires methods.pn.truth=false')
-        if limits.get('allow_unobserved_hold', False):
-            raise RuntimeError('onboard backend requires allow_unobserved_hold=false; '
-                               'the target must be visible before Offboard')
         source = source_root(package_share)
         build_hint = source / 'rk3588_onboard/tools/build_runtime.sh'
         onboard_runtime = Path(LaunchConfiguration('onboard_runtime').perform(context)).expanduser()
@@ -179,6 +219,9 @@ def _start_session(context):
             raise RuntimeError(f'{exc}; rebuild with sh {build_hint}') from exc
         if not onboard_vision_config.is_file():
             raise RuntimeError(f'onboard vision config missing: {onboard_vision_config}')
+        vision_source = onboard_vision_config
+        vision_mapping, vision_config = load_vision_config(vision_source)
+        onboard_vision_config = run_dir / 'vision.resolved.json'
         onboard_baud = LaunchConfiguration('onboard_baud').perform(context)
         if onboard_baud not in ('57600', '115200', '460800', '921600'):
             raise RuntimeError('onboard_baud must be 57600/115200/460800/921600')
@@ -230,18 +273,35 @@ def _start_session(context):
     runtime = run_preflight(get_package_prefix('bearing_only_guidance_sim'), run_dir)
     agent_executable = _executable('MicroXRCEAgent')
     foxglove_prefix, foxglove_executable = _foxglove_prefix() if enable_bridge else (Path('/'), Path('/bin/true'))
-    ports = [(8888, socket.SOCK_DGRAM)] + ([(int(foxglove_port), socket.SOCK_STREAM)] if enable_bridge else [])
+    ports = [('0.0.0.0', 8888, socket.SOCK_DGRAM)]
+    if enable_bridge:
+        ports.append(('0.0.0.0', int(foxglove_port), socket.SOCK_STREAM))
     if onboard_active:
-        ports += [(14580, socket.SOCK_DGRAM), (14540, socket.SOCK_DGRAM),
-                  (12345, socket.SOCK_DGRAM)]
-    for port, kind in ports:
+        onboard_ports = (_PX4_LOCAL_PORT, _PX4_REMOTE_PORT, vision_mapping.port)
+        if len(set(onboard_ports + (8888,))) != 4:
+            raise RuntimeError(f'vision port {vision_mapping.port} conflicts with a SITL UDP port')
+        ports.extend((LOOPBACK, port, socket.SOCK_DGRAM) for port in onboard_ports)
+    for address, port, kind in ports:
         with socket.socket(socket.AF_INET, kind) as probe:
             if kind == socket.SOCK_STREAM:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
-                probe.bind(('0.0.0.0', port))
+                probe.bind((address, port))
             except OSError as exc:
                 raise RuntimeError(f'Port {port} is already occupied: {exc}') from exc
+    onboard_config_evidence = {}
+    if onboard_active:
+        onboard_vision_config.write_text(json.dumps(vision_config, indent=2) + '\n')
+        onboard_config_evidence['onboard_effective'] = {
+            'runtime': str(onboard_runtime.resolve()),
+            'runtime_sha256': sha256(onboard_runtime),
+            'vision_source': str(vision_source.resolve()),
+            'vision_snapshot': str(onboard_vision_config),
+            'vision_address': LOOPBACK,
+            'vision_port': vision_mapping.port,
+            'px4_local_port': _PX4_LOCAL_PORT,
+            'px4_remote_port': _PX4_REMOTE_PORT,
+        }
     _executable('gz')
 
     lifecycle = SessionLifecycle()
@@ -298,25 +358,35 @@ def _start_session(context):
 
     target_config_path = str(run_dir / 'targets.resolved.yaml')
     Path(target_config_path).write_text(yaml.safe_dump(config, sort_keys=False))
-    (run_dir / 'environment.json').write_text(json.dumps(capture(
-        px4_dir, qgc_appimage, runtime=runtime,
-        package_share=package_share, prefix=get_package_prefix('bearing_only_guidance_sim')),
-        indent=2))
+    environment = capture(px4_dir, qgc_appimage, runtime=runtime,
+                          package_share=package_share, prefix=get_package_prefix('bearing_only_guidance_sim'))
+    (run_dir / 'environment.json').write_text(json.dumps(environment, indent=2))
     camera_config = resolve_camera_geometry(camera_config, final_base)
     Path(camera_path).write_text(yaml.safe_dump(camera_config))
-    (run_dir / 'camera.resolved.json').write_text(json.dumps(camera_config, indent=2))
-    print('[CAMERA GEOMETRY] ' + json.dumps(dict(camera_config,
-        com_to_optical_frd_m=CameraModel(camera_config).lever_frd)), flush=True)
+    (run_dir / 'camera.resolved.json').write_text(json.dumps(dict(camera_config,
+        com_to_optical_frd_m=CameraModel(camera_config).lever_frd), indent=2))
+    seeker_fov = camera_config['seeker_fov']
+    print(f"[CONFIG] camera tilt={camera_config['tilt_deg']:.1f}deg "
+          f"seeker_fov={seeker_fov['horizontal_fov_deg']:g}x{seeker_fov['vertical_fov_deg']:g}deg "
+          f"image={camera_config['width']}x{camera_config['height']}@{camera_config['rate']:g}Hz "
+          '-> camera.resolved.json', flush=True)
     Path(guidance_path).write_text(yaml.safe_dump(limits))
     from resolved_core_config import export_resolved_core
+    guidance_files = 'guidance.resolved.yaml'
     if ros_guidance or ros_estimator or onboard_active:
         export_resolved_core(run_dir / 'core.resolved.json', limits, camera_config, estimator_config)
-    print('[TRACKING CONFIG] ' + yaml.safe_dump(limits), flush=True)
+        guidance_files += ', core.resolved.json'
+    pn = limits['methods']['pn']
+    source = 'truth' if pn['truth'] else 'los'
+    print(f"[CONFIG] guidance pn.source={source} gain={pn['gain']:g} "
+          f"closing={pn['closing_speed']:g}m/s accel_max={limits['accel_max']:g}m/s² "
+          f"hover={limits['hover_thrust']:.4f} thrust=[{limits['thrust_min']:g},{limits['thrust_max']:g}] "
+          f"px4.speed_max={limits['speed_max']:g}m/s px4.tilt_max={limits['tilt_max_deg']:g}deg "
+          f"-> {guidance_files}", flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_SYS_AUTOSTART': str(AIRFRAME_ID),
         'PX4_PARAM_MAV_SYS_ID': '1',
         'PX4_PARAM_MAV_COMP_ID': '1',
-        'PX4_PARAM_MAV_FWDEXTSP': '1',
         'PX4_PARAM_UXRCE_DDS_SYNCT': '0',
         # Gazebo GPS is sampled at publish time. Without this, PX4 back-dates
         # timestamp_sample by SENS_GPS0_DELAY (default 110 ms), which biases
@@ -332,6 +402,8 @@ def _start_session(context):
         'PX4_PARAM_MPC_Z_VEL_MAX_UP': str(limits['speed_max']),
         'PX4_PARAM_MPC_Z_VEL_MAX_DN': str(limits['speed_max']),
     }
+    if onboard_active:
+        px4_parameter_overrides['PX4_PARAM_MAV_FWDEXTSP'] = '1'
     if performance:
         # Vertical limits are independent vehicle parameters.
         for name, key in (('MPC_Z_VEL_MAX_UP', 'speed_max_up'), ('MPC_Z_VEL_MAX_DN', 'speed_max_down')):
@@ -380,7 +452,7 @@ def _start_session(context):
         } | px4_parameter_overrides | {
             'backend_effective': asdict(backends),
             'expected_components': expected_component_states(backends),
-        }, indent=2))
+        } | onboard_config_evidence, indent=2))
     parameter_dir = run_dir / 'px4_parameters'
     parameter_dir.mkdir(exist_ok=True)
     shutil.copy2(package_share / 'environment/px4/airframes' / AIRFRAME_NAME, parameter_dir / AIRFRAME_NAME)
@@ -436,7 +508,6 @@ def _start_session(context):
     startup.write_text('. etc/init.d-posix/rcS\nmc_hover_thrust_estimator stop\n'
                        + f': > {actual_path}\n' + '\n'.join(checks)
                        + f'\nmc_hover_thrust_estimator status > {hte_path} 2>&1\n'
-                       + f'cat {actual_path} {hte_path}\n'
                        + 'echo complete > ' + shlex.quote(str(run_dir / 'px4_parameters.initial.complete')) + '\n')
     px4_build = px4_dir / 'build/px4_sitl_default'
     px4_cwd = run_dir / 'px4_rootfs'
@@ -454,6 +525,7 @@ def _start_session(context):
         status_path=status_path,
         additional_env={
             'PX4_SIM_MODEL': 'gz_' + vehicle_model,
+            'PX4_RAW_LOG': str(run_dir / 'px4_console.log'),
             'PX4_SYS_AUTOSTART': str(AIRFRAME_ID),
             'PX4_GZ_MODELS': str(overlay),
             'GZ_IP': '127.0.0.1',
@@ -532,7 +604,7 @@ def _start_session(context):
                 vehicle_entity,
             ],
             output='both',
-            lifecycle=lifecycle, component_name='camera follow', degraded=True,
+            lifecycle=lifecycle, component_name='camera follow', one_shot=True, degraded=True,
             status_path=status_path,
         ))
     qgc = TrackedExecuteProcess(
@@ -545,14 +617,17 @@ def _start_session(context):
     )
     logger = get_logger('sitl')
 
-    print(f'[STARTING] Agent, Bridge, PX4/Gazebo, QGC, targets, truth states; tracking selection: {tracked_target}; component details: {launch_config.log_dir}/launch.log', flush=True)
+    print(f'[STARTING] tracking selection: {tracked_target}; '
+          f'component details: {launch_config.log_dir}/launch.log', flush=True)
+    print(_ROS_WORDMARK, flush=True)
 
-    def process_started(name, announce=False):
+    def process_started(name):
         def callback(_event, _context):
             lifecycle.process_started(name)
             write_status(status_path, lifecycle.status())
-            if announce:
-                print(f'[STARTED] {name} process started', flush=True)
+            wordmark = _PROCESS_WORDMARKS.get(name)
+            if wordmark:
+                print(wordmark, flush=True)
         return callback
 
     def process_exit(name, *, one_shot=False, degraded=False):
@@ -561,7 +636,7 @@ def _start_session(context):
             write_status(status_path, lifecycle.status())
             if lifecycle.shutdown_errors and lifecycle.shutdown_errors[-1]['component'] == name:
                 logger.error(f'[SHUTDOWN ERROR] {name} exited with code {event.returncode}; logs: {run_dir}')
-            if degraded and not lifecycle.stopping:
+            if degraded and not lifecycle.stopping and not (one_shot and event.returncode == 0):
                 logger.warning(f'[DEGRADED] {name} exited with code {event.returncode}; logs: {run_dir}')
             if reason is None:
                 return []
@@ -589,8 +664,7 @@ def _start_session(context):
     seeker_cmd = [sys.executable, str(package_share / 'scripts/sim_seeker.py'),
                   target_config_path, '--camera-config', camera_path]
     if onboard_active:
-        seeker_cmd += ['--vision-udp', '127.0.0.1:12345',
-                       '--vision-config', str(onboard_vision_config)]
+        seeker_cmd += ['--vision-config', str(onboard_vision_config)]
     seeker = TrackedExecuteProcess(cmd=seeker_cmd, output='both',
                                    lifecycle=lifecycle, component_name='sim_seeker',
                                    tracked=enable_seeker, status_path=status_path)
@@ -615,13 +689,13 @@ def _start_session(context):
                  '--config', str(run_dir / 'core.resolved.json'),
                  '--session-parent', str(run_dir / 'onboard'),
                  '--vision-config', str(onboard_vision_config),
-                 '--vision-port', '12345',
-                 '--px4-local-port', '14580',
-                 '--px4-remote-port', '14540',
+                 '--px4-local-port', str(_PX4_LOCAL_PORT),
+                 '--px4-remote-port', str(_PX4_REMOTE_PORT),
                  '--baud', str(onboard_baud),
                  '--seconds', str(onboard_seconds),
                  '--odometry-delay-ms', str(onboard_odometry_delay_ms)],
             output='both', sigterm_timeout='30',
+            additional_env={'PX4_FIRMWARE_REVISION': environment.get('px4_head', {}).get('stdout') or 'unknown'},
             lifecycle=lifecycle, component_name='onboard_backend',
             status_path=status_path)
 
@@ -645,14 +719,13 @@ def _start_session(context):
         *([onboard] if onboard is not None else []),
         *([recorder] if recorder is not None else []),
     ]
-    announce = {'MicroXRCEAgent', 'Foxglove Bridge', 'QGC'}
     process_handlers = []
     for action in all_components:
         name = action.component_name
         process_handlers.extend([
             RegisterEventHandler(OnProcessStart(
                 target_action=action,
-                on_start=process_started(name, announce=name in announce))),
+                on_start=process_started(name))),
             RegisterEventHandler(OnProcessExit(
                 target_action=action,
                 on_exit=process_exit(name, one_shot=action.one_shot,

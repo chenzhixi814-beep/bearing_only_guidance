@@ -18,6 +18,13 @@ for path,value in [(('schema_version',),2),(('camera_tilt_rad',),True),
     for key in path[:-1]:p=p[key]
     p[path[-1]]=value;cases.append(j)
 j=copy.deepcopy(base);del j['guidance']['methods']['pn']['startup_speed'];cases.append(j)
+for field, other, invalid in [('speed_max', 'tilt_max_deg', (0, -1, None, '60', True)),
+                              ('tilt_max_deg', 'speed_max', (0, 89, 90, None, '82', True))]:
+    for value in invalid:
+        document = copy.deepcopy(base)
+        del document['guidance'][other]
+        document['guidance'][field] = value
+        cases.append(document)
 with tempfile.TemporaryDirectory() as d:
     path=Path(d)/'config.json'
     for j in cases:
@@ -33,6 +40,15 @@ print(f'{len(cases)} invalid configurations and 3 invalid event streams rejected
 events = (Path(__file__).parent/'fixtures/math_estimator.events.jsonl').read_text()
 result = subprocess.run([exe, str(Path(__file__).parent/'fixtures/resolved.json')],
                         input=events, text=True, capture_output=True, check=True)
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / 'config.json'
+    for omitted in [('speed_max',), ('tilt_max_deg',), ('speed_max', 'tilt_max_deg')]:
+        document = copy.deepcopy(base)
+        for field in omitted:
+            del document['guidance'][field]
+        path.write_text(json.dumps(document))
+        run = subprocess.run([exe, str(path)], input=events, text=True, capture_output=True, check=True)
+        assert run.stdout == result.stdout, omitted
 keys = set('formula gain accel_max saturation_ratio closing_speed desired_closing_speed command unsaturated lateral_raw lateral_allocated rate_radial own_speed closing_speed_error lateral_limit forward_desired forward_reserve forward_available forward_allocated startup_reserve_enabled allocation_limited'.split())
 allocations = [json.loads(line)['result'] for line in result.stdout.splitlines() if json.loads(line)['type'] == 'pn']
 assert allocations

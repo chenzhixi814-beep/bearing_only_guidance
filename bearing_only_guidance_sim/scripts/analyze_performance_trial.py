@@ -13,10 +13,31 @@ from rosidl_runtime_py.utilities import get_message
 from first_approach import FirstApproach
 
 
+_TRUTH_TOPIC = '/sim/truth/snapshot'
+_TRUTH_TYPE = 'bearing_only_guidance_msgs/msg/TruthSnapshot'
+_LEGACY_TRUTH_HASH = 'RIHS01_c7d2b5fcb4815c7d21ccbbe6f9c99dd3dacedc889278156e20f8bd668d52a592'
+
+
+def recorded_message_type_names(reader):
+    topics = reader.get_all_topics_and_types()
+    definitions = {definition.topic_type: definition
+                   for definition in reader.get_all_message_definitions()}
+    types = {}
+    for topic in topics:
+        definition = definitions.get(topic.type)
+        recorded_hash = topic.type_description_hash or (definition.type_hash if definition else '')
+        if topic.name == _TRUTH_TOPIC and topic.type == _TRUTH_TYPE and recorded_hash == _LEGACY_TRUTH_HASH:
+            types[topic.name] = 'bearing_only_guidance_msgs/msg/TruthSnapshotV1'
+        else:
+            types[topic.name] = topic.type
+    return types
+
+
 def analyze(directory, target, active_start_ns=None, response=False):
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=str(directory/'rosbag'), storage_id='mcap'), rosbag2_py.ConverterOptions('', ''))
     types = {topic.name: topic.type for topic in reader.get_all_topics_and_types()}
+    decode_types = recorded_message_type_names(reader)
     if active_start_ns is None:
         summary_path = directory/'diagnostics.jsonl.summary.json'
         if summary_path.exists():
@@ -27,7 +48,7 @@ def analyze(directory, target, active_start_ns=None, response=False):
         topic, data, received = reader.read_next()
         counts[topic] = counts.get(topic, 0)+1
         coverage.setdefault(topic, [received, received])[1] = received
-        msg = deserialize_message(data, get_message(types[topic]))
+        msg = deserialize_message(data, get_message(decode_types[topic]))
         sim_stamp = None
         if hasattr(msg, 'header'):
             sim_stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
@@ -128,14 +149,255 @@ def analyze(directory, target, active_start_ns=None, response=False):
     return result
 
 
+def onboard_truth(directory, target, active, errors):
+    """Read only synchronous truth; legacy bags still supply simulation-time rates."""
+    samples = []
+    try:
+        if not (directory / 'rosbag').is_dir():
+            raise FileNotFoundError('rosbag/ is missing')
+        reader = rosbag2_py.SequentialReader()
+        reader.open(rosbag2_py.StorageOptions(uri=str(directory / 'rosbag'), storage_id='mcap'),
+                    rosbag2_py.ConverterOptions('', ''))
+        kind = get_message(recorded_message_type_names(reader)[_TRUTH_TOPIC])
+        reader.set_filter(rosbag2_py.StorageFilter(topics=[_TRUTH_TOPIC]))
+        while reader.has_next():
+            _, raw, *_ = reader.read_next_ext()
+            msg = deserialize_message(raw, kind)
+            if not msg.custom_drone_valid or not getattr(msg, target + '_valid'):
+                continue
+            stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
+            capture = getattr(msg, 'capture_monotonic_ns', 0)
+            own, other = msg.custom_drone, getattr(msg, target)
+            position = [getattr(other.pose.position, a) - getattr(own.pose.position, a) for a in 'xyz']
+            velocity = [getattr(other.twist.linear, a) - getattr(own.twist.linear, a) for a in 'xyz']
+            samples.append((stamp, capture, position, velocity, (msg.run_id, msg.epoch)))
+    except (KeyError, OSError, RuntimeError, ValueError) as exc:
+        errors.append(f'truth_mcap: {exc}')
+    approach = FirstApproach()
+    crossing_covered = False
+    if active:
+        try:
+            for stamp, capture, position, velocity, segment in samples:
+                if active[0] <= capture <= active[1]:
+                    crossing_covered = approach.update(stamp, position, velocity, segment)
+        except ValueError as exc:
+            errors.append(f'first_approach: {exc}')
+    return samples, approach.result(), crossing_covered
+
+
+def sample_rate(stamps):
+    stamps = sorted(set(stamps))
+    if len(stamps) > 1:
+        return (len(stamps) - 1) * 1e9 / (stamps[-1] - stamps[0])
+    return None
+
+
+def px4_setpoint_matches(log, sends):
+    """Return send IDs corroborated by setpoint content and armed Offboard mode."""
+    from bisect import bisect_left, bisect_right
+
+    mode = log.get_dataset('vehicle_control_mode').data
+    datasets = {dataset.name: dataset.data for dataset in log.data_list if dataset.multi_id == 0}
+    interfaces = {'attitude': 'vehicle_attitude_setpoint', 'position': 'trajectory_setpoint'}
+    if not any(name in datasets for name in interfaces.values()):
+        raise KeyError('PX4 setpoint datasets missing')
+    matches = {}
+    for sent, encoded, cycle in sends:
+        interface = sent['interface']
+        data = datasets.get(interfaces.get(interface))
+        if data is None:
+            continue
+        # TIMESYNC offset is PX4 minus host. Tolerances are for evidence matching.
+        px4_us = (sent['sent_ns'] + cycle['sync_offset_ns']) // 1000
+        stamps = data['timestamp']
+        for i in range(bisect_left(stamps, px4_us - 100_000),
+                       bisect_right(stamps, px4_us + 100_000)):
+            j = bisect_right(mode['timestamp'], stamps[i]) - 1
+            control_flag = ('flag_control_attitude_enabled' if interface == 'attitude'
+                            else 'flag_control_position_enabled')
+            if j < 0 or not all(mode[key][j] for key in (
+                    'flag_armed', 'flag_control_offboard_enabled', control_flag)):
+                continue
+            if interface == 'attitude':
+                q = [float(data[f'q_d[{k}]'][i]) for k in range(4)]
+                expected = encoded['attitude']
+                error = min(math.dist(q, expected), math.dist(q, [-x for x in expected]))
+                equivalent = error <= 0.001 and abs(float(data['thrust_body[2]'][i]) + encoded['thrust']) <= 0.0001
+            else:
+                position = [float(data[f'position[{k}]'][i]) for k in range(3)]
+                yaw_error = math.remainder(float(data['yaw'][i]) - encoded['yaw'], math.tau)
+                equivalent = math.dist(position, encoded['position']) <= 0.001 and abs(yaw_error) <= 0.001
+            if equivalent:
+                matches[sent['tx_id']] = (interface, int(stamps[i]))
+                break
+    return matches
+
+
+def analyze_onboard_session(directory):
+    """Read a launch session without changing raw evidence."""
+    errors = []
+
+    def read(path, lines=False):
+        try:
+            with (directory / path).open() as stream:
+                return [json.loads(line) for line in stream] if lines else json.load(stream)
+        except (OSError, ValueError) as exc:
+            errors.append(f'{path}: {exc}')
+            return [] if lines else {}
+
+    launch = read('launch.resolved.json')
+    status = read('session-status.json')
+    config = read('core.resolved.json')
+    vision_config = read('vision.resolved.json')
+    try:
+        targets = yaml.safe_load((directory / 'targets.resolved.yaml').read_text())
+    except (OSError, yaml.YAMLError) as exc:
+        errors.append(f'targets.resolved.yaml: {exc}')
+        targets = {}
+    bridge = read('onboard/bridge.jsonl', lines=True)
+    rows = read('onboard/control-01/control.jsonl', lines=True)
+    runtime_config = read('onboard/control-01/control.resolved.json')
+    by_type = {}
+    for row in rows:
+        by_type.setdefault(row['type'], []).append(row)
+    cycles = {row['cycle_id']: row for row in by_type.get('control_cycle', [])}
+    encoded = {row['tx_id']: row for row in by_type.get('control_encoded', [])}
+    vision = by_type.get('vision_frame', [])
+    sends = []
+    for sent in by_type.get('control_sent', []):
+        cycle = cycles.get(sent['cycle_id'], {})
+        command = encoded.get(sent['tx_id'])
+        if (command and command['interface'] == sent['interface'] and not sent['priming_only']
+                and cycle.get('armed') and cycle.get('offboard') and cycle.get('sync_valid')):
+            sends.append((sent, command, cycle))
+
+    matches = {}
+    matching_ulog = None
+    ulogs = sorted((directory / 'px4_rootfs').rglob('*.ulg'))
+    for path in ulogs:
+        try:
+            from pyulog import ULog
+            matched = px4_setpoint_matches(ULog(str(path)), sends)
+            if len(set(matched.values())) > len(set(matches.values())):
+                matches = matched
+                matching_ulog = str(path.relative_to(directory))
+        except (ImportError, KeyError, OSError, RuntimeError, ValueError) as exc:
+            errors.append(f'{path.name}: {exc}')
+    if not ulogs:
+        errors.append('missing_px4_ulog')
+
+    attitude_adopted = len({stamp for interface, stamp in matches.values() if interface == 'attitude'}) >= 3
+    active = None
+    if attitude_adopted:
+        first = next(sent['sent_ns'] for sent, _, _ in sends
+                     if matches.get(sent['tx_id'], (None,))[0] == 'attitude')
+        later = [row for row in cycles.values() if row['now_ns'] >= first]
+        if later:
+            end = next((row['now_ns'] for row in later if not (row['offboard'] and row['armed'])),
+                       later[-1]['now_ns'])
+            active = (first, end)
+    samples, approach, coverage = onboard_truth(directory, (targets or {}).get('tracked_target', 'target_drone'),
+                                                active, errors)
+    truth_times = {capture for _, capture, *_ in samples if capture > 0}
+    received_valid = {row['capture_time_ns'] for row in vision
+                      if row.get('target_valid') and row.get('forwarded')}
+    selected = [row for row in cycles.values() if active and active[0] <= row['now_ns'] < active[1]]
+    used = {row.get('observation_stamp') for row in cycles.values()
+            if row.get('los_valid') and row.get('estimate_forwarded')} & received_valid
+    active_used = {row.get('observation_stamp') for row in selected
+                   if row.get('los_valid') and row.get('estimate_forwarded')} & received_valid
+
+    loss = []
+    was_lost = False
+    for row in selected:
+        if row.get('target_lost') and not was_lost:
+            loss.append({'lost_host_ns': row['now_ns'], 'recovered_host_ns': None})
+            was_lost = True
+        elif was_lost and row.get('los_valid') and row.get('rate_valid'):
+            loss[-1]['recovered_host_ns'] = row['now_ns']
+            was_lost = False
+
+    limits = config.get('guidance', {})
+    attitude_commands = [command for sent, command, _ in sends if active
+                         and active[0] <= sent['sent_ns'] < active[1] and sent['interface'] == 'attitude']
+    thrust_hits = tilt_hits = None
+    if attitude_commands and all(key in limits for key in ('thrust_min', 'thrust_max', 'tilt_max_deg')):
+        thrust_hits = sum(command['thrust'] <= limits['thrust_min'] + 1e-4
+                          or command['thrust'] >= limits['thrust_max'] - 1e-4 for command in attitude_commands)
+        tilts = [math.degrees(math.acos(max(-1., min(1., 1 - 2 * (q[1]**2 + q[2]**2)))))
+                 for q in (command['attitude'] for command in attitude_commands)]
+        tilt_hits = sum(tilt >= limits['tilt_max_deg'] - .01 for tilt in tilts)
+
+    bridge_evidence = next((row for row in reversed(bridge) if row.get('event') == 'evidence'), {})
+    bridge_summary = next((row for row in reversed(bridge) if row.get('event') == 'summary'), {})
+    expected_hash = launch.get('onboard_effective', {}).get('runtime_sha256')
+    child = next((row for row in bridge if row.get('event') == 'child_start'), {})
+    actual_hash = child.get('runtime_sha256')
+    stops = by_type.get('control_stop', [])
+    transport = [row.get('event', '') for row in by_type.get('transport_event', [])]
+    restored = any('stage=restore id=331 ack=0 interval_received=1' in row for row in transport)
+    managed = [row.split() for row in transport if row.startswith('MANAGED ')]
+    cleanup = (status.get('cleanup_complete') is True and bridge_evidence.get('ok') is True
+               and len(stops) == 1 and stops[0].get('result') == 0
+               and (directory / 'onboard/px4_release').is_file())
+    component_exits = {row['component'] for row in status.get('component_exits', [])}
+    reported_vision = runtime_config.get('board_runtime', {}).get('vision', {})
+    expected_vision = dict(vision_config)
+    expected_vision.setdefault('video_mode', -1)
+    vision_keys = ('port', 'bind_address', 'mapping_verified', 'units', 'alpha_source',
+                   'alpha_sign', 'beta_source', 'beta_sign', 'video_mode')
+    if 'allow_approximate_time' in expected_vision:
+        vision_keys += ('allow_approximate_time',)
+    checks = dict(
+        onboard_selected=launch.get('backend_effective', {}).get('onboard_active') is True,
+        onboard_components_observed={'onboard_backend', 'sim_seeker'} <= component_exits
+        and not {'guidance_node', 'los_estimator'} & component_exits,
+        runtime_hash_matches=bool(expected_hash and expected_hash == actual_hash),
+        vision_config_matches=all(key in reported_vision and reported_vision[key] == expected_vision.get(key)
+                                  for key in vision_keys),
+        capture_used=bool(used & truth_times),
+        active_capture_used=bool(active_used & truth_times),
+        px4_adopted_attitude=attitude_adopted,
+        first_approach_covered=coverage and approach['maximum_gap_s'] <= 0.1,
+        intervals_restored=restored and bool(managed) and all('dirty=0' in row for row in managed),
+        cleanup_complete=cleanup)
+    return dict(sitl_evidence_complete=all(checks.values()) and not errors, checks=checks, errors=errors,
+                px4_ulog=matching_ulog, px4_matching_sends=len(matches),
+                px4_matching_samples=dict((name, len({stamp for interface, stamp in matches.values()
+                                                     if interface == name})) for name in ('attitude', 'position')),
+                used_captures=len(used), used_captures_in_truth=len(used & truth_times),
+                active_used_captures_in_truth=len(active_used & truth_times),
+                active_host_ns=active, first_approach=approach, target_loss=loss,
+                thrust_limit_commands=thrust_hits, tilt_limit_commands=tilt_hits,
+                truth_sampling_sim_hz=sample_rate(stamp for stamp, *_ in samples),
+                vision_receive_host_hz=sample_rate(row['received_ns'] for row in vision),
+                bridge_unclassified_datagrams=bridge_summary.get('unclassified_datagrams'),
+                bridge_ignored_peer_datagrams=bridge_summary.get('ignored_peer_datagrams'),
+                shutdown_errors=status.get('shutdown_errors', []))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--target', choices=('target_point','target_drone'), default='target_point')
     parser.add_argument('--active-start-ns', type=int)
     parser.add_argument('--response', action='store_true')
+    parser.add_argument('--onboard-session', action='store_true', help='analyze a completed onboard SITL launch directory')
+    parser.add_argument('--output', type=Path, help='new report file, outside the raw session directory')
     args = parser.parse_args()
+    if args.onboard_session:
+        if args.output is None or args.output.resolve().is_relative_to(args.directory.resolve()):
+            parser.error('--onboard-session requires --output outside the session directory')
+        result = analyze_onboard_session(args.directory)
+        with args.output.open('x') as stream:
+            json.dump(result, stream, indent=2)
+            stream.write('\n')
+        print(args.output)
+        return 0 if result['sitl_evidence_complete'] else 1
+    if args.output is not None:
+        parser.error('--output requires --onboard-session')
     print(json.dumps(analyze(args.directory,args.target,args.active_start_ns,args.response),indent=2))
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    raise SystemExit(main())

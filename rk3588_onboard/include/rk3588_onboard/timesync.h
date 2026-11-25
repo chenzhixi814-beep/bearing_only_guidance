@@ -1,3 +1,6 @@
+// PX4 到板端的时间换算。TIMESYNC 用纳秒交换时钟，ODOMETRY 的 time_usec 为微秒。
+// 先从多次往返估算远端减本地的偏移，再把 PX4 采样时间投影到板端单调时钟。
+
 // 时间链路第二步：估计“两个时钟之间的关系”，不修改任一设备的系统时钟。
 // src/telemetry_internal.h 负责收发
 // TIMESYNC；本文件只负责状态、计算与质量判定。
@@ -33,6 +36,8 @@ static inline int onboard_sync_valid(const onboard_timesync *s, int64_t now) {
 }
 /* 调用方先验证 MAVLink 来源和目标；响应匹配当前请求才消费。
  * 使用宽中间值防止异常远端时间触发有符号溢出。 */
+// 只有对应当前请求且通过往返时间与连续性检查的响应才更新估计。
+// 跟读时可先找 RTT 和中点，再看偏移滤波、漂移估计以及何时开始对外提供有效映射。
 static inline int onboard_sync_reply(onboard_timesync *s, int64_t tc1,
                                      int64_t ts1, int64_t now) {
     // tc1=PX4响应时刻，ts1=原请求的板端发送时刻，now=板端收到响应的时刻。
@@ -107,6 +112,7 @@ static inline int onboard_sync_offset(const onboard_timesync *s, int64_t now,
 // 把PX4采样时间us映射到板端ns：mapped = us×1000 − offset(now)。
 // 注意这里是减法，因为offset定义为PX4−RK3588；本函数不验证传感器采样语义。
 // 是否过期、是否在未来及是否可与其他观测匹配，由odometry.h等上层继续检查。
+// 调用方获得的是映射后的采样时间；还需按业务检查未来时间、单调性和样本年龄。
 static inline int onboard_sync_map(const onboard_timesync *s, uint64_t us,
                                    int64_t now, int64_t *mapped) {
     int64_t offset;

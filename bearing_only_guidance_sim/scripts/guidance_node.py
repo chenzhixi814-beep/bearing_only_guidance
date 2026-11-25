@@ -312,8 +312,11 @@ class Guidance:
         if now-stamp_ns(m.publish_stamp) > 100_000_000:
             self.invalidate('LOS estimator publication timeout')
             return None
-        if m.status in (LosEstimate.RESET, LosEstimate.INPUT_TIMEOUT, LosEstimate.INVALID_INPUT):
+        if m.status == LosEstimate.RESET:
             self.invalidate('LOS estimator: '+m.reason)
+            return None
+        if m.status in (LosEstimate.INPUT_TIMEOUT, LosEstimate.INVALID_INPUT):
+            self.input_wait = m.reason
             return None
         if local is None or now-local.timestamp_sample*1000 > 100_000_000:
             if self.active or self.since is not None:

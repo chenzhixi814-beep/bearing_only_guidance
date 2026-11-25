@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import subprocess
@@ -196,7 +197,7 @@ def test_bootstrap_relay_cleanup_and_evidence(tmp_path, mode, expected_proc,
         px4.stop()
 
 
-def test_odometry_datagram_detection():
+def test_mavlink_datagram_splitting():
     def v2_frame(msgid, payload=8, incompat=0):
         body = bytearray(12 + payload)
         body[0] = 0xFD
@@ -209,21 +210,21 @@ def test_odometry_datagram_detection():
         return bytes(body)
 
     odometry = v2_frame(331)
-    assert onboard_backend.is_odometry_datagram(odometry)
-    assert not onboard_backend.is_odometry_datagram(v2_frame(0))
-    assert onboard_backend.is_odometry_datagram(v2_frame(0) + odometry)
-    assert not onboard_backend.is_odometry_datagram(odometry[:5])
+    heartbeat = v2_frame(0)
+    assert onboard_backend.mavlink_frames(heartbeat + odometry) == [(0, heartbeat), (331, odometry)]
+    assert not onboard_backend.mavlink_frames(odometry[:5])
+    assert not onboard_backend.mavlink_frames(odometry + heartbeat[:5])
     signed = bytearray(v2_frame(331, incompat=1))
     signed.extend(b'\x00' * 13)
-    assert onboard_backend.is_odometry_datagram(bytes(signed))
+    assert onboard_backend.mavlink_frames(bytes(signed)) == [(331, bytes(signed))]
     v1 = bytes([0xFE, 8, 0, 1, 1, 0]) + bytes(10)
-    assert not onboard_backend.is_odometry_datagram(v1)
+    assert onboard_backend.mavlink_frames(v1) == [(0, v1)]
 
 
 def test_odometry_delay_is_applied_only_to_331(monkeypatch):
     bridge = onboard_backend.Bridge(types.SimpleNamespace(
         session_parent=Path('.'), session_name='control-01',
-        odometry_delay_ns=10_000_000))
+        odometry_delay_ns=10_000_000, px4_local_port=14580))
     delivered = []
     bridge.queue_pty = lambda data: delivered.append(data)
 
@@ -236,23 +237,71 @@ def test_odometry_delay_is_applied_only_to_331(monkeypatch):
         return bytes(body)
 
     class FakeUdp:
-        def __init__(self, payload):
+        def __init__(self, payload, port=14580):
             self.payload = payload
+            self.port = port
 
         def recvfrom(self, _size):
-            return self.payload, ('127.0.0.1', 0)
+            return self.payload, ('127.0.0.1', self.port)
 
-    bridge.udp = FakeUdp(frame(331))
+    bridge.udp = FakeUdp(frame(0), 14581)
     bridge.read_udp()
-    assert not delivered and len(bridge.delayed) == 1
+    assert not bridge.px4_seen and not delivered
+    assert bridge.ignored_peer_datagrams == 1
+
+    bridge.udp = FakeUdp(frame(0) + frame(331) + frame(111))
+    bridge.read_udp()
+    assert delivered == [frame(0), frame(111)] and len(bridge.delayed) == 1
     due, delayed = bridge.delayed[0]
     bridge.delayed[0] = (time.monotonic_ns() - 1, delayed)
     bridge.flush_delayed()
-    assert delivered == [frame(331)]
+    assert delivered == [frame(0), frame(111), frame(331)]
+    assert bridge.delayed_pending_bytes == 0
 
-    bridge.udp = FakeUdp(frame(0))
+    unsplittable = frame(331) + b'incomplete'
+    bridge.udp = FakeUdp(unsplittable)
     bridge.read_udp()
-    assert delivered == [frame(331), frame(0)]
+    assert delivered[-1] == unsplittable
+    assert not bridge.delayed
+    assert bridge.unclassified_datagrams == 1
+
+    bridge.options.odometry_delay_ns = 0
+    mixed = frame(331) + frame(111)
+    bridge.udp = FakeUdp(mixed)
+    bridge.read_udp()
+    assert delivered[-1] == mixed
+    assert bridge.unclassified_datagrams == 1
+
+
+def test_bridge_buffer_limit_counts_delayed_and_pending(monkeypatch):
+    bridge = onboard_backend.Bridge(types.SimpleNamespace(
+        session_parent=Path('.'), session_name='control-01'))
+    monkeypatch.setattr(onboard_backend, 'BUFFER_LIMIT', 10)
+    bridge.pending = bytearray(b'abc')
+    bridge.delayed_pending_bytes = 6
+    with pytest.raises(RuntimeError, match='buffer limit'):
+        bridge.queue_pty(b'de')
+    assert bridge.pending == b'abc'
+
+
+def test_pty_is_raw_before_child_start(tmp_path):
+    local, remote, vision_port = free_udp_ports(3)
+    runtime, config, vision = write_inputs(tmp_path, vision_port)
+    options = onboard_backend.parse_args([
+        '--runtime', str(runtime), '--config', str(config),
+        '--session-parent', str(tmp_path / 'onboard'), '--vision-config', str(vision),
+        '--px4-local-port', str(local), '--px4-remote-port', str(remote),
+    ])
+    bridge = onboard_backend.Bridge(options)
+    try:
+        bridge.setup()
+        packet = bytes([253, 13, 17, 3, 10])
+        bridge.queue_pty(packet)
+        assert select.select([bridge.slave], [], [], 1)[0]
+        assert os.read(bridge.slave, len(packet)) == packet
+        assert not select.select([bridge.master], [], [], 0.05)[0]
+    finally:
+        bridge.cleanup()
 
 
 def test_partial_pty_write_is_buffered(monkeypatch):
@@ -274,7 +323,7 @@ def test_partial_pty_write_is_buffered(monkeypatch):
 
 
 @pytest.mark.parametrize('key', ['truth', 'hold'])
-def test_control_config_rejects_truth_or_unobserved_hold(tmp_path, key):
+def test_control_config_rejects_truth_and_accepts_legacy_hold(tmp_path, key):
     local, remote, vision_port = free_udp_ports(3)
     runtime, config, vision = write_inputs(tmp_path, vision_port)
     data = json.loads(config.read_text())
@@ -296,7 +345,7 @@ def test_control_config_rejects_truth_or_unobserved_hold(tmp_path, key):
     ], env={**os.environ, 'FAKE_MODE': 'clean'},
         capture_output=True, text=True, timeout=10)
     assert result.returncode == 1
-    expected = 'truth=false' if key == 'truth' else 'allow_unobserved_hold=false'
+    expected = 'truth=false' if key == 'truth' else 'timed out waiting for PX4 MAVLink data'
     assert expected in result.stderr
     assert not (tmp_path / 'onboard' / 'px4_uart').exists()
 

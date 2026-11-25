@@ -23,6 +23,7 @@ add_executable(test_time test/test_time.cpp)
 target_link_libraries(test_time PRIVATE onboard_mavlink bearing_only_guidance_core runtime)
 add_test(NAME onboard_time_contract COMMAND test_time)
 add_test(NAME onboard_time_cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_time_cli.py $<TARGET_FILE:onboard_runtime>)
+add_test(NAME onboard_inspect_cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_inspect_cli.py $<TARGET_FILE:onboard_runtime>)
 
 
 foreach(suite probe telemetry faults guidance_profile time_pipeline)

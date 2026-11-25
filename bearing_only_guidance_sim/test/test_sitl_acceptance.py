@@ -198,8 +198,10 @@ def test_guidance_session(tmp_path, monkeypatch, target, path, truth, attitude_m
             assert all(math.isfinite(v) for p in previews for v in (p.vector.x, p.vector.y, p.vector.z))
             for heartbeat in heartbeats:
                 assert not heartbeat.velocity
-                assert heartbeat.attitude
-                assert not any((heartbeat.position, heartbeat.acceleration, heartbeat.body_rate,
+                assert heartbeat.attitude != heartbeat.position
+                if truth:
+                    assert heartbeat.attitude
+                assert not any((heartbeat.acceleration, heartbeat.body_rate,
                                 heartbeat.thrust_and_torque, heartbeat.direct_actuator))
             diagnostics=[json.loads(msg.data) for msg in constraints]
             resolved=next((tmp_path/'ros').rglob('guidance.resolved.yaml'))
@@ -432,3 +434,103 @@ def test_los_estimator_exit_policy(tmp_path, monkeypatch, required):
             executor.shutdown()
             node.destroy_node()
             rclpy.shutdown(context=context)
+
+
+@pytest.mark.parametrize('backend, enabled', [('ros', True), ('onboard', True), ('onboard', False)])
+def test_installed_backend_session(tmp_path, monkeypatch, backend, enabled):
+    """Exercise the installed launch and real PX4/Gazebo without arming."""
+    import yaml
+
+    monkeypatch.setenv('GZ_PARTITION', 'backend_' + uuid.uuid4().hex)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '184')
+    monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path / 'logs'))
+    target = tmp_path / 'target.yaml'
+    config = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config/targets.yaml').read_text())
+    config['tracked_target'] = 'target_point'
+    config['targets']['target_point']['position'] = {'x': 35, 'y': 0, 'z': 200}
+    target.write_text(yaml.safe_dump(config))
+    onboard = backend == 'onboard' and enabled
+    camera = os.environ.get('GUIDANCE_SITL_BACKEND_CAMERA', 'false')
+    command = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
+               f'guidance_backend:={backend}', f'enable_guidance:={str(enabled).lower()}',
+               f'target_config:={target}', f'data_dir:={tmp_path / "sessions"}',
+               'world:=default', 'enable_gui:=false', 'enable_bridge:=false',
+               'enable_qgc:=false', f'enable_camera:={camera}',
+               f'record_data:={str(onboard).lower()}']
+    console = tmp_path / 'console.log'
+
+    def jsonl(path):
+        if not path.is_file():
+            return []
+        lines = path.read_text().splitlines(keepends=True)
+        return [json.loads(line) for line in lines if line.endswith('\n')]
+
+    with console.open('w') as stream:
+        process = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT,
+                                   start_new_session=True)
+        try:
+            deadline = time.monotonic() + 100
+            while time.monotonic() < deadline:
+                assert process.poll() is None, console.read_text()[-12000:]
+                resolved = list((tmp_path / 'sessions').glob('*/launch.resolved.json'))
+                if resolved and '[READY]' in console.read_text():
+                    session = resolved[0].parent
+                    if not onboard or any(row.get('los_valid') and row.get('rate_valid') and row.get('sync_valid')
+                                          for row in jsonl(session / 'onboard/control-01/control.jsonl')):
+                        break
+                time.sleep(.25)
+            else:
+                pytest.fail(console.read_text()[-12000:])
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGINT)
+                try:
+                    process.wait(timeout=40)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGTERM)
+                    process.wait(timeout=15)
+
+    launch = json.loads((session / 'launch.resolved.json').read_text())
+    status = json.loads((session / 'session-status.json').read_text())
+    terminated = {row['component'] for row in status['component_exits']}
+    backend_labels = [line[line.index('[BACKEND]'):] for line in console.read_text().splitlines()
+                      if '[BACKEND]' in line]
+    expected_labels = {
+        ('ros', True): ['[BACKEND] ROS 2 Offboard'],
+        ('onboard', True): ['[BACKEND] Onboard'],
+        ('onboard', False): [],
+    }
+    assert backend_labels == expected_labels[backend, enabled]
+    assert launch['backend_effective']['onboard_active'] is onboard
+    for name, expected in {'guidance_node': backend == 'ros' and enabled,
+                           'los_estimator': not onboard, 'sim_seeker': True,
+                           'onboard_backend': onboard}.items():
+        assert launch['expected_components'][name] is expected
+        assert (name in terminated) is expected
+    if onboard:
+        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from analyze_performance_trial import onboard_truth
+
+        bridge = jsonl(session / 'onboard/bridge.jsonl')
+        board = jsonl(session / 'onboard/control-01/control.jsonl')
+        assert any(row['event'] == 'child_start' and row['runtime_sha256'] ==
+                   launch['onboard_effective']['runtime_sha256'] for row in bridge)
+        assert any(row['type'] == 'control_ready' for row in board)
+        assert any(row['type'] == 'odometry' and row['reason'] == 'ready' for row in board)
+        assert any(row['type'] == 'vision_frame' and row['target_valid'] for row in board)
+        errors = []
+        samples, _, _ = onboard_truth(session, 'target_point', None, errors)
+        assert not errors
+        captures = {capture for _, capture, *_ in samples}
+        waiting = {row['observation_ns'] for row in board if row['type'] == 'observation_match'
+                   and row['target_valid'] and not row['matched']}
+        used = {row['observation_stamp'] for row in board if row['type'] == 'control_cycle'
+                and row['los_valid'] and row['rate_valid']}
+        assert captures & waiting & used, 'no capture waited for ODOMETRY and then reached the estimator'
+        assert any(row['type'] == 'transport_event' and 'stage=restore id=331 ack=0 interval_received=1'
+                   in row['event'] for row in board)
+        assert any(row['type'] == 'control_stop' and row['result'] == 0 for row in board)
+        assert not any(row['type'] == 'control_cycle' and row['armed'] for row in board)
+        assert (session / 'onboard/px4_release').is_file()
+    assert status['cleanup_complete'] is True, status
+    assert process.returncode == 0

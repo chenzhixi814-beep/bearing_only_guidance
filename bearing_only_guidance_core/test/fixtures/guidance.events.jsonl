@@ -478,98 +478,118 @@
 {"type": "attitude", "stamp": 2600000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2600000000, "publish_stamp": 2600000000, "run_id": "test", "epoch": 0, "status": 6, "reason": "test status", "los_valid": false, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2600000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2600000000}
+{"type": "published", "stamp": 2600000000}
 {"type": "local", "stamp": 2620000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2620000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2620000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2620000000, "publish_stamp": 2620000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2620000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2620000000}
+{"type": "published", "stamp": 2620000000}
 {"type": "local", "stamp": 2640000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2640000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2640000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2640000000, "publish_stamp": 2640000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2640000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2640000000}
+{"type": "published", "stamp": 2640000000}
 {"type": "local", "stamp": 2660000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2660000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2660000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2660000000, "publish_stamp": 2660000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2660000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2660000000}
+{"type": "published", "stamp": 2660000000}
 {"type": "local", "stamp": 2680000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2680000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2680000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2680000000, "publish_stamp": 2680000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2680000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2680000000}
+{"type": "published", "stamp": 2680000000}
 {"type": "local", "stamp": 2700000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2700000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2700000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2700000000, "publish_stamp": 2700000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2700000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2700000000}
+{"type": "published", "stamp": 2700000000}
 {"type": "local", "stamp": 2720000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2720000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2720000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2720000000, "publish_stamp": 2720000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2720000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2720000000}
+{"type": "published", "stamp": 2720000000}
 {"type": "local", "stamp": 2740000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2740000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2740000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2740000000, "publish_stamp": 2740000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2740000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2740000000}
+{"type": "published", "stamp": 2740000000}
 {"type": "local", "stamp": 2760000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2760000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2760000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2760000000, "publish_stamp": 2760000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2760000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2760000000}
+{"type": "published", "stamp": 2760000000}
 {"type": "local", "stamp": 2780000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2780000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2780000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2780000000, "publish_stamp": 2780000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2780000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2780000000}
+{"type": "published", "stamp": 2780000000}
 {"type": "local", "stamp": 2800000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2800000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2800000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2800000000, "publish_stamp": 2800000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2800000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2800000000}
+{"type": "published", "stamp": 2800000000}
 {"type": "local", "stamp": 2820000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2820000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2820000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2820000000, "publish_stamp": 2820000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2820000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2820000000}
+{"type": "published", "stamp": 2820000000}
 {"type": "local", "stamp": 2840000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2840000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2840000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2840000000, "publish_stamp": 2840000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2840000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2840000000}
+{"type": "published", "stamp": 2840000000}
 {"type": "local", "stamp": 2860000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2860000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2860000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2860000000, "publish_stamp": 2860000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2860000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2860000000}
+{"type": "published", "stamp": 2860000000}
 {"type": "local", "stamp": 2880000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2880000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2880000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2880000000, "publish_stamp": 2880000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2880000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2880000000}
+{"type": "published", "stamp": 2880000000}
 {"type": "local", "stamp": 2900000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2900000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2900000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2900000000, "publish_stamp": 2900000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2900000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2900000000}
+{"type": "published", "stamp": 2900000000}
 {"type": "local", "stamp": 2920000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2920000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2920000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2920000000, "publish_stamp": 2920000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2920000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2920000000}
+{"type": "published", "stamp": 2920000000}
 {"type": "local", "stamp": 2940000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2940000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2940000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2940000000, "publish_stamp": 2940000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2940000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2940000000}
+{"type": "published", "stamp": 2940000000}
 {"type": "local", "stamp": 2960000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2960000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2960000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2960000000, "publish_stamp": 2960000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2960000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2960000000}
+{"type": "published", "stamp": 2960000000}
 {"type": "local", "stamp": 2980000000, "position": [0, 0, -10], "velocity": [2, 0, 0], "heading": 0.4, "position_valid": true, "velocity_valid": true, "reset_counters": [0, 0, 0, 0, 0]}
 {"type": "mode", "stamp": 2980000000, "armed": true, "offboard": true}
 {"type": "attitude", "stamp": 2980000000, "q": [1, 0, 0, 0], "reset_counter": 0}
 {"type": "estimate", "stamp": 2980000000, "publish_stamp": 2980000000, "run_id": "test", "epoch": 0, "status": 0, "reason": "test status", "los_valid": true, "rate_valid": true, "velocity_valid": true, "velocity_stamp": 2980000000, "los_ned": [1.0, 0.0, 0.0], "los_rate_ned": [0.0, 0.1, 0.0], "velocity_at_observation": [5.0, 0.0, 0.0]}
 {"type": "tick", "now": 2980000000}
+{"type": "published", "stamp": 2980000000}

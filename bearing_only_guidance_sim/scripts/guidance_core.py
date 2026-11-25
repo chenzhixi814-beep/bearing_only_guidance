@@ -1,5 +1,6 @@
 """PN configuration and simulation-time control period."""
 import math
+import warnings
 from pathlib import Path
 import yaml
 from pn_math import validate_parameters
@@ -42,9 +43,11 @@ def load_limits(path=None, vehicle=None):
     timeout = config['target_loss_hold_timeout_s']
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 3600:
         raise ValueError('target_loss_hold_timeout_s must be finite in (0,3600]')
-    if 'allow_unobserved_hold' in config and type(config['allow_unobserved_hold']) is not bool:
-        raise ValueError('allow_unobserved_hold must be boolean')
-    allowed = {'allow_unobserved_hold', 'target_loss_hold_timeout_s', *positive, 'methods', 'thrust_calibration', 'align_yaw_to_target', 'attitude_guidance'}
+    if 'allow_unobserved_hold' in config:
+        if type(config.pop('allow_unobserved_hold')) is not bool:
+            raise ValueError('allow_unobserved_hold must be boolean')
+        warnings.warn('deprecated guidance.allow_unobserved_hold ignored', stacklevel=2)
+    allowed = {'target_loss_hold_timeout_s', *positive, 'methods', 'thrust_calibration', 'align_yaw_to_target', 'attitude_guidance'}
     if set(config) - allowed:
         raise ValueError(f'unknown guidance fields: {sorted(set(config)-allowed)}')
     methods = config.get('methods')

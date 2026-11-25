@@ -5,6 +5,7 @@ import errno
 import sys
 import fcntl
 import os
+import re
 import select
 import signal
 import subprocess
@@ -14,6 +15,109 @@ import time
 
 
 RELEASE_TIMEOUT = 25.0
+PARTIAL_TIMEOUT = 0.1
+MAX_PARTIAL_BYTES = 65536
+
+_ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]')
+_END_OF_STARTUP = b'INFO  [px4] Startup script returned successfully'
+_GAZEBO_START = b'INFO  [init] Starting gazebo with world: '
+_GAZEBO_WORDMARK = rb"""  _____       _       ______   ______    ____      ____
+ / ____|     / \     |___  /  |  ____|  |  _ \    / __ \
+| |  __     / _ \       / /   | |__     | |_) |  | |  | |
+| | |_ |   / /_\ \     / /    |  __|    |  _ <   | |  | |
+| |__| |  |  ___  |   / /__   | |____   | |_) |  | |__| |
+ \_____/  |_|   |_|  /_____|  |______|  |____/    \____/"""
+_WRITER = re.compile(rb'INFO +\[uxrce_dds_client\] successfully created .+ data writer, topic id: \d+')
+_STARTUP_NOISE = re.compile(
+    rb'px4 starting\.'
+    rb'|[A-Z][A-Z0-9_]*: +curr: [-+\d.eE]+ -> new: [-+\d.eE]+'
+    rb'|Warning \[Utils\.cc:\d+\] .*: XML Element\[.*\], child of element\[.*\], not defined in SDF\. Copying.*'
+    rb'|(?:libEGL warning: )?pci id for fd \d+: [0-9a-fA-F]+:[0-9a-fA-F]+, driver \(null\)'
+    rb'|libEGL warning: egl: failed to create dri2 screen'
+    rb'|INFO +\[param\] selected parameter (?:default|backup) file .+'
+    rb'|INFO +\[dataman\] data manager file .+ size is \d+ bytes'
+    rb'|INFO +\[px4\] startup script: /bin/sh .*(?:px4_guidance_startup\.sh|env SYS_AUTOSTART: \d+)'
+    rb'|INFO +\[init\] (?:Gazebo simulator [\d.]+|Waiting for Gazebo world\.\.\.'
+    rb'|Gazebo model pose: [-+\d.eE ,]+|Starting gz gui)'
+    rb'|INFO +\[uxrce_dds_client\] init UDP agent IP:[\d.]+, port:\d+'
+    rb'|INFO +\[mavlink\] (?:mode: .+, data rate: \d+ B/s on udp port \d+ remote port \d+'
+    rb'|MAVLink only on localhost \(set param MAV_\{i\}_BROADCAST = 1 to enable network\)'
+    rb'|partner IP: [\d.]+)'
+    rb'|INFO +\[logger\] (?:logger started \(mode=\w+\)|Max log file size: \d+ MiB'
+    rb'|Start file log \(type: \w+\)|\[logger\] \./log/\S+|Opened full log file: \./log/\S+)'
+    rb'|INFO +\[lockstep_scheduler\] setting initial absolute time to \d+ us'
+    rb'|INFO +\[tone_alarm\] home set'
+    rb'|INFO +\[vision_target_estimator\] VTE for static target init'
+    rb'|INFO +\[gz_bridge\] world: \w+, model: \w+'
+)
+
+
+def filter_line(line, *, startup):
+    """Return whether to display this PTY line. The caller retains its original bytes."""
+    message = _ANSI.sub(b'', line).strip()
+    if _WRITER.fullmatch(message):
+        return False
+    return not (startup and _STARTUP_NOISE.fullmatch(message))
+
+
+class ConsoleFilter:
+    def __init__(self):
+        self.startup = True
+        self.partial = bytearray()
+        self.passthrough = False
+        self.previous_blank = False
+        self.previous_cr = None
+
+    def feed(self, data):
+        output = bytearray()
+        offset = 0
+        for match in re.finditer(rb'[\r\n]', data):
+            end = match.start()
+            delimiter = match.group()
+            if self.previous_cr is not None and end == offset and delimiter == b'\n':
+                if self.previous_cr:
+                    output.extend(delimiter)
+                self.previous_cr = None
+                offset = match.end()
+                continue
+            self.partial.extend(data[offset:end])
+            line = bytes(self.partial)
+            visible = self.passthrough
+            if not visible:
+                message = _ANSI.sub(b'', line).strip()
+                if message == _END_OF_STARTUP:
+                    self.startup = False
+                if self.startup and message.startswith(_GAZEBO_START):
+                    output.extend(_GAZEBO_WORDMARK + b'\n')
+                if filter_line(line, startup=self.startup):
+                    blank = not message
+                    visible = not (blank and self.previous_blank)
+                    self.previous_blank = blank
+            if visible:
+                output.extend(line)
+                output.extend(delimiter)
+            self.partial.clear()
+            self.passthrough = False
+            self.previous_cr = visible if delimiter == b'\r' else None
+            offset = match.end()
+        if offset < len(data):
+            self.previous_cr = None
+            self.partial.extend(data[offset:])
+            if self.passthrough or len(self.partial) >= MAX_PARTIAL_BYTES:
+                output.extend(self.flush_partial())
+        return bytes(output)
+
+    def flush_partial(self):
+        if not self.partial:
+            return b''
+        output = bytes(self.partial)
+        self.partial.clear()
+        # PX4 can write a color reset separately before starting its next line.
+        # Forward the reset without bypassing filtering for the upcoming text.
+        if _ANSI.sub(b'', output).strip():
+            self.passthrough = True
+            self.previous_blank = False
+        return output
 
 
 def signal_group(child, signum):
@@ -42,7 +146,9 @@ def main(command=None):
     command = command if command is not None else sys.argv[1:]
     if not command:
         raise ValueError('an explicit PX4 command is required')
-    master = slave = terminal = output = None
+    master = slave = terminal = output = raw_log = None
+    raw_path = os.environ.get('PX4_RAW_LOG')
+    console_filter = ConsoleFilter() if raw_path else None
     original_mode = None
     child = None
     stop_at = None
@@ -104,6 +210,8 @@ def main(command=None):
             return 0
         # Reopen to avoid changing the parent's shared stdout file flags.
         output = os.open('/proc/self/fd/1', os.O_WRONLY | os.O_NONBLOCK)
+        if raw_path:
+            raw_log = os.open(raw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)
         child = subprocess.Popen(command,
                                  stdin=slave, stdout=slave, stderr=slave,
                                  start_new_session=True)
@@ -115,6 +223,7 @@ def main(command=None):
         pending = b''
         eof = False
         drain_until = None
+        last_data = time.monotonic()
         while True:
             if wait_at is not None:
                 now = time.monotonic()
@@ -124,12 +233,24 @@ def main(command=None):
                     stop_at = now + 2.0
                     if child is not None:
                         signal_group(child, wait_signal or signal.SIGINT)
-            if stop_at is not None and time.monotonic() >= stop_at:
+            now = time.monotonic()
+            if ((stop_at is not None and now >= stop_at)
+                    or (drain_until is not None and now >= drain_until)):
+                if console_filter is not None:
+                    pending += console_filter.flush_partial()
+                try:
+                    while pending:
+                        pending = pending[os.write(output, pending[:4096]):]
+                except (BlockingIOError, BrokenPipeError):
+                    pass
                 break
-            sources = [master] if not eof and len(pending) < 65536 else []
+            sources = [master] if not eof and len(pending) < MAX_PARTIAL_BYTES else []
             if terminal is not None and stop_at is None and child.poll() is None:
                 sources.append(terminal)
-            ready, writable, _ = select.select(sources, [output] if pending else [], [], .05)
+            wait = .05
+            if console_filter is not None and console_filter.partial:
+                wait = min(wait, max(0., last_data + PARTIAL_TIMEOUT - now))
+            ready, writable, _ = select.select(sources, [output] if pending else [], [], wait)
             if output in writable:
                 try:
                     pending = pending[os.write(output, pending[:4096]):]
@@ -149,7 +270,20 @@ def main(command=None):
                 if data == b'':
                     eof = True
                 if data:
-                    pending += data
+                    last_data = time.monotonic()
+                    if raw_log is not None:
+                        unwritten = memoryview(data)
+                        try:
+                            while unwritten:
+                                unwritten = unwritten[os.write(raw_log, unwritten):]
+                        except OSError as exc:
+                            raise OSError(f'Cannot write PX4 raw log {raw_path}: {exc}') from exc
+                    pending += console_filter.feed(data) if console_filter is not None else data
+            child_exited = child.poll() is not None
+            if console_filter is not None and (
+                    eof or child_exited and master not in ready
+                    or time.monotonic() - last_data >= PARTIAL_TIMEOUT):
+                pending += console_filter.flush_partial()
             if terminal in ready and stop_at is None:
                 try:
                     data = os.read(terminal, 4096)
@@ -159,10 +293,10 @@ def main(command=None):
                     pass
             if eof and not pending:
                 break
-            if child.poll() is not None:
+            if child_exited:
                 if drain_until is None:
                     drain_until = time.monotonic() + .2
-                if (not pending and (eof or master not in ready)) or time.monotonic() >= drain_until:
+                if not pending and (eof or master not in ready):
                     break
         # Preserve the leader's code before terminating any remaining descendants.
         returncode = child.poll()
@@ -171,7 +305,7 @@ def main(command=None):
             restore_terminal()
         finally:
             try:
-                for fd in (terminal, master, slave, output):
+                for fd in (terminal, master, slave, output, raw_log):
                     if fd is not None:
                         try:
                             os.close(fd)

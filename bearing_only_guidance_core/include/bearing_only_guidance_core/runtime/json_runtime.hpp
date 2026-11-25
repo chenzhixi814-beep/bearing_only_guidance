@@ -66,7 +66,7 @@ inline GuidanceConfig config(const Json &j, bool reference = false) {
               number(g.at("thrust_max"))};
   c.truth = boolean(p.at("truth"));
   if (g.contains("allow_unobserved_hold"))
-    c.allow_unobserved_hold = boolean(g.at("allow_unobserved_hold"));
+    boolean(g.at("allow_unobserved_hold"));
   c.align_yaw = boolean(g.at("align_yaw_to_target"));
   c.attitude_mode = a.at("mode").get<std::string>();
   c.blend_weight = number(a.at("blend_weight"));
@@ -82,10 +82,14 @@ inline GuidanceConfig config(const Json &j, bool reference = false) {
       throw std::invalid_argument("invalid target loss timeout");
     c.loss_timeout = Time(std::llround(s * 1e9));
   }
-  // 兼容字段仍须合法，但算法并不据此执行速度或倾角限幅。
-  double speed = number(g.at("speed_max")), tilt = number(g.at("tilt_max_deg"));
-  if (speed <= 0 || tilt <= 0 || tilt >= 89)
-    throw std::invalid_argument("invalid speed/tilt bounds");
+  // 旧夹具和仿真报告仍可携带这两个字段。仅校验显式值。
+  if (g.contains("speed_max") && number(g.at("speed_max")) <= 0)
+    throw std::invalid_argument("invalid speed_max");
+  if (g.contains("tilt_max_deg")) {
+    const double tilt = number(g.at("tilt_max_deg"));
+    if (tilt <= 0 || tilt >= 89)
+      throw std::invalid_argument("invalid tilt_max_deg");
+  }
   c.validate();
   return c;
 }

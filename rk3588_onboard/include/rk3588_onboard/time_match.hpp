@@ -1,3 +1,6 @@
+// 诊断和离线回放用的时间匹配器。按原接收时序读取同步与里程计记录，再查询某个观测时刻。
+// 在线制导实际使用共享 LosEstimator 自己的缓存，诊断结果可用于单独核对历史时间链。
+
 #pragma once
 #include "bearing_only_guidance_core/math.hpp"
 #include "bearing_only_guidance_core/runtime/json_runtime.hpp"
@@ -81,6 +84,7 @@ namespace onboard {
                       {"matched", false},
                       {"core_input_ready", false},
                       {"physical_control_tx", 0}};
+            // 所有拒绝分支沿用同一 JSON 输出结构，reason 区分同步失效、时效和样本缺失。
             auto fail = [&](const char *why) {
                 r["reason"] = why;
                 return r;
@@ -114,6 +118,7 @@ namespace onboard {
                 return fail("sample_gap");
             // 姿态用SLERP插值到观测时刻；速度采用不晚于观测的最近样本，不进行速度插值。
             auto q = left->q;
+            // 精确命中某一采样时刻时直接用原四元数，避免左右时间相等时出现除零。
             if (right->stamp != left->stamp)
                 q = left->q.slerp(double(observation - left->stamp) /
                                       double(right->stamp - left->stamp),

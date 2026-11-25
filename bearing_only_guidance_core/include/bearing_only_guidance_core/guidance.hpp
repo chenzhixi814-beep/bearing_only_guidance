@@ -31,7 +31,6 @@ namespace bog {
         std::optional<Time> loss_timeout = 3000000000;
 
         // Shared opt-in: prime a local-position hold before any visual target.
-        bool allow_unobserved_hold = false;
 
         // 校验配置；无效时抛出 std::invalid_argument，构造 Guidance 时调用。
         void validate() const;
@@ -197,6 +196,7 @@ namespace bog {
         std::deque<std::pair<Time, bool>> intentions_;
         // 实现LOS估计器的输出
         std::deque<Estimate> estimates_;
+        std::optional<Time> last_estimate_publication_;
         // 真值模式使用的同步输入快照
         std::deque<GuidanceInput> truths_;
         // 机体的实际姿态以及对应时间
@@ -216,6 +216,8 @@ namespace bog {
         std::optional<double> fixed_heading_, nominal_heading_;
         // last_command_ : 上次已确认发布的姿态/推力指令
         std::optional<AttitudeCommand> last_command_;
+        std::optional<Time> first_recovery_sample_, last_recovery_sample_;
+        bool position_preview_ = false;
         // 
         std::optional<std::pair<Vec, double>> hold_;
         bool locked_ = false, active_ = false, previous_engaged_ = false;

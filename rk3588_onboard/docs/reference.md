@@ -50,7 +50,7 @@ J11 来自载板第 4 页，连接器 A1002WR-S-4P，丝印 UART2&TTL，电气�
 
 当前实测组合：TELEM1=57600、TELEM3=921600、TELEM4=115200；实际连接口需以现场确认为准。UART1↔J11/ttyS9 已完成双向心跳；早期 57600/4000 B/s 与后续 460800/921600 是不同阶段，不能混用结论。
 
-参数语义：`MAV_0_RATE` 是运行上限，不保证每类消息实际速率；临时 `SET_MESSAGE_INTERVAL` 必须保存原间隔并在退出时 GET 读回，读回不符报 `RESTORE_REQUIRED`。`UXRCE_DDS_SYNCT=0` 是 SITL 的同步假设，不适用于板端串口。采样时间是否等于 `timestamp_sample` 必须按固件核实，再决定 `--sample-verified`。
+参数语义：`MAV_0_RATE` 是运行上限，不保证每类消息实际速率；临时 `SET_MESSAGE_INTERVAL` 必须保存原间隔并在退出时 GET 读回，读回不符报 `RESTORE_REQUIRED`。`UXRCE_DDS_SYNCT=0` 是 SITL 的同步假设，不适用于板端串口。部署时应核对固件通过 `ODOMETRY.time_usec` 提供 `timestamp_sample`，并记录该固件版本。
 
 串口使用前检查 `/proc/*/fd`，确认没有其他进程持有 `/dev/ttyS9`；hezi 保持运行，不停止用户会话。程序使用 flock/TIOCEXCL，但不能驱逐已打开设备的进程。
 
@@ -75,7 +75,7 @@ J11 来自载板第 4 页，连接器 A1002WR-S-4P，丝印 UART2&TTL，电气�
 
 1. `control` 不只是收包—计算—发送：还承担 TIMESYNC、ODOMETRY 间隔查询/恢复和有界异步日志。
 2. 现有证据只支持通信、时间映射、禁发诊断、串口/编码台架；**不支持实机有效目标跟踪或飞行闭环**。
-3. 板端配置是仿真/台架夹具，不是实机标定；`tilt_max_deg`/`speed_max` 在 C++ 核心中不执行限幅。
+3. 板端配置用于仿真/台架。各字段的执行位置、旧配置兼容性和实测边界见[板端配置说明](../config/README.md)。
 4. 板端只消费 ODOMETRY 数值，不消费 PX4 `xy_valid`/`v_xy_valid`/`heading_good_for_control`。
 5. 视觉适配只信厂家目标有效位，没有独立视场/角度合理性门控；仿真侧有有限视场投影检查。
 
@@ -103,7 +103,7 @@ J11 来自载板第 4 页，连接器 A1002WR-S-4P，丝印 UART2&TTL，电气�
 ### 5.3 上飞前门槛
 
 1. 明确 sync 失效、`future_sample`、单帧过期、心跳丢失时是“停发保持”“跳过继续”还是“锁存中止”；用 900 s 以上日志统计触发频率。
-2. 实测相机安装角、质量/推力/重量比、悬停推力、PX4 `MPC_THR_HOVER`，生成专用 `resolved.json`；不要用 `control_dry_run.json`/`control_hold_bench.json`。
+2. 实测相机安装角、质量/推力/重量比、悬停推力、PX4 `MPC_THR_HOVER`，生成专用 `resolved.json`；不要用 台架配置 `control.json`。
 3. 位置保持前确认 `xy_valid`/`v_xy_valid`/heading 可用；无该证据时禁止位置保持。
 4. 增加/确认角度与视场合理性检查；用真实有效目标验证 bit0、角度符号、安装角、60 ms 时间；确认模式/帧号重启恢复。
 5. 飞行检查单强制 `--odometry-hz=100`，报告实际接收频率和样本年龄。
@@ -113,7 +113,7 @@ J11 来自载板第 4 页，连接器 A1002WR-S-4P，丝印 UART2&TTL，电气�
 <a id="config-fixture-caveat"></a>
 ### 5.4 配置夹具与限幅边界
 
-`control_dry_run.json`/`control_hold_bench.json` 是仿真/台架夹具，不是实机标定；历史日志不能按 2026-11-19 对齐后的配置直接配对。当前名义值：`camera_tilt_rad=0.17453292519943295`（10°）、PN gain=6.0、`closing_speed=100.0`、`target_loss_hold_timeout_s=1.0`、`hover_thrust=0.16666666666666666`、`thrust_min/max=0.03/1.0`、`speed_max/tilt_max_deg=60.0/82.0`、`accel_max=60.0`、`truth=false`。`control_hold_bench` 仅多 `allow_unobserved_hold=true`。`tilt_max_deg`/`speed_max` 当前只是兼容字段，核心不执行限幅。
+当前字段、旧夹具兼容规则和运行时核对方法见[板端配置参数说明](../config/README.md)。历史日志按当次会话快照解释。
 
 <a id="ros2-board-comparison"></a>
 ## 6. ROS2 与板端对照
@@ -130,7 +130,7 @@ J11 来自载板第 4 页，连接器 A1002WR-S-4P，丝印 UART2&TTL，电气�
 |真值|支持真值/LOS|拒绝 truth=true|真实运行只用 LOS|
 |模式|VehicleControlMode|心跳 base_mode/custom_mode|板端更新可能更慢，旧心跳不按周期刷新|
 |恢复|核心按实际退出/意图解锁|还需 SIGUSR1 + 新鲜非 Offboard 心跳|板端更严格|
-|发送许可|核心 heartbeat/send|还需 `--enable-control-tx` + `--sample-verified`|默认关闭，逐周期记录|
+|发送许可|核心 heartbeat/send|还需 `--enable-control-tx`|默认关闭，逐周期记录|
 |姿态输出|VehicleAttitudeSetpoint|SET_ATTITUDE_TARGET，mask=7|协议表达不同，厂家接收未实测|
 |位置输出|TrajectorySetpoint|SET_POSITION_TARGET_LOCAL_NED，mask=2552|忽略字段表达不同|
 

@@ -1,3 +1,6 @@
+// C 通信入口。带 telemetry 子命令时转入 telemetry_internal.h；直接传设备路径时运行基础串口探针。
+// 基础探针负责识别 PX4、读帧和周期回送心跳。在线 control 通过回调进入扩展循环。
+
 #define _DEFAULT_SOURCE
 #include <common/mavlink.h>
 #include <errno.h>
@@ -13,14 +16,17 @@
 #include <unistd.h>
 
 #include "rk3588_onboard/communication.h"
+// 由 C++ 在进入扩展循环前登记，退出后清除。NULL 时保留独立诊断模式。
 onboard_control_hooks *onboard_control = NULL;
 onboard_event_sink onboard_sink = NULL;
 void *onboard_sink_context = NULL;
 static volatile sig_atomic_t running = 1;
+// 信号处理函数只修改退出标志，让主循环自己关串口和恢复终端设置。
 static void stop(int s) {
     (void)s;
     running = 0;
 }
+// 毫秒时钟用于循环期限和统计。采样对齐另用 clock.h 的纳秒接口。
 static uint64_t ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -28,6 +34,7 @@ static uint64_t ms(void) {
 }
 #include "rk3588_onboard/clock.h"
 #include "telemetry_internal.h"
+// 扩展子命令先分发；去掉子命令名称后，设备路径仍位于 argv[1]。
 int onboard_mavlink_main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "time-telemetry"))
         return telemetry_main(argc - 1, argv + 1, 4);
@@ -66,6 +73,7 @@ int onboard_mavlink_main(int argc, char **argv) {
         perror("exclusive serial open");
         return 1;
     }
+    // 串口已经独占打开，后面的退出路径统一调用 onboard_serial_close()。
     int fd = serial.fd;
     signal(SIGINT, stop);
     signal(SIGTERM, stop);
@@ -81,6 +89,7 @@ int onboard_mavlink_main(int argc, char **argv) {
     mavlink_status_t status = {0};
     uint8_t out[MAVLINK_MAX_PACKET_LEN];
     size_t out_len = 0, out_pos = 0;
+    // 一次 poll() 同时关注可读与可写。保留 out_pos，以便下轮继续写剩余字节。
     while (running && ms() - start < (uint64_t)duration * 1000) {
         struct pollfd p = {fd, POLLIN | (out_len ? POLLOUT : 0), 0};
         int ready = poll(&p, 1, 100);
@@ -142,6 +151,7 @@ int onboard_mavlink_main(int argc, char **argv) {
                 break;
             }
         }
+        // 只有识别到 PX4 且最近仍收到它的心跳，才排入板载心跳。单独运行此探针时只发送这一类消息。
         if (sysid && now - last_hb < 3000 && now >= next_tx && !out_len) {
             mavlink_message_t hb;
             mavlink_msg_heartbeat_pack(sysid, MAV_COMP_ID_ONBOARD_COMPUTER, &hb,
