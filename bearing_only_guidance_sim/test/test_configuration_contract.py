@@ -13,10 +13,10 @@ sys.path.insert(0, str(PACKAGE / 'scripts'))
 from camera_up import CameraModel, load_camera_config
 from guidance_core import load_limits
 from vehicle_performance import load_performance
-from guidance_node import Guidance
-from los_estimator_core import LosEstimator, load_config
+from los_estimator_config import load_config
 from target_config import load_target_config
 from archive_performance_trial import snapshot_parameters
+from resolved_core_config import export_resolved_core
 
 
 def test_current_user_configuration_propagates(tmp_path):
@@ -28,24 +28,22 @@ def test_current_user_configuration_propagates(tmp_path):
     camera = CameraModel(camera_config)
     for name, value in raw.items():
         assert limits[name] == value
-    for key in ('speed_max', 'tilt_max_deg', 'thrust_min', 'thrust_max'):
+    assert 'tilt_max_deg' not in limits
+    for key in ('speed_max', 'thrust_min', 'thrust_max'):
         assert limits[key] == vehicle[key]
     assert limits['hover_thrust'] == pytest.approx(1/vehicle['thrust_to_weight'])
-    node = Guidance(camera=camera, limits=limits)
-    assert node.limits['methods']['pn'] == raw['methods']['pn']
-    assert node.uses_truth is raw['methods']['pn']['truth']
-    assert node.attitude_mode == raw['attitude_guidance']['mode']
-    assert node.camera.config == camera_config
     for view in ('seeker', 'video'):
         model = CameraModel(camera_config, view=view)
         assert model.tilt == pytest.approx(math.radians(camera_config['tilt_deg']))
         assert model.fx == pytest.approx(model.width/(2*math.tan(math.radians(camera_config[view+'_fov']['horizontal_fov_deg'])/2)))
         assert model.vertical_fov == pytest.approx(math.radians(camera_config[view+'_fov']['vertical_fov_deg']))
     filter_config = load_config(PACKAGE/'config/los_estimator.yaml')
-    estimator = LosEstimator(**filter_config)
-    assert (estimator.alpha, estimator.beta) == (filter_config['alpha'], filter_config['beta'])
+    config = export_resolved_core(tmp_path/'core.resolved.json', limits, camera_config, filter_config)
+    assert config['guidance'] == limits
+    assert config['los_estimator'] == filter_config
+    assert config['camera_tilt_rad'] == camera.tilt
     targets = load_target_config(PACKAGE/'config/targets.yaml')
-    assert targets['tracked_target'] == yaml.safe_load((PACKAGE/'config/targets.yaml').read_text())['tracked_target']
+    assert targets['motion']['mode'] == yaml.safe_load((PACKAGE/'config/targets.yaml').read_text())['motion']['mode']
     resolved = tmp_path/'guidance.resolved.yaml'
     resolved.write_text(yaml.safe_dump(limits))
     assert load_limits(resolved) == limits
@@ -60,10 +58,10 @@ def test_alternative_tuning_is_consumed(tmp_path, gain, angle):
     limits = load_limits(path)
     camera_config = load_camera_config(PACKAGE/'config/camera_up.yaml')
     camera_config['tilt_deg'] = angle
-    node = Guidance( limits=limits, camera=CameraModel(camera_config))
-    assert node.limits['methods']['pn']['gain'] == gain
-    assert node.camera.tilt == pytest.approx(math.radians(angle))
-    assert node.attitude_mode == raw['attitude_guidance']['mode']
+    config = export_resolved_core(tmp_path/'core.resolved.json', limits, camera_config, None)
+    assert config['guidance']['methods']['pn']['gain'] == gain
+    assert config['camera_tilt_rad'] == pytest.approx(math.radians(angle))
+    assert config['guidance']['attitude_guidance']['mode'] == raw['attitude_guidance']['mode']
 
 
 @pytest.mark.parametrize('value', [0, 1, 'false', None])
@@ -90,7 +88,7 @@ def test_trial_snapshot_preserves_actual_session_parameters(tmp_path):
         'launch.resolved.json': json.dumps(dict(enable_los_estimator='true', vehicle_performance_config='custom.yaml')),
         'guidance.resolved.yaml': 'methods: {pn_truth: {gain: 4.2}}\n',
         'camera.resolved.yaml': 'tilt_deg: 75\n',
-        'targets.resolved.yaml': 'tracked_target: target_drone\n',
+        'targets.resolved.yaml': 'motion: {mode: straight}\n',
         'los_estimator.resolved.yaml': 'alpha: 0.7\nbeta: 0.1\n',
         'vehicle_performance.resolved.json': '{"speed_max": 32}',
     }

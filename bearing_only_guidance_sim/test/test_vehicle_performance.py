@@ -191,10 +191,18 @@ def test_guidance_uses_vehicle_limits_and_preserves_resolved_file(tmp_path):
     from guidance_core import load_limits
     package = Path(__file__).resolve().parents[1]
     source = yaml.safe_load((package/'config/guidance.yaml').read_text())
-    owned = ('speed_max', 'tilt_max_deg', 'thrust_min', 'thrust_max', 'hover_thrust')
+    owned = ('speed_max', 'thrust_min', 'thrust_max', 'hover_thrust')
     assert not set(owned) & set(source)
     vehicle = load_performance(package/'config/custom_drone.yaml')
-    vehicle.update(speed_max=65., tilt_max_deg=75., thrust_min=.04, thrust_max=.95, thrust_to_weight=5.)
+    legacy_vehicle = tmp_path/'legacy-vehicle.yaml'
+    legacy_vehicle.write_text(yaml.safe_dump(dict(
+        yaml.safe_load((package/'config/custom_drone.yaml').read_text()),
+        tilt_max_deg=82., failure_angle_deg=70.)))
+    with pytest.warns(UserWarning, match='tilt_max_deg ignored'):
+        migrated = load_performance(legacy_vehicle)
+    assert 'tilt_max_deg' not in migrated
+    assert migrated['failure_angle_deg'] == 70.
+    vehicle.update(speed_max=65., thrust_min=.04, thrust_max=.95, thrust_to_weight=5.)
     limits = load_limits(package/'config/guidance.yaml', vehicle=vehicle)
     for key in owned[:-1]:
         assert limits[key] == vehicle[key]
@@ -204,6 +212,9 @@ def test_guidance_uses_vehicle_limits_and_preserves_resolved_file(tmp_path):
     resolved = tmp_path/'guidance.resolved.yaml'
     resolved.write_text(yaml.safe_dump(limits))
     assert load_limits(resolved) == limits
+    resolved.write_text(yaml.safe_dump(dict(limits, tilt_max_deg=82.)))
+    with pytest.warns(UserWarning, match='tilt_max_deg ignored'):
+        assert load_limits(resolved) == limits
 
 
 def test_support_configuration_only_adds_contact_geometry(tmp_path):
@@ -214,6 +225,7 @@ def test_support_configuration_only_adds_contact_geometry(tmp_path):
     supported.pop('parameters')
     size = supported['airframe'].pop('contact_support_size_m')
     assert supported.pop('moment_constant') == .01
+    assert original.pop('tilt_max_deg') == 82.
     assert supported == original
     assert size == [.24, .24, .01]
     supported['airframe']['contact_support_size_m'] = size

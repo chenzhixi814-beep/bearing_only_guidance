@@ -13,7 +13,7 @@ from gz.msgs.boolean_pb2 import Boolean
 from gz.msgs.entity_factory_pb2 import EntityFactory
 from gz.transport import Node
 
-from target_drone_trajectory import trajectory
+from target_drone_trajectory import trajectory, trajectory_settings
 
 
 def request(node, service, message):
@@ -40,15 +40,8 @@ def main():
     args = parser.parse_args()
     from target_config import load_target_config
     config = load_target_config(args.target_config)
-    drone = config['targets']['target_drone']
-    motion = drone['motion']
-    point = config['targets']['target_point']['position']
-    settings = dict(start=tuple(drone['position'][a] for a in 'xyz'),
-                    center=tuple(point[a] for a in 'xy'), speed=motion['speed'],
-                    line_direction=tuple(motion['line']['direction'][a] for a in 'xy'),
-                    line_length=motion['line']['length'], circle_radius=motion['circle']['radius'],
-                    amplitude=motion['scenario']['amplitude'], wavelength=motion['scenario']['wavelength'])
-    initial = trajectory(motion['mode'], 0.0, **settings)
+    settings = trajectory_settings(config)
+    initial = trajectory(elapsed=0., **settings)
 
     node = Node()
     create = f'/world/{args.world}/create'
@@ -84,7 +77,7 @@ def main():
         print(f'[target_drone] Gazebo request failed: {exc}', file=sys.stderr, flush=True)
         return 1
     print(f'[target_drone] {"Spawned" if created else "Reusing"} target_drone '
-          f"in {motion['mode']} mode at ENU ({initial.x:g}, {initial.y:g}, {initial.z:g}) m",
+          f"in {settings['mode']} mode at ENU ({initial.x:g}, {initial.y:g}, {initial.z:g}) m",
           flush=True)
     return 0
 

@@ -6,9 +6,9 @@
 
 `guidance_truth_system` 由 `load_world_system.py` 通过 Gazebo 的 `/world/<world>/entity/system/add` 服务挂载到 **world 实体**。插件拒绝挂载到任何模型；目标生成脚本只创建可视模型，不承载公共设施。在 `PreUpdate` 执行存在的运动目标轨迹，在物理计算后的 `PostUpdate` 读取同一步状态，发布 `/sim/truth/snapshot`（`bearing_only_guidance_msgs/msg/TruthSnapshot`）。`/clock` 的生命周期仅依赖 world，与任何目标或载机模型无关。`/sim/truth/status` 提供 INITIALIZED、VALID、PARTIAL（各实体有效标志）或 RESET（reliable/transient-local/depth 1）。该链路无需 PX4 DDS groundtruth 扩展。
 
-启动时由 `target` 或 YAML `tracked_target`（默认 `target_drone`）选择唯一目标，写入 `targets.resolved.yaml`；未选目标不生成，其快照有效标志始终为 false。主机与所选目标都有效才就绪，所选目标丢失由会话监视器判为故障。
+启动时只生成 `target_drone`，运动配置写入 `targets.resolved.yaml`。主机和目标都有效才就绪，目标丢失由会话监视器判为故障。快照消息只含主机和参考机。旧消息布局的录包由生成它的版本读取。
 
-每个快照携带 `custom_drone_valid`、`target_point_valid`、`target_drone_valid`。缺失或异常实体只影响其自身标志；对应 EntityState 保留本步 Header，数值字段全 NaN，绝不复用旧值或伪造零值。其他实体继续有效采样，整个 world 即使没有模型也仍然发布时钟与无效实体快照。
+每个快照携带 `custom_drone_valid`、`target_drone_valid`。缺失或异常实体只影响其自身标志；对应 EntityState 保留本步 Header，数值字段全 NaN，绝不复用旧值或伪造零值。其他实体继续有效采样，整个 world 即使没有模型也仍然发布时钟与无效实体快照。
 
 采样按仿真时间 20 ms 截止点调度，使用实际物理步时间，步长不整除时有至多一步量化误差；不补造遗漏样本。墙钟传输延迟不会改写采样时间。暂停不新增样本；重置递增 `epoch`，清空轨迹/采样时间并重新发现实体；插件重启改变 `run_id`。消费者只能在相同 `(run_id, epoch)` 内配对，且仍应检查采样时间新鲜度。
 
@@ -16,9 +16,9 @@
 
 主机的位置参考点为物理 `base_link` 惯性参数中的质心，姿态保留 base_link 轴（FLU 转 FRD）。位置加上旋转后的惯性偏移；速度使用 Gazebo link 的偏移点速度 API，包含角速度叉乘杆臂项。当前主机的惯性偏移以会话生成的模型为准；这里不把包含旋翼的整机多刚体质心冒充 base_link 质心。若将来模型改变，需要重新确认该机体系参考点。
 
-固定目标位置取实际模型位姿，速度零。运动目标位置取实际应用的位姿，速度取同一系统本步执行的解析轨迹导数，**不使用静态可视模型默认速度组件**。新 `straight` 向西无限前进；`sine` 按周期弧长表反解进度、沿曲线近似保持名义速度并面向速度方向。两者的捷径中心线以固定地面起飞点为参考，主机移动不改变参考。旧往返 `line` 折返点采用离开端点的单侧速度，瞬时不连续；圆周速度与圆切线一致。参考公式仍在 `target_drone_trajectory.py`，真实 C++ 系统由集成测试核对。
+目标位置取实际应用的位姿，速度取同一系统执行的轨迹导数。悬停速度为零，移动模式在端点使用离开端点的单侧速度。正弦模式按弧长反解中轴进度，在配置的中轴投影距离处折返。公式和字段见 [目标运动配置](../../bearing_only_guidance_sim/config/README.md#目标运动配置)。
 
-`sim_truth` 将选中目标的同一 EntityState 发布到公共 `/sim/truth/target/state`，不再创建 `/sim/truth/target_point/state` 或 `/sim/truth/target_drone/state`。`/sim/evaluation/target/relative_position` 使用同一世界快照中的选中目标位置减主机位置，保持原 Header，红球和移动参考机都可用。选中目标无效时停发公共状态；目标或主机无效时停发相对位置，不使用 EKF 补偿后的主机位置混算。旧 `/sim/evaluation/target_point/relative_position` 也不再发布，评估统一使用公共接口。主机的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
+`sim_truth` 将选中目标的同一 EntityState 发布到公共 `/sim/truth/target/state`。`/sim/evaluation/target/relative_position` 使用同一世界快照中的选中目标位置减主机位置，保持原 Header。选中目标无效时停发公共状态；目标或主机无效时停发相对位置，不使用 EKF 补偿后的主机位置混算。主机的位置按下述初始化参考原点平移，采样时间保留。聚合和拆分输出均为 reliable、volatile、keep-last 10。
 
 用于 PJ 位置对比的 `/sim/truth/custom_drone_0/state`（`EntityState`）直接采用补偿位置，删除临时 `state_spawn_relative` 话题。原点改为 **EKF 建立局部参考的仿真时刻对应的主机真值位置**，不再采用模型刚生成的首帧。节点等待 PX4 局部位置中的有效全局参考，以 `ref_timestamp` 选择真值历史样本；不足整采样点时线性插值，括区最大 40 ms，历史最多 3000 个样本。原点的三轴数值只取 Gazebo 真值，不使用 PX4 的估计位置或参考经纬高计算平移。
 
@@ -28,7 +28,7 @@
 
 ## 理想虚拟测角设备
 
-默认启动，可用 `enable_seeker:=false` 关闭（LOS 方法或 LOS 估计器启用时会强制开启）。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并按同一配置快照的 `tracked_target` 选择目标。只检查主机与所选目标的有效性；删除其他目标不影响测角。所选目标缺失时持续输出带原采样时间的无效观测，跟踪控制停止心跳/轨迹，会话监视器随后关闭故障会话。输出 `/seeker/observation`：
+默认启动，可用 `enable_seeker:=false` 关闭（LOS 方法或 LOS 估计器启用时会强制开启）。`enable_seeker:=true` 启用 `sim_seeker`，仅订阅聚合快照，并检查主机和 `target_drone` 的有效性。目标缺失时持续输出带原采样时间的无效观测，跟踪控制停止心跳/轨迹，会话监视器随后关闭故障会话。输出 `/seeker/observation`：
 
 | 字段 | 约定 |
 |---|---|
@@ -56,13 +56,13 @@ Gazebo link 的位姿与偏移点速度采用[官方 Link API](https://gazebosim
 
 ## LOS 估计器与跟踪控制接口
 
-`core_nodes estimator` 仅订阅 `/seeker/observation`、`/fmu/out/vehicle_attitude` 和 `/fmu/out/vehicle_local_position_v1`。运行时纯计算类为 C++ `bog::LosEstimator`（Python `los_estimator_core.LosEstimator` 仅作冻结测试参考），不依赖 ROS。相机安装配置与测角设备相同。
+`core_nodes estimator` 订阅 `/seeker/observation` 和 `/fmu/out/vehicle_odometry`。运行时纯计算类为 C++ `bog::LosEstimator`，不依赖 ROS。相机安装配置与测角设备相同。
 
 输出 `/sim/guidance/los_estimate`（LosEstimate，local_ned）：header 为测角采样时间，publish_stamp 为状态处理时间，继承 run_id/epoch；包含滤波单位视线、其导数、NED 方位/高低角及其速率、观测时刻匹配速度及时间戳。视线、速率、速度分别检查有效标志；无效浮点字段为 NaN，JSON 为 null。没有距离、目标速度、姿态或控制指令。
 
 估计器仿真 50 Hz 处理，滤波只在新观测成功匹配后更新。SLERP 不外推，姿态括区≤100 ms；速度取观测前≤100 ms 的最近样本；等待和处理延迟均计入观测的 100 ms 年龄。重复观测仅第一次生效，未来样本等待时钟。时钟/输入回退、run_id/epoch 变化及 PX4 重置清历史并输出 RESET。
 
-α–β 定义：azimuth=atan2(u_E,u_N)，elevation=atan2(-u_D,hypot(u_N,u_E))；第二帧以实际 dt 初始化速率，此后使用 alpha=0.85、beta≈0.182144335206（50 Hz 连续有效观测下，角速率相对真实连续导数的 −3 dB 带宽约 2 Hz），角速率修正 beta×残差/dt。方位环绕 ±π，导数由滤波角度和速率链式构造，与视线正交。dt 超过 100 ms 或水平分量≤1e-3 后重初始化；竖直区域仍保留解耦视线，但两种角速率与导数无效。
+α–β 在 NED 单位视线向量上更新，第二帧用实际采样间隔初始化切向导数。沿用 alpha=0.85、beta≈0.182144335206，在 50 Hz 连续小幅观测下，角速率的 −3 dB 带宽约为 2 Hz。近竖直时三维导数可用，方位及角坐标速率缺失。详见[估计器计算与输出](independent_guidance_core.md#计算与状态)。
 
 LOS 跟踪控制订阅 LosEstimate、PX4 局部状态、姿态与控制模式；真值跟踪控制订阅同步快照和自身 PX4 状态。共用 attitude_tick，PN 是唯一名义律。tracking 发布姿态/推力，holding 发布位置；没有加速度 Offboard、FOV 求解、PI 或 mapping 交接。LOS 接近速度替代量为观测时刻自身速度点乘滤波 LOS，诊断来源 v_own_dot_u，距离为 null。
 
@@ -76,4 +76,4 @@ LOS 跟踪控制订阅 LosEstimate、PX4 局部状态、姿态与控制模式；
 
 姿态/推力是唯一 tracking 接口；位置轨迹仅用于 holding。消息、坐标、模式、配置与诊断详见[姿态三模式](command_modes.md)。
 
-当前运行算法位于 bearing_only_guidance_core，ROS 适配位于 src/core_nodes.cpp；Python 算法仅作为冻结测试参考。新增运行节点按实际实现选择 C++ target 或 Python 脚本，并登记安装与生命周期。LosEstimate.receive_stamp 是估计器收到观测的仿真时刻，与 header.stamp（采样）和 publish_stamp（处理）不同。
+当前运行算法位于 bearing_only_guidance_core，ROS 适配位于 src/core_nodes.cpp；算法测试和回放均执行 C++ 核心。新增运行节点按实际实现选择 C++ target 或 Python 脚本，并登记安装与生命周期。LosEstimate.receive_stamp 是估计器收到观测的仿真时刻，与 header.stamp（采样）和 publish_stamp（处理）不同。

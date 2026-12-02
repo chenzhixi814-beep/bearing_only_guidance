@@ -17,9 +17,10 @@ pytestmark = pytest.mark.skipif(os.environ.get('GUIDANCE_GZ_TEST') != '1', reaso
 
 
 @pytest.mark.parametrize('mode,rate,speed,offset', [
-    ('hover', 1, 2, 0), ('spin', 1, 2, 0), ('freefall', 100, 2, 0), ('line', 1, 2, 0), ('circle', .5, 2, 0),
-    ('circle', 1, 2, 0), ('circle', 2, 2, 0),
-    *[(m, 100, v, o) for m in ('straight', 'sine') for v in (10, 20) for o in (0, 400)], ('wrong_start', 100, 10, 0)])
+    ('hover', 1, 2, 0), ('spin', 1, 2, 0), ('freefall', 100, 2, 0),
+    ('diagonal', 2, 10, 0),
+    *[(m, 100, v, o) for m in ('straight', 'sine') for v in (10, 20) for o in (0, 400)],
+    ('wrong_start', 100, 10, 0)])
 def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_property):
     spinning = mode == 'spin'
     if spinning: mode = 'hover'
@@ -27,7 +28,9 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
     if freefall: mode = 'hover'
     wrong_start = mode == 'wrong_start'
     if wrong_start: mode = 'straight'
-    scenario = mode in ("straight", "sine")
+    diagonal = mode == 'diagonal'
+    if diagonal: mode = 'sine'
+    scenario = not diagonal and mode in ("straight", "sine")
     step = .1 if scenario else .004
     start = (5400 if wrong_start else 5500, offset, 50) if scenario else (20, 0, 20)
     import rclpy
@@ -38,7 +41,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
     from gz.msgs.boolean_pb2 import Boolean
     from ament_index_python.packages import get_package_prefix
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-    from target_drone_trajectory import trajectory, target_velocity
+    from target_drone_trajectory import trajectory, target_velocity, trajectory_settings
     monkeypatch.setenv('ROS_DOMAIN_ID', '183')
     monkeypatch.setenv('GZ_PARTITION', 'guidance_test_' + uuid.uuid4().hex)
     monkeypatch.setenv('GZ_SIM_SYSTEM_PLUGIN_PATH', str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib'))
@@ -50,7 +53,6 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
       <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
       <model name="custom_drone_0"><pose>1 2 3 0.4 -0.6 1.2</pose>
         <link name="base_link"><gravity>{'true' if freefall else 'false'}</gravity><inertial><pose>0.2 0.3 0.4 0 0 0</pose><mass>1</mass><inertia><ixx>1</ixx><iyy>1</iyy><izz>1</izz></inertia></inertial></link></model>
-      <model name="target_point"><static>true</static><pose>0 0 20 0 0 0</pose><link name="link"/></model>
 
 </world></sdf>''')
     if spinning:
@@ -62,15 +64,19 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
     import yaml
     package = Path(__file__).resolve().parents[1]
     config = yaml.safe_load((package / 'config/targets.yaml').read_text())
-    config['tracked_target'] = 'target_drone'
-    config['targets']['target_drone']['position'] = dict(zip('xyz', start))
-    config['targets']['target_drone']['motion']['speed'] = speed
-    config['targets']['target_drone']['motion']['mode'] = mode
-    motion_amplitude = config['targets']['target_drone']['motion']['scenario']['amplitude']
-    motion_wavelength = config['targets']['target_drone']['motion']['scenario']['wavelength']
-    config['targets']['target_drone']['motion']['line']['length'] = 1
-    target_config = tmp_path / 'targets.yaml'
-    target_config.write_text(yaml.safe_dump(config))
+    motion = config['motion']
+    motion['mode'] = mode
+    position = dict(zip('xyz', start))
+    if mode == 'hover':
+        motion[mode]['position'] = position
+    elif mode == 'straight':
+        motion[mode].update(start=position, distance_m=11000, speed_mps=speed)
+    else:
+        motion[mode].update(start=position, axis_heading_deg=45 if diagonal else 270,
+                            axis_distance_m=12.5 if diagonal else 11000,
+                            wavelength_m=10 if diagonal else 1000,
+                            amplitude_m=1 if diagonal else 50, speed_mps=speed)
+    settings = trajectory_settings(config)
     from load_world_system import plugin_xml
     text = sdf.read_text().replace('</world>', '<plugin filename="guidance_truth_system" name="bearing_only_guidance::TruthSystem">' + plugin_xml(config) + '</plugin></world>')
     sdf.write_text(text)
@@ -112,8 +118,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         from gz.msgs.entity_factory_pb2 import EntityFactory
         from gz.msgs.scene_pb2 import Scene
         from gz.msgs.empty_pb2 import Empty
-        initial = trajectory(mode, 0, start, (0, 0), speed=speed,
-                             amplitude=motion_amplitude, wavelength=motion_wavelength)
+        initial = trajectory(elapsed=0, **settings)
         factory = EntityFactory(sdf='<sdf version="1.9"><model name="target_drone"><static>true</static><link name="link"/></model></sdf>')
         factory.pose.position.x, factory.pose.position.y, factory.pose.position.z = initial.x, initial.y, initial.z
         sent, reply = transport.request('/world/synthetic/create', factory, EntityFactory, Boolean, 2000)
@@ -153,29 +158,22 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         assert all(a < b for a, b in zip(captures, captures[1:]))
         max_position_error = max_speed_error = 0.
         for msg in active:
-            assert msg.custom_drone_valid and not msg.target_point_valid and msg.target_drone_valid
-            assert all(s.header == msg.header for s in (msg.custom_drone, msg.target_point, msg.target_drone))
+            assert msg.custom_drone_valid and msg.target_drone_valid
+            assert all(s.header == msg.header for s in (msg.custom_drone, msg.target_drone))
             assert math.isfinite(msg.custom_drone.twist.angular.x)
             a = msg.custom_drone.acceleration.linear
             if not spinning:
                 assert (a.x, a.y, a.z) == pytest.approx((0., 0., 9.8 if freefall else 0.), abs=1e-5)
             p, v = msg.target_drone.pose.position, msg.target_drone.twist.linear
-            # Velocity agrees with the actual curve/heading, including line reversals.
+            # Velocity agrees with the actual curve and heading, including reversals.
             if mode == 'hover': assert (p.x, p.y, p.z, v.x, v.y, v.z) == pytest.approx((0,20,-20,0,0,0))
-            if mode == 'line':
-                assert 20 - 1e-9 <= p.y <= 21 + 1e-9 and abs(v.y) == pytest.approx(2)
-                assert p.x == pytest.approx(0)
-            if mode == 'circle':
-                assert math.hypot(p.x, p.y) == pytest.approx(2)
-                assert (v.x, v.y) == pytest.approx((p.y, -p.x))
             if mode in ('straight', 'sine'):
                 elapsed = stamp(msg)-start_time
-                expected = trajectory(mode, elapsed, start, (0, 0), speed=speed,
-                                      amplitude=motion_amplitude, wavelength=motion_wavelength)
+                expected = trajectory(elapsed=elapsed, **settings)
                 error = math.dist((p.x, p.y, p.z), (expected.y, expected.x, -expected.z))
                 max_position_error = max(max_position_error, error)
                 assert error <= .01
-                expected_v = target_velocity(mode, expected, speed, (0, 0))
+                expected_v = target_velocity(mode, expected, speed)
                 assert (v.x, v.y, v.z) == pytest.approx((expected_v[1], expected_v[0], 0), abs=1e-6)
                 from frame_math import gazebo_orientation_to_ned_frd
                 q = msg.target_drone.pose.orientation
@@ -217,7 +215,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
         assert samples[-1].run_id == old.run_id
         # Model deletion must never unload world infrastructure or fabricate truth.
         from gz.msgs.entity_pb2 import Entity
-        for name in ('target_drone', 'target_point', 'custom_drone_0'):
+        for name in ('target_drone', 'custom_drone_0'):
             before_clock = len(clocks)
             request = Entity(name=name, type=Entity.MODEL)
             sent, reply = transport.request('/world/synthetic/remove', request, Entity, Boolean, 2000)
@@ -232,9 +230,7 @@ def test_real_sampler(tmp_path, mode, rate, speed, offset, monkeypatch, record_p
             assert math.isnan(state.pose.position.x)
             assert state.header == msg.header
             if name == 'target_drone':
-                assert msg.custom_drone_valid and not msg.target_point_valid
-            if name == 'target_point':
-                assert msg.custom_drone_valid and not msg.target_drone_valid
+                assert msg.custom_drone_valid
             assert node.count_publishers('/clock') == 1
 
     finally:

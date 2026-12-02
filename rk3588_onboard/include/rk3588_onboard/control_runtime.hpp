@@ -124,6 +124,8 @@ namespace onboard {
         bog::LosEstimator estimator_;
         bog::StateBuffer match_states_; // 供视觉包到达时的诊断查询。
         ControlLog &log_;
+        const bool sitl_skip_future_odometry_;
+        const bool sitl_resume_prearm_sync_;
         bool enabled_, has_observation_ = false, latched_ = false,
                        sent_any_ = false;
         bool armed_ = false, offboard_ = false, rearm_requested_ = false;
@@ -342,6 +344,7 @@ namespace onboard {
 
       public:
         static constexpr bog::Time period = 20000000;
+        static constexpr bog::Time sitl_future_odometry_limit = 2000000;
         onboard_control_hooks hooks{};
         bog::runtime::Json summary() const {
             return {{"encoded_total", encoded_total_},
@@ -364,9 +367,12 @@ namespace onboard {
         }
         // 构造共享核心对象，再注册 C 回调。回调通过 context 找回当前控制对象。
         BoardControl(bog::GuidanceConfig c, double alpha, double beta,
-                     bool enabled, ControlLog &log)
+                     bool enabled, ControlLog &log, bool sitl_skip_future_odometry = false,
+                     bool sitl_resume_prearm_sync = false)
             : config_(board_config(c)), guidance_(config_),
               estimator_(c.camera_tilt, alpha, beta), log_(log),
+              sitl_skip_future_odometry_(sitl_skip_future_odometry),
+              sitl_resume_prearm_sync_(sitl_resume_prearm_sync),
               enabled_(enabled) {
             hooks.context = this;
             hooks.input_fd = -1;
@@ -483,14 +489,14 @@ namespace onboard {
             };
         }
         // 故障清理旧观测和待发候选。已有发送或已解锁 Offboard 时锁存，等待显式恢复流程。
-        void fault(const std::string &reason) {
+        void fault(const std::string &reason, bool latch_on_fault = true) {
             if (inflight_) {
                 if (reason == "runtime stopping")
                     inflight_stopping_ |= inflight_generation_ == generation_ && !latched_;
                 else
                     inflight_stopping_ = false;
             }
-            if (sent_any_ || (armed_ && offboard_)) {
+            if (latch_on_fault && (sent_any_ || (armed_ && offboard_))) {
                 if (!latched_)
                     rearm_requested_ = false;
                 latched_ = true;
@@ -522,6 +528,15 @@ namespace onboard {
                           {"cycle_id", cycle_id_}});
                 reason_ = reason;
             }
+        }
+        bool sitl_prearm() const {
+            return sitl_resume_prearm_sync_ && !armed_ && !offboard_;
+        }
+        void sync_fault() {
+            const bool recover = sitl_prearm();
+            if (recover)
+                epoch_.reset(); // Wait for odometry mapped by the recovered clock.
+            fault("sync invalid", !recover);
         }
         void request_rearm() { rearm_requested_ = true; }
         // 从已识别的 PX4 心跳更新解锁和 Offboard 状态。
@@ -583,9 +598,29 @@ namespace onboard {
                 return;
             last_now_ = now;
             odometry_reason_ = reason ? reason : "";
+            int64_t offset = 0;
+            const bool sync_valid = onboard_sync_offset(&sync, now, &offset);
+            int64_t candidate = 0;
+            const bool has_candidate =
+                onboard_sync_map(&sync, o->value.time_usec, now, &candidate);
+            const bool transient_future_skipped =
+                sitl_skip_future_odometry_ && !latched_ && !o->mapped && reason &&
+                std::strcmp(reason, "future_sample") == 0 && has_candidate &&
+                candidate > now && candidate - now <= sitl_future_odometry_limit &&
+                state_ && state_->epoch == o->epoch && now >= state_->stamp &&
+                now - state_->stamp <= bog::age;
             log_.put(
                 {{"type", "odometry"},
                  {"received_ns", now},
+                 {"sequence", o->sequence},
+                 {"sample_us_px4", o->value.time_usec},
+                 {"sync_offset_ns", sync_valid ? bog::runtime::Json(offset)
+                                               : bog::runtime::Json(nullptr)},
+                 {"mapped_candidate_ns", has_candidate ? bog::runtime::Json(candidate)
+                                                       : bog::runtime::Json(nullptr)},
+                 {"candidate_age_ns", has_candidate ? bog::runtime::Json(now - candidate)
+                                                    : bog::runtime::Json(nullptr)},
+                 {"transient_future_skipped", transient_future_skipped},
                  {"sample_ns", o->mapped ? bog::runtime::Json(o->sample_ns)
                                          : bog::runtime::Json(nullptr)},
                  {"reason", reason ? reason : ""},
@@ -598,19 +633,20 @@ namespace onboard {
                  {"position", {o->value.x, o->value.y, o->value.z}},
                  {"velocity", {o->value.vx, o->value.vy, o->value.vz}}});
             if (!onboard_sync_valid(&sync, now)) {
-                fault("sync invalid");
+                sync_fault();
                 return;
             }
             if (epoch_ && *epoch_ != o->epoch)
                 fault("odometry continuity changed");
-            epoch_ = o->epoch;
             if (!o->mapped) {
                 // 重复或倒退的单个样本被跳过，已有状态的年龄继续增长。
-                // 其余映射错误按故障处理，清掉当前状态和待发候选。
-                if (!reason || std::string(reason) != "nonadvancing_sample")
+                // SITL 小幅超前帧同样跳过，状态时效检查仍负责持续异常时停发。
+                if (!transient_future_skipped &&
+                    (!reason || std::strcmp(reason, "nonadvancing_sample") != 0))
                     fault(reason ? reason : "unmapped odometry");
                 return;
             }
+            epoch_ = o->epoch;
             const auto &v = o->value;
             bog::OdometryState s{o->sample_ns,
                                  {v.q[0], v.q[1], v.q[2], v.q[3]},
@@ -675,14 +711,14 @@ namespace onboard {
                 return;
             }
             if (!onboard_sync_valid(&sync, now)) {
-                fault("sync invalid");
+                sync_fault();
                 decision(sync, now, block("sync_invalid"), skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
             }
             if (!state_ || state_->stamp > now ||
                 now - state_->stamp > bog::age) {
-                fault("odometry stale");
+                fault("odometry stale", !sitl_prearm() || epoch_.has_value());
                 decision(sync, now, block("odometry_stale"), skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
@@ -1191,6 +1227,10 @@ namespace onboard {
         if (!std::filesystem::create_directory(argv[6]))
             throw std::invalid_argument("new session directory required");
         const auto path = std::filesystem::path(argv[6]);
+        const char *sitl_skip = std::getenv("BOG_SITL_SKIP_FUTURE_ODOMETRY");
+        const bool sitl_skip_future_odometry = sitl_skip && std::strcmp(sitl_skip, "1") == 0;
+        const char *sitl_resume = std::getenv("BOG_SITL_RESUME_PREARM_SYNC");
+        const bool sitl_resume_prearm_sync = sitl_resume && std::strcmp(sitl_resume, "1") == 0;
         j["board_runtime"] = {
             {"log_version", 2},
             {"control_hz", 50},
@@ -1199,6 +1239,9 @@ namespace onboard {
             {"baud", argv[5]},
             {"ignored_legacy_hold_option", ignored_hold},
             {"sample_time_source", "ODOMETRY.time_usec"},
+            {"sitl_future_odometry_skip_limit_ns",
+             sitl_skip_future_odometry ? BoardControl::sitl_future_odometry_limit : 0},
+            {"sitl_resume_prearm_sync", sitl_resume_prearm_sync},
             {"px4_firmware_revision",
              std::getenv("PX4_FIRMWARE_REVISION") ?
                  std::getenv("PX4_FIRMWARE_REVISION") : "unknown"},
@@ -1219,7 +1262,8 @@ namespace onboard {
                 throw std::runtime_error("cannot save resolved config");
         }
         ControlLog log(path / "control.jsonl");
-        BoardControl controller(c, alpha, beta, enabled, log);
+        BoardControl controller(c, alpha, beta, enabled, log, sitl_skip_future_odometry,
+                                   sitl_resume_prearm_sync);
         controller.link(argv[3], argv[5]);
         if (vision_config)
             controller.attach_vision(*vision_config, path.filename().string());

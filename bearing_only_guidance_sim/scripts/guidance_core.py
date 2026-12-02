@@ -3,9 +3,28 @@ import math
 import warnings
 from pathlib import Path
 import yaml
-from pn_math import validate_parameters
 
 GUIDANCE_PERIOD_S = 0.02
+
+
+def validate_parameters(config, maximum):
+    """校验 PN 参数：正增益/速度，0 <= 前向预留 <= 需求上限 <= 合额度。"""
+    if 'forward_accel_max' in config:
+        raise ValueError('forward_accel_max was removed; use public accel_max')
+    positive = ('gain', 'closing_speed', 'closing_speed_gain', 'startup_speed')
+    bounds = ('forward_accel_min',)
+    required = set(positive + bounds)
+    allowed = required
+    if not required <= set(config) or set(config) - allowed:
+        raise ValueError('unknown or missing fields in methods.pn')
+    for name in positive + bounds:
+        value = config[name]
+        if type(value) not in (int, float) or not math.isfinite(value) or (
+                value <= 0 if name in positive else value < 0):
+            raise ValueError(f'methods.pn.{name} has invalid finite bound')
+    if not math.isfinite(maximum) or maximum <= 0 or not (
+            0 <= config['forward_accel_min'] <= maximum):
+        raise ValueError('PN requires 0 <= forward_accel_min <= accel_max')
 
 
 def load_limits(path=None, vehicle=None):
@@ -20,10 +39,14 @@ def load_limits(path=None, vehicle=None):
     for key in retired:
         if key in config:
             raise ValueError(f'{key} is retired; guidance uses PN attitude control only')
-    positive = ('accel_max', 'speed_max', 'tilt_max_deg', 'hover_thrust', 'thrust_min', 'thrust_max')
+    if 'tilt_max_deg' in config:
+        config.pop('tilt_max_deg')
+        warnings.warn('deprecated guidance tilt_max_deg ignored; PX4 manages MPC_TILTMAX_AIR',
+                      stacklevel=2)
+    positive = ('accel_max', 'speed_max', 'hover_thrust', 'thrust_min', 'thrust_max')
     # Resolved session files already contain calibrated vehicle values. Source
     # guidance files obtain them from the vehicle; never duplicate them in YAML.
-    vehicle_keys = ('speed_max', 'tilt_max_deg', 'thrust_min', 'thrust_max', 'hover_thrust')
+    vehicle_keys = ('speed_max', 'thrust_min', 'thrust_max', 'hover_thrust')
     if vehicle is not None or any(key not in config for key in vehicle_keys):
         if vehicle is None:
             from vehicle_performance import load_performance
@@ -34,8 +57,8 @@ def load_limits(path=None, vehicle=None):
     for key in positive:
         if type(config.get(key)) not in (int, float) or not math.isfinite(config[key]) or config[key] <= 0:
             raise ValueError(f'{key} must be finite and positive')
-    if not 0 < config['tilt_max_deg'] < 89 or not 0 < config['thrust_min'] < config['hover_thrust'] < config['thrust_max'] <= 1:
-        raise ValueError('invalid tilt/thrust bounds')
+    if not 0 < config['thrust_min'] < config['hover_thrust'] < config['thrust_max'] <= 1:
+        raise ValueError('invalid thrust bounds')
     config.setdefault('align_yaw_to_target', True)
     if type(config['align_yaw_to_target']) is not bool:
         raise ValueError('align_yaw_to_target must be boolean')

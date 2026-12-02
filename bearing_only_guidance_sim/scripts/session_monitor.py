@@ -16,7 +16,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from gz.transport import Node as GzNode
 from gz.msgs import world_stats_pb2
-from px4_msgs.msg import SensorCombined
+from px4_msgs.msg import SensorCombined, VehicleControlMode
 from sensor_msgs.msg import Image, CameraInfo
 from camera_up import image_valid, info_valid, camera_stream_stale, CameraModel, load_camera_config
 from plot_samples import OUTPUT_TYPES
@@ -101,7 +101,6 @@ def bridge_ready(port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('world')
-    parser.add_argument('--target', choices=('target_point', 'target_drone'), default='target_point')
     parser.add_argument('--world-timeout', type=float, default=600)
     parser.add_argument('--init-timeout', type=float, default=30)
     parser.add_argument('--imu-timeout', type=float, default=2.0)
@@ -109,6 +108,7 @@ def main():
     parser.add_argument('--camera-config')
     parser.add_argument('--bridge-port', type=int, default=0)
     parser.add_argument('--log-dir', default='ROS launch log')
+    parser.add_argument('--record-px4-mode', action='store_true')
     args = parser.parse_args()
     camera = CameraModel(load_camera_config(args.camera_config), view='video') if args.camera_config else None
     if not 0 < args.imu_timeout < float('inf'):
@@ -152,6 +152,28 @@ def main():
     last_check = 0
     last_bridge_check = 0
     bridge_ok = not args.bridge_port
+    mode_log = Path(args.log_dir) / 'px4-control-mode.jsonl' if args.record_px4_mode else None
+    last_mode = None
+
+    def on_control_mode(msg):
+        nonlocal last_mode, mode_log
+        received_ns = time.monotonic_ns()
+        mode = (bool(msg.flag_armed), bool(msg.flag_control_offboard_enabled))
+        if mode_log is None or mode == last_mode:
+            return
+        row = {
+            'received_monotonic_ns': received_ns,
+            'message_timestamp_us': msg.timestamp,
+            'armed': mode[0],
+            'offboard': mode[1],
+        }
+        try:
+            with mode_log.open('a', encoding='utf-8') as output:
+                output.write(json.dumps(row) + '\n')
+        except OSError as exc:
+            node.get_logger().warning(f'Cannot record PX4 control mode: {exc}')
+            mode_log = None
+        last_mode = mode
 
     def on_imu(msg):
         nonlocal imu_timestamp, imu_progress_received, imu_last_received
@@ -179,7 +201,7 @@ def main():
 
     def on_sample(msg):
         nonlocal sample, epoch, sample_stamp_ns
-        if not all(state.header == msg.header for state in (msg.custom_drone, msg.target_point, msg.target_drone)):
+        if not all(state.header == msg.header for state in (msg.custom_drone, msg.target_drone)):
             raise RuntimeError('snapshot contains mismatched timestamps or frames')
         stamp_ns = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
         now = time.monotonic()
@@ -190,7 +212,7 @@ def main():
         elif sample_stamp_ns is not None and stamp_ns < sample_stamp_ns:
             record_reset('truth timestamp moved backward')
             return
-        if not msg.custom_drone_valid or not getattr(msg, args.target + '_valid'):
+        if not msg.custom_drone_valid or not msg.target_drone_valid:
             sample = None
             return
         sample = stamp_ns
@@ -233,6 +255,9 @@ def main():
     if args.enable_camera:
         node.create_subscription(Image, '/sim/camera/up/image_fov', on_image, qos_profile_sensor_data)
         node.create_subscription(CameraInfo, '/sim/camera/up/camera_info', on_camera_info, qos_profile_sensor_data)
+    if args.record_px4_mode:
+        node.create_subscription(VehicleControlMode, '/fmu/out/vehicle_control_mode',
+                                 on_control_mode, qos_profile_sensor_data)
     node.create_subscription(SensorCombined, '/fmu/out/sensor_combined', on_imu, qos_profile_sensor_data)
     node.create_subscription(TruthSnapshot, '/sim/truth/snapshot', on_sample, 10)
     node.create_subscription(Clock, '/clock', on_clock, qos_profile_sensor_data)
@@ -283,7 +308,7 @@ def main():
             if not stats_fresh: missing.append('fresh Gazebo world statistics')
             imu_ready = imu_progress_received is not None
             if not imu_ready: missing.append('PX4 IMU')
-            if sample is None: missing.append('valid vehicle + ' + args.target + ' truth / world system')
+            if sample is None: missing.append('valid vehicle + target_drone truth / world system')
             if clock_ns is None or clocks != 1: missing.append('Gazebo ROS clock')
             if not bridge_ok: missing.append('Foxglove WebSocket handshake')
             if args.enable_camera and not camera_matched:

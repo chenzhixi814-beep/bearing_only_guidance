@@ -5,7 +5,6 @@ drag_coefficient: 0.02313784476670373
 speed_max: 60.0
 speed_max_up: 40.0
 speed_max_down: 40.0
-tilt_max_deg: 82.0
 failure_angle_deg: 85.0
 thrust_min: 0.03
 thrust_max: 1.0

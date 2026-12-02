@@ -443,12 +443,13 @@ static int telemetry_main(int argc, char **argv, int mode) {
                                   "TIMESYNC at_ms=%llu received_ns=%lld "
                                   "accepted=%d samples=%u rtt_ns=%lld "
                                   "offset_remote_minus_local_ns=%lld valid=%d "
-                                  "epoch=%llu\n",
+                                  "epoch=%llu seq=%u ts1_ns=%lld tc1_ns=%lld\n",
                                   (unsigned long long)now, (long long)received,
                                   accepted, sync.samples, (long long)sync.rtt,
                                   (long long)sync.offset,
                                   onboard_sync_valid(&sync, received),
-                                  (unsigned long long)sync.epoch);
+                                  (unsigned long long)sync.epoch, (unsigned)msg.seq,
+                                  (long long)a.ts1, (long long)a.tc1);
                         fprintf(timing,
                                 "{\"type\":\"sync\",\"received_ns\":%lld,"
                                 "\"accepted\":%s,\"sync_valid\":%s,\"epoch\":%"
@@ -770,6 +771,8 @@ static int telemetry_main(int argc, char **argv, int mode) {
             sync.pending = onboard_now_ns();
             mavlink_msg_timesync_pack(sys, 191, &m, 0, sync.pending, sys, 1);
             olen = mavlink_msg_to_send_buffer(out, &m);
+            event_log(events, "TIMESYNC_REQUEST seq=%u ts1_ns=%lld\n",
+                      (unsigned)m.seq, (long long)sync.pending);
             opos = 0;
             next_sync = now + 1000;
         }

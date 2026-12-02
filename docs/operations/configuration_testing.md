@@ -13,7 +13,7 @@
 | 方法增益、加速度上限、视场开关 | 控制 | 增益依公式；加速度 NED、m/s²；合向量上限 | `config/guidance.yaml` | 新会话的 `guidance.resolved.yaml`，不热加载 |
 | 速度、倾角、推力限制及机体几何 | 控制/物理 | m/s、°、归一化推力；CAD/机体坐标按模型说明 | `config/custom_drone.yaml` | 构建安装后重启；核对 `vehicle_performance.resolved.json` 和标定后的跟踪控制配置 |
 | `alpha`、`beta` | 观测估计 | 无量纲滤波系数；在观测时间戳上更新 | `config/los_estimator.yaml` | 新会话的 `los_estimator.resolved.yaml` |
-| 目标选择、位置和轨迹 | 仿真工况 | 世界坐标按目标配置约定；位置 m、速度 m/s | `config/targets.yaml` 加本次启动覆盖 | 核对 `targets.resolved.yaml` |
+| 目标位置和轨迹 | 仿真工况 | 世界坐标按目标配置约定；位置 m、速度 m/s | `target_config` 指定的 YAML | 核对 `targets.resolved.yaml` |
 
 ## 用户配置检查
 
@@ -29,9 +29,9 @@
 
 ## 算法测试输入
 
-固定输入保存在 [`test/fixtures/algorithm/`](../../bearing_only_guidance_sim/test/fixtures/algorithm)，通过 [`algorithm_inputs.py`](../../bearing_only_guidance_sim/test/algorithm_inputs.py) 显式加载。它们是可重复的数学场景，不是另一套运行配置，不随用户调参自动同步。
+仿真工具和配置校验的固定输入保存在 [`test/fixtures/algorithm/`](../../bearing_only_guidance_sim/test/fixtures/algorithm)，通过 [`algorithm_inputs.py`](../../bearing_only_guidance_sim/test/algorithm_inputs.py) 显式加载。它们是可重复的数学场景，不是另一套运行配置，不随用户调参自动同步。
 
-跟踪控制公式、模式门控、故障锁存、相机几何、目标轨迹、CAD 聚合和滤波带宽测试使用这些输入或函数内的明确数值。预期结果仍依据解析式、有限差分、独立几何和状态规则；不直接照抄被测函数输出。
+跟踪控制公式、模式门控、故障锁存和滤波带宽以 C++ 核心为被测对象。安装版 `core_nodes` 另有 ROS 消息测试，覆盖失视、位置保持和恢复。相机几何、目标轨迹及 CAD 聚合继续测试各自的仿真工具。预期结果仍依据解析式、有限差分、独立几何和状态规则；不直接照抄被测函数输出。
 
 例如固定参数下的 2 Hz 带宽检查只约束该测试输入，不约束用户 `alpha/beta` 每次调整后仍须有相同带宽。修改算法或配置结构时可有意识地维护测试输入；单纯调运行增益不应改这些文件。
 
@@ -48,7 +48,7 @@
 python3 bearing_only_guidance_sim/scripts/record_guidance_comparison.py \
   --session-dir /absolute/session/log/directory \
   --output /absolute/new_trial/diagnostics.jsonl \
-  --stop-mode first-approach --target target_point --post-approach-seconds 2
+  --stop-mode first-approach --post-approach-seconds 2
 ```
 
 直接录制生成 `diagnostics.jsonl.parameters/`；归档器调用记录器时通过 `--parameter-snapshot` 复用已经保存的快照，避免重复复制。记录摘要保存快照位置、目标、停止模式、墙钟超时与仿真后窗口；方法、run/epoch 和首次接近统计沿用实际消息。离线分析把快照信息带入 `offline-results.json`，老试验没有快照时明确标为不完整。

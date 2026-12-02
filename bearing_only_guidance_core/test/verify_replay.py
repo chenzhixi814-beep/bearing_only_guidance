@@ -1,4 +1,4 @@
-"""Pure stdlib validation of frozen Python oracle; no ROS, NumPy or SciPy required."""
+"""Compare native C++ replay output against the frozen reference fixtures."""
 import json
 import math
 from pathlib import Path
@@ -31,7 +31,7 @@ def run(exe,name):
     for i,(row,value) in enumerate(zip(rows,expected)):
         try:compare(row['result'],value)
         except AssertionError as error:raise AssertionError(f'{name} event {i+1} {row["type"]}: {error}') from error
-    print(f'{name}: {len(rows)} events match Python oracle')
+    print(f'{name}: {len(rows)} events match the frozen reference')
 
 if __name__=='__main__':
     run(sys.argv[1],'math_estimator')

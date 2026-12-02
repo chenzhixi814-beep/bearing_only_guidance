@@ -1,4 +1,5 @@
 """Fake-PX4/fake-child integration for the onboard backend bridge."""
+import io
 import json
 import os
 from pathlib import Path
@@ -318,11 +319,20 @@ def test_odometry_delay_is_applied_only_to_331(monkeypatch):
     assert bridge.unclassified_datagrams == 1
 
     bridge.options.odometry_delay_ns = 0
-    mixed = frame(331) + frame(111)
+    bridge.log_file = io.StringIO()
+    odometry = bytearray(frame(331))
+    odometry[4] = 42
+    odometry[10:18] = (192_876_000).to_bytes(8, 'little')
+    mixed = bytes(odometry) + frame(111)
     bridge.udp = FakeUdp(mixed)
     bridge.read_udp()
     assert delivered[-1] == mixed
     assert bridge.unclassified_datagrams == 1
+    timing = [json.loads(line) for line in bridge.log_file.getvalue().splitlines()]
+    assert [(row['event'], row['msgid'], row['sequence']) for row in timing] == [
+        ('px4_timing_rx', 331, 42), ('px4_timing_rx', 111, 0)]
+    assert timing[0]['sample_us_px4'] == 192_876_000
+    assert timing[0]['received_ns'] == timing[1]['received_ns']
 
 
 def test_bridge_buffer_limit_counts_delayed_and_pending(monkeypatch):

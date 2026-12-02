@@ -15,13 +15,12 @@ from rclpy.signals import SignalHandlerOptions
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from bearing_only_guidance_msgs.msg import BearingObservation, TruthSnapshot
-from target_config import load_target_config
 from guidance_math import bearing
 from camera_up import CameraModel, load_camera_config, default_camera
 from vision_v1 import LOOPBACK, UdpSender, load_vision_config
 
 
-def observation(snapshot, tracked_target="target_point", camera=None):
+def observation(snapshot, tracked_target="target_drone", camera=None):
     camera = camera or default_camera()
     msg = BearingObservation()
     msg.header.stamp = snapshot.header.stamp
@@ -103,7 +102,6 @@ class SimSeeker(Node):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('target_config')
     parser.add_argument('--camera-config', required=True)
     parser.add_argument('--vision-udp',
                         help='optional loopback endpoint assertion for hezi v1 output')
@@ -111,7 +109,6 @@ def main():
                         help='enable hezi v1 output using this mapping JSON')
     args = parser.parse_args()
     camera = CameraModel(load_camera_config(args.camera_config), view='seeker')
-    config = load_target_config(args.target_config)
     sender = load_udp_sender(parser, args.vision_udp, args.vision_config) if args.vision_config or args.vision_udp else None
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stop_requested = False
@@ -120,7 +117,7 @@ def main():
         stop_requested = True
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    node = SimSeeker(config['tracked_target'], camera, sender=sender)
+    node = SimSeeker('target_drone', camera, sender=sender)
     executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
     executor.add_node(node)
     try:

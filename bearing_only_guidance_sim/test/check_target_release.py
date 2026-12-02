@@ -40,11 +40,16 @@ def main():
                              lambda msg: modes.append(bool(msg.flag_armed)), qos_profile_sensor_data)
     pub = node.create_publisher(Bool, '/sim/target/release', 10)
     command = ['ros2', 'launch', 'bearing_only_guidance_sim', 'sitl.launch.py',
-               'world:=default', 'enable_guidance:=false', 'target:=target_drone',
-               'target_path:=straight', 'target_speed:=10', 'target_route_offset:=0',
+               'world:=default', 'enable_guidance:=false', 'data_dir:='+str(out/'sessions'),
                'target_release_gate:=true', 'enable_gui:=false', 'enable_qgc:=false',
                'enable_bridge:=false', 'enable_camera:=false']
-    command.append('vehicle_performance_config:='+str(args.vehicle_config.resolve()))
+    target_config = out / 'target.yaml'
+    target_config.write_text(json.dumps({'motion': {'mode': 'straight', 'straight': {
+        'start': {'x': 200, 'y': 0, 'z': 50}, 'heading_deg': 270,
+        'distance_m': 400, 'speed_mps': 10,
+    }}}))
+    command += ['target_config:=' + str(target_config),
+                'vehicle_performance_config:=' + str(args.vehicle_config.resolve())]
     (out/'vehicle.yaml').write_bytes(args.vehicle_config.read_bytes())
     (out/'command.json').write_text(json.dumps(command, indent=2)+'\n')
     result = dict(acceptance_passed=False)

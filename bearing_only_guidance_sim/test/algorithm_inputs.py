@@ -5,7 +5,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from camera_up import CameraModel, load_camera_config
 from guidance_core import load_limits as read_limits
 from vehicle_performance import load_performance
-from guidance_node import Guidance
 
 CONFIG = Path(__file__).resolve().parent / 'fixtures/algorithm'
 
@@ -22,15 +21,6 @@ def fixed_limits(path=None, vehicle=None):
         vehicle = load_performance(CONFIG / 'custom_drone.yaml')
     return read_limits(CONFIG / 'guidance.yaml', vehicle=vehicle)
 
-
-def make_guidance(*, truth=None, **kwargs):
-    import copy
-    kwargs.setdefault('limits', fixed_limits())
-    kwargs.setdefault('camera', fixed_camera())
-    if truth is not None:
-        kwargs['limits'] = copy.deepcopy(kwargs['limits'])
-        kwargs['limits']['methods']['pn']['truth'] = truth
-    return Guidance(**kwargs)
 
 
 def wide_camera():

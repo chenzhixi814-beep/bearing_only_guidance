@@ -194,7 +194,7 @@ class Bridge:
         self.old_handlers = {}
 
     # -- logging ---------------------------------------------------------
-    def log(self, event, **fields):
+    def log(self, event, *, flush=True, **fields):
         if self.log_file is None:
             return
         row = {'type': 'bridge_event', 'monotonic_ns': time.monotonic_ns(),
@@ -202,7 +202,8 @@ class Bridge:
         row.update(fields)
         try:
             self.log_file.write(json.dumps(row) + '\n')
-            self.log_file.flush()
+            if flush:
+                self.log_file.flush()
         except OSError:
             pass
 
@@ -363,25 +364,36 @@ class Bridge:
         if peer != ('127.0.0.1', self.options.px4_local_port):
             self.ignored_peer_datagrams += 1
             return
+        received_ns = time.monotonic_ns()
         self.px4_seen = True
         self.rx_udp += len(data)
         delay_ns = self.options.odometry_delay_ns
-        frames = mavlink_frames(data) if delay_ns else []
+        frames = mavlink_frames(data) if delay_ns or self.log_file is not None else []
         if delay_ns and not frames:
             self.unclassified_datagrams += 1
-        if not frames or all(msgid != 331 for msgid, _ in frames):
+        if not delay_ns or not any(msgid == 331 for msgid, _ in frames):
             self.queue_pty(data)
-            return
-        due = time.monotonic_ns() + delay_ns
+        else:
+            due = time.monotonic_ns() + delay_ns
+            for msgid, frame in frames:
+                if msgid == 331:
+                    self.check_buffer_limit(len(frame))
+                    self.delayed.append((due, frame))
+                    self.delayed_pending_bytes += len(frame)
+                    self.delayed_frames += 1
+                    self.delayed_bytes += len(frame)
+                else:
+                    self.queue_pty(frame)
         for msgid, frame in frames:
+            if msgid not in (111, 331):
+                continue
+            seq_index = 4 if frame[0] == 0xFD else 2
+            fields = {}
             if msgid == 331:
-                self.check_buffer_limit(len(frame))
-                self.delayed.append((due, frame))
-                self.delayed_pending_bytes += len(frame)
-                self.delayed_frames += 1
-                self.delayed_bytes += len(frame)
-            else:
-                self.queue_pty(frame)
+                payload = frame[10:10 + min(8, frame[1])]
+                fields['sample_us_px4'] = int.from_bytes(payload, 'little')
+            self.log('px4_timing_rx', flush=False, received_ns=received_ns,
+                     msgid=msgid, sequence=frame[seq_index], **fields)
 
     def flush_delayed(self):
         now = time.monotonic_ns()
@@ -486,6 +498,8 @@ class Bridge:
             return False
         self.child = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=None, stderr=None,
+            env={**os.environ, 'BOG_SITL_SKIP_FUTURE_ODOMETRY': '1',
+                 'BOG_SITL_RESUME_PREARM_SYNC': '1'},
             close_fds=True, start_new_session=True)
         self.log('child_start', pid=self.child.pid, argv=cmd, runtime_sha256=runtime_sha256)
         return True

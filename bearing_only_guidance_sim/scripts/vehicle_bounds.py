@@ -123,11 +123,10 @@ def bounds(airframe, report, guidance=None):
         tilt = airframe.get('tilt_max_deg')
     if tilt is None:
         tilt = frame.get('tilt_max_deg')
-    if tilt is None:
-        raise ValueError('tilt_max_deg is required')
-    tilt = float(tilt)
-    if not math.isfinite(tilt) or not 0 < tilt < 90:
-        raise ValueError('tilt_max_deg must be finite and in (0, 90)')
+    if tilt is not None:
+        tilt = float(tilt)
+        if not math.isfinite(tilt) or not 0 < tilt < 90:
+            raise ValueError('tilt_max_deg must be finite and in (0, 90)')
 
     thrust_min = config.get('thrust_min')
     if thrust_min is None:
@@ -152,8 +151,9 @@ def bounds(airframe, report, guidance=None):
     specific = t_max/mass
     drag_per_mass = drag/mass
     physical_xy = math.sqrt(max(0., specific**2-G**2))
-    a_xy = min(physical_xy, G*math.sqrt(max(0., (thrust_max/hover)**2-1.)),
-               G*math.tan(math.radians(tilt)) if tilt < 90 else math.inf)
+    a_xy = min(physical_xy, G*math.sqrt(max(0., (thrust_max/hover)**2-1.)))
+    if tilt is not None:
+        a_xy = min(a_xy, G*math.tan(math.radians(tilt)))
     a_up = min(specific, G*thrust_max/hover)-G
     a_down = G*(1.-thrust_min/hover)
     allocation = calibration.get('allocation_parameters') or {}

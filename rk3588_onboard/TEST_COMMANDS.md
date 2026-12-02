@@ -131,6 +131,21 @@ echo "$?"
 
 先确认串口无其他读取进程。**通过条件**为看到 `RX HEARTBEAT`、`px4_fresh=1` 且退出码为 0。探针结束后立即执行 `printf '%s\n' "$?"` 记录退出码。识别后探针会回发身份心跳。退出码 3 表示测试期间未识别到 PX4。
 
+#### 实时查看并保存输出
+
+需要留档时，在板端 Bash 使用以下命令执行同一项 10 秒检查。每次重测换一个新编号。终端在收到心跳时打印 `RX HEARTBEAT`，约每秒打印一次 `STATS`，结束时打印 `STOP` 和探针退出码。
+
+```bash
+session=/root/rk3588_onboard/logs/mavlink-basic-01
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink \
+  /dev/ttyS9 10 921600 2>&1 | tee "$session.console.log"
+rc=${PIPESTATUS[0]}
+printf '%s\n' "$rc" > "$session.exit"
+printf 'exit=%s\n' "$rc"
+```
+
+`.console.log` 保存运行输出，`.exit` 保存探针退出码。测试期间也可在另一个 SSH 终端运行 `tail -f /root/rk3588_onboard/logs/mavlink-basic-01.console.log` 查看同一份日志，路径中的编号要与本次测试一致。
+
 以下子入口按诊断需要选择。`readback` 只查询消息间隔。
 
 |子入口|用途|
@@ -189,6 +204,16 @@ rc=$?
 echo "$rc" > /root/rk3588_onboard/logs/vision-01.exit
 ```
 
+#### 实时查看 UDP 收包
+
+采集启动后，在板端另一个 SSH 终端运行以下命令。重测时把 `vision-01` 改为本次使用的编号。
+
+```sh
+tail -f /root/rk3588_onboard/logs/vision-01.console.log
+```
+
+终端约每秒显示一条 `vision_summary`。观察 `datagrams` 是否持续增加、`protocol_valid` 是否与 `datagrams` 一致，并查看 `receive_hz`。在查看终端按 `Ctrl+C` 可退出跟看，采集继续运行。测试结束后在会话目录的 `vision.jsonl` 中查看最终的 `vision_summary` 和 `vision_stop`。
+
 **UDP 收包通过条件**为退出码 0，`vision_stop.log_dropped=0`，最终 `vision_summary.datagrams > 0` 且等于 `protocol_valid`，保存的 `vision_frame` 条数与 `datagrams` 一致。帧号和采集时间按同一连续源的唯一新帧检查，另外统计 `reason=duplicate` 和其他拒收原因。待机报文用于验证协议和接收，可能没有新图像帧或有效目标。
 
 按实际输入覆盖检查采集时间。对有有效目标且通过校验的帧，核对 `reason=accepted` 并按 `capture_approximate` 分类。若设备本次只产生一类时间标志，另一类记为未覆盖。两类报文均由本机 UDP 回归覆盖。只有待机报文时，按接收和协议判据验收，目标接纳另记。独立 `vision` 的 `forwarded` 固定为 `false`。
@@ -212,6 +237,25 @@ echo "$rc" > /root/rk3588_onboard/logs/vision-01.exit
 rc=$?
 echo "$rc" > /root/rk3588_onboard/logs/control-send-01.exit
 ```
+
+#### 实时查看台架输出
+
+`control` 将台架状态写入会话目录的 `control.jsonl`。采集启动并生成该文件后，在板端另一个 SSH 终端运行以下命令。重测时把 `control-send-01` 改为本次使用的编号。
+
+```sh
+tail -f /root/rk3588_onboard/logs/control-send-01/control.jsonl |
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"transport_event"'*|*'"type":"control_transport"'*|*'"type":"control_stop"'*)
+      printf '%s\n' "$line"
+      ;;
+  esac
+done
+```
+
+`transport_event` 包含 `PX4_ID`、`CLEANUP`、`STOP` 等事件。`control_transport` 约每秒生成一条，可查看 `control_tx_frames`、`write_errors` 和 `partial_writes`。日志经后台线程写入，显示可能稍有延迟。结束时会显示 `control_stop`。在查看终端按 `Ctrl+C` 可退出跟看，采集继续运行。
+
+`.console.log` 主要用于查看启动和运行报错，正常运行时可能为空。若采集已退出但 `control.jsonl` 未生成，查看同编号的 `.console.log` 和 `.exit`。
 
 特点：
 

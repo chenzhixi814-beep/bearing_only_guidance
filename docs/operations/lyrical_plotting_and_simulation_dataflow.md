@@ -1,6 +1,6 @@
 # 当前仿真数据流
 
-> 2026-10-31 注：`velocity_los`/`velocity_guidance` 已移除，当前跟踪控制入口为 `guidance_node.py`，输出为加速度/位置保持；下文“人工速度 Offboard”章节仅作历史记录。
+> 2026-10-31 注：`velocity_los`/`velocity_guidance` 已移除，下文“人工速度 Offboard”章节为历史记录。当前跟踪控制入口为 C++ `core_nodes guidance`，输出为姿态推力或位置保持。
 
 当前 PJ 监视字段及操作以 [PlotJuggler 字段词典](plotjuggler_field_dictionary.md) 为集中入口。下文保留数据流及历史变更背景。
 

@@ -1,4 +1,5 @@
 #include "bearing_only_guidance_core/guidance.hpp"
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 using namespace bog;
@@ -37,6 +38,28 @@ void feed(Guidance &g, Time t, Status status = OK, double x = 0,
   auto estimate = sample(t, status);
   estimate.epoch = epoch;
   g.estimate(estimate);
+}
+void visual_zenith_heading_test() {
+  auto c = config();
+  c.align_yaw = true;
+  Guidance g(c);
+  const Time start = 1000000000;
+  const double small = 0.0001;
+  for (int i = 0; i < 3; ++i) {
+    const Time t = start + i * 20000000;
+    g.position({t, {0, 0, -10}, {0, 0, 0}, .4, true, true, {0, 0, 0, 0, 0}});
+    g.mode({t, true, true});
+    g.attitude(t, Quat::Identity());
+    auto e = sample(t);
+    e.los = Vec(i == 0 ? -small : small, 0, -1).normalized();
+    e.rate = Vec::Zero();
+    e.velocity = Vec::Zero();
+    g.estimate(e);
+    const auto out = g.tick(t);
+    check(out.send && out.state == "tracking" && out.heading == .4,
+          "near-vertical visual tracking uses the current or last heading");
+    g.published(out);
+  }
 }
 void loss_test(const std::string &mode) {
   auto c = config();
@@ -205,9 +228,94 @@ void offboard_position_recovery() {
   }
   check(!out.send && g.locked(), "silent estimator is a latched fault");
 }
+void pn_and_attitude_math() {
+  const PnConfig config{6., 30., 1., 2., 2., 30.};
+  auto allocate = [&](const Vec &relative_velocity, const Vec &own_velocity) {
+    return acceleration(geometry({10., 0., 0.}, relative_velocity), own_velocity, config);
+  };
+  auto result = allocate({-5., 4., 0.}, {5., -4., 0.});
+  check(result.command.isApprox(Vec(25., 12., 0.)), "lateral priority and forward allocation");
+  result = allocate({-5., 200., 0.}, {5., -200., 0.});
+  check(result.command.isApprox(Vec(0., 30., 0.)), "lateral demand consumes budget");
+  result = allocate({5., 4., 0.}, {5., 4., 0.});
+  check(result.command.isApprox(Vec(30., 0., 0.)), "nonclosing geometry keeps forward command");
+
+  const auto projected = acceleration({{1., 0., 0.}, {1e-5, .2, 0.}, 5.},
+                                      {5., 0., 0.}, config);
+  const auto tangent = acceleration({{1., 0., 0.}, {0., .2, 0.}, 5.},
+                                    {5., 0., 0.}, config);
+  check(projected.command.isApprox(tangent.command) &&
+            std::abs(projected.rate_radial - 1e-5) < 1e-12,
+        "small radial rate is projected and reported");
+  for (const auto &invalid : {Geometry{{2., 0., 0.}, {0., .2, 0.}, 5.},
+                             Geometry{{1., 0., 0.}, {.01, .2, 0.}, 5.}}) {
+    bool rejected = false;
+    try {
+      acceleration(invalid, {5., 0., 0.}, config);
+    } catch (const std::invalid_argument &) {
+      rejected = true;
+    }
+    check(rejected, "non-unit LOS and gross radial rate are rejected");
+  }
+  const ThrustConfig thrust{1. / 6., .03, 1.};
+  const double pi = std::acos(-1.);
+  for (double angle : {0., pi / 4., pi / 2., 3. * pi / 4., pi}) {
+    const Vec down(std::sin(angle), 0., std::cos(angle));
+    const auto command = convert_acceleration(gravity * (Vec::UnitZ() - down), 0., thrust);
+    check((command.quaternion * Vec::UnitZ()).isApprox(down), "attitude covers the full sphere");
+    check(std::abs(command.tilt - angle) < 1e-7 &&
+              std::abs(command.thrust - thrust.hover) < 1e-12,
+          "tilt and thrust follow the commanded force");
+  }
+}
+
+void estimator_bandwidth_and_camera_geometry() {
+  const Quat attitude(Eigen::AngleAxisd(.5, Vec::UnitX()));
+  for (double tilt : {-0.6, 0., .5, 1.6}) {
+    for (const auto &sight : {Vec(1., 2., -3.), Vec(-2., 1., 4.), Vec(0., 0., -1.)}) {
+      const auto angles = bearing(sight, attitude, tilt);
+      check(los_ned(angles.y(), angles.x(), attitude, tilt).isApprox(sight.normalized()),
+            "camera angles reconstruct NED LOS");
+    }
+  }
+
+  constexpr double amplitude = .001;
+  constexpr double dt = .02;
+  constexpr int measured = 2000;
+  constexpr int warmup = 500;
+  const double reference = std::sqrt(.5);
+  for (double frequency : {.5, 2., 4.}) {
+    LosEstimator estimator(0., .85, .182144335206);
+    const double omega = 2. * std::acos(-1.) * frequency;
+    double cosine = 0., sine = 0.;
+    for (int i = 0; i < warmup + measured; ++i) {
+      const Time stamp = 1000000000 + i * 20000000LL;
+      const double phase = omega * i * dt;
+      const double az = amplitude * std::sin(phase);
+      const Vec sight(std::cos(.2) * std::cos(az), std::cos(.2) * std::sin(az), -std::sin(.2));
+      const auto angles = bearing(sight, Quat::Identity(), 0.);
+      estimator.odometry({stamp, Quat::Identity(), Vec::Zero(), Vec(3., 1., -2.), 0});
+      estimator.observe({stamp, angles.y(), angles.x(), true, "bandwidth", 0, 0, "", stamp});
+      const auto estimate = estimator.tick(stamp);
+      if (i >= warmup) {
+        check(estimate.rate_valid, "sinusoidal LOS rate is valid after startup");
+        cosine += estimate.azimuth_rate * std::cos(phase);
+        sine += estimate.azimuth_rate * std::sin(phase);
+      }
+    }
+    const double gain = 2. * std::hypot(cosine, sine) / (measured * amplitude * omega);
+    check((frequency == 2. && std::abs(gain - reference) < .002) ||
+              (frequency < 2. && gain > reference) || (frequency > 2. && gain < reference),
+          "native LOS estimator meets the fixed 2 Hz bandwidth fixture");
+  }
+}
+
 int main() {
   try {
+    pn_and_attitude_math();
+    estimator_bandwidth_and_camera_geometry();
     split_state_tests();
+    visual_zenith_heading_test();
     offboard_position_recovery();
     for (auto mode : {"pn", "center", "blend"})
       loss_test(mode);

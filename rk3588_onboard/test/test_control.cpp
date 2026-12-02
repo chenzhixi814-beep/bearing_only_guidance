@@ -87,6 +87,96 @@ int main(int argc,char **argv) {
         heartbeat(gated,start);auto o=sample(start);gated.sample(sync,&o,start,"ready");gated.cycle(sync,start,true);
         assert(gated.take(start,1,bytes,until)>0);
     }
+    {
+        BoardControl sitl(config(), .85, .18, true, log, true);
+        heartbeat(sitl, start);
+        auto send = [&](bog::Time t) {
+            sitl.cycle(sync, t, true);
+            if (sitl.take(t, 1, bytes, until) <= 0)
+                return false;
+            sitl.sent(t);
+            return true;
+        };
+        auto future = [&](bog::Time t) {
+            auto o = sample(t);
+            o.mapped = 0;
+            o.value.time_usec = (t + 1000000) / 1000;
+            sitl.sample(sync, &o, t, "future_sample");
+        };
+        auto first = sample(start);
+        sitl.sample(sync, &first, start, "ready");
+        assert(send(start));
+        future(start + BoardControl::period);
+        assert(send(start + BoardControl::period));
+        const auto recovered = start + 2 * BoardControl::period;
+        auto fresh = sample(recovered);
+        sitl.sample(sync, &fresh, recovered, "ready");
+        assert(send(recovered));
+        for (auto t = recovered + BoardControl::period; t < recovered + bog::age;
+             t += BoardControl::period) {
+            future(t);
+            assert(send(t));
+        }
+        const auto stale = recovered + bog::age + 1;
+        future(stale);
+        assert(!send(stale));
+        const auto next = stale + BoardControl::period;
+        auto fresh_after_latch = sample(next);
+        sitl.sample(sync, &fresh_after_latch, next, "ready");
+        assert(!send(next));
+    }
+    for (bool sitl_enabled : {false, true}) {
+        BoardControl strict(config(), .85, .18, true, log, sitl_enabled);
+        heartbeat(strict, start);
+        auto first = sample(start);
+        strict.sample(sync, &first, start, "ready");
+        strict.cycle(sync, start, true);
+        assert(strict.take(start, 1, bytes, until) > 0);
+        strict.sent(start);
+        const auto next = start + BoardControl::period;
+        auto future = sample(next);
+        future.mapped = 0;
+        future.value.time_usec = (next + (sitl_enabled ? 3000000 : 1000000)) / 1000;
+        strict.sample(sync, &future, next, "future_sample");
+        strict.cycle(sync, next, true);
+        assert(!strict.take(next, 1, bytes, until));
+    }
+    // Only SITL before arming can recover from sync loss without a manual reset.
+    for (bool sitl_recovery : {false, true}) {
+        for (bool offboard : {false, true}) {
+            BoardControl controller(config(), .85, .18, true, log, false, sitl_recovery);
+            auto step = [&](onboard_timesync &clock, bog::Time t, bool odometry) {
+                if (odometry) {
+                    auto o = sample(t, clock.epoch);
+                    controller.sample(clock, &o, t, "ready");
+                }
+                controller.cycle(clock, t, true);
+                if (controller.take(t, 1, bytes, until) <= 0)
+                    return false;
+                controller.sent(t);
+                return true;
+            };
+            auto clock = sync;
+            heartbeat(controller, start);
+            assert(step(clock, start, true));
+            auto t = start + BoardControl::period;
+            heartbeat(controller, t, offboard);
+            onboard_sync_reset(&clock);
+            assert(!step(clock, t, false));
+            t += BoardControl::period;
+            clock.last = t;
+            clock.samples = 5;
+            assert(!step(clock, t, false)); // The previous epoch's sample is gone.
+            t += BoardControl::period;
+            heartbeat(controller, t);
+            assert(step(clock, t, true) == (sitl_recovery && !offboard));
+            if (sitl_recovery && !offboard) {
+                controller.fault("serial disconnect");
+                t += BoardControl::period;
+                assert(!step(clock, t, true));
+            }
+        }
+    }
     BoardControl c(config(),.85,.18,true,log);
     for(int i=0;i<60;++i) {
         auto now=start+i*BoardControl::period;heartbeat(c,now);

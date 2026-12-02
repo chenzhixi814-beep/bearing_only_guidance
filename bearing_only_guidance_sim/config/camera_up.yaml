@@ -1,23 +1,29 @@
-# tilt: 0=up, +90=forward; positive toward nose, negative toward tail.
-tilt_deg: 10.0
-frame_id: camera_up_optical
-width: 1920
-height: 1080
-rate: 50
-# Video stream: complete PJ image and Gazebo/CameraInfo intrinsics.
-# All FOV values are full angles in degrees (not half angles).
+# 广角视频。宽高为正整数（px），水平和垂直全视场角均在 (0, 180)°。
+video_width: 1920
+video_height: 1080
 video_fov:
   horizontal_fov_deg: 90
   vertical_fov_deg: 90
-# Seeker: observation validity, guidance constraints, and the box drawn on video.
-seeker_fov:
-  horizontal_fov_deg: 20 #13.2
-  vertical_fov_deg: 20   #7.4
-near: 0.1
-far: 1000.0
-position_flu_m: [0.0, 0.0, 0.0]
-# Fraction of the corresponding image dimension, per edge.
-margin_x: 0.05
-margin_y: 0.05
+# Gazebo 图像和相机信息话题，均填非空话题名。
 gz_image_topic: /sim/camera/up/image_raw
 gz_info_topic: /sim/camera/up/camera_info
+
+# 窄视场。宽高为正整数（px），全视场角在 (0, 180)° 且不超过视频对应轴的角度。
+seeker_width: 1920
+seeker_height: 1080
+seeker_fov:
+  horizontal_fov_deg: 13.2 #13.2
+  vertical_fov_deg: 7.4   #7.4
+# 每侧边距占对应图像宽度或高度的比例 [0, 0.5)，0 表示无边距。
+margin_x: 0.05
+margin_y: 0.05
+
+# 安装角填有限角度（°），0 朝上、+90 朝前。
+tilt_deg: 10.0
+# 相对 base_link 原点的 [前, 左, 上] 偏移（m），填三个有限数。
+position_flu_m: [0.0, 0.0, 0.0]
+frame_id: camera_up_optical  # 非空光学坐标系名称
+# 采样率（Hz）和裁剪距离（m）均为有限正数，且 near < far。
+rate: 50
+near: 0.1
+far: 1000.0

@@ -272,7 +272,8 @@ ControlOutput Guidance::tick(Time now) {
     }
     if (config_.align_yaw) {
       heading = nominal_heading_.value_or(input->heading);
-      if (std::hypot(input->geo.los.x(), input->geo.los.y()) > 1e-6)
+      const double horizontal_min = config_.truth ? 1e-6 : los_horizontal_min;
+      if (std::hypot(input->geo.los.x(), input->geo.los.y()) > horizontal_min)
         heading = std::atan2(input->geo.los.y(), input->geo.los.x());
     } else
       heading = fixed_heading_.value_or(input->heading);

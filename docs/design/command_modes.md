@@ -1,12 +1,12 @@
 # PN 姿态接口与三模式
 
-> 当前运行入口为 C++ [独立核心与 ROS 适配器](independent_guidance_core.md)；下文 Python 入口保留为算法测试参考。
+> 当前运行入口为 C++ [独立核心与 ROS 适配器](independent_guidance_core.md)。
 
 2026-11-08：只有 PN 与姿态推力 tracking 接口；旧加速度执行、FOV 求解、PI、动态 mapping monitor 和其他跟踪控制律已退役。
 
 ## 配置与数据流
 
-`guidance_core.py` 只负责配置与 20 ms 仿真周期；`pn_math.acceleration()` 是唯一 PN 公式入口。节点先计算一次 PN 参考，再调用现有 `convert_acceleration()` 和 `apply_attitude_guidance()`，预览、诊断和发布复用结果。
+`guidance_core.py` 只负责配置与 20 ms 仿真周期；C++ `bog::acceleration()` 是 PN 分配入口。节点先计算一次 PN 参考，再调用现有 `convert_acceleration()` 和 `apply_attitude_guidance()`，预览、诊断和发布复用结果。
 
 | 参数 | 类别/单位 | 参考与来源 |
 |---|---|---|
@@ -16,7 +16,8 @@
 | blend_weight | 控制权重，无量纲 [0,1] | 默认 0.5；pn/center 有效权重为 0/1 |
 | tilt_deg、position_flu_m | 观测几何；度、米 | camera_up.yaml；安装角与光心位置 |
 | thrust_min/max、hover_thrust | 控制标定，无量纲 | 机体配置与会话 SDF 标定 |
-| speed_max、tilt_max_deg | PX4 位置控制参数 | 机体配置；不限制姿态 tracking |
+| speed_max | PX4 位置控制参数 | 机体配置 |
+| MPC_TILTMAX_AIR | PX4 位置控制倾角上限（°） | PX4 管理，用于位置 holding |
 
 修改源码 YAML 后从工作区构建、source 并启动新会话，不支持运行中切换。缺失 attitude_guidance 块采用 pn/0.5；未知字段与非法类型报错。旧 command_mode/default_method/FOV/PI/solver 等字段逐项报迁移错误。
 
@@ -46,4 +47,4 @@ tracking 只发 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=
 
 center 当前最大推力约 6×悬停推力，无速度/高度闭环、角度门或新增变化率限制。近 180° 修正只保证数学确定性，不保证动态安全。软融合改变推力方向，不保证 PN 加速度、保视或到达。当前验证层级以本次会话日志为准。
 
-实现入口：[节点](../../bearing_only_guidance_sim/scripts/guidance_node.py)、[转换](../../bearing_only_guidance_sim/scripts/attitude_conversion.py)、[配置](../../bearing_only_guidance_sim/config/guidance.yaml)。
+实现入口：[节点](../../bearing_only_guidance_sim/src/core_nodes.cpp)、[转换](../../bearing_only_guidance_core/src/math.cpp)、[配置](../../bearing_only_guidance_sim/config/guidance.yaml)。

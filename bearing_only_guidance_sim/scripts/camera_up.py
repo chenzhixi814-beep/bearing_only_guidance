@@ -18,9 +18,12 @@ def validate_camera_config(config):
     tilt = config.get('tilt_deg')
     if isinstance(tilt, bool) or not isinstance(tilt, (int, float)) or not math.isfinite(tilt):
         raise ValueError('camera tilt_deg must be a finite number in degrees')
-    for key in ('width', 'height'):
-        if type(config.get(key)) is not int or config[key] <= 0:
-            raise ValueError(f'camera {key} must be a positive integer')
+    for view in ('seeker', 'video'):
+        for axis in ('width', 'height'):
+            key = f'{view}_{axis}'
+            value = config.get(key, config.get(axis))
+            if type(value) is not int or value <= 0:
+                raise ValueError(f'camera {key} must be a positive integer')
     if any(key in config for key in ('horizontal_fov', 'vertical_fov',
                                       'horizontal_fov_deg', 'vertical_fov_deg', 'fov_overlay')):
         raise ValueError('migrate camera FOV to video_fov and seeker_fov, each with horizontal_fov_deg / vertical_fov_deg')
@@ -68,7 +71,8 @@ class CameraModel:
         com = config.get('body_com_flu_m', (0., 0., 0.))
         flu = tuple(p-c for p, c in zip(config['position_flu_m'], com))
         self.lever_frd = (flu[0], -flu[1], -flu[2])
-        self.width, self.height = config['width'], config['height']
+        self.width = config.get(f'{view}_width', config.get('width'))
+        self.height = config.get(f'{view}_height', config.get('height'))
         self.tilt = math.radians(config['tilt_deg'])
         if not math.isfinite(self.tilt):
             raise ValueError('camera tilt must be finite')
@@ -113,7 +117,11 @@ def default_camera(*, view='seeker'):
     """Angle-sensor view by default; image consumers must explicitly select video."""
     return CameraModel(load_camera_config(Path(__file__).resolve().parents[1]/'config/camera_up.yaml'), view=view)
 
-def prepare_camera(model_path, run_dir, config_path):
+def seeker_image_topic(config):
+    return config['gz_image_topic']+'/seeker'
+
+
+def prepare_camera(model_path, run_dir, config_path, *, native_seeker=False):
     Path(run_dir).mkdir(parents=True, exist_ok=True)
     config = load_camera_config(config_path) if not isinstance(config_path, dict) else config_path
     validate_camera_config(config)
@@ -121,53 +129,57 @@ def prepare_camera(model_path, run_dir, config_path):
     link = tree.getroot().find("model/link[@name='base_link']")
     if link is None:
         raise RuntimeError('Expected base_link')
-    previous = link.find("sensor[@name='camera_up']")
-    if previous is not None:
-        link.remove(previous)
+    for name in ('camera_up', 'camera_seeker'):
+        previous = link.find(f"sensor[@name='{name}']")
+        if previous is not None:
+            link.remove(previous)
+    add_camera_sensor(link, config, 'video', 'camera_up', config['gz_image_topic'], config['gz_info_topic'])
+    if native_seeker:
+        topic = seeker_image_topic(config)
+        add_camera_sensor(link, config, 'seeker', 'camera_seeker', topic, topic+'/camera_info')
+    overlay = Path(model_path).parent.parent
+    tree.write(model_path, encoding='unicode', xml_declaration=True)
+    bridge_path = Path(run_dir) / 'camera_bridge.yaml'
+    bridge_path.write_text(yaml.safe_dump([dict(
+        ros_topic_name='/sim/camera/up/camera_info', gz_topic_name=config['gz_info_topic'],
+        ros_type_name='sensor_msgs/msg/CameraInfo', gz_type_name='gz.msgs.CameraInfo',
+        direction='GZ_TO_ROS', qos_profile='SENSOR_DATA')], sort_keys=False))
+    (Path(run_dir) / 'camera.resolved.json').write_text(json.dumps(config, indent=2))
+    return overlay, bridge_path, config
+
+
+def add_camera_sensor(link, config, view, name, image_topic, info_topic):
     # Gazebo cameras look along local +X, with image right=-Y and down=-Z.
     # Pitch tilt-90 degrees implements the shared C axes in FLU.
-    sensor = ET.SubElement(link, 'sensor', name='camera_up', type='camera')
+    sensor = ET.SubElement(link, 'sensor', name=name, type='camera')
     def put(parent, tag, value):
         ET.SubElement(parent, tag).text = str(value)
     put(sensor, 'pose', f"{' '.join(map(str, config['position_flu_m']))} 0 {math.radians(config['tilt_deg'])-math.pi/2} 0")
     put(sensor, 'always_on', 'true')
     put(sensor, 'update_rate', config['rate'])
-    put(sensor, 'topic', config['gz_image_topic'])
+    put(sensor, 'topic', image_topic)
     put(sensor, 'gz_frame_id', config['frame_id'])
     camera = ET.SubElement(sensor, 'camera')
-    put(camera, 'horizontal_fov', math.radians(config['video_fov']['horizontal_fov_deg']))
-    put(camera, 'camera_info_topic', config['gz_info_topic'])
-    intrinsics = CameraModel(config, view='video')
+    put(camera, 'horizontal_fov', math.radians(config[view+'_fov']['horizontal_fov_deg']))
+    put(camera, 'camera_info_topic', info_topic)
+    intrinsics = CameraModel(config, view=view)
     lens = ET.SubElement(camera, 'lens')
     put(lens, 'type', 'gnomonical')
     matrix = ET.SubElement(lens, 'intrinsics')
     for key, value in dict(fx=intrinsics.fx, fy=intrinsics.fy,
-                           cx=config['width']/2, cy=config['height']/2, s=0.).items():
+                           cx=intrinsics.width/2, cy=intrinsics.height/2, s=0.).items():
         put(matrix, key, value)
     projection = ET.SubElement(lens, 'projection')
     for key, value in dict(p_fx=intrinsics.fx, p_fy=intrinsics.fy,
-                           p_cx=config['width']/2, p_cy=config['height']/2, tx=0., ty=0.).items():
+                           p_cx=intrinsics.width/2, p_cy=intrinsics.height/2, tx=0., ty=0.).items():
         put(projection, key, value)
     image = ET.SubElement(camera, 'image')
     for key in ('width', 'height'):
-        put(image, key, config[key])
+        put(image, key, getattr(intrinsics, key))
     put(image, 'format', 'R8G8B8')
     clip = ET.SubElement(camera, 'clip')
     for key in ('near', 'far'):
         put(clip, key, config[key])
-    overlay = Path(model_path).parent.parent
-    tree.write(model_path, encoding='unicode', xml_declaration=True)
-    bridge = []
-    for suffix, ros_type, gz_type in [('camera_info', 'CameraInfo', 'CameraInfo')]:
-        bridge.append(dict(ros_topic_name=f'/sim/camera/up/{suffix}',
-                           gz_topic_name=config['gz_info_topic'],
-                           ros_type_name=f'sensor_msgs/msg/{ros_type}',
-                           gz_type_name=f'gz.msgs.{gz_type}', direction='GZ_TO_ROS',
-                           qos_profile='SENSOR_DATA'))
-    bridge_path = Path(run_dir) / 'camera_bridge.yaml'
-    bridge_path.write_text(yaml.safe_dump(bridge, sort_keys=False))
-    (Path(run_dir) / 'camera.resolved.json').write_text(json.dumps(config, indent=2))
-    return overlay, bridge_path, config
 
 
 def image_valid(msg, camera=None):

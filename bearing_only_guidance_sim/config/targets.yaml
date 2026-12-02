@@ -1,19 +1,17 @@
-tracked_target: target_drone
-targets:
-  target_point:
-    position: {x: 0, y: 0, z: 200}
-  target_drone:
-    position: {x: 200, y: 0, z: 50}
-    motion:
-      mode: sine
-      speed: 10
-      line:
-        direction: {x: 1, y: 0}
-        length: 40
-      circle:
-        radius: 2
-      scenario:
-        start_distance: 200
-        route_offset: 0
-        amplitude: 50
-        wavelength: 200
+motion:
+  mode: hover  # hover | straight | sine
+  # Gazebo 世界 ENU，单位 m，X 东、Y 北、Z 上。
+  hover:
+    position: {x: 0, y: 0, z: 50}
+  straight:
+    start: {x: 200, y: 0, z: 50}
+    heading_deg: 270  # 正北 0°，向东为正
+    distance_m: 400  # 单程距离
+    speed_mps: 10
+  sine:
+    start: {x: 200, y: 0, z: 50}
+    axis_heading_deg: 270
+    axis_distance_m: 400  # 中轴线上的单程投影距离
+    speed_mps: 10  # 沿曲线的速度
+    wavelength_m: 200  # 中轴线上的波长
+    amplitude_m: 50  # 相对中轴线的最大横向偏移

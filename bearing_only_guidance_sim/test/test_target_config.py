@@ -1,91 +1,49 @@
-"""Validate target YAML before any simulator process is started."""
-
-import copy
-import sys
+"""YAML validation and canonical session configuration."""
 from pathlib import Path
+import sys
 
 import pytest
-from algorithm_inputs import CONFIG as ALGORITHM_CONFIG
 import yaml
 
 PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE / 'scripts'))
-from target_config import load_target_config  # noqa: E402
+from target_config import load_target_config, validate_target_config
 
 
-@pytest.mark.parametrize('mode', ('hover', 'line', 'circle'))
-def test_external_file_and_modes(tmp_path, mode):
-    config = yaml.safe_load((ALGORITHM_CONFIG / 'targets.yaml').read_text())
-    config['tracked_target'] = 'target_drone'
-    config['targets']['target_point']['position']['x'] = -25
-    config['targets']['target_drone']['position']['y'] = 42
-    config['targets']['target_drone']['motion']['mode'] = mode
-    config['targets']['target_drone']['motion']['speed'] = 3.5
+@pytest.mark.parametrize('mode', ['hover', 'straight', 'sine'])
+def test_independent_preset_round_trip(tmp_path, mode):
+    config = load_target_config(PACKAGE / 'config/targets.yaml')
+    config['motion'] = {'mode': mode, mode: config['motion'][mode]}
     path = tmp_path / 'targets.yaml'
     path.write_text(yaml.safe_dump(config))
-    parsed = load_target_config(path)
-    assert parsed['tracked_target'] == 'target_drone'
-    assert parsed['targets']['target_point']['position']['x'] == -25
-    assert parsed['targets']['target_drone']['position']['y'] == 42
-    assert parsed['targets']['target_drone']['motion']['mode'] == mode
-    assert parsed['targets']['target_drone']['motion']['speed'] == 3.5
+    assert load_target_config(path) == config
 
 
-@pytest.mark.parametrize(('change', 'error'), [
-    (lambda c: c.pop('tracked_target'), 'missing tracked_target'),
-    (lambda c: c.update(tracked_target='other'), 'tracked_target must'),
-    (lambda c: c['targets']['target_point']['position'].pop('z'), 'missing z'),
-    (lambda c: c['targets']['target_point']['position'].update(x=float('nan')), 'position.x'),
-    (lambda c: c['targets']['target_drone']['motion'].update(mode='orbit'), 'motion.mode'),
-    (lambda c: c['targets']['target_drone']['motion'].update(speed=0), 'motion.speed'),
-    (lambda c: c['targets']['target_drone']['motion']['line'].update(length=-1), 'line.length'),
-    (lambda c: c['targets']['target_drone']['motion']['line']['direction'].update(x=0),
-     'direction must have finite, nonzero length'),
-    (lambda c: c['targets']['target_drone']['motion']['line']['direction'].update(
-        x=1.7e308, y=1.7e308), 'direction must have finite, nonzero length'),
-    (lambda c: c['targets']['target_drone']['motion']['circle'].update(radius=0),
-     'circle.radius'),
+@pytest.mark.parametrize('preset,field,value', [
+    ('straight', 'heading_deg', -1), ('sine', 'axis_heading_deg', 361),
+    ('straight', 'speed_mps', 0), ('straight', 'distance_m', -1),
+    ('sine', 'axis_distance_m', 0), ('sine', 'amplitude_m', -1),
+    ('sine', 'wavelength_m', float('inf')), ('sine', 'speed_mps', True),
+    ('hover', 'position', {'x': 1, 'y': 2, 'z': float('nan')}),
 ])
-def test_invalid_config(tmp_path, change, error):
-    config = copy.deepcopy(yaml.safe_load((ALGORITHM_CONFIG / 'targets.yaml').read_text()))
-    change(config)
-    path = tmp_path / 'invalid.yaml'
-    path.write_text(yaml.safe_dump(config))
-    with pytest.raises(ValueError, match=error):
-        load_target_config(path)
+def test_bad_value(preset, field, value):
+    config = load_target_config(PACKAGE / 'config/targets.yaml')
+    config['motion'][preset][field] = value
+    with pytest.raises(ValueError, match=fr'motion\.{preset}\.{field}'):
+        validate_target_config(config)
 
 
-def test_missing_or_malformed_file(tmp_path):
-    with pytest.raises(ValueError, match='target_config'):
-        load_target_config(tmp_path / 'missing.yaml')
-    path = tmp_path / 'bad.yaml'
-    path.write_text('targets: [unterminated')
-    with pytest.raises(ValueError, match='target_config'):
-        load_target_config(path)
+def test_heading_normalization():
+    config = load_target_config(PACKAGE / 'config/targets.yaml')
+    config['motion']['straight']['heading_deg'] = 360
+    assert validate_target_config(config)['motion']['straight']['heading_deg'] == 0
 
 
-@pytest.mark.parametrize('mode', ['hover', 'line', 'circle'])
-@pytest.mark.parametrize('target', ['target_point', 'target_drone'])
-def test_legacy_fixture(tmp_path, mode, target, capsys):
-    from target_config import resolve_target_config
-    data = yaml.safe_load((PACKAGE / 'test/fixtures/legacy_targets.yaml').read_text())
-    data['targets']['target_drone']['motion']['mode'] = mode
-    path = tmp_path / 'legacy.yaml'
-    path.write_text(yaml.safe_dump(data))
-    config = resolve_target_config(load_target_config(path), target=target, route_offset='400')
-    assert config['targets']['target_drone']['position'] == dict(x=80, y=100, z=300)
-    assert 'Ignoring' in capsys.readouterr().out
-    config = resolve_target_config(load_target_config(path), target='target_drone', path='sine', speed='20', route_offset='400')
-    assert config['targets']['target_drone']['position'] == dict(x=5500, y=400, z=300)
-    assert config['targets']['target_drone']['motion']['speed'] == 20
+def test_legacy_config_has_migration_message():
+    with pytest.raises(ValueError, match='legacy.*motion.hover.position'):
+        validate_target_config({'targets': {}})
 
 
-@pytest.mark.parametrize('key,value', [('wavelength', 0), ('wavelength', float('inf')),
-                                      ('amplitude', -1), ('route_offset', float('nan'))])
-def test_invalid_scenario(tmp_path, key, value):
-    data = yaml.safe_load((ALGORITHM_CONFIG / 'targets.yaml').read_text())
-    data['targets']['target_drone']['motion']['scenario'][key] = value
-    path = tmp_path / 'invalid_scenario.yaml'
-    path.write_text(yaml.safe_dump(data))
-    with pytest.raises(ValueError, match=key):
-        load_target_config(path)
+def test_missing_active_mode():
+    with pytest.raises(ValueError, match='motion.hover is required'):
+        validate_target_config({'motion': {'mode': 'hover'}})

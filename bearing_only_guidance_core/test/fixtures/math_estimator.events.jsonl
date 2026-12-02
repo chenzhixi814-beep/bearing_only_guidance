@@ -1462,3 +1462,31 @@
 {"type": "observation", "stamp": 3540000000, "alpha": 0.2, "beta": 0.5, "valid": true, "run_id": "oracle", "epoch": 1, "status": null, "reason": ""}
 {"type": "estimator_tick", "now": 3660000000}
 {"type": "estimator_tick", "now": 3560000000}
+{"type": "attitude", "stamp": 3720000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3720000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3720000000, "alpha": 0.005999999999999999, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3720000000}
+{"type": "attitude", "stamp": 3740000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3740000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3740000000, "alpha": 0.004, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3740000000}
+{"type": "attitude", "stamp": 3760000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3760000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3760000000, "alpha": 0.002, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3760000000}
+{"type": "attitude", "stamp": 3780000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3780000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3780000000, "alpha": 0.0, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3780000000}
+{"type": "attitude", "stamp": 3800000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3800000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3800000000, "alpha": -0.002, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3800000000}
+{"type": "attitude", "stamp": 3820000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3820000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3820000000, "alpha": -0.004, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3820000000}
+{"type": "attitude", "stamp": 3840000000, "q": [1.0, 0.0, 0.0, 0.0], "reset_counter": 1}
+{"type": "velocity", "stamp": 3840000000, "value": [3.0, 0.0, 0.0], "valid": true, "reset_counters": [1]}
+{"type": "observation", "stamp": 3840000000, "alpha": -0.005999999999999999, "beta": -0.0, "valid": true, "run_id": "oracle", "epoch": 2, "status": null, "reason": ""}
+{"type": "estimator_tick", "now": 3840000000}

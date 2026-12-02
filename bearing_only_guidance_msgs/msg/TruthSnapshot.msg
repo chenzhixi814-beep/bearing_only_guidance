@@ -6,12 +6,10 @@ string run_id
 uint64 epoch
 # Vehicle base_link inertial COM position/velocity, base_link FRD orientation.
 simulation_interfaces/EntityState custom_drone
-simulation_interfaces/EntityState target_point
 simulation_interfaces/EntityState target_drone
 
 # Per-entity validity. Missing/invalid state numeric fields are NaN, never stale.
 bool custom_drone_valid
-bool target_point_valid
 bool target_drone_valid
 
 # Host CLOCK_MONOTONIC at the Gazebo PostUpdate sample, in nanoseconds.

@@ -31,7 +31,7 @@ from launch.logging import get_logger, launch_config
 from launch.substitutions import LaunchConfiguration
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from target_config import load_target_config, resolve_target_config  # noqa: E402
+from target_config import load_target_config  # noqa: E402
 from environment_manifest import capture
 from runtime_preflight import run_preflight
 from session_lifecycle import SessionLifecycle, write_status
@@ -46,6 +46,7 @@ from install_custom_airframe import check_built, NAME as AIRFRAME_NAME
 from backend_selection import resolve_backends, expected_component_states
 from onboard_backend import probe_runtime
 from vision_v1 import LOOPBACK, load_vision_config
+from yolo_preview import load_config as load_yolo_config
 from session_recording import default_data_dir, relocate_session, source_root
 
 
@@ -155,23 +156,35 @@ def _start_session(context):
     qgc_display_backend = LaunchConfiguration('qgc_display_backend').perform(context).lower()
     foxglove_port = LaunchConfiguration('foxglove_port').perform(context)
     package_share = Path(get_package_share_directory('bearing_only_guidance_sim'))
+    for name in ('target', 'target_path', 'target_speed', 'target_route_offset'):
+        if name in context.launch_configurations:
+            raise ValueError(f'{name} is retired; use target_config YAML (motion.mode and its preset)')
     config = load_target_config(LaunchConfiguration('target_config').perform(context))
-    config = resolve_target_config(config, *(LaunchConfiguration(name).perform(context)
-        for name in ('target', 'target_speed', 'target_path', 'target_route_offset')))
-    target_config_path = LaunchConfiguration('target_config').perform(context)
     def enabled(name):
         value = LaunchConfiguration(name).perform(context).lower()
         if value not in ('true', 'false'):
             raise RuntimeError(f'{name} must be true or false')
         return value == 'true'
     record_data = enabled('record_data')
+    trace_gazebo_timing = enabled('trace_gazebo_timing')
     enable_qgc = enabled('enable_qgc')
     enable_bridge = enabled('enable_bridge')
     enable_gui = enabled('enable_gui')
     enable_camera = enabled('enable_camera')
+    guidance_backend = LaunchConfiguration('guidance_backend').perform(context).strip().lower()
+    enable_yolo = enabled('enable_yolo')
+    if enable_yolo:
+        if not enable_camera:
+            raise RuntimeError('YOLO preview requires enable_camera:=true')
+        yolo_config = Path(LaunchConfiguration('yolo_config').perform(context)).expanduser().resolve()
+        yolo_model, yolo_python, yolo_settings = load_yolo_config(
+            yolo_config, model_override=LaunchConfiguration('yolo_model').perform(context),
+            python_override=LaunchConfiguration('yolo_python').perform(context))
+        context.launch_configurations.update(
+            yolo_config=str(yolo_config), yolo_model=yolo_model, yolo_python=yolo_python)
+        print('[CONFIG] YOLO display-only preview enabled', flush=True)
     enable_guidance = enabled('enable_guidance')
     enable_seeker = enabled('enable_seeker')
-    guidance_backend = LaunchConfiguration('guidance_backend').perform(context).strip().lower()
     for name in ('guidance_method', 'guidance_speed', 'guidance_interface_test',
                  'constraint_mode', 'pn_gain', 'pn_forward_accel', 'pn_accel_max'):
         if name in context.launch_configurations:
@@ -200,7 +213,7 @@ def _start_session(context):
     ros_estimator = backends.ros_estimator
     enable_seeker = backends.enable_seeker
     los_config = LaunchConfiguration('los_estimator_config').perform(context)
-    from los_estimator_core import load_config as load_los_config
+    from los_estimator_config import load_config as load_los_config
     estimator_config = load_los_config(los_config) if (ros_estimator or onboard_active) else None
     if onboard_active:
         if limits['methods']['pn']['truth']:
@@ -244,8 +257,6 @@ def _start_session(context):
     for value in (world_timeout, init_timeout, imu_timeout):
         if not 0 < float(value) < float('inf'):
             raise RuntimeError('timeouts must be finite and positive')
-    tracked_target = config['tracked_target']
-    point_position = config['targets']['target_point']['position']
 
     if not (px4_dir / 'Makefile').is_file():
         raise RuntimeError(f'PX4 source directory is missing or has no Makefile: {px4_dir}')
@@ -326,7 +337,8 @@ def _start_session(context):
         for executable in (bridge_exe, tf_exe):
             if not executable.is_file():
                 raise RuntimeError(f'Camera dependency missing: {executable}')
-        overlay, bridge_config, camera_config = prepare_camera(final_base, run_dir, camera_config)
+        overlay, bridge_config, camera_config = prepare_camera(
+            final_base, run_dir, camera_config, native_seeker=enable_yolo)
         camera_env = {'GZ_SIM_RESOURCE_PATH': os.pathsep.join([
             str(overlay), os.environ.get('GZ_SIM_RESOURCE_PATH', '')])}
         # Fast DDS defaults to a ~512 KiB SHM segment, smaller than one RGB frame.
@@ -351,7 +363,10 @@ def _start_session(context):
     if enable_camera:
         camera_processes.append(TrackedExecuteProcess(
             cmd=[sys.executable, str(package_share / 'scripts/camera_fov_overlay.py'),
-                 '--camera-config', camera_path, '--target', tracked_target],
+                 '--camera-config', camera_path,
+                 *(['--yolo-model', yolo_model, '--yolo-python', yolo_python,
+                    '--yolo-settings', json.dumps(yolo_settings),
+                    '--yolo-output', str(run_dir)] if enable_yolo else [])],
             additional_env=camera_dds_env, output='both',
             lifecycle=lifecycle, component_name='camera FOV overlay',
             status_path=status_path))
@@ -363,12 +378,18 @@ def _start_session(context):
     (run_dir / 'environment.json').write_text(json.dumps(environment, indent=2))
     camera_config = resolve_camera_geometry(camera_config, final_base)
     Path(camera_path).write_text(yaml.safe_dump(camera_config))
+    video_camera = CameraModel(camera_config, view='video')
+    seeker_camera = CameraModel(camera_config, view='seeker')
     (run_dir / 'camera.resolved.json').write_text(json.dumps(dict(camera_config,
-        com_to_optical_frd_m=CameraModel(camera_config).lever_frd), indent=2))
+        video_width=video_camera.width, video_height=video_camera.height,
+        seeker_width=seeker_camera.width, seeker_height=seeker_camera.height,
+        native_seeker_enabled=enable_camera and enable_yolo,
+        com_to_optical_frd_m=video_camera.lever_frd), indent=2))
     seeker_fov = camera_config['seeker_fov']
     print(f"[CONFIG] camera tilt={camera_config['tilt_deg']:.1f}deg "
           f"seeker_fov={seeker_fov['horizontal_fov_deg']:g}x{seeker_fov['vertical_fov_deg']:g}deg "
-          f"image={camera_config['width']}x{camera_config['height']}@{camera_config['rate']:g}Hz "
+          f"video={video_camera.width}x{video_camera.height} "
+          f"seeker={seeker_camera.width}x{seeker_camera.height}@{camera_config['rate']:g}Hz "
           '-> camera.resolved.json', flush=True)
     Path(guidance_path).write_text(yaml.safe_dump(limits))
     from resolved_core_config import export_resolved_core
@@ -376,13 +397,14 @@ def _start_session(context):
     if ros_guidance or ros_estimator or onboard_active:
         export_resolved_core(run_dir / 'core.resolved.json', limits, camera_config, estimator_config)
         guidance_files += ', core.resolved.json'
-    pn = limits['methods']['pn']
-    source = 'truth' if pn['truth'] else 'los'
-    print(f"[CONFIG] guidance pn.source={source} gain={pn['gain']:g} "
-          f"closing={pn['closing_speed']:g}m/s accel_max={limits['accel_max']:g}m/s² "
-          f"hover={limits['hover_thrust']:.4f} thrust=[{limits['thrust_min']:g},{limits['thrust_max']:g}] "
-          f"px4.speed_max={limits['speed_max']:g}m/s px4.tilt_max={limits['tilt_max_deg']:g}deg "
-          f"-> {guidance_files}", flush=True)
+    if enable_guidance or not enable_yolo:
+        pn = limits['methods']['pn']
+        source = 'truth' if pn['truth'] else 'los'
+        print(f"[CONFIG] guidance pn.source={source} gain={pn['gain']:g} "
+              f"closing={pn['closing_speed']:g}m/s accel_max={limits['accel_max']:g}m/s² "
+              f"hover={limits['hover_thrust']:.4f} thrust=[{limits['thrust_min']:g},{limits['thrust_max']:g}] "
+              f"px4.speed_max={limits['speed_max']:g}m/s "
+              f"-> {guidance_files}", flush=True)
     px4_parameter_overrides = {
         'PX4_PARAM_SYS_AUTOSTART': str(AIRFRAME_ID),
         'PX4_PARAM_MAV_SYS_ID': '1',
@@ -430,7 +452,6 @@ def _start_session(context):
         'PX4_PARAM_MPC_THR_HOVER': str(limits['hover_thrust']),
         'PX4_PARAM_MPC_THR_MIN': str(limits['thrust_min']),
         'PX4_PARAM_MPC_THR_MAX': str(limits['thrust_max']),
-        'PX4_PARAM_MPC_TILTMAX_AIR': str(limits['tilt_max_deg']),
     })
     parameters = load_parameters(performance,
         forced={key.removeprefix('PX4_PARAM_') for key in px4_parameter_overrides})
@@ -443,11 +464,12 @@ def _start_session(context):
     px4_parameter_overrides.update({'PX4_PARAM_'+name: str(value) for name,value in parameters.items()})
     (run_dir / 'launch.resolved.json').write_text(json.dumps({
         name: LaunchConfiguration(name).perform(context) for name in (
-            'record_data', 'data_dir', 'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
+            'record_data', 'trace_gazebo_timing', 'data_dir', 'px4_dir', 'qgc_appimage', 'camera_follow', 'world', 'qgc_display_backend',
             'foxglove_port', 'enable_qgc', 'enable_bridge', 'enable_gui', 'enable_seeker',
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
             'enable_los_estimator', 'los_estimator_config', 'enable_guidance', 'vehicle_performance_config', 'guidance_config',
-            'enable_camera', 'guidance_backend', 'onboard_runtime', 'onboard_vision_config',
+            'enable_camera', 'enable_yolo', 'yolo_config', 'yolo_model', 'yolo_python',
+            'guidance_backend', 'onboard_runtime', 'onboard_vision_config',
             'onboard_baud', 'onboard_seconds', 'onboard_odometry_delay_ms')
         } | px4_parameter_overrides | {
             'backend_effective': asdict(backends),
@@ -536,7 +558,10 @@ def _start_session(context):
             'PX4_GZ_MODEL_POSE': '0,0,0.2,0,0,0',
             **px4_parameter_overrides,
             **camera_env,
-            **({'ONBOARD_SHUTDOWN_WAIT_FILE': str(run_dir / 'onboard' / 'px4_release')}
+            'BOG_GAZEBO_STEP_TRACE': str(run_dir / 'gazebo-step-timing.csv') if trace_gazebo_timing else '',
+            **({'ONBOARD_SHUTDOWN_WAIT_FILE': str(run_dir / 'onboard' / 'px4_release'),
+                'PX4_SITL_ODOMETRY_TX_TRACE': str(run_dir / 'px4-odometry-tx.csv'),
+                'PX4_SITL_ODOMETRY_TX_PORT': str(_PX4_REMOTE_PORT)}
                if onboard_active else {}),
             'HEADLESS': '' if enable_gui else '1',
             'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join([
@@ -547,19 +572,6 @@ def _start_session(context):
         },
         output={'both': 'log'},
         sigterm_timeout='35' if onboard_active else '10',
-    )
-    target = TrackedExecuteProcess(
-        cmd=[
-            sys.executable,
-            str(package_share / 'scripts/spawn_target.py'),
-            world,
-            str(package_share / 'models/target_point/model.sdf'),
-            *(str(point_position[axis]) for axis in ('x', 'y', 'z')),
-            '--world-timeout', world_timeout,
-        ],
-        output='both',
-        lifecycle=lifecycle, component_name='target_point creation', one_shot=True,
-        tracked=tracked_target == 'target_point', status_path=status_path,
     )
     drone = TrackedExecuteProcess(
         cmd=[
@@ -572,9 +584,8 @@ def _start_session(context):
         ],
         output='both',
         lifecycle=lifecycle, component_name='target_drone creation', one_shot=True,
-        tracked=tracked_target == 'target_drone', status_path=status_path,
+        status_path=status_path,
     )
-    selected_target = target if tracked_target == 'target_point' else drone
     release_gate = LaunchConfiguration('target_release_gate').perform(context)
     if release_gate not in ('true', 'false'):
         raise RuntimeError("target_release_gate must be 'true' or 'false'")
@@ -585,7 +596,7 @@ def _start_session(context):
         lifecycle=lifecycle, component_name='world system attachment', one_shot=True,
         status_path=status_path)
     truth = TrackedExecuteProcess(
-        cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py'), target_config_path],
+        cmd=[sys.executable, str(package_share / 'scripts/sim_truth.py')],
         output='both',
         sigterm_timeout='10',
         lifecycle=lifecycle, component_name='sim_truth', status_path=status_path,
@@ -617,7 +628,8 @@ def _start_session(context):
     )
     logger = get_logger('sitl')
 
-    print(f'[STARTING] tracking selection: {tracked_target}; '
+    target_label = 'YOLO preview target' if enable_yolo and not enable_guidance else 'tracking selection'
+    print(f"[STARTING] {target_label}: target_drone ({config['motion']['mode']}); "
           f'component details: {launch_config.log_dir}/launch.log', flush=True)
     print(_ROS_WORDMARK, flush=True)
 
@@ -656,13 +668,14 @@ def _start_session(context):
     monitor = TrackedExecuteProcess(
         cmd=[sys.executable, str(package_share / 'scripts/session_monitor.py'), world,
              '--world-timeout', world_timeout, '--init-timeout', init_timeout,
-             '--imu-timeout', imu_timeout, '--target', tracked_target,
+             '--imu-timeout', imu_timeout,
              *(['--enable-camera'] if enable_camera else []), '--camera-config', camera_path,
+             *(['--record-px4-mode'] if onboard_active else []),
              '--bridge-port', foxglove_port if enable_bridge else '0', '--log-dir', str(run_dir)],
         additional_env=camera_dds_env, output='both',
         lifecycle=lifecycle, component_name='session_monitor', status_path=status_path)
     seeker_cmd = [sys.executable, str(package_share / 'scripts/sim_seeker.py'),
-                  target_config_path, '--camera-config', camera_path]
+                  '--camera-config', camera_path]
     if onboard_active:
         seeker_cmd += ['--vision-config', str(onboard_vision_config)]
     seeker = TrackedExecuteProcess(cmd=seeker_cmd, output='both',
@@ -671,7 +684,7 @@ def _start_session(context):
 
     core_executable = str(Path(get_package_prefix('bearing_only_guidance_sim')) / 'lib/bearing_only_guidance_sim/core_nodes')
     estimator_command = [core_executable, 'estimator', str(run_dir / 'core.resolved.json')]
-    guidance_command = [core_executable, 'guidance', str(run_dir / 'core.resolved.json'), tracked_target]
+    guidance_command = [core_executable, 'guidance', str(run_dir / 'core.resolved.json')]
     estimator = TrackedExecuteProcess(cmd=estimator_command, output='both',
                                     lifecycle=lifecycle, component_name='los_estimator',
                                     degraded=not los_required, tracked=ros_estimator,
@@ -713,7 +726,7 @@ def _start_session(context):
         excluded_topic_types=['sensor_msgs/msg/Image', 'sensor_msgs/msg/CompressedImage'],
         output=str(run_dir / 'rosbag')), indent=2))
     all_components = [
-        *camera_processes, agent, foxglove, px4, target, drone, world_system,
+        *camera_processes, agent, foxglove, px4, drone, world_system,
         truth, plotting, *camera_action, qgc, monitor, seeker, estimator,
         guidance, motors,
         *([onboard] if onboard is not None else []),
@@ -738,7 +751,7 @@ def _start_session(context):
         *([recorder] if recorder is not None else []),
         agent,
         TimerAction(period=1.0, actions=[foxglove] if enable_bridge else []),
-        TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, selected_target, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
+        TimerAction(period=2.0, actions=[*camera_processes, px4, world_system, drone, truth, plotting, motors, monitor, *([qgc] if enable_qgc else []),
                                           *([seeker] if enable_seeker else []),
                                           *([estimator] if ros_estimator else []),
                                           *([guidance] if ros_guidance else []),
@@ -752,15 +765,11 @@ def generate_launch_description():
     source = source_root(package_share)
     return LaunchDescription([
         DeclareLaunchArgument('record_data', default_value='false', description='Record ROS topics excluding Image and CompressedImage to MCAP'),
+        DeclareLaunchArgument('trace_gazebo_timing', default_value='false',
+                              description='Record per-step wall time and ROS publish durations in the session directory'),
         DeclareLaunchArgument('data_dir', default_value=default_data_dir(package_share), description='Root for per-session logs, PX4 ULog and optional MCAP'),
         DeclareLaunchArgument('px4_dir', default_value='/home/lazzzy/Projects/PX4-Autopilot'),
         DeclareLaunchArgument('qgc_appimage', default_value='/home/lazzzy/Projects/QGC/QGroundControl-x86_64.AppImage'),
-        DeclareLaunchArgument('target', default_value='',
-                              description='target_point or target_drone; empty uses YAML tracked_target'),
-        DeclareLaunchArgument('target_speed', default_value='', description='Target vehicle speed: 10 or 20 m/s'),
-        DeclareLaunchArgument('target_path', default_value='', description='Target vehicle path: straight or sine'),
-        DeclareLaunchArgument('target_route_offset', default_value='',
-                              description='Route centerline north of fixed takeoff origin: 0 or 400 m'),
         DeclareLaunchArgument('target_release_gate', default_value='false',
                               description='Hold target_drone at phase 0 until /sim/target/release'),
         DeclareLaunchArgument('camera_config',
@@ -771,6 +780,15 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_bridge', default_value='true'),
         DeclareLaunchArgument('enable_gui', default_value='true'),
         DeclareLaunchArgument('enable_camera', default_value='true'),
+        DeclareLaunchArgument('enable_yolo', default_value='false',
+                              description='Enable display-only GPU YOLO camera preview'),
+        DeclareLaunchArgument('yolo_config',
+                              default_value=str(source / 'bearing_only_guidance_sim/config/yolo.yaml'),
+                              description='YOLO model and inference configuration YAML'),
+        DeclareLaunchArgument('yolo_model', default_value='',
+                              description='Override local .pt weights for the YOLO camera preview'),
+        DeclareLaunchArgument('yolo_python', default_value='',
+                              description='Override the CUDA-enabled Ultralytics Python interpreter'),
         DeclareLaunchArgument('enable_seeker', default_value='true'),
         DeclareLaunchArgument('enable_los_estimator', default_value='true'),
         DeclareLaunchArgument('los_estimator_config', default_value=str(get_package_share_directory('bearing_only_guidance_sim') + '/config/los_estimator.yaml')),
@@ -788,8 +806,8 @@ def generate_launch_description():
                               description='Onboard control PTY baud: 57600/115200/460800/921600'),
         DeclareLaunchArgument('onboard_seconds', default_value='3600',
                               description='Onboard control session limit in seconds (1..3600)'),
-        DeclareLaunchArgument('onboard_odometry_delay_ms', default_value='30',
-                              description='Sim-only ODOMETRY delivery delay in ms (0..100); emulates UART/transport'),
+        DeclareLaunchArgument('onboard_odometry_delay_ms', default_value='10',
+                              description='Optional sim-only ODOMETRY delivery delay in ms (0..100)'),
         DeclareLaunchArgument('vehicle_performance_config',
                               default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim')) / 'config/custom_drone.yaml'),
                               description='Required custom_drone physical configuration'),
@@ -807,7 +825,7 @@ def generate_launch_description():
             'target_config',
             default_value=str(Path(get_package_share_directory('bearing_only_guidance_sim'))
                               / 'config/targets.yaml'),
-            description='Path to the YAML configuration for target_point and target_drone',
+            description='Path to the YAML configuration for target_drone motion',
         ),
         OpaqueFunction(function=_start),
     ])

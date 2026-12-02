@@ -40,7 +40,6 @@ def main():
     parser.add_argument('--output',required=True)
     parser.add_argument('--wall-timeout',type=float,default=300)
     parser.add_argument('--stop-mode', choices=('10m', 'first-approach'), default='10m')
-    parser.add_argument('--target', choices=('target_point', 'target_drone'), default='target_point')
     parser.add_argument('--post-approach-seconds', type=float, default=2.)
     parameters = parser.add_mutually_exclusive_group(required=True)
     parameters.add_argument('--session-dir', type=Path, help='launch log directory containing resolved configuration')
@@ -62,7 +61,7 @@ def main():
         parser.error('session parameter snapshot is incomplete; start a fresh launch session')
     rclpy.init();node=rclpy.create_node('guidance_comparison_recorder')
     start_stamp=None; segment=None; latest_status=None; finished=False; wall_start=time.monotonic()
-    summary=dict(parameter_snapshot=str(parameter_path), target=args.target,
+    summary=dict(parameter_snapshot=str(parameter_path), target='target_drone',
                  stop_mode=args.stop_mode, wall_timeout_s=args.wall_timeout,
                  post_approach_sim_s=args.post_approach_seconds, source=None,active_samples=0,stop='wall_timeout',
                  holding_samples=0,nominal_saturation=0,
@@ -75,10 +74,10 @@ def main():
             nonlocal finished
             if args.stop_mode != 'first-approach' or start_stamp is None:
                 return
-            if not msg.custom_drone_valid or not getattr(msg, args.target+'_valid'):
+            if not msg.custom_drone_valid or not getattr(msg, 'target_drone'+'_valid'):
                 summary['truth_missing_samples'] = summary.get('truth_missing_samples', 0)+1
                 return
-            own, target = msg.custom_drone, getattr(msg, args.target)
+            own, target = msg.custom_drone, getattr(msg, 'target_drone')
             position = [getattr(target.pose.position, a)-getattr(own.pose.position, a) for a in 'xyz']
             velocity = [getattr(target.twist.linear, a)-getattr(own.twist.linear, a) for a in 'xyz']
             stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec

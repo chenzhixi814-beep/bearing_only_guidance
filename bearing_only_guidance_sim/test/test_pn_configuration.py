@@ -1,18 +1,9 @@
 """One PN parameter set, strict source selection, no retired algorithm input."""
 import yaml
 import pytest
-from algorithm_inputs import fixed_limits, fixed_camera
-from guidance_node import Guidance
+from algorithm_inputs import fixed_limits
 from guidance_core import load_limits
 
-
-@pytest.mark.parametrize('truth',[True,False])
-def test_shared_pn_selects_geometry_source(truth):
-    limits=fixed_limits()
-    limits['methods']['pn']['truth']=truth
-    g=Guidance(limits=limits,camera=fixed_camera())
-    assert g.uses_truth is truth
-    assert 'pn_los' not in limits['methods'] and 'pn_truth' not in limits['methods']
 
 
 @pytest.mark.parametrize('value',[0,1,'false',None])
@@ -28,11 +19,6 @@ def test_retired_pn_fields_rejected(tmp_path,key,value):
     p=tmp_path/'config.yaml';p.write_text(yaml.safe_dump(c))
     with pytest.raises(ValueError,match='methods.pn'):load_limits(p)
 
-
-@pytest.mark.parametrize('name',['pn_truth','pn_los'])
-def test_old_method_names_rejected(name):
-    with pytest.raises(TypeError,match='method'):
-        Guidance(method=name,limits=fixed_limits(),camera=fixed_camera())
 
 
 @pytest.mark.parametrize('field', ['forward_accel_max'])

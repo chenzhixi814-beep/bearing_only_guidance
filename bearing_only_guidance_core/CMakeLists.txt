@@ -31,7 +31,7 @@ target_link_libraries(bog_replay PRIVATE bearing_only_guidance_core nlohmann_jso
 install(TARGETS bog_replay RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  add_test(NAME python_reference COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/verify_replay.py $<TARGET_FILE:bog_replay>)
+  add_test(NAME native_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/verify_replay.py $<TARGET_FILE:bog_replay>)
 endif()
 # 分别覆盖数学/状态机、冻结参考等价性和运行时契约。
 if(BUILD_TESTING)

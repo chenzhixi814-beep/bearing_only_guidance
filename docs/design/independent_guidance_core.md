@@ -45,19 +45,27 @@ JSON schema_version=1，C++ 不合并 YAML、不补字段；校验版本、必�
 | hover/lower/upper thrust | 控制，归一化 [0,1] | 机体唯一标定；要求 0<min<hover<max≤1 |
 | align_yaw_to_target、attitude mode/weight | 控制；航向 NED rad；混合权重无量纲 [0,1] | tracking YAML |
 | target_loss_hold_timeout_s | 控制，s，最后有效 LOS 采样为参考 | tracking YAML；默认 3；null 只允许独立回放 --test-reference |
-| speed_max/tilt_max_deg | 兼容字段，m/s、deg | 机体标定；本次没有新增限速或倾角限幅 |
+| speed_max | 兼容字段，m/s | 机体标定 |
 
 ## 计算与状态
 
 测角逆转换构造 C 系方向 `(cosα cosβ, sinα, −cosα sinβ)`，经安装旋转及采样姿态
-得到 NED 单位 LOS。方位/高低角 alpha-beta 滤波给出解析单位 LOS 导数。
-首次样本等待角速率；近竖直 LOS 重置角滤波；重置、通信中断和输入非法分别报告。
+得到 NED 单位 LOS。估计器直接在这个三维方向上做 α–β 滤波。首帧输出方向，第二帧用
+实际采样间隔差分并投影至切平面。随后预测方向 `p = normalize(u + dt * v)`，计算
+残差 `r = observation - p`，用 `normalize(p + alpha * r)` 更新方向。速度先投影到
+预测方向的切平面，加上 `beta * r / dt`，再投影到更新后方向的切平面。输出的
+`los_ned` 无量纲，`los_rate_ned` 的单位为 1/s。
+
+水平投影长度不超过 `1e-3` 时，仰角仍可显示，方位角及两项坐标角速率为 NaN
+（JSON 为 null）。`rate_valid` 由三维导数决定。视觉制导选择跟随目标方位时，
+在该区域沿用上一有效航向，首次使用当前机头航向。近乎反向的观测重新初始化。
+失视、重置和超过 100 ms 的采样间隔也会使下一连续段从首帧开始。
 
 PN 为 `N max(Vc,0) u_dot` 侧向优先分配；低速且接近不足时保留前向额度。
 LOS 路径的 Vc 为观测时刻 own_velocity·u；同步真值为 −relative_velocity·u。
 姿态将净加速度减重力得到 specific force，推力按 hover 标定裁剪，机体 down 指向反作用力。
 保留自由落体、小叉积、反向光轴等退化分支；pn/center/blend 使用同一转换。
-**tilt_max_deg 不施加实际限幅**。center 始终请求 thrust_max，包括失视宽限期重发的指令。
+直接姿态跟踪绕过 PX4 位置控制器的倾角限制。center 始终请求 thrust_max，包括失视宽限期重发的指令。旧回放 JSON 可继续携带 `tilt_max_deg` 兼容字段。
 
 `tick` 输出 preview/tracking/holding_last_command/holding/fault。
 armed + Offboard 才生成飞控 setpoint；准备心跳连续 >1 s 才 ready。

@@ -85,7 +85,6 @@ def main():
     parser.add_argument('--trial', required=True, help='method_scene_repeat, e.g. pn_static_r01')
     parser.add_argument('--session-dir', required=True, type=Path)
     parser.add_argument('--launch-command', required=True)
-    parser.add_argument('--target', choices=('target_point', 'target_drone'), default='target_point')
     parser.add_argument('--wall-timeout', type=float, default=300.)
     parser.add_argument('--session-close-timeout', type=float, default=120.)
     args = parser.parse_args()
@@ -123,7 +122,7 @@ def main():
                 raise RuntimeError('rosbag failed to start; inspect bag.log')
             recorder = subprocess.Popen([sys.executable, str(Path(__file__).with_name('record_guidance_comparison.py')),
                 '--output', str(directory/'diagnostics.jsonl'), '--parameter-snapshot', str(directory/'parameters/snapshot.json'), '--stop-mode', 'first-approach',
-                '--target', args.target, '--wall-timeout', str(args.wall_timeout)], stdout=recorder_log, stderr=subprocess.STDOUT)
+                '--wall-timeout', str(args.wall_timeout)], stdout=recorder_log, stderr=subprocess.STDOUT)
             processes.append(recorder)
             recorder.wait()
             manifest['reason'] = 'recorded_requires_offline_validation' if recorder.returncode == 0 else 'recorder_failed'

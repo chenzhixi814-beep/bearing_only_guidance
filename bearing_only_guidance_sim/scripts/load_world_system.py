@@ -11,22 +11,17 @@ from gz.msgs.boolean_pb2 import Boolean
 from gz.msgs.world_stats_pb2 import WorldStatistics
 from target_config import load_target_config
 from vehicle_identity import ENTITY_NAME
+from target_drone_trajectory import trajectory_settings
 
 
 def plugin_xml(config, release_gate=False, vehicle_entity=ENTITY_NAME):
-    drone = config['targets']['target_drone']
-    point = config['targets']['target_point']['position']
-    motion = drone['motion']
-    values = {'vehicle_entity': vehicle_entity, 'mode': motion['mode'], 'tracked_target': config['tracked_target'],
+    settings = trajectory_settings(config)
+    start = settings.pop('start')
+    direction = settings.pop('direction', ())
+    values = {'vehicle_entity': vehicle_entity,
               'release_gate': 'true' if release_gate else 'false',
-              **motion['scenario'],
-              **{'start_'+a: drone['position'][a] for a in 'xyz'},
-              'center_x': point['x'], 'center_y': point['y'],
-              'speed': motion['speed'],
-              'line_dir_x': motion['line']['direction']['x'],
-              'line_dir_y': motion['line']['direction']['y'],
-              'line_length': motion['line']['length'],
-              'circle_radius': motion['circle']['radius']}
+              **settings, **dict(zip(('start_x', 'start_y', 'start_z'), start)),
+              **dict(zip(('direction_x', 'direction_y'), direction))}
     root = ET.Element('parameters')
     for key, value in values.items():
         ET.SubElement(root, key).text = str(value)

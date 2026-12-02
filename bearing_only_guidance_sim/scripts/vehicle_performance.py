@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 import shutil
+import warnings
 import xml.etree.ElementTree as ET
 import yaml
 from thrust_calibration import calibrate_model, G
@@ -13,12 +14,16 @@ def load_performance(path):
     config = yaml.safe_load(path.read_text())
     if isinstance(config, dict) and 'rate_gain_initial' in config:
         raise ValueError('rate_gain_initial 已迁移到 custom_drone.yaml 的 parameters')
-    required = {'thrust_to_weight', 'level_speed_m_s', 'drag_coefficient', 'speed_max', 'tilt_max_deg', 'failure_angle_deg', 'thrust_min', 'thrust_max', 'speed_max_up', 'speed_max_down'}
+    if isinstance(config, dict) and 'tilt_max_deg' in config:
+        config.pop('tilt_max_deg')
+        warnings.warn('deprecated vehicle tilt_max_deg ignored; PX4 manages MPC_TILTMAX_AIR',
+                      stacklevel=2)
+    required = {'thrust_to_weight', 'level_speed_m_s', 'drag_coefficient', 'speed_max', 'failure_angle_deg', 'thrust_min', 'thrust_max', 'speed_max_up', 'speed_max_down'}
     if not isinstance(config, dict) or not required <= set(config) or set(config)-required-{'airframe', 'moment_constant', 'parameters'}:
         raise ValueError('invalid vehicle performance fields')
     if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for k, v in config.items() if k not in ('airframe', 'parameters')):
         raise ValueError('performance values must be finite and positive')
-    if not (config['thrust_to_weight'] > 1 and 0 < config['tilt_max_deg'] < config['failure_angle_deg'] < 90
+    if not (config['thrust_to_weight'] > 1 and 0 < config['failure_angle_deg'] < 90
             and 0 < config['thrust_min'] < 1/config['thrust_to_weight'] < config['thrust_max'] <= 1
             and config['level_speed_m_s'] <= config['speed_max']):
         raise ValueError('invalid performance bounds')

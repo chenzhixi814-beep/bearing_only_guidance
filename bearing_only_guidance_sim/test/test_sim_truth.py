@@ -8,7 +8,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from sim_truth import enu_to_ned, gazebo_orientation_to_ned_frd, ned_to_enu  # noqa: E402
-from target_drone_trajectory import target_velocity, trajectory  # noqa: E402
 from sim_truth import EkfRelativeTruth  # noqa: E402
 from bearing_only_guidance_msgs.msg import TruthSnapshot  # noqa: E402
 from px4_msgs.msg import VehicleLocalPosition  # noqa: E402
@@ -16,7 +15,7 @@ from px4_msgs.msg import VehicleLocalPosition  # noqa: E402
 
 def snapshot_at(position, run_id='run-a', epoch=0, stamp_ns=12_000_000_000):
     msg = TruthSnapshot()
-    msg.custom_drone_valid = msg.target_point_valid = msg.target_drone_valid = True
+    msg.custom_drone_valid = msg.target_drone_valid = True
     msg.run_id, msg.epoch = run_id, epoch
     msg.header.frame_id = 'gazebo_world_ned'
     msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(stamp_ns, 1_000_000_000)
@@ -151,29 +150,7 @@ def test_gazebo_orientation_becomes_frd_to_ned():
     assert yaw == pytest.approx(math.pi / 2)
 
 
-def test_hover_velocity():
-    pose = trajectory('hover', 10, (20, 0, 20), (0, 0))
-    assert target_velocity('hover', pose, 2, (0, 0)) == (0, 0, 0)
-
-
-def test_line_velocity_reverses():
-    settings = dict(start=(20, 0, 20), center=(0, 0), speed=2,
-                    line_direction=(0, 3), line_length=40)
-    before = trajectory('line', 19.9, **settings)
-    after = trajectory('line', 20, **settings)
-    assert target_velocity('line', before, 2, (0, 0)) == pytest.approx((0, 2, 0), abs=1e-12)
-    assert target_velocity('line', after, 2, (0, 0)) == pytest.approx((0, -2, 0), abs=1e-12)
-
-
-def test_circle_tangent():
-    settings = dict(start=(20, 0, 20), center=(0, 0), speed=2, circle_radius=2)
-    west = trajectory('circle', 0, **settings)
-    south = trajectory('circle', math.pi / 2, **settings)
-    assert target_velocity('circle', west, 2, (0, 0)) == pytest.approx((0, -2, 0), abs=1e-12)
-    assert target_velocity('circle', south, 2, (0, 0)) == pytest.approx((2, 0, 0), abs=1e-12)
-
-
-def test_only_selected_target_loss_stops_target_monitoring():
+def test_selected_target_uses_world_snapshot_and_stops_when_invalid():
     from types import SimpleNamespace
     from sim_truth import SimTruth
 
@@ -184,47 +161,12 @@ def test_only_selected_target_loss_stops_target_monitoring():
     frame = EkfRelativeTruth()
     frame.set_reference(reference_at(1_000_000_000))
     node = SimpleNamespace(
-        tracked_target='target_point', target_publisher=Publisher(),
-        target_relative_publisher=Publisher(),
-        local_publisher=Publisher(), angular_rate_output=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
-        last_alignment_status=None,
-        get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
-    msg = snapshot_at((0., 0., 0.), stamp_ns=1_000_000_000)
-    SimTruth.on_snapshot(node, msg)
-    msg.target_drone_valid = False
-    msg.header.stamp.nanosec = 20_000_000
-    SimTruth.on_snapshot(node, msg)
-    assert len(node.target_publisher.messages) == 2
-    assert len(node.target_relative_publisher.messages) == 2
-    assert len(node.local_publisher.messages) == 2
-    msg.target_point_valid = False
-    msg.header.stamp.nanosec = 40_000_000
-    SimTruth.on_snapshot(node, msg)
-    assert len(node.target_publisher.messages) == 2
-    assert len(node.target_relative_publisher.messages) == 2
-    assert len(node.local_publisher.messages) == 3
-
-
-@pytest.mark.parametrize('selected', ['target_point', 'target_drone'])
-def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
-    from types import SimpleNamespace
-    from sim_truth import SimTruth
-
-    class Publisher:
-        def __init__(self): self.messages = []
-        def publish(self, msg): self.messages.append(msg)
-
-    frame = EkfRelativeTruth()
-    frame.set_reference(reference_at(1_000_000_000))
-    node = SimpleNamespace(
-        tracked_target=selected, target_publisher=Publisher(), target_relative_publisher=Publisher(),
+        tracked_target="target_drone", target_publisher=Publisher(), target_relative_publisher=Publisher(),
         local_publisher=Publisher(), angular_rate_output=Publisher(), local_frame=frame, acceleration_outputs=[Publisher(), Publisher()],
         last_alignment_status=None,
         get_logger=lambda: SimpleNamespace(info=lambda _: None, error=lambda _: None))
     msg = snapshot_at((100., 200., -50.), stamp_ns=1_000_000_000)
-    other = 'target_drone' if selected == 'target_point' else 'target_point'
-    setattr(msg, other + '_valid', False)
-    target = getattr(msg, selected)
+    target = msg.target_drone
     target.header = msg.header
     target.pose.position.x, target.pose.position.y, target.pose.position.z = (130., 240., -70.)
     target.twist.linear.x = 10.
@@ -239,7 +181,7 @@ def test_selected_target_uses_world_snapshot_and_stops_when_invalid(selected):
     SimTruth.on_snapshot(node, msg)
     assert len(node.target_publisher.messages) == 2
     assert len(node.target_relative_publisher.messages) == 1
-    setattr(msg, selected + '_valid', False)
+    msg.target_drone_valid = False
     SimTruth.on_snapshot(node, msg)
     assert len(node.target_publisher.messages) == 2
     assert len(node.target_relative_publisher.messages) == 1
@@ -253,7 +195,6 @@ def test_layout_target_bindings_do_not_depend_on_target_model_name():
         assert transform is not None
         assert {(i.get('topic'), i.get('field')) for i in transform.findall('input')} == {
             ('/sim/evaluation/target/relative_position', 'vector/' + axis) for axis in 'xyz'}
-        assert '/sim/evaluation/target_point/' not in path.read_text()
         # Optional sensor inputs must never become mandatory restore dependencies.
         assert {i.get('topic') for i in root.findall('data_processors/transform/input')} <= {
             '/sim/estimate/custom_drone_0/attitude', '/sim/truth/custom_drone_0/state',
@@ -284,8 +225,7 @@ def test_layout_target_bindings_do_not_depend_on_target_model_name():
             for field in ('pose/position', 'twist/linear') for axis in 'xyz'}
 
 
-@pytest.mark.parametrize('selected', ['target_point', 'target_drone'])
-def test_selected_target_topics_over_ros(selected):
+def test_selected_target_topics_over_ros():
     import time
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
@@ -295,7 +235,7 @@ def test_selected_target_topics_over_ros(selected):
 
     # Independent of any running user SITL and its ROS graph.
     rclpy.init(domain_id=186)
-    truth = SimTruth(selected)
+    truth = SimTruth()
     peer = rclpy.create_node('selected_target_test')
     executor = SingleThreadedExecutor()
     executor.add_node(truth)
@@ -305,9 +245,7 @@ def test_selected_target_topics_over_ros(selected):
     peer.create_subscription(Vector3Stamped, '/sim/evaluation/target/relative_position', relatives.append, 10)
     source = peer.create_publisher(TruthSnapshot, '/sim/truth/snapshot', 10)
     msg = snapshot_at((100., 200., -50.))
-    other = 'target_drone' if selected == 'target_point' else 'target_point'
-    setattr(msg, other + '_valid', False)
-    target = getattr(msg, selected)
+    target = msg.target_drone
     target.header = msg.header
     target.pose.position.x, target.pose.position.y, target.pose.position.z = (130., 240., -70.)
     try:
@@ -326,9 +264,7 @@ def test_selected_target_topics_over_ros(selected):
         assert (value.vector.x, value.vector.y, value.vector.z) == (30., 40., -20.)
         assert peer.count_publishers('/sim/truth/target/state') == 1
         assert peer.count_publishers('/sim/evaluation/target/relative_position') == 1
-        for model in ('target_point', 'target_drone'):
-            assert peer.count_publishers(f'/sim/truth/{model}/state') == 0
-        assert peer.count_publishers('/sim/evaluation/target_point/relative_position') == 0
+        assert peer.count_publishers('/sim/truth/target_drone/state') == 0
     finally:
         executor.shutdown()
         peer.destroy_node()

@@ -116,3 +116,17 @@ def test_readiness_accepts_split_http_response(server):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
     from session_monitor import bridge_ready
     assert bridge_ready(server('silent'))
+
+
+def test_integrated_pn_layout():
+    from pathlib import Path
+    import xml.etree.ElementTree as ET
+    root=ET.parse(Path(__file__).resolve().parents[2]/'plotjuggler/IMU_Data_camera_up.pj4.xml')
+    assert root.find("tabbed_widget/Tab[@tab_name='guidance_relative_camera']") is not None
+    curves={(c.get('topic'),c.get('field')) for c in root.iter('curve')}
+    assert ('/sim/guidance/los_rate_ned','azimuth_rate') in curves
+    assert ('/sim/guidance/los_rate_ned','elevation_rate') in curves
+    assert ('/sim/guidance/status','ready') in curves
+    for axis in 'xyz':
+        assert ('/sim/guidance/acceleration_setpoint','vector/'+axis) in curves
+        assert ('/sim/guidance/los_ned','vector/'+axis) in curves

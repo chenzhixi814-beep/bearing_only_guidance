@@ -4,8 +4,8 @@
 #include <stdexcept>
 namespace bog {
 namespace {
-// 将方位角或方位残差折回 [-pi, pi]，避免跨周跳变。
-double wrap(double x) { return std::atan2(std::sin(x), std::cos(x)); }
+// 保留能改变单位视线方向的切向分量。
+Vec tangent(const Vec &u, const Vec &v) { return v - u.dot(v) * u; }
 // 按到达顺序保留最近 200 项，限制缓存大小。
 template <class T> void bounded_push(std::deque<T> &q, const T &v) {
   if (q.size() == 200)
@@ -92,16 +92,12 @@ void LosEstimator::observe(const Observation &o) {
 }
 Estimate LosEstimator::update(const Observation &o, const Quat &q) {
   Vec u = los_ned(o.alpha, o.beta, q, tilt_);
-  double a = std::atan2(u.y(), u.x()),
-         e = std::atan2(-u.z(), std::hypot(u.x(), u.y()));
   Estimate r;
   r.stamp = o.stamp;
   r.receive_stamp = o.receive_stamp;
   r.run_id = o.run_id;
   r.epoch = o.epoch;
   r.los = u;
-  r.azimuth = a;
-  r.elevation = e;
   r.los_valid = true;
   r.status = WAITING_RATE;
   r.reason = "initializing angular rate";
@@ -122,43 +118,39 @@ Estimate LosEstimator::update(const Observation &o, const Quat &q) {
       r.velocity_valid = r.velocity.allFinite();
     }
   }
-  // 近竖直视线的方位角不稳定，保留方向但重新初始化导数。
-  if (std::hypot(u.x(), u.y()) <= 1e-3) {
-    filter_.reset();
-    r.reason = "near vertical LOS; angular rate unavailable";
-    return r;
+  if (filter_ && o.stamp > filter_->stamp &&
+      o.stamp - filter_->stamp <= age) {
+    const auto &f = *filter_;
+    const double dt = double(o.stamp - f.stamp) / 1e9;
+    Vec predicted = f.los;
+    if (f.rate)
+      predicted = (f.los + dt * *f.rate).normalized();
+    // 近乎反向的样本无法确定转动方向，从当前观测重新初始化。
+    if (predicted.dot(u) > -1.0 + 1e-9) {
+      const Vec residual = u - predicted;
+      if (f.rate) {
+        r.los = (predicted + alpha_ * residual).normalized();
+        r.rate = tangent(r.los, tangent(predicted, *f.rate) + beta_ * residual / dt);
+      } else {
+        r.rate = tangent(u, residual / dt);
+      }
+      r.rate_valid = true;
+      r.status = OK;
+      r.reason = "ok";
+    }
   }
-  if (!filter_ || o.stamp - filter_->stamp <= 0 ||
-      o.stamp - filter_->stamp > age) {
-    filter_ = Filter{o.stamp, a, e, {}, {}};
-    return r;
+  filter_ = Filter{o.stamp, r.los,
+                   r.rate_valid ? std::optional<Vec>(r.rate) : std::nullopt};
+  const double horizontal = std::hypot(r.los.x(), r.los.y());
+  r.elevation = std::atan2(-r.los.z(), horizontal);
+  if (horizontal > los_horizontal_min) {
+    r.azimuth = std::atan2(r.los.y(), r.los.x());
+    if (r.rate_valid) {
+      r.azimuth_rate = (r.los.x() * r.rate.y() - r.los.y() * r.rate.x()) /
+                       (horizontal * horizontal);
+      r.elevation_rate = -r.rate.z() / horizontal;
+    }
   }
-  auto f = *filter_;
-  double dt = double(o.stamp - f.stamp) / 1e9, da, de;
-  // 第二帧用差分；之后按预测、残差校正执行 α-β 滤波。
-  if (!f.da) {
-    da = wrap(a - f.a) / dt;
-    de = (e - f.e) / dt;
-  } else {
-    double pa = wrap(f.a + *f.da * dt), pe = f.e + *f.de * dt,
-           ra = wrap(a - pa), re = e - pe;
-    a = wrap(pa + alpha_ * ra);
-    e = pe + alpha_ * re;
-    da = *f.da + beta_ * ra / dt;
-    de = *f.de + beta_ * re / dt;
-  }
-  filter_ = Filter{o.stamp, a, e, da, de};
-  double c = std::cos(e), s = std::sin(e), ca = std::cos(a), sa = std::sin(a);
-  r.los = Vec(c * ca, c * sa, -s);
-  // 将滤波后的方位/仰角导数转换为 NED 单位视线导数。
-  r.rate = Vec(-c * sa * da - s * ca * de, c * ca * da - s * sa * de, -c * de);
-  r.azimuth = a;
-  r.elevation = e;
-  r.azimuth_rate = da;
-  r.elevation_rate = de;
-  r.rate_valid = true;
-  r.status = OK;
-  r.reason = "ok";
   return r;
 }
 Estimate LosEstimator::state(Time now, Status status,

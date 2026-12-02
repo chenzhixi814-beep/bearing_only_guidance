@@ -138,7 +138,7 @@ def angular_rate_sample(state):
 
 
 class SimTruth(Node):
-    def __init__(self, tracked_target="target_point"):
+    def __init__(self, tracked_target="target_drone"):
         super().__init__('sim_truth', parameter_overrides=[rclpy.parameter.Parameter('use_sim_time', value=True)])
         self.tracked_target = tracked_target
         self.target_publisher = self.create_publisher(EntityState, '/sim/truth/target/state', 10)
@@ -186,9 +186,7 @@ class SimTruth(Node):
 
 def main():
     import argparse
-    from target_config import load_target_config
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('target_config')
     args = parser.parse_args()
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     stop_requested = False
@@ -197,7 +195,7 @@ def main():
         stop_requested = True
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
-    node = SimTruth(load_target_config(args.target_config)['tracked_target'])
+    node = SimTruth('target_drone')
     executor = rclpy.executors.SingleThreadedExecutor(context=node.context)
     executor.add_node(node)
     try:

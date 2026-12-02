@@ -3,8 +3,8 @@
 中文接口、数据来源、调用顺序及 PX4 部署边界见 [核心库使用指南](USAGE.md)。
 
 C++17 + Eigen3; algorithms have no ROS, ament, Gazebo, JSON, Python, or clock dependency.
-`bog_replay` additionally uses nlohmann JSON. The frozen Python oracle is checked by a
-stdlib-only Python script; generating a new oracle requires the established ROS Python environment.
+`bog_replay` additionally uses nlohmann JSON. The replay regression runs the C++ executable against checked-in input and expected-output fixtures.
+The Python runner compares JSON and does not execute any guidance algorithm.
 
 ```bash
 cmake -S bearing_only_guidance_core -B /tmp/bog-core/build -DCMAKE_INSTALL_PREFIX=/tmp/bog-core/install

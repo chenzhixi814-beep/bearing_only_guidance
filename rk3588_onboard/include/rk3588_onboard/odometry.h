@@ -16,6 +16,7 @@ typedef struct {
     // received_ns来自板端接收计时；sample_ns是通过质量检查后的映射结果。
     // 只有mapped=1时sample_ns才可用；失效后旧数值可能还在，不能仅凭数值存在判断有效。
     int64_t received_ns, sample_ns;
+    uint8_t sequence;
     // epoch是本对象已观察到的连续性段；last_us保存上一个原始采样时间以检测回退。
     uint64_t epoch, last_us;
     // 最近接受的映射采样时间，用于拒绝重复或倒退的样本；不是最近接收时间。
@@ -32,6 +33,7 @@ onboard_odometry_update_checked(onboard_odometry *o, const mavlink_message_t *m,
                                 int require_velocity) {
     mavlink_msg_odometry_decode(m, &o->value);
     o->received_ns = now;
+    o->sequence = m->seq;
     o->mapped = 0;
     mavlink_odometry_t *v = &o->value;
     // 同一段、同一重置计数下，先按生产端时间判重；动态offset变化不能把旧观测变成新观测。

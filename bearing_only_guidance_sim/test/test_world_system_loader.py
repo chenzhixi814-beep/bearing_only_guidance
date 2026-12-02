@@ -77,8 +77,9 @@ def test_attachment_failure_is_single_request(monkeypatch, sent, data, error):
 def test_plugin_xml_release_gate_is_explicit():
     from target_config import load_target_config
     config = load_target_config(Path(__file__).resolve().parents[1] / 'config/targets.yaml')
+    config['motion']['mode'] = 'straight'
     default = loader.plugin_xml(config)
     enabled = loader.plugin_xml(config, release_gate=True)
     assert '<release_gate>false</release_gate>' in default
     assert '<release_gate>true</release_gate>' in enabled
-    assert '<mode>sine</mode>' in default
+    assert '<mode>straight</mode>' in default

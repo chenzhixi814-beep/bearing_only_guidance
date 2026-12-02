@@ -67,6 +67,14 @@ def scenario(enabled):
   (directory.with_name(name+'.exit')).write_text(f'{p.returncode}\n')
   assert termios.tcgetattr(s)==before and restored and current==10000
   rows=[json.loads(l) for l in (directory/'control.jsonl').read_text().splitlines()]
+  timing=[r for r in rows if r['type']=='odometry' and r['reason']=='ready']
+  assert timing and all(0<=r['sequence']<=255 and
+      r['sample_us_px4']*1000-r['sync_offset_ns']==r['mapped_candidate_ns']==r['sample_ns']
+      and r['candidate_age_ns']==r['received_ns']-r['mapped_candidate_ns'] for r in timing)
+  events=[r['event'] for r in rows if r['type']=='transport_event']
+  assert any(e.startswith('TIMESYNC_REQUEST ') and 'ts1_ns=' in e for e in events)
+  assert any(e.startswith('TIMESYNC at_ms=') and 'accepted=1' in e and
+             'ts1_ns=' in e and 'tc1_ns=' in e for e in events)
   cycles=[r for r in rows if r['type']=='control_cycle'];assert cycles
   sent=[r for r in rows if r['type']=='control_sent']
   assert all('display_reason' in r and 'estimate_forwarded' in r and 'estimator_status' in r

@@ -53,45 +53,43 @@ def truth_schema(kind):
                      in kind.get_fields_and_field_types().items())
 
 
-@pytest.mark.parametrize('legacy', [True, False])
 @pytest.mark.parametrize('metadata', ['hash', 'none', 'definition'])
-def test_analyzer_reads_truth_snapshot_from_mcap(tmp_path, legacy, metadata):
-    from bearing_only_guidance_msgs.msg import TruthSnapshotV1, TruthSnapshot
+def test_analyzer_reads_truth_snapshot_from_mcap(tmp_path, metadata):
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
     from rclpy.serialization import serialize_message
-    from analyze_performance_trial import analyze, onboard_truth, _LEGACY_TRUTH_HASH, _TRUTH_TOPIC, _TRUTH_TYPE
+    from analyze_performance_trial import analyze, onboard_truth, _TRUTH_TOPIC, _TRUTH_TYPE, truth_type_hash
 
-    sample = TruthSnapshotV1() if legacy else TruthSnapshot(capture_monotonic_ns=12345)
+    sample = TruthSnapshot(capture_monotonic_ns=12345)
     sample.header.stamp.sec = 3
-    sample.custom_drone_valid = sample.target_point_valid = True
-    sample.target_point.pose.position.x = 4.0
-    current_hash = 'RIHS01_801227f1fbd140b98b963dc12fd9e8c0cca03794a67024025bc16a751ef26af7'
-    topic_hash = (_LEGACY_TRUTH_HASH if legacy else current_hash) if metadata == 'hash' else ''
+    sample.custom_drone_valid = sample.target_drone_valid = True
+    sample.target_drone.pose.position.x = 4.0
+    topic_hash = truth_type_hash() if metadata == 'hash' else ''
     schema = truth_schema(sample) if metadata == 'definition' else ''
     write_truth_mcap(tmp_path, serialize_message(sample), topic_hash, schema)
 
-    result = analyze(tmp_path, 'target_point')
+    result = analyze(tmp_path)
     assert result['topic_types'][_TRUTH_TOPIC] == _TRUTH_TYPE
     assert result['topic_counts'][_TRUTH_TOPIC] == 1
     assert result['simulation_coverage_ns'][_TRUTH_TOPIC] == [3_000_000_000, 3_000_000_000]
     assert result['invalid_truth_samples'] == 0
     errors = []
-    samples, approach, _ = onboard_truth(tmp_path, 'target_point', (12000, 13000), errors)
+    samples, approach, _ = onboard_truth(tmp_path, (12000, 13000), errors)
     assert not errors
-    assert samples[0][:3] == (3_000_000_000, 0 if legacy else 12345, [4.0, 0.0, 0.0])
-    assert approach['samples'] == (0 if legacy else 1)
+    assert samples[0][:3] == (3_000_000_000, 12345, [4.0, 0.0, 0.0])
+    assert approach['samples'] == 1
 
 
 def test_analyzer_reports_truncated_current_message(tmp_path):
-    from bearing_only_guidance_msgs.msg import TruthSnapshot, TruthSnapshotV1
+    from bearing_only_guidance_msgs.msg import TruthSnapshot
     from rclpy.serialization import serialize_message
     from analyze_performance_trial import analyze, onboard_truth
 
-    write_truth_mcap(tmp_path, serialize_message(TruthSnapshotV1()), schema=truth_schema(TruthSnapshot))
+    write_truth_mcap(tmp_path, serialize_message(TruthSnapshot())[:-16], schema=truth_schema(TruthSnapshot))
 
     with pytest.raises(RuntimeError, match='failed to deserialize'):
-        analyze(tmp_path, 'target_point')
+        analyze(tmp_path)
     errors = []
-    samples, _, _ = onboard_truth(tmp_path, 'target_point', None, errors)
+    samples, _, _ = onboard_truth(tmp_path, None, errors)
     assert not samples
     assert len(errors) == 1 and errors[0].startswith('truth_mcap:')
 
@@ -191,6 +189,42 @@ def test_onboard_report_marks_missing_evidence_and_does_not_modify_session(tmp_p
     assert list(tmp_path.iterdir()) == before
 
 
+@pytest.mark.parametrize('legacy_tilt', [None, 82.])
+def test_onboard_report_measures_command_tilt_and_thrust(tmp_path, monkeypatch, legacy_tilt):
+    import math
+    from types import SimpleNamespace
+    import analyze_performance_trial as analyzer
+
+    limits = dict(thrust_min=.03, thrust_max=1.)
+    if legacy_tilt is not None:
+        limits['tilt_max_deg'] = legacy_tilt
+    (tmp_path / 'core.resolved.json').write_text(json.dumps({'guidance': limits}))
+    control = tmp_path / 'onboard' / 'control-01'
+    control.mkdir(parents=True)
+    half_angle = math.radians(85.) / 2
+    rows = [
+        dict(type='control_cycle', cycle_id=1, now_ns=10, armed=True, offboard=True, sync_valid=True),
+        dict(type='control_encoded', tx_id=1, interface='attitude', thrust=1.,
+             attitude=[math.cos(half_angle), math.sin(half_angle), 0., 0.]),
+        dict(type='control_sent', cycle_id=1, tx_id=1, interface='attitude',
+             priming_only=False, sent_ns=10),
+        dict(type='control_cycle', cycle_id=2, now_ns=20, armed=True, offboard=False),
+    ]
+    (control / 'control.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    logs = tmp_path / 'px4_rootfs'
+    logs.mkdir()
+    (logs / 'dummy.ulg').touch()
+    monkeypatch.setitem(sys.modules, 'pyulog', SimpleNamespace(ULog=lambda _: None))
+    monkeypatch.setattr(analyzer, 'px4_setpoint_matches', lambda *_: {
+        1: ('attitude', 100), 2: ('attitude', 101), 3: ('attitude', 102),
+    })
+    monkeypatch.setattr(analyzer, 'onboard_truth', lambda *_: ([], {}, False))
+    report = analyzer.analyze_onboard_session(tmp_path)
+    assert report['max_command_tilt_deg'] == pytest.approx(85.)
+    assert report['thrust_limit_commands'] == 1
+    assert report['tilt_limit_commands'] == (1 if legacy_tilt is not None else None)
+
+
 def test_px4_setpoint_evidence_checks_clock_mode_and_values():
     from types import SimpleNamespace
     from analyze_performance_trial import px4_setpoint_matches
@@ -243,3 +277,25 @@ def test_px4_setpoint_evidence_uses_each_log_sample_once():
     assert px4_setpoint_matches(log, sends) == {
         1: ('attitude', stamp - 1), 2: ('attitude', stamp - 10), 4: ('position', stamp)
     }
+
+
+@pytest.mark.parametrize('mode,response', [('acceleration',False),('attitude',False),('acceleration',True)])
+def test_analysis_required_control_topic(tmp_path,monkeypatch,mode,response):
+    import yaml
+    import analyze_performance_trial as analysis
+    class EmptyReader:
+        def open(self,*args):pass
+        def get_all_topics_and_types(self):return []
+        def get_all_message_definitions(self):return []
+        def has_next(self):return False
+    monkeypatch.setattr(analysis.rosbag2_py,'SequentialReader',EmptyReader)
+    (tmp_path/'parameters').mkdir()
+    (tmp_path/'parameters/guidance.resolved.yaml').write_text(yaml.safe_dump(dict(command_mode=mode)))
+    result=analysis.analyze(tmp_path,response=response)
+    required=result['missing_topics']
+    if response:
+        assert '/fmu/out/vehicle_attitude_setpoint_v1' in required
+    else:
+        assert '/fmu/out/vehicle_attitude_setpoint_v1' not in required
+        topic='/fmu/in/vehicle_attitude_setpoint_v1' if mode=='attitude' else '/fmu/in/trajectory_setpoint'
+        assert topic in required

@@ -16,6 +16,8 @@ namespace bog {
     };
     // 无效诊断量的占位值；不得作为有效控制输入。
     inline double nan() { return std::numeric_limits<double>::quiet_NaN(); }
+    // 水平投影过小时，方位及其派生诊断量不可用。
+    inline constexpr double los_horizontal_min = 1e-3;
     // 估计结果；位置方向统一为 NED，角度为弧度。
     struct Estimate {
         // 依次为观测、结果发布、匹配速度采样、观测接收时间（纳秒）。
@@ -73,11 +75,11 @@ namespace bog {
             Vec value;
             bool valid;
         };
-        // 角度域滤波状态；首个样本无导数，第二个样本以差分初始化。
+        // NED 单位视线及切向导数；第二个样本以差分初始化。
         struct Filter {
             Time stamp;
-            double a, e;
-            std::optional<double> da, de;
+            Vec los;
+            std::optional<Vec> rate;
         };
         double tilt_, alpha_, beta_;
         AttitudeBuffer attitudes_;
@@ -92,7 +94,7 @@ namespace bog {
         std::optional<Filter> filter_;
         std::optional<std::pair<Status, std::string>> event_;
         std::deque<Time> seen_;
-        // 匹配观测时刻速度，更新角度滤波，再重建单位视线及其导数。
+        // 匹配观测时刻速度，更新单位视线及切向导数。
         Estimate update(const Observation &obs, const Quat &q);
         // 生成无有效几何量的状态结果，并保留分段及发布时间。
         Estimate state(Time now, Status status,

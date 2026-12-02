@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 from camera_up import CameraModel, image_valid, info_valid
-from guidance_math import camera_axes, los_ned, rotate
+from guidance_math import camera_axes
 from scipy.spatial.transform import Rotation
 def attitude_quaternion(matrix):
     q=Rotation.from_matrix(matrix).as_quat()
@@ -27,8 +27,6 @@ def test_camera_parameter_chain(tilt, width, height, fov):
         result = camera.project(r, (1,0,0,0))
         assert result['pixel'] == pytest.approx((x,y), abs=1e-10)
         assert result['visible'] == (x < width)
-        beta,alpha = __import__('guidance_math').bearing(r,(1,0,0,0),camera.tilt)
-        assert los_ned(alpha,beta,(1,0,0,0),camera.tilt) == pytest.approx(r/np.linalg.norm(r))
     assert not camera.project(-axes[0],(1,0,0,0))['visible']
     assert not camera.project(point(.01,height/2),(1,0,0,0))['margin_ok']
     f,fy,cx,cy = camera.fx,camera.fy,width/2,height/2

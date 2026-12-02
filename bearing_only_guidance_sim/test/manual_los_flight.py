@@ -2,8 +2,7 @@
 """PN trial: arms, takes off, enters Offboard from the current state, then lands.
 
 Run only with no other PX4 session. Uses ROS domain 183 and a dedicated GZ partition.
---target-point keeps the historical static-point smoke path; --target-drone supports
-straight/sine motion with an optional release gate. Initial state is recorded, not constrained.
+Use --target-config to select the hover, straight, or sine scenario.
 """
 import argparse
 import hashlib
@@ -20,6 +19,7 @@ import rclpy
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 from first_approach import FirstApproach
+from target_config import load_target_config
 from rclpy.qos import qos_profile_sensor_data
 from bearing_only_guidance_msgs.msg import LosEstimate, GuidanceStatus, TruthSnapshot
 from px4_msgs.msg import (VehicleLocalPosition, VehicleGlobalPosition, VehicleCommand,
@@ -39,23 +39,11 @@ def git_commit(base):
         return None
 
 
-def target_config(base, args):
-    config = yaml.safe_load((base/'config/targets.yaml').read_text())
-    config['tracked_target'] = args.target
-    if args.target == 'target_point':
-        config['targets']['target_point']['position'] = dict(
-            zip('xyz', args.target_point))
-    else:
-        motion = config['targets']['target_drone']['motion']
-        motion['mode'] = args.target_path
-        motion['speed'] = args.target_speed
-        motion['scenario']['start_distance'] = args.target_start_distance
-        motion['scenario']['route_offset'] = args.target_route_offset
-        motion['scenario']['amplitude'] = args.target_amplitude
-        motion['scenario']['wavelength'] = args.target_wavelength
-        config['targets']['target_drone']['position'] = {
-            'x': args.target_start_distance, 'y': args.target_route_offset, 'z': 50.}
-    return config
+def target_config(path=None):
+    if path is not None:
+        return load_target_config(path)
+    return {'motion': {'mode': 'hover', 'hover': {
+        'position': dict(x=60., y=0., z=60.)}}}
 
 
 def subset(requested, resolved):
@@ -88,15 +76,8 @@ def main():
     parser.add_argument('--landing-timeout', type=float, default=120., help='wall-clock observation budget, not a physical landing failure threshold')
     parser.add_argument('--end-command', choices=('land', 'return'), default='land',
                         help='exit Offboard with Land or return to the known launch position')
-    parser.add_argument('--target', choices=['target_point', 'target_drone'], default='target_point')
-    parser.add_argument('--target-point', nargs=3, type=float, default=(60., 0., 60.),
-                        metavar=('X', 'Y', 'Z'), help='static point ENU, default historical 60,0,60')
-    parser.add_argument('--target-path', choices=['straight', 'sine'], default='straight')
-    parser.add_argument('--target-speed', type=float, choices=[10., 20.], default=10.)
-    parser.add_argument('--target-start-distance', type=float, default=200.)
-    parser.add_argument('--target-amplitude', type=float, default=50.)
-    parser.add_argument('--target-wavelength', type=float, default=200.)
-    parser.add_argument('--target-route-offset', type=float, default=0.)
+    parser.add_argument('--target-config', type=Path,
+                        help='motion YAML; default trial hovers at ENU (60, 0, 60)')
     parser.add_argument('--release-gate', action='store_true',
                         help='hold target_drone at phase 0 until after Offboard takeover')
     parser.add_argument('--takeoff-altitude-m', type=float, default=10.)
@@ -113,9 +94,11 @@ def main():
     args = parser.parse_args()
     if not math.isfinite(args.landing_timeout) or args.landing_timeout <= 0:
         parser.error('--landing-timeout must be positive and finite')
-    args.target_point = tuple(args.target_point)
-    if args.release_gate and args.target != 'target_drone':
-        parser.error('--release-gate requires --target target_drone')
+    config = target_config(args.target_config)
+    mode = config['motion']['mode']
+    target_speed = config['motion'][mode].get('speed_mps', 0.)
+    if args.release_gate and mode == 'hover':
+        parser.error('--release-gate requires a moving target preset')
     # Single-instance runner: never compete with an existing user simulation.
     processes = subprocess.check_output(['ps', '-eo', 'comm='], text=True).splitlines()
     if any(name.strip() in ('px4', 'MicroXRCEAgent', 'gzserver') for name in processes):
@@ -133,7 +116,6 @@ def main():
     os.environ['ROS_DOMAIN_ID'] = '183'; os.environ['GZ_PARTITION'] = 'los_probe_'+method
     os.environ['ROS_LOG_DIR'] = str(out/'ros')
     base = Path(__file__).resolve().parents[1]
-    config = target_config(base, args)
     (out/'targets.yaml').write_text(yaml.safe_dump(config))
     (out/'targets.requested.yaml').write_text(yaml.safe_dump(config))
     limits = yaml.safe_load((args.guidance_config or base/'config/guidance.yaml').read_text())
@@ -185,7 +167,7 @@ def main():
         return msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
 
     def truth(msg):
-        name = args.target
+        name = 'target_drone'
         target = getattr(msg, name, None)
         if target is None or not (msg.custom_drone_valid and getattr(msg, name+'_valid', False)):
             return
@@ -274,8 +256,8 @@ def main():
         while time.monotonic() < deadline:
             release_pub.publish(msg); spin(.05)
             recent = [r for r in target_samples if r['stamp_ns'] >= takeover['release_command_ns']]
-            if len(recent) >= 3 and all(abs(math.hypot(*r['velocity_ned'])-args.target_speed)
-                                      <= .02*args.target_speed for r in recent[-3:]):
+            if len(recent) >= 3 and all(abs(math.hypot(*r['velocity_ned'])-target_speed)
+                                      <= .02*target_speed for r in recent[-3:]):
                 takeover['motion_observed_ns'] = recent[-3]['stamp_ns']
                 return
         raise RuntimeError('target release confirmation timed out')
@@ -288,7 +270,7 @@ def main():
                     heading=p.heading, stamp_ns=int(p.timestamp)*1000)
 
     def target_state():
-        if args.target != 'target_drone' or not target_samples:
+        if not target_samples:
             return None
         row = target_samples[-1]
         return dict(position_ned=row['position_ned'], velocity_ned=row['velocity_ned'],
@@ -300,20 +282,16 @@ def main():
               'enable_bridge:=false', 'enable_camera:=false', 'enable_guidance:=true',
               'target_config:='+str(out/'targets.yaml'),
               'vehicle_performance_config:='+str((args.vehicle_config or base/'config/custom_drone.yaml').resolve()),
-              'guidance_config:='+str(out/'guidance.yaml'), 'target:='+args.target]
+              'guidance_config:='+str(out/'guidance.yaml')]
     if args.test_loss_cycle:
         launch.append('record_data:=true')
-    if args.target == 'target_drone':
-        launch += ['target_path:='+args.target_path,
-                   'target_speed:=%g' % args.target_speed,
-                   'target_route_offset:=%g' % args.target_route_offset]
-        if args.release_gate:
-            launch.append('target_release_gate:=true')
+    if args.release_gate:
+        launch.append('target_release_gate:=true')
     if args.camera_config is not None:
         launch.append('camera_config:='+str(args.camera_config))
     proc = subprocess.Popen(launch, stdout=log, stderr=log, start_new_session=True)
     report = dict(method=method, closed_loop=False,
-                  flight_seconds=args.flight_seconds, target=args.target,
+                  flight_seconds=args.flight_seconds, target='target_drone',
                   scenario_id=args.scenario_id, trial_id=args.trial_id,
                   config_tag=args.config_tag,
                   requested_config_sha=requested_sha, parameter_delta=args.parameter_delta,
@@ -495,7 +473,7 @@ def main():
             scenario_id=args.scenario_id, trial_id=args.trial_id,
             config_tag=args.config_tag, parameter_delta=args.parameter_delta,
             requested_config_sha=requested_sha, resolved_config_sha=resolved_sha,
-            resolved_matches_requested=matches, target=args.target,
+            resolved_matches_requested=matches, target='target_drone',
             flight_seconds=args.flight_seconds, commit=report.get('commit'),
             environment=str(environment) if environment else None,
             environment_sha=environment_sha,

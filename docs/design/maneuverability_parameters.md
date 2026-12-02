@@ -15,7 +15,8 @@
 | 控制 | MC_*RATE_P/I/D/FF、MC_ROLL/PITCH/YAW_P、MC_YAW_WEIGHT | 角速率反馈rad/s，姿态误差rad；增益按PX4实现 | PX4默认/airframe/基线/会话修改；对应ULog参数为准 |
 | 控制 | MC_YAW_TQ_CUTOFF、IMU_GYRO_CUTOFF | Hz | PX4参数，分别是yaw力矩输出和陀螺反馈滤波 |
 | 控制 | MC_*RATE_MAX、MC_ACRO_*_MAX | deg/s | PX4参数；前者姿态环角速率上限，后者ACRO摇杆映射 |
-| 控制限制 | thrust_min/max、tilt_max_deg | 无量纲、deg，相对NED下轴 | custom_drone.yaml，由启动器和指令路径使用 |
+| 控制限制 | thrust_min/max | 无量纲，归一化推力 | custom_drone.yaml，由启动器和指令路径使用 |
+| 位置控制 | MPC_TILTMAX_AIR | deg，相对竖直方向 | PX4 管理，使用 PX4 控制台读回 |
 | 控制限制 | speed_max/up/down | m/s，水平/上升/下降 | custom_drone.yaml → PX4速度控制限制；姿态接口不自动受速度环约束 |
 | 控制/保护 | MC_AIRMODE、failure_angle_deg | 模式、deg | 启动器固定AIRMODE=2；attitude模式覆盖FD_FAIL_R/P=0，配置85°不生效 |
 | 跟踪控制 | attitude_guidance、accel_max、align_yaw_to_target | 模式/权重、m/s²（NED净参考加速度）、布尔 | guidance.yaml → 会话resolved；默认 pn |
@@ -23,8 +24,8 @@
 | 参考字段 | level_speed_m_s | m/s | 理论参考，不自动重算阻力，不是实际限速 |
 | 显示 | visual_mesh/scale/pose | m、rad，FLU | 只影响外观，不增强动力 |
 
-当前attitude路径由净加速度减重力得到比力，推力归一化量为hover_thrust*|a-g|/g，再限幅；姿态全空间转换不施加82°倾角限制。不能把PX4位置控制器的MPC_TILTMAX_AIR或速度限制视为所有模式统一物理上限。ACRO绕过姿态环；姿态Offboard绕过位置/速度/加速度控制环，但保留PX4姿态环、角速率环及分配。
+当前attitude路径由净加速度减重力得到比力，推力归一化量为hover_thrust*|a-g|/g，再限幅；位置保持使用 PX4 位置控制器的倾角限制。直接姿态跟踪绕过该控制器。ACRO绕过姿态环；姿态Offboard绕过位置/速度/加速度控制环，但保留PX4姿态环、角速率环及分配。
 
 验证部署时从工作空间根目录构建并重启；对照新会话vehicle_performance.resolved.json、models/custom_drone/model.sdf、guidance.resolved.yaml、guidance_interface.resolved.json、px4_parameters.requested.json/actual.tsv。actual.tsv仅含受监视的参数，不保证完整PID；完整实际参数取飞行日志并核对运行中更新。按固定工况评价角速率延迟、超调、停止回摆、推力/倾角/电机饱和，以及跟踪控制首次接近最短距离、失视。启动成功和静态计算都不是飞行闭环验收。
 
-入口：[机体配置](../../bearing_only_guidance_sim/config/custom_drone.yaml)、[跟踪控制配置](../../bearing_only_guidance_sim/config/guidance.yaml)、[启动](../../bearing_only_guidance_sim/launch/sitl.launch.py)、[姿态转换](../../bearing_only_guidance_sim/scripts/attitude_conversion.py)。
+入口：[机体配置](../../bearing_only_guidance_sim/config/custom_drone.yaml)、[跟踪控制配置](../../bearing_only_guidance_sim/config/guidance.yaml)、[启动](../../bearing_only_guidance_sim/launch/sitl.launch.py)、[姿态转换](../../bearing_only_guidance_core/src/math.cpp)。

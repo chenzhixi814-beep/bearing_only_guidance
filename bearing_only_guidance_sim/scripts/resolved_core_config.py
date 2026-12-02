@@ -18,7 +18,7 @@ def export_resolved_core(path, guidance, camera, estimator):
 def main():
     from guidance_core import load_limits
     from camera_up import load_camera_config
-    from los_estimator_core import load_config
+    from los_estimator_config import load_config
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--guidance-config', required=True)
     parser.add_argument('--camera-config', required=True)

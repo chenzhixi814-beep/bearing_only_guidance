@@ -21,13 +21,12 @@ install(TARGETS guidance_truth_system guidance_quadratic_drag LIBRARY DESTINATIO
 install(DIRECTORY ../environment DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY models DESTINATION share/${PROJECT_NAME})
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME}
+  PATTERN "yolo_models" EXCLUDE)
 # Remove superseded installed entry points when updating an existing prefix.
 install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/config/parameter_baselines/custom_drone.yaml\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/parameter_baseline.py\")")
-# Python nodes are retained in the checkout as the frozen test reference only.
-install(DIRECTORY scripts DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS
-  PATTERN "guidance_node.py" EXCLUDE PATTERN "los_estimator.py" EXCLUDE)
-install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/guidance_node.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/los_estimator.py\")")
+install(DIRECTORY scripts DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/guidance_node.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/los_estimator.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/pn_math.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/attitude_conversion.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/los_estimator_core.py\")")
 install(DIRECTORY third_party DESTINATION share/${PROJECT_NAME} USE_SOURCE_PERMISSIONS)
 
 
@@ -63,8 +62,6 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_vehicle_parameters test/test_vehicle_parameters.py)
   ament_add_pytest_test(test_custom_airframe_install test/test_custom_airframe_install.py)
-  ament_add_pytest_test(test_attitude_conversion test/test_attitude_conversion.py)
-  ament_add_pytest_test(test_attitude_guidance test/test_attitude_guidance.py)
   ament_add_pytest_test(test_session_recording test/test_session_recording.py)
   ament_add_pytest_test(test_configuration_contract test/test_configuration_contract.py)
   ament_add_pytest_test(test_camera_geometry test/test_camera_geometry.py)
@@ -87,6 +84,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_px4_log_filter test/test_px4_log_filter.py TIMEOUT 60)
   ament_add_pytest_test(test_startup test/test_startup.py TIMEOUT 60)
   ament_add_pytest_test(test_vision_v1 test/test_vision_v1.py TIMEOUT 60)
+  ament_add_pytest_test(test_los_estimator_config test/test_los_estimator_config.py)
+  ament_add_pytest_test(test_core_nodes test/test_core_nodes.py TIMEOUT 60)
   ament_add_pytest_test(test_backend_selection test/test_backend_selection.py TIMEOUT 60)
   ament_add_pytest_test(test_onboard_backend test/test_onboard_backend.py TIMEOUT 120)
   ament_add_pytest_test(test_session_evidence test/test_session_evidence.py TIMEOUT 60)
@@ -97,13 +96,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_plotting_probe test/test_plotting_probe.py)
   ament_add_pytest_test(test_plot_samples test/test_plot_samples.py)
   ament_add_pytest_test(test_pn_configuration test/test_pn_configuration.py)
-  ament_add_pytest_test(test_pn_allocation test/test_pn_allocation.py)
   ament_add_pytest_test(test_landing_acceptance test/test_landing_acceptance.py)
   ament_add_pytest_test(test_trial_configuration test/test_trial_configuration.py)
-  ament_add_pytest_test(test_pn_guidance test/test_pn_guidance.py)
-  ament_add_pytest_test(test_guidance_targets test/test_guidance_targets.py)
-  ament_add_pytest_test(test_los_estimator test/test_los_estimator.py)
-  ament_add_pytest_test(test_los_guidance test/test_los_guidance.py)
   ament_add_pytest_test(test_world_system_loader test/test_world_system_loader.py)
 endif()
 ament_package()
@@ -130,3 +124,5 @@ install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJEC
 
 # Legacy installed Python target system has no source or active model reference.
 install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/target_drone_system.py\")")
+
+install(CODE "file(REMOVE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/scripts/spawn_target.py\" \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/models/target_point/model.sdf\")")

@@ -14,6 +14,9 @@
 /structure/*.FCBak
 /structure/meshes/
 
+# Local YOLO weights selected by the simulation configuration.
+/bearing_only_guidance_sim/config/yolo_models/*.pt
+
 # Local session logs, ULogs and raw MCAP recordings.
 /data/
 

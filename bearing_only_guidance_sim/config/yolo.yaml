@@ -1,0 +1,9 @@
+# Paths are relative to this YAML unless absolute or prefixed with ~.
+model: yolo_models/best.pt  # 已存在的 Ultralytics 检测模型 .pt 文件
+python: ~/Projects/ultralytics-anti-uav-tracking/.venv/bin/python  # 可执行的 Python 路径
+device: 0  # CUDA 设备编号，选本机可用的非负整数，例如 0、1
+confidence: 0.30  # 置信度阈值 [0, 1]
+# null 使用窄视场原始尺寸并对齐模型步长，也可填正整数指定名义推理尺寸（px）。
+imgsz: null
+# null 仅适用于单类别模型。也可填写模型里的类别名或非负整数 ID。
+target_class: null

@@ -39,8 +39,8 @@
 | 同上 → `twist/angular/*`, `acceleration/*` | 未提供，NaN；主机新增加速度不改变目标数据 | 当前接口留空 | 同上 |
 | `/sim/evaluation/target/relative_position` → `vector/x,y,z` | 目标减主机的世界 NED 相对位置，m | 同一步快照的两者位置相减，任一无效停发 | sim_truth → Bridge → PJ |
 | PJ `target_distance` | 目标距离，m | 上述相对位置的三维模长 | PJ 布局处理器 → 距离图 |
-| `/sim/truth/snapshot` → `custom_drone,target_point,target_drone` | 各实体的 EntityState，字段同上述 state；世界原点，无主机初始化平移 | Gazebo 同一步 PostUpdate | truth_system → sim_truth、sim_seeker、真值跟踪控制、Bridge |
-| 同上 → `custom_drone_valid,target_point_valid,target_drone_valid` | 实体是否有效，未选目标 false | 实体存在性及状态有效性检查 | 上述消费者；先查标志再读数值 |
+| `/sim/truth/snapshot` → `custom_drone,target_drone` | 各实体的 EntityState，字段同上述 state；世界原点，无主机初始化平移 | Gazebo 同一步 PostUpdate | truth_system → sim_truth、sim_seeker、真值跟踪控制、Bridge |
+| 同上 → `custom_drone_valid,target_drone_valid` | 实体是否有效 | 实体存在性及状态有效性检查 | 上述消费者；先查标志再读数值 |
 | 同上 → `run_id,epoch` | 插件生命周期、世界重置段标识 | truth_system | 测角、LOS、跟踪控制继承；禁止跨段配对 |
 
 ## 测角设备和 LOS
@@ -50,7 +50,7 @@
 | `/seeker/observation` → `q_beta,q_alpha` | C 系两角，rad；C 轴为光轴深度/图像向上/图像向右 | 真值相对位置 → 光心杆臂补偿 → 当前姿态及相机安装变换 → 测角 | sim_seeker → los_estimator、Bridge → PJ |
 | 同上 → `valid,status,reason` | 测角有效性、状态码与原因 | 目标/主机有效性、正深度和测角设备视场检查 | 同上 |
 | 同上 → `run_id,epoch` | 观测所属时间段 | 输入 snapshot | 同上 |
-| `/sim/guidance/los_estimate` → `los_ned[0..2]` | 滤波 NED 单位视线，无量纲 | 两角 + 采样时刻 PX4 姿态 → 解耦 → α–β 角滤波 | los_estimator → LOS 跟踪控制、Bridge → PJ |
+| `/sim/guidance/los_estimate` → `los_ned[0..2]` | 滤波 NED 单位视线，无量纲 | 两角 + 采样时刻 PX4 姿态 → NED 单位方向 → α–β 向量滤波 | los_estimator → LOS 跟踪控制、Bridge → PJ |
 | 同上 → `los_rate_ned[0..2]` | 单位视线的 NED 时间导数，1/s | 滤波角度与角速率链式计算 | 同上 |
 | 同上 → `azimuth,elevation` | NED 方位角、高低角，rad | 滤波视线；北向零，向东/向上为正 | 同上 |
 | 同上 → `azimuth_rate,elevation_rate` | 上述角的速率，rad/s | α–β 滤波状态 | 同上 |
@@ -60,7 +60,7 @@
 | `/sim/guidance/los_ned` → `vector/x,y,z` | 本周期用于导引的单位视线 | 真值几何或 LOS 估计输入 | guidance_node → Bridge → PJ |
 | `/sim/guidance/los_rate_ned` → `azimuth,elevation,azimuth_rate,elevation_rate,angle_rates_valid` | 两角 rad、两速率 rad/s 及速率有效性 | 真值方法取同步几何参考；LOS 方法取估计值 | guidance_node → Bridge → PJ |
 
-C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)，高低=atan2(-u_D,hypot(u_N,u_E))。近竖直时角速率可能无效。
+C 系 beta=atan2(-z,x)，alpha=atan2(y,hypot(x,z))。NED 方位=atan2(u_E,u_N)，高低=atan2(-u_D,hypot(u_N,u_E))。近竖直时方位角和两项坐标角速率缺失。三维视线导数是否可用由 `rate_valid` 标记。
 
 ## 跟踪控制状态和诊断
 

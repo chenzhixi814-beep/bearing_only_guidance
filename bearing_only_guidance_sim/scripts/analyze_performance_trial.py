@@ -8,7 +8,7 @@ import math
 import yaml
 from pathlib import Path
 import rosbag2_py
-from rclpy.impl.implementation_singleton import rclpy_implementation
+from ament_index_python.packages import get_package_share_path
 from rclpy.serialization import deserialize_message, serialize_message
 from rosidl_runtime_py.utilities import get_message
 from first_approach import FirstApproach
@@ -16,55 +16,43 @@ from first_approach import FirstApproach
 
 _TRUTH_TOPIC = '/sim/truth/snapshot'
 _TRUTH_TYPE = 'bearing_only_guidance_msgs/msg/TruthSnapshot'
-_LEGACY_TRUTH_TYPE = 'bearing_only_guidance_msgs/msg/TruthSnapshotV1'
-_LEGACY_TRUTH_HASH = 'RIHS01_c7d2b5fcb4815c7d21ccbbe6f9c99dd3dacedc889278156e20f8bd668d52a592'
+def truth_type_hash():
+    package = get_package_share_path('bearing_only_guidance_msgs')
+    description = json.loads((package / 'msg/TruthSnapshot.json').read_text())
+    return description['type_hashes'][0]['hash_string']
 
 
 def recorded_message_type_names(reader):
     topics = reader.get_all_topics_and_types()
-    definitions = {definition.topic_type: definition
-                   for definition in reader.get_all_message_definitions()}
-    types = {}
-    for topic in topics:
-        definition = definitions.get(topic.type)
-        recorded_hash = topic.type_description_hash or (definition.type_hash if definition else '')
-        kind = topic.type
-        if topic.name == _TRUTH_TOPIC and topic.type == _TRUTH_TYPE:
-            if recorded_hash == _LEGACY_TRUTH_HASH:
-                kind = _LEGACY_TRUTH_TYPE
-            elif not recorded_hash:
-                kind = None  # No layout identified yet.
-                if definition and definition.encoding == 'ros2msg':
-                    root = definition.encoded_message_definition.split('\n===', 1)[0]
-                    fields = [line.split('#', 1)[0].split() for line in root.splitlines()]
-                    fields = [('boolean' if field[0] == 'bool' else field[0], field[1])
-                              for field in fields if len(field) == 2]
-                    for candidate in (_TRUTH_TYPE, _LEGACY_TRUTH_TYPE):
-                        expected = get_message(candidate).get_fields_and_field_types()
-                        if fields == [(field_type, name) for name, field_type in expected.items()]:
-                            kind = candidate
-                            break
-        types[topic.name] = kind
-    return types
+    truth_topic = next((topic for topic in topics if topic.name == _TRUTH_TOPIC), None)
+    if truth_topic is not None:
+        if truth_topic.type != _TRUTH_TYPE:
+            raise ValueError(f'Unexpected truth snapshot type: {truth_topic.type}')
+        TruthSnapshot = get_message(_TRUTH_TYPE)
+        definitions = {item.topic_type: item for item in reader.get_all_message_definitions()}
+        definition = definitions.get(_TRUTH_TYPE)
+        recorded_hash = truth_topic.type_description_hash or (definition.type_hash if definition else '')
+        current_hash = truth_type_hash()
+        if recorded_hash and recorded_hash != current_hash:
+            raise ValueError('Incompatible truth snapshot layout. Read this MCAP with its original version.')
+        if definition and definition.encoding == 'ros2msg' and definition.encoded_message_definition:
+            root = definition.encoded_message_definition.split('\n===', 1)[0]
+            fields = [line.split('#', 1)[0].split() for line in root.splitlines()]
+            names = [field[1] for field in fields if len(field) == 2]
+            if names != list(TruthSnapshot.get_fields_and_field_types()):
+                raise ValueError('Incompatible truth snapshot layout. Read this MCAP with its original version.')
+    return {topic.name: topic.type for topic in topics}
 
 
-def decode_recorded_message(data, type_name):
-    if type_name is not None:
-        return deserialize_message(data, get_message(type_name))
-    try:
-        return deserialize_message(data, get_message(_TRUTH_TYPE))
-    except rclpy_implementation.RMWError as current_error:
-        try:
-            legacy = deserialize_message(data, get_message(_LEGACY_TRUTH_TYPE))
-        except rclpy_implementation.RMWError:
-            raise current_error from None
-        # A legacy decoder may ignore trailing bytes from a truncated newer sample.
-        if len(serialize_message(legacy)) != len(data):
-            raise
-        return legacy
+
+def decode_message(payload, kind):
+    msg = deserialize_message(payload, get_message(kind))
+    if kind == _TRUTH_TYPE and len(serialize_message(msg)) != len(payload):
+        raise ValueError('Incompatible truth snapshot layout. Read this MCAP with its original version.')
+    return msg
 
 
-def analyze(directory, target, active_start_ns=None, response=False):
+def analyze(directory, active_start_ns=None, response=False):
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=str(directory/'rosbag'), storage_id='mcap'), rosbag2_py.ConverterOptions('', ''))
     types = {topic.name: topic.type for topic in reader.get_all_topics_and_types()}
@@ -79,7 +67,7 @@ def analyze(directory, target, active_start_ns=None, response=False):
         topic, data, received = reader.read_next()
         counts[topic] = counts.get(topic, 0)+1
         coverage.setdefault(topic, [received, received])[1] = received
-        msg = decode_recorded_message(data, decode_types[topic])
+        msg = decode_message(data, decode_types[topic])
         sim_stamp = None
         if hasattr(msg, 'header'):
             sim_stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
@@ -92,11 +80,11 @@ def analyze(directory, target, active_start_ns=None, response=False):
         if sim_stamp is not None:
             sim_coverage.setdefault(topic, [sim_stamp, sim_stamp])[1] = sim_stamp
         if topic != '/sim/truth/snapshot': continue
-        if not msg.custom_drone_valid or not getattr(msg, target+'_valid'):
+        if not msg.custom_drone_valid or not msg.target_drone_valid:
             missing_truth += 1
             continue
         stamp = msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
-        own, other = msg.custom_drone, getattr(msg, target)
+        own, other = msg.custom_drone, msg.target_drone
         r = [getattr(other.pose.position, a)-getattr(own.pose.position, a) for a in 'xyz']
         v = [getattr(other.twist.linear, a)-getattr(own.twist.linear, a) for a in 'xyz']
         distance = math.hypot(*r)
@@ -180,8 +168,8 @@ def analyze(directory, target, active_start_ns=None, response=False):
     return result
 
 
-def onboard_truth(directory, target, active, errors):
-    """Read only synchronous truth; legacy bags still supply simulation-time rates."""
+def onboard_truth(directory, active, errors):
+    """Read synchronous truth from the current message layout."""
     samples = []
     try:
         if not (directory / 'rosbag').is_dir():
@@ -193,12 +181,12 @@ def onboard_truth(directory, target, active, errors):
         reader.set_filter(rosbag2_py.StorageFilter(topics=[_TRUTH_TOPIC]))
         while reader.has_next():
             _, raw, *_ = reader.read_next_ext()
-            msg = decode_recorded_message(raw, kind)
-            if not msg.custom_drone_valid or not getattr(msg, target + '_valid'):
+            msg = decode_message(raw, kind)
+            if not msg.custom_drone_valid or not msg.target_drone_valid:
                 continue
             stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
             capture = getattr(msg, 'capture_monotonic_ns', 0)
-            own, other = msg.custom_drone, getattr(msg, target)
+            own, other = msg.custom_drone, msg.target_drone
             position = [getattr(other.pose.position, a) - getattr(own.pose.position, a) for a in 'xyz']
             velocity = [getattr(other.twist.linear, a) - getattr(own.twist.linear, a) for a in 'xyz']
             samples.append((stamp, capture, position, velocity, (msg.run_id, msg.epoch)))
@@ -292,10 +280,9 @@ def analyze_onboard_session(directory):
     config = read('core.resolved.json')
     vision_config = read('vision.resolved.json')
     try:
-        targets = yaml.safe_load((directory / 'targets.resolved.yaml').read_text())
+        yaml.safe_load((directory / 'targets.resolved.yaml').read_text())
     except (OSError, yaml.YAMLError) as exc:
         errors.append(f'targets.resolved.yaml: {exc}')
-        targets = {}
     bridge = read('onboard/bridge.jsonl', lines=True)
     rows = read('onboard/control-01/control.jsonl', lines=True)
     runtime_config = read('onboard/control-01/control.resolved.json')
@@ -338,8 +325,7 @@ def analyze_onboard_session(directory):
             end = next((row['now_ns'] for row in later if not (row['offboard'] and row['armed'])),
                        later[-1]['now_ns'])
             active = (first, end)
-    samples, approach, coverage = onboard_truth(directory, (targets or {}).get('tracked_target', 'target_drone'),
-                                                active, errors)
+    samples, approach, coverage = onboard_truth(directory, active, errors)
     truth_times = {capture for _, capture, *_ in samples if capture > 0}
     received_valid = {row['capture_time_ns'] for row in vision
                       if row.get('target_valid') and row.get('forwarded')}
@@ -362,13 +348,16 @@ def analyze_onboard_session(directory):
     limits = config.get('guidance', {})
     attitude_commands = [command for sent, command, _ in sends if active
                          and active[0] <= sent['sent_ns'] < active[1] and sent['interface'] == 'attitude']
-    thrust_hits = tilt_hits = None
-    if attitude_commands and all(key in limits for key in ('thrust_min', 'thrust_max', 'tilt_max_deg')):
+    thrust_hits = tilt_hits = max_tilt = None
+    if attitude_commands and 'thrust_min' in limits and 'thrust_max' in limits:
         thrust_hits = sum(command['thrust'] <= limits['thrust_min'] + 1e-4
                           or command['thrust'] >= limits['thrust_max'] - 1e-4 for command in attitude_commands)
+    if attitude_commands:
         tilts = [math.degrees(math.acos(max(-1., min(1., 1 - 2 * (q[1]**2 + q[2]**2)))))
                  for q in (command['attitude'] for command in attitude_commands)]
-        tilt_hits = sum(tilt >= limits['tilt_max_deg'] - .01 for tilt in tilts)
+        max_tilt = max(tilts)
+        if 'tilt_max_deg' in limits:
+            tilt_hits = sum(tilt >= limits['tilt_max_deg'] - .01 for tilt in tilts)
 
     bridge_evidence = next((row for row in reversed(bridge) if row.get('event') == 'evidence'), {})
     bridge_summary = next((row for row in reversed(bridge) if row.get('event') == 'summary'), {})
@@ -411,6 +400,7 @@ def analyze_onboard_session(directory):
                 active_used_captures_in_truth=len(active_used & truth_times),
                 active_host_ns=active, first_approach=approach, target_loss=loss,
                 thrust_limit_commands=thrust_hits, tilt_limit_commands=tilt_hits,
+                max_command_tilt_deg=max_tilt,
                 truth_sampling_sim_hz=sample_rate(stamp for stamp, *_ in samples),
                 vision_receive_host_hz=sample_rate(row['received_ns'] for row in vision),
                 bridge_unclassified_datagrams=bridge_summary.get('unclassified_datagrams'),
@@ -421,7 +411,6 @@ def analyze_onboard_session(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    parser.add_argument('--target', choices=('target_point','target_drone'), default='target_point')
     parser.add_argument('--active-start-ns', type=int)
     parser.add_argument('--response', action='store_true')
     parser.add_argument('--onboard-session', action='store_true', help='analyze a completed onboard SITL launch directory')
@@ -438,7 +427,7 @@ def main():
         return 0 if result['sitl_evidence_complete'] else 1
     if args.output is not None:
         parser.error('--output requires --onboard-session')
-    print(json.dumps(analyze(args.directory,args.target,args.active_start_ns,args.response),indent=2))
+    print(json.dumps(analyze(args.directory,args.active_start_ns,args.response),indent=2))
 
 
 if __name__ == '__main__':

@@ -52,6 +52,14 @@ def test_derived_bounds():
     assert result['warnings'] == []
 
 
+def test_bounds_without_historical_tilt():
+    data = report()
+    del data['config']['tilt_max_deg']
+    result = bounds(yaml.safe_load(AIRFRAME.read_text()), data)['derived']
+    assert result['tilt_max_deg'] is None
+    assert result['horizontal_bound_m_s2'] == pytest.approx(58.02, abs=.01)
+
+
 def test_bound_warnings():
     result = bounds(yaml.safe_load(AIRFRAME.read_text()), report(),
                     guidance(accel=60.))
