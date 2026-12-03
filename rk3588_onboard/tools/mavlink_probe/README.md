@@ -1,12 +1,13 @@
-> 统一程序迁移：以下 ./mavlink_probe_aarch64 命令改为 ./onboard_runtime_aarch64 mavlink；旧构建入口转发至统一构建，不再生成独立探针。操作以[部署说明](../../docs/operations.md#build-deploy)为准。
-
 # UART MAVLink 诊断探针
 
-独立 C 诊断工具：独占串口、记录遥测、退出尝试恢复消息间隔；不发送解锁、模式切换或控制设定值。当前能力与历史验收区别见[项目入口](../../README.md)。
+> 历史记录。当前板载程序的串口诊断入口见[完整通信检测](../../TEST_COMMANDS.md#mavlink-check)。
+
+统一板载程序的 `mavlink` 诊断模块：独占串口、记录遥测、退出尝试恢复消息间隔；不发送解锁、模式切换或控制设定值。当前能力与历史验收区别见[项目入口](../../README.md)。
 
 |命令|用途|
 |---|---|
-|设备名（默认心跳模式）|仅双向心跳|
+|设备名 + 秒数、波特率、可选新会话目录|完整通信检测|
+|heartbeat|仅双向心跳|
 |telemetry|基础遥测请求及 TIMESYNC|
 |telemetry-readback|只查询基础消息原间隔|
 |guidance-telemetry|高频方案与动态流管理，需另行实机验收|
@@ -30,10 +31,10 @@ python3 rk3588_onboard/test/test_faults.py
 
 使用系统 C 编译器及独立 uv tool 管理的 `python-zig`（ziglang 0.17.1）。`MAVLINK_HEADERS` 默认 `/home/lazzzy/Projects/mavlink/out`。`artifacts/build` 保存主机程序、ARM64 静态 musl 程序、编译器版本、源码/产物 SHA256、全部头文件内容清单和清单哈希；不以依赖仓库 HEAD 代替头文件内容哈希。PTY 测试日志单独保存在 `artifacts/logs/pty-*`。
 
-## 心跳模式（旧命令不变）
+## 心跳模式
 
 ```sh
-./mavlink_probe_aarch64 /dev/ttyS9 30 57600
+./onboard_runtime_aarch64 mavlink heartbeat /dev/ttyS9 30 57600
 ```
 
 位置参数为设备、秒数（默认30，1–3600）、波特率（默认115200，可选57600）。只在收到 PX4 autopilot=12 / comp1 心跳后用其 sysid、comp191 发送 1 Hz 心跳，3秒失联停止新心跳。这个模式不发送业务命令、不创建遥测日志。
@@ -41,7 +42,7 @@ python3 rk3588_onboard/test/test_faults.py
 ## telemetry 模式
 
 ```sh
-./mavlink_probe_aarch64 telemetry /dev/ttyS9 300 57600 \
+./onboard_runtime_aarch64 mavlink telemetry /dev/ttyS9 300 57600 \
   /root/rk3588_onboard/logs/telemetry-RUN_ID/continuous-5min
 ```
 

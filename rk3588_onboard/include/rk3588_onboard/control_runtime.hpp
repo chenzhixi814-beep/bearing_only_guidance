@@ -14,10 +14,14 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fcntl.h>
+#include <iomanip>
 #include <iostream>
 #include <memory>
 #include <mutex>
 #include <poll.h>
+#include <sstream>
+#include <sys/stat.h>
 #include <thread>
 
 namespace onboard {
@@ -32,7 +36,7 @@ namespace onboard {
         std::mutex mutex_;
         std::condition_variable wake_;
         std::deque<std::string> queue_;
-        bool stop_ = false;
+        bool stop_ = false, active_ = false;
         std::thread writer_;
 
       public:
@@ -40,9 +44,14 @@ namespace onboard {
         std::atomic<unsigned long> dropped_contention{0}, dropped_queue_full{0};
         std::atomic<bool> failed{false};
         // 后台线程交换出整批待写日志，释放队列锁后再写盘。
-        explicit ControlLog(const std::filesystem::path &path) : file_(path) {
+        ControlLog() = default;
+        explicit ControlLog(const std::filesystem::path &path) { open(path); }
+        bool active() const { return active_; }
+        void open(const std::filesystem::path &path) {
+            file_.open(path);
             if (!file_)
                 throw std::runtime_error("cannot open control log");
+            active_ = true;
             writer_ = std::thread([this] {
                 for (;;) {
                     std::unique_lock<std::mutex> lock(mutex_);
@@ -68,6 +77,8 @@ namespace onboard {
         }
         // 生产者入队前序列化 JSON；队列满时计数并放弃本条日志，保持内存有界。
         void put(const bog::runtime::Json &value) {
+            if (!active())
+                return;
             auto line = value.dump();
             // The lock only covers queue bookkeeping; disk writes happen after
             // the swap, so blocking here is bounded and keeps evidence complete.
@@ -95,6 +106,8 @@ namespace onboard {
         // 主循环返回后先等待日志线程写完，再在文件尾写最终会话摘要。
         void finish(int result, const char *type = "control_stop",
                     bog::runtime::Json extra = bog::runtime::Json::object()) {
+            if (!active())
+                return;
             // The serial loop has stopped: drain first, then guarantee the
             // final summary instead of letting try-lock contention discard it.
             close();
@@ -115,6 +128,83 @@ namespace onboard {
         ~ControlLog() { close(); }
     };
 
+    // A blocked terminal can lose summaries but cannot delay a control cycle
+    // or the restoration transaction. Keep only the newest pending update.
+    class ControlConsole {
+        std::mutex mutex_;
+        std::condition_variable wake_;
+        std::string latest_, final_;
+        bool stop_ = false;
+        std::thread writer_;
+
+        static void write_output(int fd, bool socket, const std::string &line) {
+            size_t written = 0;
+            while (written < line.size()) {
+                const auto data = line.data() + written;
+                const auto length = line.size() - written;
+                ssize_t n = socket ? send(fd, data, length, MSG_DONTWAIT | MSG_NOSIGNAL)
+                                   : write(fd, data, length);
+                if (n < 0 && errno == EINTR)
+                    continue;
+                if (n <= 0)
+                    return;
+                written += size_t(n);
+            }
+        }
+
+      public:
+        explicit ControlConsole(std::string startup)
+            : writer_([this, startup = std::move(startup)] {
+                  sigset_t signals;
+                  sigemptyset(&signals);
+                  sigaddset(&signals, SIGPIPE);
+                  pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+                  struct stat info {};
+                  if (fstat(STDOUT_FILENO, &info))
+                      return;
+                  const bool socket = S_ISSOCK(info.st_mode);
+                  // Reopen pipes and terminals to avoid changing the inherited
+                  // descriptor's flags. Regular files keep the existing offset.
+                  int fd = socket || S_ISREG(info.st_mode) ? dup(STDOUT_FILENO)
+                      : open("/proc/self/fd/1", O_WRONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+                  if (fd < 0)
+                      return;
+                  write_output(fd, socket, startup);
+                  for (;;) {
+                      std::unique_lock<std::mutex> lock(mutex_);
+                      wake_.wait(lock, [this] { return stop_ || !latest_.empty(); });
+                      auto latest = std::move(latest_);
+                      latest_.clear();
+                      const bool stop = stop_;
+                      lock.unlock();
+                      write_output(fd, socket, latest);
+                      if (stop)
+                          break;
+                  }
+                  write_output(fd, socket, final_);
+                  close(fd);
+              }) {}
+        void publish(std::string line) {
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                latest_ = std::move(line);
+            }
+            wake_.notify_one();
+        }
+        void finish(std::string line) {
+            if (!writer_.joinable())
+                return;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                final_ = std::move(line);
+                stop_ = true;
+            }
+            wake_.notify_one();
+            writer_.join();
+        }
+        ~ControlConsole() { finish({}); }
+    };
+
     // 串口事件循环在同一线程处理 PX4 遥测、可选的视觉 UDP 和控制周期。
     // 板载适配层把这些输入交给共享的 LosEstimator 和 Guidance。
     class BoardControl {
@@ -124,6 +214,16 @@ namespace onboard {
         bog::LosEstimator estimator_;
         bog::StateBuffer match_states_; // 供视觉包到达时的诊断查询。
         ControlLog &log_;
+        ControlConsole *console_ = nullptr;
+        const char *cycle_issue_ = "no_control_cycle";
+        const char *block_reason_ = nullptr;
+        const char *estimator_status_ = "waiting";
+        std::string cycle_state_, cycle_reason_;
+        bog::Time cycle_stamp_ = 0;
+        unsigned cycle_skipped_ = 0;
+        bool sync_valid_ = false, last_target_ = false, los_valid_ = false;
+        bool cleaning_up_ = false;
+        const char *bench_issue_ = "no_control_cycle";
         const bool sitl_skip_future_odometry_;
         const bool sitl_resume_prearm_sync_;
         bool enabled_, has_observation_ = false, latched_ = false,
@@ -137,6 +237,13 @@ namespace onboard {
         std::optional<bog::ControlOutput> latest_, inflight_;
         std::optional<bog::ControlOutput> write_output_;
         std::uint64_t write_tx_ = 0, write_cycle_ = 0;
+        struct WrittenSetpoint {
+            mavlink_message_t message{};
+            std::uint64_t tx_id;
+            bog::Time stamp;
+        };
+        std::optional<WrittenSetpoint> last_written_setpoint_;
+        std::uint64_t reported_setpoint_tx_ = 0;
         bog::Time write_take_stamp_ = 0;
         std::uint64_t generation_ = 0, inflight_generation_ = 0;
         bool inflight_stopping_ = false;
@@ -265,6 +372,16 @@ namespace onboard {
                       const bog::ControlOutput *o = nullptr,
                       const bog::Estimate *e = nullptr, bool forwarded = false,
                       bool priming = false, bog::Time period_ns = -1) {
+            cycle_stamp_ = now;
+            cycle_skipped_ = skipped;
+            cycle_state_ = o ? o->state : reason_;
+            cycle_reason_ = o ? o->reason : reason_;
+            block_reason_ = block;
+            sync_valid_ = onboard_sync_valid(&sync, now);
+            estimator_status_ = forwarded ? estimator_name(int(e->status)) : "waiting";
+            los_valid_ = forwarded && e->los_valid;
+            if (!log_.active())
+                return;
             std::int64_t offset = 0;
             const bool have_offset = onboard_sync_offset(&sync, now, &offset);
             bog::runtime::Json j = {
@@ -273,8 +390,8 @@ namespace onboard {
                 {"now_ns", now},
                 {"tx_block_reason",
                  block ? bog::runtime::Json(block) : bog::runtime::Json(nullptr)},
-                {"state", o ? o->state : reason_},
-                {"reason", o ? o->reason : reason_},
+                {"state", cycle_state_},
+                {"reason", cycle_reason_},
                 {"display_reason",
                  o && e ? display_reason(*o, *e, forwarded)
                         : (block ? block : "")},
@@ -296,7 +413,7 @@ namespace onboard {
                 {"observation_stamp", (forwarded && e->stamp > 0)
                                           ? bog::runtime::Json(e->stamp)
                                           : bog::runtime::Json(nullptr)},
-                {"los_valid", forwarded && e->los_valid},
+                {"los_valid", los_valid_},
                 {"rate_valid", forwarded && e->rate_valid},
                 {"velocity_valid", forwarded && e->velocity_valid},
                 {"armed", armed_},
@@ -305,7 +422,7 @@ namespace onboard {
                 {"heartbeat_age_ns",
                  hb_ < 0 ? bog::runtime::Json(nullptr)
                          : bog::runtime::Json(now - hb_)},
-                {"sync_valid", onboard_sync_valid(&sync, now)},
+                {"sync_valid", sync_valid_},
                 {"sync_offset_ns", have_offset ? bog::runtime::Json(offset)
                                                : bog::runtime::Json(nullptr)},
                 {"odometry_age_ns",
@@ -342,10 +459,117 @@ namespace onboard {
             log_.put(j);
         }
 
+        bool heartbeat_fresh(bog::Time now) const {
+            return hb_ >= 0 && now - hb_ <= 1200000000LL;
+        }
+        bool odometry_fresh(bog::Time now) const {
+            return state_ && state_->stamp <= now && now - state_->stamp <= bog::age;
+        }
+        const char *bench_issue(const onboard_timesync &sync, bog::Time now,
+                                bool fresh) const {
+            if (!system_)
+                return "no_px4_heartbeat";
+            if (!fresh || !heartbeat_fresh(now))
+                return "heartbeat_stale";
+            if (!onboard_sync_valid(&sync, now))
+                return "timesync_invalid";
+            if (!cycle_stamp_ || now - cycle_stamp_ > bog::age)
+                return "control_cycle_stale";
+            if (cycle_issue_)
+                return cycle_issue_;
+            if (!odometry_fresh(now))
+                return "odometry_stale";
+            if (vision_ && !vision_->valid_frame_fresh(now))
+                return vision_->has_valid_frame() ? "vision_stale" : "no_valid_vision_frame";
+            return nullptr;
+        }
+        void print_setpoint(std::ostream &out, bog::Time now,
+                            const WrittenSetpoint *frame) const {
+            out << "  OFFBOARD  ";
+            if (!frame) {
+                out << "frame=none\n";
+                return;
+            }
+            const auto flags = out.flags();
+            const auto precision = out.precision();
+            const auto &message = frame->message;
+            const bool attitude = message.msgid == MAVLINK_MSG_ID_SET_ATTITUDE_TARGET;
+            out << "frame=" << (attitude ? "attitude" : "position")
+                << " msgid=" << message.msgid << " tx_id=" << frame->tx_id
+                << std::fixed << std::setprecision(2)
+                << " age_ms=" << (now - frame->stamp) / 1e6 << '\n'
+                << std::defaultfloat << std::setprecision(9);
+            if (attitude) {
+                mavlink_set_attitude_target_t value{};
+                mavlink_msg_set_attitude_target_decode(&message, &value);
+                out << "            q_wxyz=["
+                    << value.q[0] << ',' << value.q[1] << ',' << value.q[2] << ','
+                    << value.q[3] << "]\n            thrust=" << value.thrust << '\n';
+            } else {
+                mavlink_set_position_target_local_ned_t value{};
+                mavlink_msg_set_position_target_local_ned_decode(&message, &value);
+                out << "            xyz_ned_m=["
+                    << value.x << ',' << value.y << ',' << value.z
+                    << "]\n            yaw_rad=" << value.yaw << '\n';
+            }
+            out.flags(flags);
+            out.precision(precision);
+        }
+        void report(const onboard_link_stats &s, bog::Time now) {
+            std::ostringstream line;
+            line << std::fixed << std::setprecision(2)
+                 << "\nCONTROL cycle=" << cycle_id_
+                 << " state=" << std::quoted(cycle_state_)
+                 << " health=" << (cycle_issue_ ? cycle_issue_ : "ok")
+                 << "\n  LINK      px4_sys=" << system_
+                 << " mode=" << mode_name()
+                 << " heartbeat=" << (heartbeat_fresh(now) ? "fresh" : hb_ < 0 ? "waiting" : "stale")
+                 << " hb_age_ms=" << (hb_ < 0 ? -1. : (now - hb_) / 1e6)
+                 << "\n  TIMESYNC  sync=" << (sync_valid_ ? "valid" : "waiting")
+                 << "\n  ODOMETRY  odometry=" << (odometry_fresh(now) ? "fresh" : state_ ? "stale" : "waiting")
+                 << " odom_age_ms=" << (state_ ? (now - state_->stamp) / 1e6 : -1.)
+                 << " odom_reason=" << std::quoted(odometry_reason_) << '\n';
+            if (vision_) {
+                const auto stats = vision_->summary(now);
+                const bool fresh = vision_->valid_frame_fresh(now);
+                const bool matched = fresh && last_target_ && los_valid_ &&
+                                     now - last_observation_ <= bog::age;
+                line << "  VISION    rx=" << (fresh ? "fresh" : vision_->has_valid_frame() ? "stale" : "waiting")
+                     << " datagrams=" << stats.at("datagrams")
+                     << " protocol_valid=" << stats.at("protocol_valid")
+                     << " rx_avg_hz=" << stats.at("receive_hz").get<double>()
+                     << "\n            target_valid=" << (fresh && last_target_)
+                     << " observation=" << (matched ? "matched" : "waiting")
+                     << " estimator=" << estimator_status_ << '\n';
+            } else {
+                line << "  VISION    status=disabled\n";
+            }
+            line << "  DECISION  tx_block_reason=" << (block_reason_ ? block_reason_ : "none")
+                 << " reason=" << std::quoted(cycle_reason_)
+                 << "\n            skipped_cycles=" << cycle_skipped_
+                 << " late_cycles=" << late_cycles_ << '\n';
+            const auto *frame = last_written_setpoint_ &&
+                                last_written_setpoint_->tx_id != reported_setpoint_tx_
+                                    ? &*last_written_setpoint_ : nullptr;
+            print_setpoint(line, now, frame);
+            if (frame)
+                reported_setpoint_tx_ = frame->tx_id;
+            line << "  SERIAL    control_tx_frames=" << serial_total_
+                 << " serial_tx_frames=" << s.serial_tx_frames
+                 << "\n            write_errors=" << s.write_errors
+                 << " partial_writes=" << s.partial_writes
+                 << " eagain=" << s.eagain
+                 << " deadline_misses=" << s.deadline_misses << '\n';
+            console_->publish(line.str());
+        }
+
       public:
         static constexpr bog::Time period = 20000000;
         static constexpr bog::Time sitl_future_odometry_limit = 2000000;
         onboard_control_hooks hooks{};
+        void print_last_setpoint(std::ostream &out, bog::Time now) const {
+            print_setpoint(out, now, last_written_setpoint_ ? &*last_written_setpoint_ : nullptr);
+        }
         bog::runtime::Json summary() const {
             return {{"encoded_total", encoded_total_},
                     {"serial_total", serial_total_},
@@ -361,6 +585,14 @@ namespace onboard {
                     {"deadline_misses", link_.deadline_misses},
                     {"polls", link_.polls}};
         }
+        const char *diagnostic_issue() const {
+            if (serial_total_)
+                return "unexpected_control_write";
+            if (link_.write_errors || link_.partial_writes || link_.deadline_misses)
+                return "serial_write_error";
+            return bench_issue_;
+        }
+        void console(ControlConsole &sink) { console_ = &sink; }
         void link(const std::string &device, const std::string &baud) {
             device_ = device;
             baud_ = baud;
@@ -429,6 +661,12 @@ namespace onboard {
             hooks.link_stats = [](const onboard_link_stats *s, void *p) {
                 static_cast<BoardControl *>(p)->link_stats(*s);
             };
+            hooks.before_cleanup = [](const onboard_timesync *s, int64_t now, int fresh,
+                                      void *p) {
+                auto &c = *static_cast<BoardControl *>(p);
+                c.bench_issue_ = c.bench_issue(*s, now, fresh);
+                c.cleaning_up_ = true;
+            };
         }
         // 将视觉 UDP 的文件描述符注册到串口事件循环。
         void attach_vision(const VisionConfig &config, const std::string &run) {
@@ -439,6 +677,13 @@ namespace onboard {
                 try {
                     c.vision_->drain([&](const VisionResult &r,
                                          bog::runtime::Json &j) {
+                        if (r.frame.valid)
+                            c.last_target_ = r.frame.target();
+                        if (!c.log_.active()) {
+                            if (r.observation)
+                                c.observe(*r.observation);
+                            return;
+                        }
                         if (r.observation) {
                             // 这里只记录到包时能否插值。估计器会保留观测，
                             // 等后续 ODOMETRY 到齐再尝试匹配。
@@ -481,7 +726,7 @@ namespace onboard {
                             j["beta_rad"] = r.observation->beta;
                         }
                         c.log_.put(j);
-                    });
+                    }, c.log_.active());
                     return 0;
                 } catch (...) {
                     return 1;
@@ -609,8 +854,9 @@ namespace onboard {
                 candidate > now && candidate - now <= sitl_future_odometry_limit &&
                 state_ && state_->epoch == o->epoch && now >= state_->stamp &&
                 now - state_->stamp <= bog::age;
-            log_.put(
-                {{"type", "odometry"},
+            if (log_.active())
+                log_.put(
+                    {{"type", "odometry"},
                  {"received_ns", now},
                  {"sequence", o->sequence},
                  {"sample_us_px4", o->value.time_usec},
@@ -684,11 +930,12 @@ namespace onboard {
             if (period_ns > period * 3 / 2)
                 ++late_cycles_;
             last_period_stamp_ = now;
-            if (last_cycle_ &&
-                (now < last_cycle_ || now - last_cycle_ > bog::age))
+            const bool scheduling_gap = last_cycle_ &&
+                (now < last_cycle_ || now - last_cycle_ > bog::age);
+            if (scheduling_gap)
                 fault("control scheduling gap");
             last_cycle_ = now;
-            if (vision_ && now - vision_report_ >= 1000000000LL) {
+            if (log_.active() && vision_ && now - vision_report_ >= 1000000000LL) {
                 log_.put(vision_->summary(now));
                 vision_report_ = now;
             }
@@ -699,31 +946,35 @@ namespace onboard {
                 return enabled_ ? why : "tx_disabled";
             };
             if (log_.failed) {
+                cycle_issue_ = "log_write_failed";
                 fault("control log write failed");
                 decision(sync, now, "log_write_failed", skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
             }
-            if (!fresh || hb_ < 0 || now - hb_ > 1200000000LL) {
+            if (!fresh || !heartbeat_fresh(now)) {
+                cycle_issue_ = "heartbeat_stale";
                 fault("heartbeat stale");
                 decision(sync, now, block("heartbeat_stale"), skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
             }
             if (!onboard_sync_valid(&sync, now)) {
+                cycle_issue_ = "timesync_invalid";
                 sync_fault();
                 decision(sync, now, block("sync_invalid"), skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
             }
-            if (!state_ || state_->stamp > now ||
-                now - state_->stamp > bog::age) {
+            if (!odometry_fresh(now)) {
+                cycle_issue_ = "odometry_stale";
                 fault("odometry stale", !sitl_prearm() || epoch_.has_value());
                 decision(sync, now, block("odometry_stale"), skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
             }
             if (latched_) {
+                cycle_issue_ = "fault_latched";
                 decision(sync, now, block("fault_latched"), skipped, nullptr,
                          nullptr, false, false, period_ns);
                 return;
@@ -800,6 +1051,7 @@ namespace onboard {
                 why = "holding";
             else
                 why = "no_output";
+            cycle_issue_ = output.state == "fault" ? "core_fault" : nullptr;
             decision(sync, now, why, skipped, &output, &estimate,
                      estimate_forwarded, prime, period_ns);
             if (output.state == "fault") {
@@ -988,6 +1240,17 @@ namespace onboard {
             const auto cycle = have_inflight ? inflight_cycle_ : write_cycle_;
             const auto took = have_inflight ? take_stamp_ : write_take_stamp_;
             const bool ok = r.outcome == ONBOARD_TX_COMPLETE;
+            if (ok && tx && r.payload && r.payload_len > 0 &&
+                r.payload_len <= MAVLINK_MAX_PAYLOAD_LEN &&
+                (r.msgid == MAVLINK_MSG_ID_SET_ATTITUDE_TARGET ||
+                 r.msgid == MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED)) {
+                auto &frame = last_written_setpoint_.emplace();
+                frame.tx_id = tx;
+                frame.stamp = r.now_ns;
+                frame.message.msgid = r.msgid;
+                frame.message.len = r.payload_len;
+                std::memcpy(_MAV_PAYLOAD_NON_CONST(&frame.message), r.payload, r.payload_len);
+            }
             const char *result = r.outcome == ONBOARD_TX_COMPLETE
                                      ? "complete"
                                  : r.outcome == ONBOARD_TX_PARTIAL
@@ -1053,6 +1316,8 @@ namespace onboard {
         // 汇总整个串口的发送量与控制帧计数，并单独统计写入错误、部分写入和超时。
         void link_stats(const onboard_link_stats &s) {
             link_ = s;
+            if (console_ && !cleaning_up_)
+                report(s, onboard_now_ns());
             log_.put({{"type", "control_transport"},
                       {"now_ns", last_now_},
                       {"device", device_},
@@ -1090,209 +1355,492 @@ namespace onboard {
         }
     };
 
+    inline constexpr auto board_vision_config = "/root/rk3588_onboard/configs/vision_hezi_v1.json";
     inline volatile std::sig_atomic_t vision_running = 1;
     inline void stop_vision(int) { vision_running = 0; }
-    // 独立视觉诊断入口，共用 UDP 解码和日志。跟踪控制请从下面的 control_main() 进入。
+    // 独立诊断与 control 共用 UDP 解码，按需保存原有会话日志。
     inline int vision_main(int argc, char **argv) {
-        // vision seconds NEW_SESSION [--vision-config file]
-        if (argc != 4 && argc != 6)
-            throw std::invalid_argument(
-                "vision seconds NEW_SESSION [--vision-config file]");
-        std::string duration = argv[2];
-        size_t used = 0;
-        int seconds = std::stoi(duration, &used);
-        if (used != duration.size() || seconds < 1 || seconds > 3600)
-            throw std::invalid_argument(
-                "vision duration must be 1..3600 seconds");
+        constexpr auto usage =
+            "vision <seconds> [new_session] [--vision-config file]";
+        if (argc == 3 && std::string(argv[2]) == "--help") {
+            std::cout << usage << "\nOmit new_session for terminal output only.\n"
+                      << "Default vision config: " << board_vision_config << '\n';
+            return 0;
+        }
+        auto finish = [](const char *status, const std::string &reason, int code) {
+            std::cout << "\nVISION_RESULT status=" << status << " reason="
+                      << reason << " exit=" << code << std::endl;
+            return code;
+        };
+        int seconds;
+        const char *session = nullptr;
+        const char *config_path = board_vision_config;
         VisionConfig config;
-        if (argc == 6) {
-            if (std::string(argv[4]) != "--vision-config")
-                throw std::invalid_argument("expected --vision-config");
-            config = read_vision_config(argv[5]);
+        try {
+            if (argc < 3)
+                throw std::invalid_argument(usage);
+            std::string duration = argv[2];
+            size_t used = 0;
+            seconds = std::stoi(duration, &used);
+            if (used != duration.size() || seconds < 1 || seconds > 3600)
+                throw std::invalid_argument("vision duration must be 1..3600 seconds");
+
+            int option = 3;
+            if (option < argc && argv[option][0] != '-')
+                session = argv[option++];
+            if (option < argc) {
+                if (argc - option != 2 || std::string(argv[option]) != "--vision-config")
+                    throw std::invalid_argument(usage);
+                config_path = argv[option + 1];
+            }
+            config = read_vision_config(config_path);
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            return finish("FAIL", "invalid_arguments", 2);
         }
-        VisionUdp udp(
-            config,
-            "vision-diagnostic"); // Exclusive bind before creating logs.
-        if (!std::filesystem::create_directory(argv[3]))
-            throw std::invalid_argument("new session directory required");
-        const auto path = std::filesystem::path(argv[3]);
-        {
-            std::ofstream f(path / "vision.resolved.json");
-            f << config.json().dump(2) << '\n';
-            f.flush();
-            if (!f)
-                throw std::runtime_error("cannot save vision config");
+
+        std::unique_ptr<VisionUdp> udp;
+        std::unique_ptr<ControlLog> log;
+        try {
+            udp = std::make_unique<VisionUdp>(config, "vision-diagnostic");
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            return finish("FAIL", "udp_open_error", 1);
         }
-        ControlLog log(path / "vision.jsonl");
+        if (session) {
+            try {
+                if (!std::filesystem::create_directory(session))
+                    return finish("FAIL", "session_exists", 2);
+                const auto path = std::filesystem::path(session);
+                std::ofstream file(path / "vision.resolved.json");
+                file << config.json().dump(2) << '\n';
+                file.close();
+                if (!file)
+                    throw std::runtime_error("cannot save vision config");
+                log = std::make_unique<ControlLog>(path / "vision.jsonl");
+            } catch (const std::exception &e) {
+                std::cerr << e.what() << '\n';
+                return finish("FAIL", "log_error", 1);
+            }
+        }
+
         vision_running = 1;
         auto sigint = std::signal(SIGINT, stop_vision);
         auto sigterm = std::signal(SIGTERM, stop_vision);
+        constexpr bog::Time second_ns = 1000000000LL;
         const auto start = onboard_now_ns();
         auto report = start;
+        std::optional<bog::Time> last_rx, last_valid_rx, max_gap;
+        std::optional<bog::Time> session_max_gap;
+        VisionFrame last_frame;
+        std::optional<std::array<double, 2>> last_mapped_angles;
+        std::string last_protocol_error;
+        uint64_t window_rx = 0, window_invalid = 0;
+        std::string reason = "none";
         int result = 0;
-        std::cout << "Listening exclusively on UDP 127.0.0.1:" << config.port
-                  << "; diagnostic only; no flight serial opened" << std::endl;
+        std::cout << "VISION status=WAITING listen=127.0.0.1:" << config.port
+                  << " duration_s=" << seconds << " session="
+                  << (session ? session : "none") << "\n  CONFIG  file="
+                  << config_path << " units="
+                  << (config.units.empty() ? "unspecified" : config.units)
+                  << " mapping_verified=" << config.mapping_verified;
+        if (config.mapping_verified)
+            std::cout << " alpha_from=" << (config.alpha_sign > 0 ? '+' : '-')
+                      << config.alpha_source
+                      << " beta_from=" << (config.beta_sign > 0 ? '+' : '-')
+                      << config.beta_source;
+        std::cout << std::endl;
         try {
             while (vision_running && onboard_now_ns() - start <
-                                         bog::Time(seconds) * 1000000000LL) {
-                pollfd p{udp.fd(), POLLIN, 0};
+                                         bog::Time(seconds) * second_ns) {
+                pollfd p{udp->fd(), POLLIN, 0};
                 int ready = poll(&p, 1, 20);
                 if (ready < 0 && errno != EINTR)
                     throw std::runtime_error("vision poll failed");
                 if (p.revents & (POLLERR | POLLHUP | POLLNVAL))
                     throw std::runtime_error("vision socket failed");
                 if (p.revents & POLLIN)
-                    udp.drain([&](const VisionResult &, bog::runtime::Json &j) {
-                        log.put(j);
+                    udp->drain([&](const VisionResult &sample, bog::runtime::Json &j) {
+                        const auto received = j.at("received_ns").get<bog::Time>();
+                        if (last_rx) {
+                            const auto gap = received - *last_rx;
+                            max_gap = std::max(max_gap.value_or(0), gap);
+                            session_max_gap = std::max(session_max_gap.value_or(0), gap);
+                        }
+                        last_rx = received;
+                        ++window_rx;
+                        if (sample.frame.valid) {
+                            last_valid_rx = received;
+                            last_frame = sample.frame;
+                            last_mapped_angles.reset();
+                            if (sample.frame.target() && sample.observation)
+                                last_mapped_angles = std::array{
+                                    sample.observation->alpha, sample.observation->beta};
+                        } else {
+                            ++window_invalid;
+                            last_protocol_error = sample.reason;
+                        }
+                        if (log)
+                            log->put(j);
                     });
-                auto now = onboard_now_ns();
-                if (now - report >= 1000000000LL) {
-                    auto j = udp.summary(now);
-                    log.put(j);
-                    std::cout << j.dump() << std::endl;
+
+                const auto now = onboard_now_ns();
+                if (now - report >= second_ns) {
+                    const auto j = udp->summary(now);
+                    if (log)
+                        log->put(j);
+                    const bool fresh = last_valid_rx && now - *last_valid_rx < second_ns;
+                    const auto status = !last_rx ? "WAITING" :
+                                        fresh && !window_invalid ? "OK" : "DEGRADED";
+                    const std::string summary_reason =
+                        window_invalid ? last_protocol_error :
+                        !last_rx ? "no_datagrams" :
+                        !fresh ? "no_recent_valid_frame" : "none";
+                    std::cout << std::fixed << std::setprecision(2)
+                              << "\nVISION status=" << status
+                              << " elapsed_s=" << double(now - start) / second_ns
+                              << " reason=" << summary_reason
+                              << "\n  UDP    rx_hz=" << double(window_rx) * second_ns / (now - report)
+                              << " gap_max_ms=" << (max_gap ? *max_gap / 1e6 : -1.)
+                              << " age_ms=" << (last_rx ? (now - *last_rx) / 1e6 : -1.)
+                              << "\n  CHECK  datagrams=" << j.at("datagrams")
+                              << " protocol_valid=" << j.at("protocol_valid")
+                              << " protocol_invalid="
+                              << j.at("datagrams").get<uint64_t>() -
+                                     j.at("protocol_valid").get<uint64_t>()
+                              << "\n  FRAME  ";
+                    if (!fresh)
+                        std::cout << "status=" << (last_valid_rx ? "stale" : "unavailable")
+                                  << " los_x=N/A los_y=N/A";
+                    else {
+                        const auto &f = last_frame;
+                        std::cout << "id=" << f.frame_id
+                                  << " version=" << unsigned(f.version)
+                                  << " mode=0x" << std::hex << std::setw(2)
+                                  << std::setfill('0') << unsigned(f.mode) << std::dec
+                                  << std::setfill(' ')
+                                  << " capture_time="
+                                  << (!(f.flags & 2) ? "invalid" :
+                                      f.approximate() ? "approximate" : "exact")
+                                  << "\n         target_valid=" << f.target();
+                        if (f.target())
+                            std::cout << " los_x=" << f.x_raw / 100.
+                                      << " los_y=" << f.y_raw / 100.;
+                        else
+                            std::cout << " los_x=N/A los_y=N/A";
+                        std::cout << " units=" << (config.units.empty() ? "unspecified" : config.units);
+                    }
+                    if (fresh && last_mapped_angles)
+                        std::cout << "\n  POLARITY alpha_rad=" << std::setprecision(4)
+                                  << (*last_mapped_angles)[0]
+                                  << " beta_rad=" << (*last_mapped_angles)[1];
+                    else
+                        std::cout << "\n  POLARITY alpha_rad=N/A beta_rad=N/A";
+                    std::cout << std::endl;
+                    window_rx = window_invalid = 0;
+                    max_gap.reset();
                     report = now;
                 }
-                if (log.failed)
-                    throw std::runtime_error("vision log failed");
+                if (log && log->failed)
+                    break;
             }
         } catch (const std::exception &e) {
-            log.put({{"type", "vision_error"}, {"reason", e.what()}});
+            std::cerr << e.what() << '\n';
+            if (log)
+                log->put({{"type", "vision_error"}, {"reason", e.what()}});
+            reason = "udp_io_error";
             result = 1;
         }
-        log.put(udp.summary(onboard_now_ns()));
-        log.finish(result, "vision_stop");
+
+        const auto end = onboard_now_ns();
+        const auto summary = udp->summary(end);
+        const auto received = summary.at("datagrams").get<uint64_t>();
+        const auto valid = summary.at("protocol_valid").get<uint64_t>();
+        bool interrupted = !vision_running;
+        if (!result) {
+            if (interrupted) {
+                result = 1;
+                reason = "interrupted";
+            } else if (!last_rx) {
+                result = 3;
+                reason = "no_datagrams";
+            } else if (!last_protocol_error.empty()) {
+                result = 1;
+                reason = last_protocol_error;
+            } else if (!last_valid_rx || end - *last_valid_rx >= second_ns) {
+                result = 1;
+                reason = "no_recent_valid_frame";
+            }
+        }
+        if (log) {
+            log->put(summary);
+            log->close();
+            if (log->failed || log->dropped) {
+                result = 1;
+                reason = "log_error";
+            }
+            log->finish(result, "vision_stop");
+            if (log->failed) {
+                result = 1;
+                reason = "log_error";
+            }
+        }
         std::signal(SIGINT, sigint);
         std::signal(SIGTERM, sigterm);
-        return log.failed ? 1 : result;
+        finish(!result ? "PASS" :
+               interrupted && reason == "interrupted" ? "INCOMPLETE" : "FAIL",
+               reason, result);
+        const double duration = double(end - start) / second_ns;
+        std::cout << std::fixed << std::setprecision(2)
+                  << "  TOTAL  datagrams=" << received
+                  << " protocol_invalid=" << received - valid
+                  << " rx_avg_hz=" << (duration > 0 ? received / duration : 0.)
+                  << " gap_max_ms=" << (session_max_gap ? *session_max_gap / 1e6 : -1.)
+                  << std::endl;
+        return result;
     }
 
-    // 按顺序读取控制和通信参数、保存配置快照、注册回调、进入串口循环。
+    // Validate both configs before reserving UDP or creating any audit files.
     inline int control_main(int argc, char **argv) {
-        // control resolved.json device seconds baud NEW_SESSION [options]
-        if (argc >= 3 && std::string(argv[2]) == "--help") {
-            std::cout
-                << "control config device seconds baud NEW_SESSION [options]\n"
-                << "  Opens the serial port; arming and Offboard stay manual.\n"
-                << "  Serial open, send permission and per-cycle send conditions\n"
-                << "  are independent states; control.jsonl records the decision.\n"
-                << "  --enable-control-tx   grant control setpoint permission\n"
-                << "  --vision-config PATH  attach hezi UDP input\n"
-                << "  Time options: --odometry-hz=100 --strict-timesync-address "
-                   "--legacy-timesync\n"
-                << "Sending requires --enable-control-tx.\n";
+        constexpr auto usage = "control <device> <seconds|continuous> <baud> [new_session] [options]";
+        constexpr auto default_config = "/root/rk3588_onboard/configs/control.json";
+        if (argc == 3 && std::string(argv[2]) == "--help") {
+            std::cout << usage << '\n'
+                      << "  Legacy: control <config> <device> <seconds|continuous> <baud> <new_session> [options]\n"
+                      << "  Duration: 1..3600 seconds or continuous until stopped.\n"
+                      << "  --config PATH         Core config (default " << default_config << ")\n"
+                      << "  --vision-config PATH  hezi config (default " << board_vision_config << ")\n"
+                      << "  --no-vision           Skip visual input\n"
+                      << "  --enable-control-tx   Allow setpoints; new_session is optional\n"
+                      << "  Time options: --odometry-hz=100 --strict-timesync-address --legacy-timesync\n"
+                      << "  Without send permission, CONTROL_RESULT reports terminal diagnostics. "
+                         "Arming and Offboard stay manual.\n";
             return 0;
         }
-        if (argc < 7)
-            throw std::invalid_argument("control requires config device "
-                                        "seconds baud session [options]");
-        bool enabled = false;
-        std::optional<VisionConfig> vision_config;
-        std::vector<char *> arguments{argv[0]};
-        // control 复用 time-telemetry 的串口循环，通过回调接入制导。
-        char mode[] = "time-telemetry";
-        arguments.push_back(mode);
-        for (int i = 3; i <= 6; ++i)
-            arguments.push_back(argv[i]);
-        bool strict_timesync_address = false;
-        for (int i = 7; i < argc; ++i) {
-            if (std::string(argv[i]) == "--enable-control-tx")
-                enabled = true;
-            else if (std::string(argv[i]) == "--vision-config") {
-                if (++i >= argc || vision_config)
-                    throw std::invalid_argument(
-                        "--vision-config requires one path");
-                vision_config = read_vision_config(argv[i]);
-            } else if (std::string(argv[i]) != "--sample-verified") {
-                arguments.push_back(argv[i]);
-                if (std::string(argv[i]) == "--strict-timesync-address")
-                    strict_timesync_address = true;
+        const char *failure = "invalid_arguments";
+        try {
+            int option = 2;
+            while (option < argc && argv[option][0] != '-')
+                ++option;
+            const int positional = option - 2;
+            if (positional < 3 || positional > 5)
+                throw std::invalid_argument(usage);
+            const bool legacy = positional == 5;
+            const int serial = legacy ? 3 : 2;
+            const auto device = argv[serial];
+            const auto baud = argv[serial + 2];
+            const std::filesystem::path path = positional >= 4 ? argv[serial + 3] : "";
+            const char *core_path = legacy ? argv[2] : default_config;
+            const char *vision_path = board_vision_config;
+            bool enabled = false, has_core_override = legacy, has_vision_override = false;
+            bool no_vision = false, strict_timesync_address = false;
+            int odometry_hz = 20;
+            std::vector<char *> arguments{argv[0], device, argv[serial + 1], baud};
+            for (int i = option; i < argc; ++i) {
+                const std::string arg = argv[i];
+                if (arg == "--enable-control-tx") {
+                    enabled = true;
+                } else if (arg == "--no-vision") {
+                    no_vision = true;
+                } else if (arg == "--config" || arg == "--vision-config") {
+                    auto &present = arg == "--config" ? has_core_override : has_vision_override;
+                    auto &file = arg == "--config" ? core_path : vision_path;
+                    if (present || ++i >= argc || !argv[i][0] || argv[i][0] == '-')
+                        throw std::invalid_argument(arg + " requires one path");
+                    present = true;
+                    file = argv[i];
+                } else if (arg == "--odometry-hz=100" ||
+                           arg == "--strict-timesync-address" ||
+                           arg == "--legacy-timesync") {
+                    arguments.push_back(argv[i]);
+                    strict_timesync_address |= arg == "--strict-timesync-address";
+                    if (arg == "--odometry-hz=100")
+                        odometry_hz = 100;
+                } else if (arg != "--sample-verified") {
+                    throw std::invalid_argument("unknown control option: " + arg);
+                }
             }
-        }
-        std::ifstream input(argv[2]);
-        bog::runtime::Json j;
-        if (!input || !(input >> j))
-            throw std::invalid_argument("cannot read resolved config");
-        auto c = bog::runtime::config(j);
-        const bool ignored_hold = j["guidance"].erase("allow_unobserved_hold") != 0;
-        if (ignored_hold)
-            std::cerr << "deprecated guidance.allow_unobserved_hold ignored\n";
-        const auto alpha =
-            bog::runtime::number(j.at("los_estimator").at("alpha"));
-        const auto beta =
-            bog::runtime::number(j.at("los_estimator").at("beta"));
-        // 先校验配置，再创建会话目录和打开串口。
-        if (c.truth)
-            throw std::invalid_argument("control config truth must be false");
-        bog::LosEstimator validate(c.camera_tilt, alpha, beta);
-        if (!std::filesystem::create_directory(argv[6]))
-            throw std::invalid_argument("new session directory required");
-        const auto path = std::filesystem::path(argv[6]);
-        const char *sitl_skip = std::getenv("BOG_SITL_SKIP_FUTURE_ODOMETRY");
-        const bool sitl_skip_future_odometry = sitl_skip && std::strcmp(sitl_skip, "1") == 0;
-        const char *sitl_resume = std::getenv("BOG_SITL_RESUME_PREARM_SYNC");
-        const bool sitl_resume_prearm_sync = sitl_resume && std::strcmp(sitl_resume, "1") == 0;
-        j["board_runtime"] = {
-            {"log_version", 2},
-            {"control_hz", 50},
-            {"enable_control_tx", enabled},
-            {"device", argv[3]},
-            {"baud", argv[5]},
-            {"ignored_legacy_hold_option", ignored_hold},
-            {"sample_time_source", "ODOMETRY.time_usec"},
-            {"sitl_future_odometry_skip_limit_ns",
-             sitl_skip_future_odometry ? BoardControl::sitl_future_odometry_limit : 0},
-            {"sitl_resume_prearm_sync", sitl_resume_prearm_sync},
-            {"px4_firmware_revision",
-             std::getenv("PX4_FIRMWARE_REVISION") ?
-                 std::getenv("PX4_FIRMWARE_REVISION") : "unknown"},
-            {"strict_timesync_address", strict_timesync_address}};
-        j["board_runtime"]["argv"] = bog::runtime::Json::array();
-        for (int i = 1; i < argc; ++i)
-            j["board_runtime"]["argv"].push_back(argv[i]);
-#ifdef ONBOARD_BUILD_REVISION
-        j["board_runtime"]["build_revision"] = ONBOARD_BUILD_REVISION;
-#endif
-        if (vision_config)
-            j["board_runtime"]["vision"] = vision_config->json();
-        {
-            std::ofstream snapshot(path / "control.resolved.json");
-            snapshot << j.dump(2) << '\n';
-            snapshot.flush();
-            if (!snapshot)
-                throw std::runtime_error("cannot save resolved config");
-        }
-        ControlLog log(path / "control.jsonl");
-        BoardControl controller(c, alpha, beta, enabled, log, sitl_skip_future_odometry,
-                                   sitl_resume_prearm_sync);
-        controller.link(argv[3], argv[5]);
-        if (vision_config)
-            controller.attach_vision(*vision_config, path.filename().string());
-        // 注册 C 通信层回调，由事件循环驱动视觉、里程计和控制。
-        onboard_control = &controller.hooks;
-        onboard_sink_context = &controller;
-        onboard_sink = [](const onboard_timesync *s, const onboard_odometry *o,
-                          int64_t now, int, const char *reason, void *p) {
+            if (no_vision && has_vision_override)
+                throw std::invalid_argument("--no-vision conflicts with --vision-config");
+            const auto serial_argc = static_cast<int>(arguments.size());
+            arguments.push_back(nullptr);
+            if (onboard_validate_control_args(serial_argc, arguments.data()))
+                throw std::invalid_argument("invalid device, duration, baud or TIMESYNC options");
+
+            failure = "invalid_control_config";
+            bog::runtime::Json j;
+            bog::GuidanceConfig c;
+            double alpha, beta;
+            bool ignored_hold;
             try {
-                static_cast<BoardControl *>(p)->sample(*s, o, now, reason);
-                return 0;
-            } catch (...) {
-                static_cast<BoardControl *>(p)->fault(
-                    "state adapter exception");
-                return 1;
+                std::ifstream input(core_path);
+                if (!input || !(input >> j))
+                    throw std::invalid_argument("cannot read config");
+                c = bog::runtime::config(j);
+                ignored_hold = j.at("guidance").erase("allow_unobserved_hold") != 0;
+                alpha = bog::runtime::number(j.at("los_estimator").at("alpha"));
+                beta = bog::runtime::number(j.at("los_estimator").at("beta"));
+                c.validate();
+                if (c.truth)
+                    throw std::invalid_argument("control config truth must be false");
+                bog::LosEstimator validate(c.camera_tilt, alpha, beta);
+            } catch (const std::exception &e) {
+                throw std::invalid_argument(std::string(core_path) + ": " + e.what());
             }
-        };
-        arguments.push_back(nullptr);
-        control_rearm_requested = 0;
-        auto old_rearm = std::signal(SIGUSR1, request_control_rearm);
-        const int result = onboard_mavlink_main(
-            static_cast<int>(arguments.size() - 1), arguments.data());
-        // 通信循环返回后，结清待发送记录，再写 control_stop 会话摘要。
-        std::signal(SIGUSR1, old_rearm);
-        controller.close_pending();
-        onboard_control = nullptr;
-        onboard_sink = nullptr;
-        onboard_sink_context = nullptr;
-        log.finish(result, "control_stop", controller.summary());
-        return log.failed ? 1 : result;
+            if (ignored_hold)
+                std::cerr << "deprecated guidance.allow_unobserved_hold ignored\n";
+
+            std::optional<VisionConfig> vision_config;
+            if (!no_vision) {
+                failure = "invalid_vision_config";
+                try {
+                    vision_config = read_vision_config(vision_path);
+                } catch (const std::exception &e) {
+                    throw std::invalid_argument(std::string(vision_path) + ": " + e.what());
+                }
+            }
+
+            const char *sitl_skip = std::getenv("BOG_SITL_SKIP_FUTURE_ODOMETRY");
+            const bool sitl_skip_future_odometry = sitl_skip && std::strcmp(sitl_skip, "1") == 0;
+            const char *sitl_resume = std::getenv("BOG_SITL_RESUME_PREARM_SYNC");
+            const bool sitl_resume_prearm_sync = sitl_resume && std::strcmp(sitl_resume, "1") == 0;
+            ControlLog log;
+            BoardControl controller(c, alpha, beta, enabled, log, sitl_skip_future_odometry,
+                                    sitl_resume_prearm_sync);
+            controller.link(device, baud);
+            if (vision_config) {
+                failure = "vision_open_error";
+                controller.attach_vision(*vision_config, path.empty() ?
+                                         "control-diagnostic" : path.filename().string());
+            }
+
+            if (!path.empty()) {
+                failure = "session_directory";
+                if (!std::filesystem::create_directory(path))
+                    throw std::invalid_argument("new session directory required: " + path.string());
+                failure = "log_error";
+                j["board_runtime"] = {
+                    {"log_version", 2},
+                    {"control_hz", 50},
+                    {"enable_control_tx", enabled},
+                    {"device", device},
+                    {"baud", baud},
+                    {"config_path", core_path},
+                    {"vision_config_path", vision_config ? bog::runtime::Json(vision_path) : nullptr},
+                    {"ignored_legacy_hold_option", ignored_hold},
+                    {"sample_time_source", "ODOMETRY.time_usec"},
+                    {"sitl_future_odometry_skip_limit_ns",
+                     sitl_skip_future_odometry ? BoardControl::sitl_future_odometry_limit : 0},
+                    {"sitl_resume_prearm_sync", sitl_resume_prearm_sync},
+                    {"px4_firmware_revision",
+                     std::getenv("PX4_FIRMWARE_REVISION") ?
+                         std::getenv("PX4_FIRMWARE_REVISION") : "unknown"},
+                    {"strict_timesync_address", strict_timesync_address}};
+                j["board_runtime"]["argv"] = bog::runtime::Json::array();
+                for (int i = 1; i < argc; ++i)
+                    j["board_runtime"]["argv"].push_back(argv[i]);
+#ifdef ONBOARD_BUILD_REVISION
+                j["board_runtime"]["build_revision"] = ONBOARD_BUILD_REVISION;
+#endif
+                if (vision_config)
+                    j["board_runtime"]["vision"] = vision_config->json();
+                std::ofstream snapshot(path / "control.resolved.json");
+                snapshot << j.dump(2) << '\n';
+                snapshot.close();
+                if (!snapshot)
+                    throw std::runtime_error("cannot save resolved config");
+                log.open(path / "control.jsonl");
+            }
+
+            std::ostringstream startup;
+            startup << "CONTROL status=START\n"
+                    << "  CONFIG    config=" << std::quoted(core_path)
+                    << "\n            vision_config=" << std::quoted(vision_config ? vision_path : "disabled")
+                    << "\n  SERIAL    device=" << std::quoted(device) << " baud=" << baud
+                    << " odometry_request_hz=" << odometry_hz
+                    << "\n  SESSION   duration_s=" << argv[serial + 1] << " tx_enabled=" << enabled
+                    << "\n            session=" << std::quoted(path.empty() ? "none" : path.string()) << '\n';
+            failure = "runtime_error";
+            ControlConsole console(startup.str());
+            controller.console(console);
+            onboard_run_status transport{nullptr, "NOT_NEEDED", "NOT_STARTED", 0, 0};
+            controller.hooks.run_status = &transport;
+            onboard_control = &controller.hooks;
+            onboard_sink_context = &controller;
+            onboard_sink = [](const onboard_timesync *s, const onboard_odometry *o,
+                              int64_t now, int, const char *reason, void *p) {
+                try {
+                    static_cast<BoardControl *>(p)->sample(*s, o, now, reason);
+                    return 0;
+                } catch (...) {
+                    static_cast<BoardControl *>(p)->fault("state adapter exception");
+                    return 1;
+                }
+            };
+            control_rearm_requested = 0;
+            const auto old_rearm = std::signal(SIGUSR1, request_control_rearm);
+            int result = onboard_mavlink_main(serial_argc, arguments.data());
+            std::signal(SIGUSR1, old_rearm);
+            onboard_control = nullptr;
+            onboard_sink = nullptr;
+            onboard_sink_context = nullptr;
+            controller.close_pending();
+            log.close();
+
+            const char *reason = transport.reason;
+            const bool incomplete = transport.interrupted && !reason;
+            if (incomplete) {
+                reason = "interrupted";
+                if (!enabled)
+                    result = 1;
+            } else if (!reason && !enabled) {
+                reason = controller.diagnostic_issue();
+                if (reason && !result)
+                    result = 1;
+            } else if (!reason && result) {
+                reason = "no_px4_heartbeat";
+            }
+            if (log.failed || (!enabled && log.dropped)) {
+                result = 1;
+                reason = "log_error";
+            }
+            auto totals = controller.summary();
+            totals["restore"] = transport.restore;
+            totals["interval"] = transport.interval;
+            totals["original_interval_us"] = transport.original_interval_us;
+            totals["interrupted"] = bool(transport.interrupted);
+            totals["reason"] = reason ? reason : "none";
+            log.finish(result, "control_stop", totals);
+            if (log.failed) {
+                result = 1;
+                reason = "log_error";
+            }
+            std::ostringstream output;
+            output << "\nCONTROL_RESULT status="
+                   << (incomplete && !log.failed && (enabled || !log.dropped) ? "INCOMPLETE" :
+                       result ? "FAIL" : enabled ? "COMPLETE" : "PASS")
+                   << " reason=" << (reason ? reason : "none")
+                   << " exit=" << result << " restore=" << transport.restore << '\n'
+                   << "  TOTAL     cycles=" << totals.at("cycle_id") << '\n';
+            controller.print_last_setpoint(output, onboard_now_ns());
+            output << "  SERIAL    control_tx_frames=" << totals.at("control_tx_frames")
+                   << " serial_tx_frames=" << totals.at("serial_tx_frames")
+                   << "\n            write_errors=" << totals.at("write_errors")
+                   << " partial_writes=" << totals.at("partial_writes")
+                   << " eagain=" << totals.at("eagain")
+                   << " deadline_misses=" << totals.at("deadline_misses")
+                   << "\n  INTERVAL  interval=" << transport.interval
+                   << " original_interval_us=" << transport.original_interval_us << '\n';
+            console.finish(output.str());
+            return result;
+        } catch (const std::exception &e) {
+            const int result = std::strcmp(failure, "invalid_arguments") == 0 ||
+                                       std::strncmp(failure, "invalid_", 8) == 0 ||
+                                       std::strcmp(failure, "session_directory") == 0 ? 2 : 1;
+            std::cerr << e.what() << '\n';
+            std::cout << "CONTROL_RESULT status=FAIL reason=" << failure
+                      << " exit=" << result << " restore=NOT_NEEDED" << std::endl;
+            return result;
+        }
     }
 } // namespace onboard

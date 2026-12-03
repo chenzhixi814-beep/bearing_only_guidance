@@ -1,6 +1,6 @@
 """UDP v1 -> shared LOS/guidance -> MAVLink PTY, with loss and stale observation."""
 from test_telemetry import *
-import json,socket
+import json,re,socket
 EXTRA.update({331:91,82:49,84:143})
 parent=BASE/'../artifacts/logs'/time.strftime('vision-control-%Y%m%dT%H%M%S');parent.mkdir(parents=True)
 cfg=json.loads((BASE/'../../bearing_only_guidance_core/test/fixtures/resolved.json').read_text())
@@ -80,6 +80,19 @@ try:
             isinstance(r.get('thrust'),(int,float)) for r in rows)
  assert any(r.get('type')=='control_write' and r.get('msgid')==84 and
             r.get('coordinate_frame')==1 and 'yaw' in r for r in rows)
+ writes = {r['tx_id']: r for r in rows
+           if r.get('type') == 'control_write' and r['result'] == 'complete'}
+ samples = re.findall(r'^  OFFBOARD  frame=attitude msgid=82 tx_id=(\d+) age_ms=\S+\n'
+                      r' {12}q_wxyz=\[([^]]+)\]\n {12}thrust=(\S+)$',
+                      (parent/'console.log').read_text(), re.MULTILINE)
+ assert samples
+ for tx_id, quaternion, thrust in samples:
+     row = writes[int(tx_id)]
+     assert row['msgid'] == 82
+     payload = bytes.fromhex(row['payload_hex']).ljust(39, b'\0')
+     shown = (*map(float, quaternion.split(',')), float(thrust))
+     encoded = (*struct.unpack_from('<4f', payload, 4), struct.unpack_from('<f', payload, 32)[0])
+     assert struct.pack('<5f', *shown) == struct.pack('<5f', *encoded)
  stop=rows[-1];assert stop.get('type')=='control_stop'
  assert stop.get('encoded_total',0)>0 and stop.get('sent_total',0)>0
  assert stop.get('sent_total',0)<=stop.get('serial_total',0)<=stop.get('encoded_total',0)

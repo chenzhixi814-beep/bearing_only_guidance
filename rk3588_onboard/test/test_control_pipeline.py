@@ -13,7 +13,7 @@ cfg=parent/'resolved.json';cfg.write_text(json.dumps(config))
 def scenario(enabled):
  m,s=pty.openpty();before=termios.tcgetattr(s);name='enabled' if enabled else 'dry'
  directory=parent/name;console=(parent/(name+'.console.log')).open('wb')
- command=[str(EXE),'control',str(cfg),os.ttyname(s),'24' if enabled else '17','460800',str(directory),'--odometry-hz=100']
+ command=[str(EXE),'control',str(cfg),os.ttyname(s),'24' if enabled else '17','460800',str(directory),'--odometry-hz=100','--no-vision']
  if enabled:command.append('--enable-control-tx')
  else:command.append('--sample-verified')  # Legacy flag is compatible, not send authorization.
  p=subprocess.Popen(command,stdout=console,stderr=subprocess.PIPE)

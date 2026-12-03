@@ -42,6 +42,13 @@ typedef struct {
     unsigned long deadline_misses;
     unsigned long polls;
 } onboard_link_stats;
+typedef struct {
+    const char *reason;   /* NULL when the transport completed normally */
+    const char *restore;
+    const char *interval;
+    int original_interval_us;
+    int interrupted;
+} onboard_run_status;
 // Optional control hooks share the existing serial owner. All callbacks are
 // synchronous on that owner's thread; NULL preserves diagnostic behaviour.
 typedef struct {
@@ -63,10 +70,13 @@ typedef struct {
     void (*fault)(const char *, void *);
     void (*tx_result)(const onboard_tx_result *, void *);
     void (*link_stats)(const onboard_link_stats *, void *);
+    void (*before_cleanup)(const onboard_timesync *, int64_t, int, void *);
+    onboard_run_status *run_status;
 } onboard_control_hooks;
 extern onboard_control_hooks *onboard_control;
 // C 通信入口采用 argc/argv 参数形式，供统一程序的子命令复用。
 int onboard_mavlink_main(int argc, char **argv);
+int onboard_validate_control_args(int argc, char **argv);
 #ifdef __cplusplus
 }
 #endif

@@ -1,5 +1,5 @@
 // 统一可执行文件的入口。先读文件下部 main() 的子命令分发，再回来看对应函数。
-// inspect、time-inspect 和 replay 读取日志或事件。run、mavlink、vision、control 分别进入在线诊断或控制。
+// inspect、time-inspect 和 replay 读取日志或事件。mavlink、vision、control 进入在线诊断或控制。
 
 #include "bearing_only_guidance_core/runtime/event_runner.hpp"
 #include "rk3588_onboard/communication.h"
@@ -220,42 +220,6 @@ static int time_inspect(int argc, char **argv) {
     return options.assert_matches && (queries == 0 || queries != matched) ? 1 : 0;
 }
 
-// run 的在线回调将同步记录和里程计转换为 TimeMatcher 输入，并节流输出诊断。
-static int live_event(const onboard_timesync *sync, const onboard_odometry *o,
-                      int64_t received, int accepted, const char *reason,
-                      void *context) {
-    try {
-        auto &matcher = *static_cast<onboard::TimeMatcher *>(context);
-        bog::runtime::Json j = {
-            {"type", o ? "odometry" : "sync"},
-            {"epoch", sync->epoch},
-            {"received_ns", received},
-            {"sync_valid", bool(onboard_sync_valid(sync, received))}};
-        if (o) {
-            j["reason"] = reason;
-            j["sample_ns"] = o->mapped ? bog::runtime::Json(o->sample_ns)
-                                       : bog::runtime::Json(nullptr);
-            j["q"] = {o->value.q[0], o->value.q[1], o->value.q[2],
-                      o->value.q[3]};
-            j["velocity"] = {o->value.vx, o->value.vy, o->value.vz};
-        } else
-            j["accepted"] = bool(accepted);
-        matcher.ingest(j);
-        static int64_t report = 0;
-        if (received - report >= 1000000000LL) {
-            auto r = matcher.match(received, received);
-            r["type"] = "live_diagnostic";
-            r["seeker_connected"] = false;
-            r["control_connected"] = false;
-            std::cout << r.dump() << std::endl;
-            report = received;
-        }
-        return 0;
-    } catch (const std::exception &e) {
-        std::cerr << "live event failed: " << e.what() << std::endl;
-        return 1;
-    }
-}
 // 根据子命令进入在线控制、视觉诊断或离线工具。
 int main(int argc, char **argv) {
     if (argc > 1 && (std::string(argv[1]) == "control" ||
@@ -271,11 +235,10 @@ int main(int argc, char **argv) {
         }
     }
     if (argc > 1 && std::string(argv[1]) == "--help") {
-        std::cout << "vision seconds session [--vision-config file] | control "
-                     "config device seconds baud session [--enable-control-tx] "
-                     "[--vision-config file] [time options] | control --help | "
-                     "mavlink <original probe arguments> | run device seconds "
-                     "baud session [time options] | replay config | "
+        std::cout << "vision seconds [session] [--vision-config file] | vision --help | control "
+                     "device <seconds|continuous> baud [session] [options] | control --help | "
+                     "mavlink device seconds baud [session] [time options] | "
+                     "mavlink --help | replay config | "
                   << inspect_usage << " | " << time_inspect_usage << "\n"
                      "control opens the serial port, but sending control "
                      "setpoints needs --enable-control-tx;"
@@ -288,24 +251,6 @@ int main(int argc, char **argv) {
     }
     if (argc > 1 && std::string(argv[1]) == "mavlink")
         return onboard_mavlink_main(argc - 1, argv + 1);
-    // run 注册临时诊断回调，复用 time-telemetry 收包。通信返回后清除指向栈对象的回调上下文。
-    if (argc > 1 && std::string(argv[1]) == "run") {
-        onboard::TimeMatcher matcher;
-        onboard_sink = live_event;
-        onboard_sink_context = &matcher;
-        std::vector<char *> args;
-        args.push_back(argv[0]);
-        char mode[] = "time-telemetry";
-        args.push_back(mode);
-        for (int i = 2; i < argc; i++)
-            args.push_back(argv[i]);
-        args.push_back(nullptr);
-        int result = onboard_mavlink_main(static_cast<int>(args.size() - 1),
-                                          args.data());
-        onboard_sink = nullptr;
-        onboard_sink_context = nullptr;
-        return result;
-    }
     if (argc < 2) {
         std::cerr << "usage: onboard_runtime <command> (see --help)\n";
         return 2;

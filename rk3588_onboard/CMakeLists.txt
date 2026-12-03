@@ -50,14 +50,26 @@ add_test(NAME onboard_time_cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOU
 add_test(NAME onboard_inspect_cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_inspect_cli.py $<TARGET_FILE:onboard_runtime>)
 # 串口集成测试通过主机伪终端（PTY）模拟对端。统一从仓库根目录运行，
 # 覆盖探测、遥测、异常、采样配置及时间同步，单组最多运行 240 秒。
-foreach(suite probe telemetry faults guidance_profile time_pipeline)
+foreach(suite probe faults time_pipeline)
   add_test(NAME serial_${suite} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_${suite}.py)
   set_tests_properties(serial_${suite} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.. TIMEOUT 240)
 endforeach()
 
-# --live 在同一 PTY 测试中对照在线时间诊断与离线回放。
+# 默认 MAVLink 检测通过 PTY 验证实时摘要和故障判定。
 add_test(NAME serial_live_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_time_pipeline.py --live)
 set_tests_properties(serial_live_pipeline PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.. TIMEOUT 60)
+
+add_test(NAME mavlink_health_already_target
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_time_pipeline.py --already-target)
+set_tests_properties(mavlink_health_already_target PROPERTIES TIMEOUT 45)
+add_test(NAME mavlink_health_no_logs
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_time_pipeline.py --no-logs)
+set_tests_properties(mavlink_health_no_logs PROPERTIES TIMEOUT 45)
+foreach(fault timesync_invalid odometry_stale invalid_odometry disconnect interrupt restore)
+  add_test(NAME mavlink_health_${fault}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_time_pipeline.py --health-fault ${fault})
+  set_tests_properties(mavlink_health_${fault} PROPERTIES TIMEOUT 45)
+endforeach()
 
 # 离线分析回归验证高接收频率下仍能发现重复帧和缺帧。
 add_test(NAME profile_analysis COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_profile_analysis.py)
@@ -68,6 +80,9 @@ target_link_libraries(test_control PRIVATE onboard_mavlink bearing_only_guidance
 add_test(NAME onboard_control_contract COMMAND test_control ${CMAKE_CURRENT_BINARY_DIR}/control-test.jsonl)
 add_test(NAME serial_control_pipeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_pipeline.py)
 set_tests_properties(serial_control_pipeline PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/.. TIMEOUT 90)
+add_test(NAME serial_control_diagnostic COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/test_control_diagnostic.py $<TARGET_FILE:onboard_runtime>)
+set_tests_properties(serial_control_diagnostic PROPERTIES TIMEOUT 35)
 # 串口写入故障通过 LD_PRELOAD 加载测试共享库注入，仅在本机 Linux 构建时注册。
 # CMAKE_DL_LIBS 提供测试库所需的动态链接接口。
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)

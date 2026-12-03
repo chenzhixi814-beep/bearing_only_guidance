@@ -18,7 +18,7 @@ namespace onboard {
         VisionAdapter adapter_;
         uint64_t rx_ = 0, valid_ = 0, unique_ = 0, accepted_ = 0,
                  duplicates_ = 0;
-        std::optional<bog::Time> first_, last_, last_capture_;
+        std::optional<bog::Time> first_, last_, last_valid_, last_capture_;
 
       public:
         VisionUdp(const VisionConfig &config, const std::string &run)
@@ -51,7 +51,11 @@ namespace onboard {
         int fd() const { return fd_; }
         void reset() { adapter_.reset(); }
         // 每次最多读 16 个包或使用约 2 ms，避免视觉数据占满串口事件循环。
-        template <class Handler> void drain(Handler handler) {
+        bool has_valid_frame() const { return last_valid_.has_value(); }
+        bool valid_frame_fresh(bog::Time now) const {
+            return last_valid_ && now - *last_valid_ < 1000000000LL;
+        }
+        template <class Handler> void drain(Handler handler, bool audit = true) {
             const auto start = onboard_now_ns();
             for (unsigned count = 0;
                  count < 16 && onboard_now_ns() - start < 2000000; ++count) {
@@ -77,8 +81,10 @@ namespace onboard {
                 last_ = now;
                 // 此处刚读取数据报，now 是本机接收时刻。采集和结果时刻仍从包内字段读取。
                 auto result = adapter_.ingest(data.data(), size_t(n), now);
-                if (result.frame.valid)
+                if (result.frame.valid) {
                     ++valid_;
+                    last_valid_ = now;
+                }
                 if (result.new_frame) {
                     ++unique_;
                     last_capture_ = bog::Time(result.frame.capture_ns);
@@ -87,6 +93,11 @@ namespace onboard {
                     ++accepted_;
                 if (result.reason == "duplicate")
                     ++duplicates_;
+                bog::runtime::Json j;
+                if (!audit) {
+                    handler(result, j);
+                    continue;
+                }
                 auto &f = result.frame;
                 char address[INET_ADDRSTRLEN]{};
                 inet_ntop(AF_INET, &peer.sin_addr, address, sizeof(address));
@@ -96,7 +107,7 @@ namespace onboard {
                     raw += hex[data[i] >> 4];
                     raw += hex[data[i] & 15];
                 }
-                bog::runtime::Json j = {
+                j = {
                     {"type", "vision_frame"},
                     {"received_ns", now},
                     {"source_ip", address},

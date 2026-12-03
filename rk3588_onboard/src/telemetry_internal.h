@@ -54,123 +54,126 @@ struct stream_request {
     unsigned id;
     int target, original, known, dirty;
 };
-// 从动态管理名单中排除协议管理和控制所需条目。
-static int protected_message(unsigned id) {
-    // Identity, parameter/mission/command services, interval replies and
-    // events.
-    switch (id) {
-    case 0:
-    case 20:
-    case 21:
-    case 22:
-    case 23:
-    case 37:
-    case 38:
-    case 39:
-    case 40:
-    case 41:
-    case 42:
-    case 43:
-    case 44:
-    case 45:
-    case 46:
-    case 47:
-    case 51:
-    case 73:
-    case 75:
-    case 76:
-    case 77:
-    case 110:
-    case 117:
-    case 118:
-    case 119:
-    case 120:
-    case 121:
-    case 122:
-    case 126:
-    case 244:
-    case 248:
-    case 253:
-    case 320:
-    case 321:
-    case 322:
-    case 323:
-    case 324:
-    case 246:
-    case 247:
-    case 263:
-    case 180:
-    case 395:
-    case 280:
-    case 410:
-    case 411:
-    case 412:
-    case 413:
-        return 1;
-    default:
+
+// 每个间隔归入后一个包所在的摘要窗口，上一帧时刻跨窗口保留。
+struct odometry_rx_intervals {
+    int64_t previous_ns, max_gap_ns;
+    int64_t *period_errors_ns;
+    size_t count, capacity;
+};
+
+static int record_odometry_interval(struct odometry_rx_intervals *intervals,
+                                    int64_t received_ns, int64_t target_ns) {
+    int64_t previous_ns = intervals->previous_ns;
+    intervals->previous_ns = received_ns;
+    if (!previous_ns)
         return 0;
+    if (intervals->count == intervals->capacity) {
+        size_t capacity = intervals->capacity ? intervals->capacity * 2 : 128;
+        if (capacity < intervals->capacity ||
+            capacity > SIZE_MAX / sizeof(*intervals->period_errors_ns))
+            return 1;
+        int64_t *errors = realloc(intervals->period_errors_ns,
+                                  capacity * sizeof(*errors));
+        if (!errors)
+            return 1;
+        intervals->period_errors_ns = errors;
+        intervals->capacity = capacity;
     }
+    int64_t gap_ns = received_ns - previous_ns;
+    if (gap_ns > intervals->max_gap_ns)
+        intervals->max_gap_ns = gap_ns;
+    intervals->period_errors_ns[intervals->count++] = llabs(gap_ns - target_ns);
+    return 0;
 }
-// mode 选择基础遥测、制导遥测或时间遥测。各自的 readback 变体只查询消息间隔。
-static int telemetry_main(int argc, char **argv, int mode) {
-    int query_only = mode == 1 || mode == 3 || mode == 5,
-        guidance_profile = mode == 2 || mode == 3, time_profile = mode >= 4;
-    // 时间模式选项控制旧固件目标地址兼容和临时请求频率。
-    // 默认兼容未正确填写TIMESYNC目标扩展字段的固件；来源、请求和时间质量检查仍保留。
-    int legacy_timesync = 1, odometry_interval_us = 50000;
+
+static int compare_period_errors(const void *left, const void *right) {
+    int64_t a = *(const int64_t *)left;
+    int64_t b = *(const int64_t *)right;
+    return (a > b) - (a < b);
+}
+
+struct telemetry_args {
+    const char *session;
+    int legacy_timesync, odometry_interval_us;
+    long seconds, baud;
+};
+
+static int parse_telemetry_args(int argc, char **argv, int allow_continuous,
+                                struct telemetry_args *args) {
+    args->session = argc >= 5 && argv[4][0] != '-' ? argv[4] : NULL;
+    args->odometry_interval_us = 50000;
     int strict_address = 0, explicit_legacy = 0;
-    if (time_profile) {
-        if (argc < 5 || argc > 8)
+    int first_option = args->session ? 5 : 4;
+    if (argc < first_option || argc > first_option + 3)
+        return 2;
+    for (int k = first_option; k < argc; k++) {
+        if (!strcmp(argv[k], "--sample-verified"))
+            continue; // Accepted for older launch scripts.
+        else if (!strcmp(argv[k], "--legacy-timesync"))
+            explicit_legacy = 1;
+        else if (!strcmp(argv[k], "--strict-timesync-address"))
+            strict_address = 1;
+        else if (!strcmp(argv[k], "--odometry-hz=100"))
+            args->odometry_interval_us = 10000;
+        else
             return 2;
-        for (int k = 5; k < argc; k++) {
-            if (!strcmp(argv[k], "--sample-verified"))
-                continue; // Accepted for older launch scripts.
-            else if (!strcmp(argv[k], "--legacy-timesync"))
-                explicit_legacy = 1;
-            else if (!strcmp(argv[k], "--strict-timesync-address"))
-                strict_address = 1;
-            else if (!strcmp(argv[k], "--odometry-hz=100"))
-                odometry_interval_us = 10000;
-            else
-                return 2;
-        }
-        if (strict_address && explicit_legacy) {
-            fputs("Conflicting TIMESYNC address options\n", stderr);
-            return 2;
-        }
-        legacy_timesync = !strict_address;
-    } else if (argc != 5 && !(guidance_profile && argc == 6)) {
-        fprintf(stderr, "invalid telemetry arguments\n");
+    }
+    if (strict_address && explicit_legacy) {
+        fputs("Conflicting TIMESYNC address options\n", stderr);
         return 2;
     }
+    args->legacy_timesync = !strict_address;
     char *end;
-    long seconds = strtol(argv[2], &end, 10);
-    if (*end || seconds < 1 || seconds > 3600)
+    if (allow_continuous && !strcmp(argv[2], "continuous")) {
+        args->seconds = 0;
+    } else {
+        args->seconds = strtol(argv[2], &end, 10);
+        if (*end || args->seconds < 1 || args->seconds > 3600)
+            return 2;
+    }
+    args->baud = strtol(argv[3], &end, 10);
+    if (*end || (args->baud != 57600 && args->baud != 115200 &&
+                 args->baud != 460800 && args->baud != 921600))
         return 2;
-    long baud = strtol(argv[3], &end, 10);
-    if (*end ||
-        (baud != 57600 && baud != 115200 && baud != 460800 && baud != 921600))
+    return 0;
+}
+
+static int telemetry_main(int argc, char **argv) {
+    struct telemetry_args args;
+    if (parse_telemetry_args(argc, argv, onboard_control != NULL, &args))
         return 2;
-    if (!onboard_control && mkdir(argv[4], 0755)) {
+    int health_check = !onboard_control;
+    const char *session = args.session;
+    long seconds = args.seconds, baud = args.baud;
+    int legacy_timesync = args.legacy_timesync;
+    int odometry_interval_us = args.odometry_interval_us;
+    onboard_run_status *run_status = onboard_control ? onboard_control->run_status : NULL;
+    const char *startup_error = "transport_log_open_error";
+    if (!onboard_control && session && mkdir(session, 0755)) {
         perror("new session directory");
+        if (health_check)
+            puts("MAVLINK_RESULT status=FAIL reason=session_directory "
+                 "restore=NOT_NEEDED exit=1");
         return 1;
     }
     char path[4096];
     FILE *raw = NULL, *csv = NULL, *events = NULL, *timing = NULL;
+    int discard_logs = onboard_control || !session;
 #define OPEN_LOG(var, name, mode)                                              \
     do {                                                                       \
         if (snprintf(                                                          \
-                path, sizeof(path), "%s%s%s", (name)[0] == '/' ? "" : argv[4], \
+                path, sizeof(path), "%s%s%s", (name)[0] == '/' ? "" : session, \
                 (name)[0] == '/' ? "" : "/", name) >= (int)sizeof(path) ||     \
             !(var = fopen(path, mode))) {                                      \
-            perror(name);                                                      \
+            if (health_check) perror(name);                                    \
             goto logs_fail;                                                    \
         }                                                                      \
     } while (0)
-    OPEN_LOG(raw, onboard_control ? "/dev/null" : "rx.bin", "wb");
-    OPEN_LOG(csv, onboard_control ? "/dev/null" : "messages.csv", "w");
-    OPEN_LOG(events, onboard_control ? "/dev/null" : "events.log", "w");
-    OPEN_LOG(timing, onboard_control ? "/dev/null" : "timing.jsonl", "w");
+    OPEN_LOG(raw, discard_logs ? "/dev/null" : "rx.bin", "wb");
+    OPEN_LOG(csv, discard_logs ? "/dev/null" : "messages.csv", "w");
+    OPEN_LOG(events, discard_logs ? "/dev/null" : "events.log", "w");
+    OPEN_LOG(timing, discard_logs ? "/dev/null" : "timing.jsonl", "w");
     setvbuf(timing, NULL, _IONBF, 0);
     setvbuf(raw, NULL, _IONBF, 0);
     setvbuf(csv, NULL, _IONBF, 0);
@@ -181,85 +184,44 @@ static int telemetry_main(int argc, char **argv, int mode) {
                  "producer_time_ms,values\n");
     onboard_serial serial;
     if (onboard_serial_open(&serial, argv[1], baud)) {
-        perror("exclusive serial open");
+        startup_error = "serial_open_error";
+        if (health_check) perror("exclusive serial open");
         goto logs_fail;
     }
     int fd = serial.fd;
+    running = 1;
     signal(SIGINT, stop);
     signal(SIGTERM, stop);
     signal(SIGHUP, stop);
-    // 整理会话要查询的消息列表；时间模式将目标限定在 ODOMETRY。
-    struct stream_request req[256] = {{31, 100000, 0, 0, 0},
-                                      {32, 200000, 0, 0, 0},
-                                      {245, 1000000, 0, 0, 0},
-                                      {1, 1000000, 0, 0, 0}};
-    int nreq = 4;
-    if (time_profile) {
-        req[0] = (struct stream_request){331, odometry_interval_us, 0, 0, 0};
-        nreq = 1;
-    }
-    if (guidance_profile) {
-        req[0].target = 10000;
-        req[1].target = 20000;
-        req[nreq++] = (struct stream_request){111, 1000000, 0, 0, 0};
-    }
-    // Optional inventory from this UART's status, or prior MANAGED entries for
-    // readback.
-    if (guidance_profile && argc == 6) {
-        FILE *ids = fopen(argv[5], "r");
-        unsigned id;
-        if (!ids) {
-            perror("managed IDs");
-            onboard_serial_close(&serial);
-            goto logs_fail;
-        }
-        while (fscanf(ids, "%u", &id) == 1) {
-            if (id > 65535 || protected_message(id)) {
-                fclose(ids);
-                onboard_serial_close(&serial);
-                goto logs_fail;
-            }
-            int exists = 0;
-            for (int j = 0; j < nreq; j++)
-                if (req[j].id == id)
-                    exists = 1;
-            if (!exists) {
-                if (nreq == 256) {
-                    fclose(ids);
-                    onboard_serial_close(&serial);
-                    goto logs_fail;
-                }
-                req[nreq++] = (struct stream_request){id, -1, 0, 0, 0};
-            }
-        }
-        int invalid = !feof(ids);
-        fclose(ids);
-        if (invalid) {
-            onboard_serial_close(&serial);
-            goto logs_fail;
-        }
-    }
-    // Discover PX4 periodic traffic during passive sampling. Never manage
-    // service/event traffic.
-    unsigned char seen[65536] = {0};
-    unsigned managed_counts[256] = {0};
+    struct stream_request req = {331, odometry_interval_us, 0, 0, 0};
     int profile_reported = 0;
-    uint64_t start = ms(), last_hb = 0, next_hb = 0, report = 0, deadline = 0,
-             finish = 0, last[4] = {0};
-    char latest[4][1024] = {{0}}, heartbeat_values[1024] = "";
+    uint64_t start = ms(), last_hb = 0, next_hb = 0, report = start, deadline = 0,
+             finish = 0, last_odometry = 0;
     // 串口唯一所有者同时维护时钟状态与里程计状态；零初始化表示尚未同步。
     // next_sync是下一次请求调度时间(ms)，sync_reply暂存需要回复给PX4的请求ts1(ns)。
     onboard_timesync sync = {0};
     onboard_odometry odometry = {0};
     uint64_t next_sync = 0;
     int64_t sync_reply = 0;
-    unsigned counts[4] = {0}, total = 0, gcs = 0, tx = 0;
+    unsigned odometry_frames = 0, total = 0, tx = 0;
+    uint64_t rx_bytes = 0;
+    unsigned ready_samples = 0, previous_rx = 0, previous_ready = 0;
+    struct odometry_rx_intervals rx_intervals = {0};
+    const char *sample_status = "not_received";
+    enum { QUERY_PENDING, QUERY_FAILED, SET_PENDING, SET_FAILED,
+           ALREADY_TARGET, SET_ACKED } interval_status = QUERY_PENDING;
+    const char *const interval_labels[] = {
+        "QUERY_PENDING", "QUERY_FAILED", "SET_PENDING", "SET_FAILED",
+        "ALREADY_TARGET", "SET_ACKED"};
+    int restore_needed = 0, window_ready = 0, interrupted = 0;
+    const char *health_issue = "not_checked";
+    const char *runtime_error = NULL;
     unsigned long write_errors = 0, partial_writes = 0, eagain = 0,
                   deadline_misses = 0, poll_count = 0;
     unsigned sys = 0;
-    // index 指向当前消息，waiting 表示命令已发出。ACK 说明命令结果，
+    // interval_done 表示本阶段间隔事务已结束，waiting 表示已发出命令。
     // got_interval 说明收到了所需的间隔值，两者分别核对。
-    int result = 0, index = 0, phase = 0, waiting = 0, ack = -1,
+    int result = 0, interval_done = 0, phase = 0, waiting = 0, ack = -1,
         got_interval = 0, cleanup = 0, disconnected = 0;
     /* phase 0=query, 1=set; cleanup restores every possibly applied SET,
      * including ACK timeout. */
@@ -280,12 +242,78 @@ static int telemetry_main(int argc, char **argv, int mode) {
               "CLOCK_POLICY algorithm=alpha_beta_v1 sample_time_source=ODOMETRY.time_usec "
               "legacy_timesync=%d odometry_interval_us=%d\n",
               legacy_timesync, odometry_interval_us);
+    if (health_check) {
+        report = start;
+        printf("MAVLINK status=WARMUP device=%s baud=%ld target_hz=%d "
+               "passive_s=10 session=%s\n",
+               argv[1], baud, 1000000 / odometry_interval_us,
+               session ? session : "none");
+    }
     // 循环依次处理退出条件、poll、已收到的串口和视觉数据、控制周期及发送。
     // 退出有单独的收尾阶段，此时串口保持可用以完成消息间隔恢复。
     while (1) {
         uint64_t now = ms();
         int fresh = sys && now - last_hb < 3000;
         poll_count++;
+        if (health_check && !cleanup) {
+            int64_t now_ns = onboard_now_ns();
+            int sync_valid = onboard_sync_valid(&sync, now_ns);
+            uint64_t window_ms = now - report;
+            if (window_ms >= 1000)
+                window_ready = ready_samples != previous_ready;
+            health_issue =
+                !sys ? "no_px4_heartbeat"
+                : !fresh ? "heartbeat_stale"
+                : !odometry_frames ? "odometry_missing"
+                : now - last_odometry >= 1000 ? "odometry_stale"
+                : !sync_valid ? "timesync_invalid"
+                : !odometry.mapped ? sample_status
+                : !window_ready ? "no_valid_odometry_in_window"
+                : interval_status != ALREADY_TARGET && interval_status != SET_ACKED
+                    ? interval_labels[interval_status]
+                : !tx ? "no_complete_serial_write"
+                : NULL;
+            if (window_ms >= 1000) {
+                double rate_scale = 1000. / window_ms;
+                double jitter_p95_ms = -1., gap_max_ms = -1.;
+                if (rx_intervals.count) {
+                    qsort(rx_intervals.period_errors_ns, rx_intervals.count,
+                          sizeof(*rx_intervals.period_errors_ns),
+                          compare_period_errors);
+                    // 最邻近秩，ceil(0.95 * count) 对应以下零基下标。
+                    size_t p95 = rx_intervals.count - rx_intervals.count / 20 - 1;
+                    jitter_p95_ms = rx_intervals.period_errors_ns[p95] / 1e6;
+                    gap_max_ms = rx_intervals.max_gap_ns / 1e6;
+                }
+                printf("\nMAVLINK status=%s reason=%s elapsed_s=%.1f\n"
+                       "  LINK      px4_sys=%u hb_age_ms=%lld rx_bytes=%llu rx_frames=%u\n"
+                       "  TIMESYNC  sync=%s sync_samples=%u rtt_ms=%.2f\n"
+                       "  ODOMETRY  odom_rx_hz=%.1f odom_valid_hz=%.1f odom=%s\n"
+                       "            odom_rx_jitter_p95_ms=%.2f odom_rx_gap_max_ms=%.2f\n"
+                       "  INTERVAL  interval=%s original_interval_us=%d\n"
+                       "  SERIAL    tx_written=%u tx_errors=%lu\n",
+                       runtime_error || result ? "DEGRADED" :
+                           now - start < 10000 ? "WARMUP" :
+                           health_issue ? "DEGRADED" : "OK",
+                       runtime_error ? runtime_error :
+                           health_issue ? health_issue : "none",
+                       (now - start) / 1000., sys,
+                       sys ? (long long)(now - last_hb) : -1,
+                       (unsigned long long)rx_bytes, total,
+                       sync_valid ? "VALID" : "INVALID", sync.samples,
+                       sync.samples ? sync.rtt / 1e6 : -1.,
+                       (odometry_frames - previous_rx) * rate_scale,
+                       (ready_samples - previous_ready) * rate_scale,
+                       sample_status, jitter_p95_ms, gap_max_ms,
+                       interval_labels[interval_status],
+                       req.known ? req.original : 0, tx, write_errors);
+                previous_rx = odometry_frames;
+                previous_ready = ready_samples;
+                rx_intervals.count = 0;
+                rx_intervals.max_gap_ns = 0;
+                report = now;
+            }
+        }
         if (disconnected && control_packet) {
             partial_writes += opos != 0;
             control_tx_result(opos ? ONBOARD_TX_PARTIAL : ONBOARD_TX_ERROR,
@@ -297,10 +325,15 @@ static int telemetry_main(int argc, char **argv, int mode) {
             olen = opos = 0;
         }
         if (!cleanup &&
-            (!running || now - start >= (uint64_t)seconds * 1000 || result)) {
-            if (onboard_control)
+            (!running || (seconds > 0 && now - start >= (uint64_t)seconds * 1000) || result)) {
+            interrupted = !running;
+            if (onboard_control) {
+                if (onboard_control->before_cleanup)
+                    onboard_control->before_cleanup(&sync, onboard_now_ns(), fresh,
+                                                    onboard_control->context);
                 onboard_control->fault("runtime stopping",
                                        onboard_control->context);
+            }
             if (control_packet && !opos) {
                 control_tx_result(ONBOARD_TX_CANCELLED, "runtime_stopping", 0,
                                   0, &control_msg, control_frame_bytes);
@@ -309,10 +342,16 @@ static int telemetry_main(int argc, char **argv, int mode) {
             }
             // 记录进入收尾的状态并重置间隔事务游标。已有部分写出的帧优先完成。
             cleanup = 1;
-            index = 0;
+            if (health_check) {
+                printf("MAVLINK status=RESTORING interval=%s restore=%s\n",
+                       interval_labels[interval_status],
+                       restore_needed ? "PENDING" : "NOT_NEEDED");
+                report = now;
+            }
+            interval_done = 0;
             waiting = 0;
             phase = 0;
-            finish = now + (uint64_t)nreq * 7000 + 5000;
+            finish = now + 12000;
             /* Complete a queued packet before restoration, never truncate a
              * MAVLink frame. */
             event_log(events, "CLEANUP at=%llu\n", (unsigned long long)now);
@@ -322,7 +361,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             onboard_now_ns() - sync.last >= 3000000000LL)
             onboard_sync_reset(&sync);
         if (cleanup &&
-            ((index >= nreq && !olen) || now >= finish || disconnected)) {
+            ((interval_done && !olen) || now >= finish || disconnected)) {
             if (control_packet) {
                 partial_writes += opos != 0;
                 deadline_misses++;
@@ -334,6 +373,11 @@ static int telemetry_main(int argc, char **argv, int mode) {
                 result = 1;
             }
             break;
+        }
+        if (health_check && cleanup && now - report >= 1000) {
+            printf("MAVLINK status=RESTORING elapsed_s=%.1f tx_written=%u\n",
+                   (now - start) / 1000., tx);
+            report = now;
         }
         // 等待上限为 20 ms。接近下一控制周期时进一步缩短 poll() 的等待。
         int wait_ms = 20;
@@ -350,13 +394,15 @@ static int telemetry_main(int argc, char **argv, int mode) {
         int r = poll(polls, 2, wait_ms);
         struct pollfd p = polls[0];
         if (r < 0 && errno != EINTR) {
+            runtime_error = "serial_poll_error";
             disconnect_errno = errno;
-            perror("poll");
+            if (health_check) perror("poll");
             result = 1;
             disconnected = 1;
             continue;
         }
         if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            runtime_error = "serial_disconnected";
             // poll reports events, not errno. Map invalid descriptors and
             // I/O errors explicitly; a plain hangup has no errno.
             disconnect_errno = p.revents & POLLNVAL ? EBADF :
@@ -371,13 +417,20 @@ static int telemetry_main(int argc, char **argv, int mode) {
             uint8_t buf[2048];
             ssize_t n = read(fd, buf, sizeof(buf));
             if (n < 0 && errno != EAGAIN && errno != EINTR) {
+                runtime_error = "serial_read_error";
                 disconnect_errno = errno;
                 result = 1;
                 disconnected = 1;
                 continue;
             }
-            if (n > 0 && fwrite(buf, 1, n, raw) != (size_t)n)
-                result = 1;
+            if (n > 0) {
+                if (health_check)
+                    rx_bytes += (uint64_t)n;
+                if (fwrite(buf, 1, n, raw) != (size_t)n) {
+                    runtime_error = "log_write_error";
+                    result = 1;
+                }
+            }
             for (ssize_t b = 0; b < n; b++)
                 if (onboard_parse(&parser, buf[b], &msg)) {
                     if (onboard_control)
@@ -394,8 +447,6 @@ static int telemetry_main(int argc, char **argv, int mode) {
                             sys = msg.sysid;
                             event_log(events, "PX4_ID sys=%d comp=1\n", sys);
                         }
-                        if (h.type == MAV_TYPE_GCS)
-                            gcs++;
                         snprintf(values, sizeof(values),
                                  "base_mode=%u;custom_mode=%u;system_status=%u;"
                                  "autopilot=%u;type=%u;armed=%u",
@@ -405,11 +456,10 @@ static int telemetry_main(int argc, char **argv, int mode) {
                         if (msg.sysid == sys && msg.compid == 1 &&
                             h.autopilot == MAV_AUTOPILOT_PX4) {
                             last_hb = now;
-                            snprintf(heartbeat_values, sizeof(heartbeat_values),
-                                     "%s", values);
                             if (!onboard_control &&
                                 (h.base_mode & MAV_MODE_FLAG_SAFETY_ARMED)) {
                                 event_log(events, "ARMED_ABORT\n");
+                                runtime_error = "px4_armed";
                                 result = 1;
                             }
                         }
@@ -426,7 +476,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                             (!a.target_system || a.target_system == sys) &&
                             (!a.target_component || a.target_component == 191);
                         // 收到PX4自己的同步请求时回显其ts1；这与本板端主动估计偏移的请求是两个方向。
-                        if (!query_only && a.tc1 == 0 && addressed)
+                        if (a.tc1 == 0 && addressed)
                             sync_reply = a.ts1;
                         // 在处理完整响应时直接读取纳秒时钟，不再用毫秒时间乘回纳秒冒充精度。
                         int64_t received = onboard_now_ns();
@@ -471,16 +521,31 @@ static int telemetry_main(int argc, char **argv, int mode) {
                                   (unsigned long long)sync.epoch);
                     // ODOMETRY接收入口：解码、连续性检查、动态时间映射，随后写入结构化时间日志。
                     // 同步状态sync与上面的111分支共享，所以采样转换使用最近有效的动态偏移。
-                    if (px4 && msg.msgid == 331) {
+                    if (px4 && msg.msgid == req.id) {
+                        odometry_frames++;
+                        last_odometry = now;
                         const char *reason = onboard_odometry_update_checked(
                             &odometry, &msg, &sync, onboard_now_ns(),
                             !onboard_control);
+                        if (health_check) {
+                            sample_status = reason;
+                            ready_samples += odometry.mapped != 0;
+                            if (!cleanup && !result &&
+                                record_odometry_interval(&rx_intervals,
+                                                         odometry.received_ns,
+                                                         (int64_t)odometry_interval_us * 1000)) {
+                                runtime_error = "odometry_statistics_allocation_error";
+                                result = 1;
+                            }
+                        }
                         onboard_odometry_log(timing, &odometry, &sync, reason,
                                              sys, msg.seq);
                         if (onboard_sink &&
                             onboard_sink(&sync, &odometry, odometry.received_ns,
-                                         0, reason, onboard_sink_context))
+                                         0, reason, onboard_sink_context)) {
+                            runtime_error = "state_adapter_error";
                             result = 1;
+                        }
                     }
                     // 31/32仅保留成帧与元信息记录；运动状态统一从ODOMETRY解码。
                     if (msg.msgid == 245) {
@@ -511,14 +576,14 @@ static int telemetry_main(int argc, char **argv, int mode) {
                         if (px4 && waiting &&
                             ((!cleanup && phase == 0) ||
                              (cleanup && phase == 2)) &&
-                            index < nreq && a.message_id == req[index].id &&
+                            !interval_done && a.message_id == req.id &&
                             a.interval_us != 0 && a.interval_us >= -1 &&
                             (double)(float)a.interval_us ==
                                 (double)a.interval_us) {
                             if (!cleanup)
-                                req[index].original = a.interval_us;
+                                req.original = a.interval_us;
                             got_interval =
-                                cleanup ? (a.interval_us == req[index].original)
+                                cleanup ? (a.interval_us == req.original)
                                         : 1;
                         }
                     } else if (msg.msgid == 77) {
@@ -539,37 +604,10 @@ static int telemetry_main(int argc, char **argv, int mode) {
                                      : 511))
                             ack = a.result;
                     }
-                    if (guidance_profile && px4 && now - start < 10000 &&
-                        msg.msgid < 65536) {
-                        unsigned id = msg.msgid;
-                        // Responses, identity, events and forwarded sources
-                        // remain untouched.
-                        int protected = protected_message(id);
-                        if (!protected && !seen[id]) {
-                            seen[id] = 1;
-                            int exists = 0;
-                            for (int j = 0; j < nreq; j++)
-                                if (req[j].id == id)
-                                    exists = 1;
-                            if (!exists && nreq < 256)
-                                req[nreq++] =
-                                    (struct stream_request){id, -1, 0, 0, 0};
-                        }
-                    }
-                    for (int j = 0; j < nreq; j++)
-                        if (px4 && msg.msgid == req[j].id)
-                            managed_counts[j]++;
                     fprintf(csv, "%llu,%u,%u,%u,%u,%u,%d,%s,%s\n",
                             (unsigned long long)now, msg.seq, msg.sysid,
                             msg.compid, msg.magic == MAVLINK_STX ? 2 : 1,
                             msg.msgid, px4, stamp, values);
-                    for (int j = 0; j < 4; j++)
-                        if (px4 && msg.msgid == req[j].id) {
-                            last[j] = now;
-                            counts[j]++;
-                            snprintf(latest[j], sizeof(latest[j]), "%s",
-                                     values);
-                        }
                 }
         }
         now = ms();
@@ -579,6 +617,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             polls[1].revents) {
             if ((polls[1].revents & (POLLERR | POLLHUP | POLLNVAL)) ||
                 onboard_control->input(onboard_control->context)) {
+                runtime_error = "vision_io_error";
                 onboard_control->fault("visual socket failure",
                                        onboard_control->context);
                 result = 1;
@@ -586,8 +625,10 @@ static int telemetry_main(int argc, char **argv, int mode) {
         }
         if (onboard_control && !cleanup && running && !result &&
             onboard_control->cycle(&sync, onboard_now_ns(), fresh,
-                                   onboard_control->context))
+                                   onboard_control->context)) {
+            runtime_error = "control_cycle_error";
             result = 1;
+        }
         if (onboard_control && !cleanup && (!running || result))
             onboard_control->fault("runtime stopping",
                                    onboard_control->context);
@@ -644,6 +685,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                     }
                 }
             } else if (n < 0 && errno != EAGAIN && errno != EINTR) {
+                runtime_error = "serial_write_error";
                 const int write_errno = errno;
                 write_errors++;
                 if (control_packet) {
@@ -675,7 +717,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
                       cleanup ? "restore"
                       : phase ? "set"
                               : "query",
-                      req[index].id, ack, got_interval, req[index].original);
+                      req.id, ack, got_interval, req.original);
             // 正常阶段先 GET 原值（0），再按需 SET（1）。收尾阶段先 SET 原值（0），
             // 再进入 phase=2 做 GET；只有 ACK 成功且读回值等于原值才清除 dirty。
             if (cleanup) {
@@ -684,51 +726,59 @@ static int telemetry_main(int argc, char **argv, int mode) {
                 } // SET ACK 无法关联消息 ID；必须随后独立 GET 核对。
                 else {
                     if (ack == MAV_RESULT_ACCEPTED && got_interval)
-                        req[index].dirty = 0;
-                    index++;
+                        req.dirty = 0;
+                    interval_done = 1;
                     phase = 0;
                 }
             } else if (!phase) {
                 if (ack == MAV_RESULT_ACCEPTED && got_interval) {
-                    req[index].known = 1;
-                    if (query_only) {
-                        index++;
-                        phase = 0;
-                    } else
+                    req.known = 1;
+                    if (health_check && req.original == req.target) {
+                        event_log(events, "INTERVAL_UNCHANGED id=%u interval_us=%d\n",
+                                  req.id, req.original);
+                        interval_status = ALREADY_TARGET;
+                        interval_done = 1;
+                    } else {
+                        interval_status = SET_PENDING;
                         phase = 1;
+                    }
                 } else {
-                    index++;
+                    interval_status = QUERY_FAILED;
+                    interval_done = 1;
                     phase = 0;
                 }
             } else {
-                index++;
+                interval_status = ack == MAV_RESULT_ACCEPTED ? SET_ACKED : SET_FAILED;
+                interval_done = 1;
                 phase = 0;
             }
             waiting = 0;
         }
-        if (!cleanup && !waiting && index >= nreq && !profile_reported) {
-            event_log(events, "PROFILE_READY monotonic_ms=%llu managed=%d\n",
-                      (unsigned long long)now, nreq);
+        if (!cleanup && !waiting && interval_done && !profile_reported) {
+            event_log(events, "PROFILE_READY monotonic_ms=%llu managed=1\n",
+                      (unsigned long long)now);
             profile_reported = 1;
         }
         // 退出阶段只处理可能改动过的消息间隔，恢复后读回确认。
         if (cleanup && !waiting) {
-            while (index < nreq && !req[index].dirty)
-                index++;
-            if (index >= nreq)
+            if (!req.dirty)
+                interval_done = 1;
+            if (interval_done)
                 continue;
         }
         if (!olen && fresh && (!result || cleanup) && !waiting &&
-            index < nreq && (cleanup || now - start >= 10000)) {
+            !interval_done && (cleanup || now - start >= 10000)) {
             mavlink_message_t c;
             int command = (cleanup ? phase == 2 : phase == 0) ? 510 : 511;
-            float interval = cleanup ? req[index].original : req[index].target;
+            float interval = cleanup ? req.original : req.target;
             /* Never restore an ambiguous interval zero. A timeout is possibly
              * applied, so mark dirty before sending. */
-            if (!cleanup && phase)
-                req[index].dirty = 1;
+            if (!cleanup && phase) {
+                req.dirty = 1;
+                restore_needed = 1;
+            }
             mavlink_msg_command_long_pack(
-                sys, 191, &c, sys, 1, command, 0, req[index].id,
+                sys, 191, &c, sys, 1, command, 0, req.id,
                 command == 511 ? interval : 0, 0, 0, 0, 0, 0);
             olen = mavlink_msg_to_send_buffer(out, &c);
             opos = 0;
@@ -738,7 +788,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             deadline = now + 2000;
             event_log(events,
                       "SEND at=%llu command=%d id=%u interval=%.0f stage=%s\n",
-                      (unsigned long long)now, command, req[index].id,
+                      (unsigned long long)now, command, req.id,
                       command == 511 ? interval : 0,
                       cleanup ? "restore"
                       : phase ? "set"
@@ -753,7 +803,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
             next_hb = now + 1000;
         }
         // 回复PX4请求：tc1填本机当前ns，ts1回显对端请求；不把这条回复当成本机的同步样本。
-        if (!olen && fresh && !cleanup && !result && !query_only &&
+        if (!olen && fresh && !cleanup && !result &&
             now - start >= 10000 && sync_reply) {
             mavlink_message_t m;
             mavlink_msg_timesync_pack(sys, 191, &m, onboard_now_ns(),
@@ -765,7 +815,7 @@ static int telemetry_main(int argc, char **argv, int mode) {
         // 主动约1
         // Hz请求：tc1=0，ts1=板端发送前时刻，并保存到pending等待原样返回。
         // 只在心跳新鲜、被动观察阶段结束且非退出/只读模式时发送；字节实际写出由串口队列处理。
-        if (!olen && fresh && !cleanup && !result && !query_only &&
+        if (!olen && fresh && !cleanup && !result &&
             now - start >= 10000 && now >= next_sync) {
             mavlink_message_t m;
             sync.pending = onboard_now_ns();
@@ -816,73 +866,86 @@ static int telemetry_main(int argc, char **argv, int mode) {
             onboard_control->link_stats(&st, onboard_control->context);
             report = now;
         }
-        if (!onboard_control && now - report >= 1000) {
-            printf("SUMMARY elapsed=%.1f px4=%s hb_age_ms=%lld frames=%u "
-                   "gcs_hb=%u tx_frames=%u",
-                   (now - start) / 1000.,
-                   (result  ? "STOPPING"
-                    : fresh ? "fresh"
-                            : "TIMEOUT"),
-                   sys ? (long long)(now - last_hb) : -1, total, gcs, tx);
-            for (int j = 0; j < 4; j++)
-                printf(" id%u_count=%u_age_ms=%lld", req[j].id, counts[j],
-                       last[j] ? (long long)(now - last[j]) : -1);
-            if (!last[1])
-                printf(" local_position=未收到/估计器可能未就绪");
-            printf("\n  HEARTBEAT %s %s\n",
-                   fresh && !result ? "fresh" : "STALE", heartbeat_values);
-            for (int j = 0; j < 4; j++)
-                if (last[j])
-                    printf("  id%u age_ms=%llu %s %s\n", req[j].id,
-                           (unsigned long long)(now - last[j]),
-                           fresh && !result &&
-                                   now - last[j] < (j < 2 ? 1000 : 3000)
-                               ? "fresh"
-                               : "STALE",
-                           latest[j]);
-            report = now;
-        }
         if (ferror(raw) || ferror(csv) || ferror(events) || ferror(timing)) {
-            fputs("LOG_WRITE_FAILED: telemetry no longer fresh; stopping\n",
-                  stderr);
+            runtime_error = "log_write_error";
+            if (health_check)
+                fputs("LOG_WRITE_FAILED: telemetry no longer fresh; stopping\n",
+                      stderr);
             result = 1;
         }
     }
-    for (int j = 0; j < nreq; j++)
-        // 收尾未确认的间隔必须留出明确日志和失败退出码。随后仍尝试关闭串口和日志。
-        if (req[j].dirty) {
-            event_log(events,
-                      "RESTORE_REQUIRED id=%u original_interval_us=%d\n",
-                      req[j].id, req[j].original);
+    int restore_failed = req.dirty;
+    if (restore_failed) {
+        event_log(events, "RESTORE_REQUIRED id=%u original_interval_us=%d\n",
+                  req.id, req.original);
+        if (health_check)
             fprintf(stderr, "RESTORE_REQUIRED id=%u original_interval_us=%d\n",
-                    req[j].id, req[j].original);
-            result = 1;
-        }
-    for (int j = 0; j < nreq; j++)
-        event_log(events,
-                  "MANAGED id=%u target=%d original=%d known=%d dirty=%d "
-                  "received=%u\n",
-                  req[j].id, req[j].target, req[j].original, req[j].known,
-                  req[j].dirty, managed_counts[j]);
+                    req.id, req.original);
+        result = 1;
+    }
+    event_log(events,
+              "MANAGED id=%u target=%d original=%d known=%d dirty=%d received=%u\n",
+              req.id, req.target, req.original, req.known, req.dirty, odometry_frames);
     if (onboard_control && onboard_control->link_stats) {
         onboard_link_stats st = {tx, write_errors, partial_writes, eagain,
                                  deadline_misses, poll_count};
         onboard_control->link_stats(&st, onboard_control->context);
     }
+    if (health_check && olen && !runtime_error) {
+        runtime_error = "serial_write_incomplete";
+        result = 1;
+    }
+    if (health_check && !result)
+        result = interrupted ? 1 : !sys ? 3 : health_issue ? 1 : 0;
     event_log(events, "STOP monotonic_ms=%llu frames=%u result=%d\n",
               (unsigned long long)ms(), total, result);
-    if (onboard_serial_close(&serial))
+    if (onboard_serial_close(&serial)) {
+        if (!runtime_error)
+            runtime_error = "serial_close_error";
         result = 1;
-    if (fclose(timing))
+    }
+    int close_error = fclose(timing);
+    close_error |= fclose(raw);
+    close_error |= fclose(csv);
+    close_error |= fclose(events);
+    if (close_error) {
+        if (!runtime_error)
+            runtime_error = "log_close_error";
         result = 1;
-    if (fclose(raw))
-        result = 1;
-    if (fclose(csv))
-        result = 1;
-    if (fclose(events))
-        result = 1;
+    }
+    if (run_status) {
+        run_status->reason = restore_failed ? "interval_restore_unconfirmed" :
+                             runtime_error ? runtime_error :
+                             result ? "transport_error" : NULL;
+        run_status->restore = restore_failed ? "FAILED" :
+                              restore_needed ? "CONFIRMED" : "NOT_NEEDED";
+        run_status->interval = interval_labels[interval_status];
+        run_status->original_interval_us = req.known ? req.original : 0;
+        run_status->interrupted = interrupted;
+    }
+    if (health_check)
+        printf("\nMAVLINK_RESULT status=%s reason=%s exit=%d\n"
+               "  INTERVAL  restore=%s interval=%s original_interval_us=%d\n"
+               "  SERIAL    tx_written=%u tx_errors=%lu runtime_error=%s\n",
+               !result ? "PASS" :
+                   interrupted && !runtime_error && !restore_failed
+                       ? "INCOMPLETE" : "FAIL",
+               restore_failed ? "interval_restore_unconfirmed" :
+                   runtime_error ? runtime_error :
+                   interrupted ? "interrupted" :
+                   health_issue ? health_issue : "none",
+               result, restore_failed ? "FAILED" :
+                   restore_needed ? "CONFIRMED" : "NOT_NEEDED",
+               interval_labels[interval_status], req.known ? req.original : 0,
+               tx, write_errors, runtime_error ? runtime_error : "none");
+    free(rx_intervals.period_errors_ns);
     return result ? result : sys ? 0 : 3;
 logs_fail:
+    if (run_status)
+        run_status->reason = startup_error;
+    if (health_check)
+        puts("MAVLINK_RESULT status=FAIL reason=startup_error "
+             "restore=NOT_NEEDED exit=1");
     if (timing)
         fclose(timing);
     if (raw)

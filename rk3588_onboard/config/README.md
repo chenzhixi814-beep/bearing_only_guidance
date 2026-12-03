@@ -17,7 +17,7 @@
 └─ 角度与 UDP 映射 → vision_hezi_v1.json
 ```
 
-直接运行 `vision` 并省略 `--vision-config` 时，程序使用内置设置。直接运行 `control` 并省略该选项时，只读取指定的控制 JSON。同一份 `control.json` 用于板端台架的诊断和发送，发送许可由启动选项决定。
+运行 `control 串口 时长 波特率 [新目录]` 时，默认加载板端 `/root/rk3588_onboard/configs/control.json` 和 `/root/rk3588_onboard/configs/vision_hezi_v1.json`。用 `--config 文件` 或 `--vision-config 文件` 覆盖路径。独立 `vision` 也默认加载同一板端视觉配置。仅检查飞控或验证无视觉位置预热时，用 `--no-vision` 跳过视觉配置和 UDP。省略目录时输出终端摘要，指定新目录时留存配置快照和逐帧审计。`--enable-control-tx` 显式允许发送。SITL 显式传入自己的两份配置。开机服务使用 `continuous` 时长和经验证的实机配置。 [部署说明](../deploy/README.md)
 
 **板载 SITL 的读取路径**与直接运行不同。launch 从仿真参数生成 `core.resolved.json` 作为控制输入；视觉配置由 `onboard_vision_config` 指定，默认选用本目录的 `vision_hezi_v1.json`，解析后写入 `vision.resolved.json` 并传给程序。查一次仿真实际用了什么，优先看该会话里的快照。[launch 入口](../../bearing_only_guidance_sim/launch/sitl.launch.py)
 

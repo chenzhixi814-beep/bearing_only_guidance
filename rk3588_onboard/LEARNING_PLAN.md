@@ -8,7 +8,7 @@
 
 | 课次 | 阅读顺序 | 练习与通过标准 |
 | --- | --- | --- |
-| 1. 构建与入口 | [CMakeLists.txt](CMakeLists.txt) → [runtime.cpp](src/runtime.cpp) 的 `main()`、`inspect()` → [入口表](docs/operations.md#entrypoints) | 跑下面的第一课练习。闭卷画出七个入口，能为原始字节、时序日志、事件回放各选对入口。 |
+| 1. 构建与入口 | [CMakeLists.txt](CMakeLists.txt) → [runtime.cpp](src/runtime.cpp) 的 `main()`、`inspect()` → [入口表](docs/operations.md#entrypoints) | 跑下面的第一课练习。闭卷画出六个入口，能为原始字节、时序日志、事件回放各选对入口。 |
 | 2. 正式运行分支 `control` | [runtime.cpp](src/runtime.cpp) 的 `main()` → [control_runtime.hpp](include/rk3588_onboard/control_runtime.hpp) 的 `control_main()` → `BoardControl::sample()` 和 `BoardControl::cycle()` | 按[第二课](#第二课--正式运行分支-control)读一遍启动和单周期流程。能指出配置在哪里校验、数据从哪里进来、周期决策在哪里记录。 |
 | 3. 时间域与里程计 | [clock.h](include/rk3588_onboard/clock.h) → [timesync.h](include/rk3588_onboard/timesync.h) 中 `onboard_sync_reply()`、`onboard_sync_map()` → [odometry.h](include/rk3588_onboard/odometry.h) 中 `onboard_odometry_update_checked()` → [time_match.hpp](include/rk3588_onboard/time_match.hpp) | 用 [test_time.cpp](test/test_time.cpp) 和 [test_time_cli.py](test/test_time_cli.py) 画一条样本时间线。能区分原始采样、映射采样、接收时刻，并分别解释采样时钟倒退与飞控估计器重置对连续段的影响。 |
 | 4. 视觉输入与观测契约 | [vision_udp.hpp](include/rk3588_onboard/vision_udp.hpp) 的 `VisionUdp::drain()` → [vision.hpp](include/rk3588_onboard/vision.hpp) 的 `VisionFrame::decode()`、`VisionAdapter::ingest()` → [test_vision.cpp](test/test_vision.cpp) | 用合成帧逐项预测重复帧、未来时刻、近似时刻和明确失视的处理结果，再对测试。能区分“收到了 UDP 包”“得到了可用观测事件”和“观测携带有效角度”。 |

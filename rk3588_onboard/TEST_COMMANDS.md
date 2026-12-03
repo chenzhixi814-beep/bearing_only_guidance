@@ -8,21 +8,21 @@
 
 | 用例 | 场景 | 入口 | 证据或报告 |
 |---|---|---|---|
-| §2、§4.5 | 入口自检与发送门控回归 | `control --help`、本机 CTest | 帮助输出、入口退出码、PTY 终态 |
-| §3.1 | 串口、心跳、消息间隔 | `mavlink` | 探测输出与退出码 |
-| §3.2 | ODOMETRY、TIMESYNC、时间映射 | `run` | `analyze_time.py` |
-| §3.3 | hezi 视觉 UDP | `vision` | `vision.jsonl` 和退出码 |
-| §4.1 | 飞控和视觉联合台架 | `control` | 写出记录及 `report_control.py --scope enabled` |
+| §2、§4.3 | 入口自检与发送门控回归 | `control --help`、本机 CTest | 帮助输出、入口退出码、PTY 终态 |
+| [§3.2](#mavlink-check) | 飞控通信完整检测 | `mavlink` | 实时 `MAVLINK`、最终 `MAVLINK_RESULT`，留档后可用 `analyze_time.py` |
+| [§3.3](#vision-check) | hezi 视觉 UDP | `vision` | 实时 `VISION`、最终 `VISION_RESULT`，留档可复核 `vision.jsonl` |
+| §4.1 | 飞控和视觉联合台架 | `control` | `CONTROL_RESULT`、周期和整帧写出计数 |
 | §4.2 | 同一配置，比较位置预热写出与禁发 | `control` | 帧型、周期决策和退出汇总 |
-| §5 | 双路短时测试或 900 秒 B02 | `run` + `vision` | 短时测试看两路日志，B02 用 `report_stability.py` |
+| [§4.4](#control-flight-test) | 真实飞行测试 | `control` | 实飞配置快照、板端审计和同次 PX4 ULog |
+| §5 | 双路短时测试或 900 秒 B02 | `mavlink` + `vision` | 短时测试看两路日志，B02 用 `report_stability.py` |
 | §7 | 批量与单点时间复算、算法回放、原始帧与实时旁路检查 | `time-inspect`、`replay`、`inspect`、只读日志 | JSONL、摘要和采集日志 |
 
-建议按 §1、§2、§3、§4、§5、§8、§7、§9 的顺序运行。§3.1 的子入口和 §4.5 的故障注入在对应诊断或本机回归中执行。§5 先跑 60 秒短时测试，再跑 900 秒 B02。
+建议按 §1、§2、§3、§4、§5、§8、§7、§9 的顺序运行。§4.3 的故障注入在本机回归中执行。§5 先跑 60 秒短时测试，再跑 900 秒 B02。
 
 常用区别
 
-- `run` 只是飞控诊断，**不会**把另一个 `vision` 进程的数据接进算法。
-- 联合算法运行使用 `control --vision-config ...`，由同一个进程同时收串口和视觉 UDP。
+- 双路诊断时 `mavlink` 采集飞控日志，`vision` 独立采集视觉日志。
+- 联合算法运行使用 `control`，由同一个进程同时收串口和视觉 UDP。
 - 打开串口、授予发送许可、该周期具备发送条件，是**三个独立状态**。`control` 打开串口不等于发送；是否真的写出看 `control.jsonl` 的 `control_cycle` / `control_write`。
 - 发送需要显式 `--enable-control-tx`。ODOMETRY 按 PX4 采样时间映射并检查时效。当前命令可省略旧参数 `--sample-verified`。
 - 任何入口都不会自动解锁或切换 Offboard；这些必须人工操作。串口仍会发送用于消息间隔管理的 COMMAND_LONG 510/511 和 TIMESYNC。
@@ -84,7 +84,7 @@ ssh root@192.168.1.164 'sha256sum /root/rk3588_onboard/configs/control.json /roo
 
 ## 2. 程序入口总表
 
-同一个程序提供 7 个入口，入口名写在程序名后面。
+同一个程序提供 6 个入口，入口名写在程序名后面。
 
 ```text
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 <入口> ...
@@ -92,10 +92,9 @@ ssh root@192.168.1.164 'sha256sum /root/rk3588_onboard/configs/control.json /roo
 
 |入口|实际功能|关键输入|是否打开串口|控制设定值发送许可|
 |---|---|---|---|---|
-|`mavlink`|串口心跳/身份识别、遥测接收、消息间隔查询与恢复；子命令 `telemetry`、`telemetry-readback`、`guidance-telemetry`、`guidance-readback`、`time-telemetry`、`time-readback`|串口、秒数、波特率；子命令可带新目录和时间选项|是|否|
-|`run`|`mavlink time-telemetry` 的封装：TIMESYNC + ODOMETRY 时间链路、动态映射、诊断日志；不把视觉或控制接进来|串口、秒数、波特率、新目录、时间选项|是|否|
-|`vision`|只监听 hezi UDP，解码 v1、检查帧号/时间/协议、写视觉日志；不打开飞控串口、不跑核心|秒数、新目录、可选视觉配置|否|否|
-|`control`|同一进程接入 ODOMETRY、可选视觉、共享估计器与跟踪控制核心；按 50 Hz 调度，发送受三重门控|核心配置、串口、秒数、波特率、新目录、可选视觉配置、发送许可|是|默认否；需显式 `--enable-control-tx`，实际写出看日志|
+|`mavlink`|默认完整检查心跳、TIMESYNC、ODOMETRY、串口写入及消息间隔恢复|串口、秒数、波特率、可选新目录、时间选项|是|否|
+|`vision`|只监听 hezi UDP，解码 v1、输出接收状态和设备视线角、按需写视觉日志|秒数、可选新目录、可选视觉配置|否|否|
+|`control`|同一进程接入 ODOMETRY、可选视觉、共享估计器与跟踪控制核心；按 50 Hz 调度，发送受三重门控|串口、秒数、波特率、可选配置与新目录、发送许可|是|默认否；需显式 `--enable-control-tx`，实际写出看 `OFFBOARD` 摘要|
 |`replay`|离线按事件流重放共享核心；stdout 为核心 JSONL，stderr 为测试编码的 hex 包；不访问硬件|`resolved.json`、stdin `events.jsonl`|否|否|
 |`inspect`|统计所有来源的 CRC 有效 MAVLink 帧，并识别首个 PX4 心跳的 system ID|`rx.bin` 路径或 `-`（stdin）|否|否|
 |`time-inspect`|复算 `TimeMatcher` 时间匹配，支持按行重放和历史单点查询|`timing.jsonl` 路径或 `-`（stdin），可选时间参数与 `--assert`|否|否|
@@ -122,149 +121,394 @@ echo "$?"
 
 ## 3. 通信与时序诊断入口
 
-### 3.1 `mavlink`：飞控串口基础检查
+### 3.1 飞控通信测试前检查
+
+确认 PX4 未解锁、板端串口空闲，并核对两端波特率。用 `/root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink --help` 核对参数。完整检测自动检查心跳、时间同步和里程计，检测期间只管理 ODOMETRY 的消息间隔。
+
+<a id="mavlink-check"></a>
+### 3.2 `mavlink` 完整通信检测
+
+<a id="mavlink-terminal"></a>
+#### 3.2.1 终端测试与摘要解读
+
+只看终端时省略会话目录，时间选项直接跟在波特率后。
 
 ```sh
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink \
-  /dev/ttyS9 10 921600
+  /dev/ttyS9 60 921600 --odometry-hz=100
 ```
 
-先确认串口无其他读取进程。**通过条件**为看到 `RX HEARTBEAT`、`px4_fresh=1` 且退出码为 0。探针结束后立即执行 `printf '%s\n' "$?"` 记录退出码。识别后探针会回发身份心跳。退出码 3 表示测试期间未识别到 PX4。
+##### 每秒摘要字段
 
-#### 实时查看并保存输出
+下面是 RK3588 实机 60 秒测试的终端节选。串口为 `/dev/ttyS9`，波特率为 921600 bit/s，目标频率为 100 Hz。注释标出阶段，`...` 表示省略输出。此次实测早于周期指标的加入，`<未采集>` 标记该会话缺少的数值。
 
-需要留档时，在板端 Bash 使用以下命令执行同一项 10 秒检查。每次重测换一个新编号。终端在收到心跳时打印 `RX HEARTBEAT`，约每秒打印一次 `STATS`，结束时打印 `STOP` 和探针退出码。
+```text
+# 启动，前 10 秒观察链路
+MAVLINK status=WARMUP device=/dev/ttyS9 baud=921600 target_hz=100 passive_s=10 session=none
+...
+
+# 同步收敛，已有里程计收包，有效样本率仍为 0
+MAVLINK status=DEGRADED reason=timesync_invalid elapsed_s=13.0
+  TIMESYNC  sync=INVALID sync_samples=4 rtt_ms=2.75
+  ODOMETRY  odom_rx_hz=99.5 odom_valid_hz=0.0 odom=sync_invalid
+            odom_rx_jitter_p95_ms=<未采集> odom_rx_gap_max_ms=<未采集>
+
+# 第 5 个同步响应通过检查，本窗口末尾开始出现有效样本
+MAVLINK status=OK reason=none elapsed_s=14.0
+  TIMESYNC  sync=VALID sync_samples=5 rtt_ms=1.02
+  ODOMETRY  odom_rx_hz=99.9 odom_valid_hz=2.0 odom=ready
+            odom_rx_jitter_p95_ms=<未采集> odom_rx_gap_max_ms=<未采集>
+...
+
+# 稳定输出，每秒一组
+MAVLINK status=OK reason=none elapsed_s=59.1
+  LINK      px4_sys=1 hb_age_ms=398 rx_bytes=1562076 rx_frames=8908
+  TIMESYNC  sync=VALID sync_samples=50 rtt_ms=2.68
+  ODOMETRY  odom_rx_hz=99.8 odom_valid_hz=99.8 odom=ready
+            odom_rx_jitter_p95_ms=<未采集> odom_rx_gap_max_ms=<未采集>
+  INTERVAL  interval=ALREADY_TARGET original_interval_us=10000
+  SERIAL    tx_written=110 tx_errors=0
+
+# 收尾，原间隔已经是 100 Hz，无需恢复
+MAVLINK status=RESTORING interval=ALREADY_TARGET restore=NOT_NEEDED
+MAVLINK_RESULT status=PASS reason=none exit=0
+  INTERVAL  restore=NOT_NEEDED interval=ALREADY_TARGET original_interval_us=10000
+  SERIAL    tx_written=111 tx_errors=0 runtime_error=none
+```
+
+默认请求 20 Hz，`session=none` 表示只输出到终端。从 15.0 秒起，实收与有效样本频率均约 100 Hz。按 `Ctrl+C` 后等到 `MAVLINK_RESULT` 再关闭终端。
+
+每个测量窗口从上一组摘要打印时刻起算，首个窗口从会话开始起算。窗口至少为 1 秒，两项里程计频率都按实际窗口时长计算。接收和发送累计计数从会话开始计数。 两个周期指标使用已识别 PX4 主组件的 ODOMETRY 收包时间，包含尚未同步或样本检查未通过的帧。间隔计入后一个包到达的窗口，上一帧时刻跨窗口保留。
+
+| 分组 | 字段 | 含义与单位 | 取值与现场判读 |
+|---|---|---|---|
+| `MAVLINK` | `status` | 当前检测阶段或健康状态。 | `WARMUP` 表示启动观察期，`OK` 表示当前健康判据满足，`DEGRADED` 表示当前有阻塞项，`RESTORING` 表示正在收尾。完整结果见最后的 `MAVLINK_RESULT`。 |
+| `MAVLINK` | `reason` | 当前运行错误或按程序检查顺序发现的首个阻塞项。 | `none` 表示当前没有阻塞项。若显示 `timesync_invalid`，先看 `TIMESYNC` 行。多个异常同时存在时，结合其余字段继续排查。 |
+| `MAVLINK` | `elapsed_s` | 从串口打开且检测循环计时开始后的板端单调时间，单位 s，显示到 0.1 s。 | 示例 `59.1` 表示会话已运行约 59.1 秒，包含启动观察期。用它判断异常出现在预热、同步收敛还是正常采集期间。 |
+| `LINK` | `px4_sys` | 首次从 PX4 主组件心跳识别并锁定的 MAVLink 系统 ID。 | 示例 `1` 表示已识别系统 1，`0` 表示尚未识别。已识别后即使心跳中断仍会保留 ID，当前是否在线看 `hb_age_ms`。 |
+| `LINK` | `hb_age_ms` | 板端距离最近一次收到该 PX4 主组件心跳的时间，单位 ms。 | `-1` 表示尚未识别 PX4。示例 `398` 表示最近一次心跳在 398 ms 前收到。达到 3000 ms 时判为 `heartbeat_stale`。 |
+| `LINK` | `rx_bytes` | 累计从串口读到的原始字节数，包含所有来源和未解析的字节。 | 示例 `1562076` 表示本次已读到 1,562,076 字节。若持续增加而 `rx_frames` 一直为 0，检查波特率和链路上的数据格式。 |
+| `LINK` | `rx_frames` | 累计通过 CRC 校验并成功解析的 MAVLink 帧数，包含所有来源和消息类型。 | 示例 `8908` 是累计帧数。帧数持续增加而 `px4_sys=0` 时，检查收到的心跳是否来自 PX4 主组件。 |
+| `TIMESYNC` | `sync` | 当前 PX4 时间到板端单调时间的映射是否可用。 | `VALID` 要求当前同步轮至少接纳 5 个响应，且最近一次接纳距今不足 3 秒。`INVALID` 时结合 `sync_samples` 判断正在积累样本还是运行中失步。 |
+| `TIMESYNC` | `sync_samples` | 当前同步轮已接纳的 TIMESYNC 响应数。 | 示例 `50` 表示本轮接纳了 50 个响应。同步重置后重新计数，观察期结束后若反复归零，留档检查 `events.log`。 |
+| `TIMESYNC` | `rtt_ms` | 最近一次接纳的 TIMESYNC 请求到响应的往返耗时，单位 ms。 | 示例 `2.68` 表示最近一次有效往返耗时 2.68 ms。当前同步轮无样本时为 `-1.00`。程序收到匹配响应且 RTT 超过 20 ms 时会重置同步，该次耗时不会作为接纳样本显示。 |
+| `ODOMETRY` | `odom_rx_hz` | 最近一个实际统计窗口内，已识别 PX4 主组件发来的 ODOMETRY 帧数除以窗口秒数，单位 Hz。 | 示例 `99.8` 表示本窗口每秒约收到 99.8 帧，其中也可能包含时间或数据检查失败的样本。与启动行的 `target_hz` 对照可初步查看请求频率的实收情况。 |
+| `ODOMETRY` | `odom_valid_hz` | 同一窗口内通过样本检查的 ODOMETRY 条数除以窗口秒数，单位 Hz。检查涵盖时间映射、时效、采样时间推进、坐标系、姿态和速度。 | 示例 `99.8` 与实收频率显示一致。若持续低于 `odom_rx_hz`，看 `odom` 或逐条检查 `timing.jsonl`。两项频率各自四舍五入到一位小数。 |
+| `ODOMETRY` | `odom` | 最近一条收到的 ODOMETRY 样本的检查结果。 | `not_received` 表示尚未收到，`ready` 表示最近一条通过，其他值是该样本的拒绝原因。若后续断流，字段仍可能显示旧的 `ready`，此时看 `reason=odometry_stale` 和实收频率。 |
+| `ODOMETRY` | `odom_rx_jitter_p95_ms` | 相邻 ODOMETRY 帧在板端的接收间隔与目标周期之差的绝对值，取当前摘要窗口的 P95，单位 ms。目标周期沿用启动行的 `target_hz`，100 Hz 对应 10 ms，20 Hz 对应 50 ms。 | 100 Hz 时，若显示 `0.80`，表示至少约 95% 的间隔落在 9.20～10.80 ms。窗口内没有完成的相邻帧间隔时显示 `-1.00`。 |
+| `ODOMETRY` | `odom_rx_gap_max_ms` | 当前摘要窗口内完成的最长相邻 ODOMETRY 接收间隔，单位 ms。 | 例如显示 `18.00`，表示有一对相邻帧相隔 18 ms 才到达。没有完成的间隔时显示 `-1.00`。当前还在等待下一帧时，结合 `odom_rx_hz` 和 `reason=odometry_stale` 判断断流。 |
+| `INTERVAL` | `interval` | ODOMETRY 消息间隔的查询和临时设置进度。 | `QUERY_PENDING`、`SET_PENDING` 表示事务未完成，`QUERY_FAILED`、`SET_FAILED` 表示未确认成功。`ALREADY_TARGET` 表示沿用原间隔，`SET_ACKED` 表示设置命令收到成功 ACK。实际频率看 `odom_rx_hz`，恢复结果看最终的 `restore`。 |
+| `INTERVAL` | `original_interval_us` | 临时设置前从 PX4 查询并确认的 ODOMETRY 原间隔，单位 µs。 | `0` 表示原值未确认，`-1` 表示原来禁用该流。本次 `10000` 等于 10 ms，对应 100 Hz，原间隔已达目标。若临时改动过，退出时按此字段记录的原值恢复。 |
+| `SERIAL` | `tx_written` | 操作系统串口接口累计接受的完整发送帧数。包含心跳、TIMESYNC 和消息间隔命令。 | 示例 `110` 表示截至该摘要已完成 110 帧的本地写入，收尾后总计 111 帧。PX4 对具体事务的响应看同步和间隔结果，端到端发送验收通过板载后端 SITL 或实机实验完成。 |
+| `SERIAL` | `tx_errors` | 串口 `write()` 返回的累计不可重试错误次数。暂时不可写或调用被信号中断不计入。 | `0` 表示未记录此类写入错误。若为非零，查看最终 `runtime_error`。轮询、读入或断开等故障单独报告，因此也应检查最终状态。 |
+
+量化频率和稳态验收见 [§3.2.2](#mavlink-offline) 和 §5。
+
+##### 最终结果
+
+`MAVLINK_RESULT` 汇总 `status`、`reason`、`restore`、结束时的 `interval`、发送计数、`runtime_error` 和 `exit`。先看结果，再看原因和恢复状态。
+
+| 结果 | 判定 |
+|---|---|
+| `PASS exit=0` | 进入收尾时 PX4 心跳新鲜、同步有效、里程计未断流且最近样本通过检查、最后一个完整窗口内有合格样本、间隔事务成功且本地有整帧写入，收尾也成功。 |
+| `INCOMPLETE exit=1` | 检测阶段被中断，收尾未报告运行或恢复错误。重跑完整时长可取得通过或失败结果。 |
+| `FAIL exit=1` | 健康判据、启动、串口、日志或恢复失败。先看 `reason`，再看 `runtime_error` 是否同时指出串口断开、读写或日志错误。 |
+| `FAIL exit=2`、`FAIL exit=3` | 分别是参数错误、正常计时到期仍未识别 PX4。 |
+
+`restore=CONFIRMED` 表示已独立读回并确认原间隔。`NOT_NEEDED` 表示没有可能生效的改动，须结合 `status` 判断整体结果。`FAILED` 表示原间隔恢复未获确认。启动早期或参数错误时，结果行只包含能够给出的字段。
+
+<a id="mavlink-offline"></a>
+#### 3.2.2 日志保存与离线分析
+
+需要离线分析时指定新目录。以下命令在板端 Bash 中同时显示和保存终端输出，用 `PIPESTATUS[0]` 记录检测进程的退出码。
 
 ```bash
-session=/root/rk3588_onboard/logs/mavlink-basic-01
+session=/root/rk3588_onboard/logs/mavlink-01
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink \
-  /dev/ttyS9 10 921600 2>&1 | tee "$session.console.log"
+  /dev/ttyS9 60 921600 "$session" --odometry-hz=100 \
+  2>&1 | tee "$session.console.log"
 rc=${PIPESTATUS[0]}
 printf '%s\n' "$rc" > "$session.exit"
-printf 'exit=%s\n' "$rc"
 ```
 
-`.console.log` 保存运行输出，`.exit` 保存探针退出码。测试期间也可在另一个 SSH 终端运行 `tail -f /root/rk3588_onboard/logs/mavlink-basic-01.console.log` 查看同一份日志，路径中的编号要与本次测试一致。
+无论是否保存会话，检测流程和终端判据相同。留档时按下表选择证据。
 
-以下子入口按诊断需要选择。`readback` 只查询消息间隔。
-
-|子入口|用途|
+| 文件 | 怎么读 |
 |---|---|
-|`telemetry`|遥测消息请求与接收|
-|`telemetry-readback`|查询遥测消息间隔|
-|`guidance-telemetry`|跟踪控制相关高频消息接收|
-|`guidance-readback`|查询跟踪控制相关消息间隔|
-|`time-telemetry`|TIMESYNC + ODOMETRY 时间链路采集|
-|`time-readback`|查询 ODOMETRY 消息间隔|
+| `<会话名>.console.log`、`<会话名>.exit` | 分别保存终端摘要和检测进程退出码。先核对最终 `MAVLINK_RESULT`，再定位出现异常的时段。 |
+| `events.log` | 看 `PX4_ID`、`TIMESYNC` 和消息间隔的 `SEND`、`RESULT`。退出时结合 `MANAGED`、恢复读回或 `INTERVAL_UNCHANGED` 核对原间隔。 |
+| `timing.jsonl` | 逐条看同步是否有效、里程计采样时间是否完成映射，以及拒绝原因。 |
+| `messages.csv` | 按来源、消息 ID 和板端接收时刻检查收包情况。 |
+| `rx.bin` | 保存串口原始字节，用于复核帧解析和 CRC。 |
 
-带时间和目录的典型形式：
+按 [§8.1](#single-session-download) 把会话下载到电脑，将示例会话名换成 `mavlink-01`。随后从电脑仓库根目录运行：
 
 ```sh
-/root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink \
-  time-telemetry /dev/ttyS9 60 921600 \
-  /root/rk3588_onboard/logs/time-telemetry-01 \
-  --odometry-hz=100
+flight=rk3588_onboard/artifacts/verification/mavlink-01/mavlink-01
+report_dir=$(mktemp -d rk3588_onboard/artifacts/verification/reports-XXXXXX)
+python3 rk3588_onboard/tools/analyze_time.py "$flight" > "$report_dir/mavlink-01-time.json"
+PYTHONPATH=rk3588_onboard/tools python3 - "$flight" > "$report_dir/mavlink-01-mavlink.json" <<'PY_MAVLINK'
+import json
+import sys
+from pathlib import Path
+from analyze_mavlink import analyze
 
-rc=$?
-echo "$rc" > /root/rk3588_onboard/logs/time-telemetry-01.exit
+print(json.dumps(analyze(Path(sys.argv[1])), indent=2, ensure_ascii=False))
+PY_MAVLINK
 ```
 
-### 3.2 `run`：飞控 ODOMETRY/TIMESYNC 诊断
+如需独立复核 `rx.bin` CRC，先确认 `crc-extra.json` 与采集时的 MAVLink 头文件来自同一次构建，再将对应清单放到 `$flight`。缺清单时报告会明确标注 CRC 未独立验证。
 
-`run` 收集飞控遥测和时间日志，期间会进行心跳、TIMESYNC 和临时消息间隔交互。它使用独立的飞控诊断入口。`ODOMETRY.time_usec` 应由飞控提供采样时间，程序检查映射后的时效和连续性。
+时间报告先看 `steady_after_20s` 的 `received_hz`、`new_samples_hz`、`sync_valid_fraction` 和 `max_interval_including_boundaries_ms`，分别对应稳态实收频率、采样时间推进的样本频率、同步有效率和最长收包间隔。再看 `odometry_passed` 和 `sample_age_ms`，核对通过检查的条数及其收包时年龄。MAVLink 报告看 `px4_messages` 的消息统计和 `raw_csv_integrity` 的原始帧复核结果。B02 的稳态判据见 §5.2，离线事件和原始帧复算见 §7。
+
+<a id="mavlink-troubleshooting"></a>
+#### 3.2.3 故障定位
+
+| 现象或 `reason` | 看哪里 |
+|---|---|
+| `no_px4_heartbeat` 或 `heartbeat_stale` | 检查接线、两端波特率及 PX4 的 MAVLink 链路配置。若累计字节增加但帧数为 0，先查波特率和链路数据；若帧数增加但系统 ID 仍为 0，留档后查看 `messages.csv` 中心跳的 `sysid`、`compid` 和 `autopilot`。 |
+| `timesync_invalid` | 查看 `sync_samples` 是否在观察期后逐步达到 5，再看运行中是否回落。留档后用 `events.log` 查请求、响应接纳、地址检查和 RTT。 |
+| `odometry_missing`、`odometry_stale`、`no_valid_odometry_in_window` | 分别表示从未收到 ODOMETRY、已至少 1000 ms 未收到新报文、最近完整窗口内没有通过检查的样本。对照两列 Hz 和 `odom`。 |
+| `odom_rx_hz` 持续大于 `odom_valid_hz` | 看 `odom` 或留档后逐条查看 `timing.jsonl`。`sync_invalid` 是映射不可用；`unsupported_frame` 是坐标系不符合接口要求；`invalid_quaternion`、`invalid_velocity` 是数据检查失败；`future_sample`、`nonadvancing_sample`、`sample_expired` 分别指映射时刻超前、采样时间重复或未推进、样本在收到时已超过 100 ms。 |
+| `QUERY_PENDING`、`SET_PENDING` | 分别表示等待查询原值、等待设置结果。观察期内 `QUERY_PENDING` 属于正常状态。 |
+| `QUERY_FAILED`、`SET_FAILED` | 原值查询未确认，或设置命令未获成功应答。留档后查看 `events.log` 的 `SEND`、`RESULT`。查询失败时程序不设置新间隔；设置失败后仍可能需要恢复。 |
+| `ALREADY_TARGET`、`SET_ACKED` | 分别表示原间隔已等于目标、临时设置收到成功 ACK。前者直接沿用原值，后者仍需在退出时完成恢复。 |
+| `no_complete_serial_write` 或 `tx_errors` 增加 | 确认串口设备仍在线，结合最终 `runtime_error` 排查本地写入或断开。 |
+| `restore=FAILED` | 用 PX4 控制台的 `mavlink status streams` 检查对应链路，并与 `INTERVAL` 行保留的原间隔或 `events.log` 对照。 |
+
+<a id="vision-check"></a>
+### 3.3 `vision` 视觉 UDP 检测
+
+确认 hezi 正在发送，且没有其他进程占用 UDP 12345。默认监听板端回环地址 `127.0.0.1:12345`。两种测试都使用同一个 `vision` 入口。
+
+<a id="vision-terminal"></a>
+#### 3.3.1 终端摘要测试
 
 ```sh
-/root/rk3588_onboard/bin/onboard_runtime_aarch64 run \
-  /dev/ttyS9 300 921600 \
-  /root/rk3588_onboard/logs/run-01 \
-  --odometry-hz=100 \
-  > /root/rk3588_onboard/logs/run-01.console.log 2>&1
-
-rc=$?
-echo "$rc" > /root/rk3588_onboard/logs/run-01.exit
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 vision 30
 ```
 
-查看输出：
+省略会话目录时只显示终端输出。程序默认加载 `/root/rk3588_onboard/configs/vision_hezi_v1.json`，也可用 `--vision-config 文件` 指定其他配置。默认文件缺失或配置无效时，程序报出错误并退出。
 
-```sh
-tail -f /root/rk3588_onboard/logs/run-01.console.log
+##### 每秒摘要字段
+
+以下示例使用板端默认配置，`...` 表示省略中间输出。
+
+```text
+VISION status=WAITING listen=127.0.0.1:12345 duration_s=30 session=none
+  CONFIG  file=/root/rk3588_onboard/configs/vision_hezi_v1.json units=deg mapping_verified=1 alpha_from=+y beta_from=-x
+...
+
+VISION status=OK elapsed_s=12.00 reason=none
+  UDP    rx_hz=50.00 gap_max_ms=23.40 age_ms=8.20
+  CHECK  datagrams=600 protocol_valid=600 protocol_invalid=0
+  FRAME  id=582 version=1 mode=0x00 capture_time=approximate
+         target_valid=1 los_x=1.23 los_y=-4.56 units=deg
+  POLARITY alpha_rad=-0.0796 beta_rad=-0.0215
+...
+
+VISION_RESULT status=PASS reason=none exit=0
+  TOTAL  datagrams=1500 protocol_invalid=0 rx_avg_hz=50.00 gap_max_ms=24.00
 ```
 
-**通过条件**为退出码 0，`events.log` 有 `PX4_ID`、`START` 和 `STOP`，且 ODOMETRY（331）的原消息间隔已查回恢复（见 §5 的恢复判据）。单独 `run` 用 §9.4 的 `analyze_time.py`，核对 `steady_after_20s` 非空。请求 100 Hz 时沿用 §5 的飞控稳态判据。记录窗口内收到的样本数和通过检查的样本数，并结合有效窗口时长解读。完整双路 B02 见 §5。
+| 字段 | 含义与判读 |
+|---|---|
+| `status`、`reason` | `WAITING` 表示等待收包，`OK` 表示最近有效报文仍新鲜且本窗口无协议错误，`DEGRADED` 时按原因排查。 |
+| `rx_hz` | 本窗口收包数除以实际窗口秒数，单位 Hz，包含协议错误的报文。约 50 Hz 为台架参考。 |
+| `gap_max_ms` | 按板端接收时刻计算的最长相邻 UDP 到达间隔，单位 ms。间隔计入后一包所在的窗口，窗口没有完整间隔时显示 `-1.00`。 |
+| `age_ms` | 距最近收到的 UDP 报文的时间，单位 ms，尚未收包时显示 `-1.00`。 |
+| `datagrams`、`protocol_valid`、`protocol_invalid` | 会话累计收包数、通过协议检查的包数、未通过的包数。 |
+| `id`、`version`、`mode` | 最近协议有效帧的帧号、协议版本和视频模式。有效帧接收年龄达到 1 秒后显示 `status=stale`。 |
+| `capture_time` | 帧中声明的采集时间状态。bit1 未置位显示 `invalid`。bit1 有效时，bit2 置位显示 `approximate`，bit2 清零显示 `exact`。报文每帧只有一个 `capture_time_ns`，联调时两类有效采集时间均使用这个字段。 |
+| `target_valid`、`los_x`、`los_y`、`units` | 设备报告的目标有效位、设备 X/Y 按协议解码后的视线角和配置单位。设备无目标或没有新鲜的协议有效帧时显示 `N/A`。默认 hezi 配置为 `deg`。 |
+| `alpha_rad`、`beta_rad` | 通过现有视觉检查后该帧产生的角度，单位 rad。默认映射为 `alpha=+Y`、`beta=-X`，两者均从度换算为弧度。 |
 
-### 3.3 `vision`：只检查 hezi 视觉 UDP
+##### 台架核对极性
 
-```sh
-/root/rk3588_onboard/bin/onboard_runtime_aarch64 vision \
-  60 /root/rk3588_onboard/logs/vision-01 \
+有有效目标后，分别观察画面中向右和向上的偏移。向右时核对 X 增大、`beta_rad` 减小，向上时核对 Y 增大、`alpha_rad` 增大。待机时只能核对收包和协议，极性以有有效角度的台架记录为准。
+
+##### 最终结果
+
+| 结果 | 判定 |
+|---|---|
+| `PASS exit=0` | 按时结束，收到过协议有效报文，全程无协议错误，且最近有效报文距结束不足 1 秒。待机无目标可通过。 |
+| `INCOMPLETE exit=1` | 会话被中断。 |
+| `FAIL exit=1` | 协议异常、结束时无新鲜有效报文、端口无法打开、收包或留档错误。 |
+| `FAIL exit=2` | 参数、配置或会话目录错误。 |
+| `FAIL exit=3` | 计时结束仍未收到任何 UDP 报文。 |
+
+收尾的 `TOTAL` 覆盖整个采集过程，包括最后一组每秒摘要之后收到的报文。
+
+| 字段 | 全程统计口径 |
+|---|---|
+| `datagrams` | 采集期间收到的全部 UDP 报文数。 |
+| `protocol_invalid` | 全部报文中未通过协议检查的数量。 |
+| `rx_avg_hz` | 总收包数除以本次实际采集时长，包含启动等待。 |
+| `gap_max_ms` | 全程相邻报文的最长到达间隔。少于两包时显示 `-1.00`。 |
+
+只有待机报文时，可据此验收 UDP 收包和协议。
+
+<a id="vision-offline"></a>
+#### 3.3.2 日志保存与离线分析
+
+沿用原有的带目录写法。每次使用尚不存在的会话目录。以下命令在板端 Bash 中显示并保存终端摘要，同时用 `PIPESTATUS[0]` 记录检测进程的退出码。
+
+```bash
+session=/root/rk3588_onboard/logs/vision-01
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 vision 30 "$session" \
   --vision-config /root/rk3588_onboard/configs/vision_hezi_v1.json \
-  > /root/rk3588_onboard/logs/vision-01.console.log 2>&1
-
-rc=$?
-echo "$rc" > /root/rk3588_onboard/logs/vision-01.exit
+  2>&1 | tee "$session.console.log"
+rc=${PIPESTATUS[0]}
+printf '%s\n' "$rc" > "$session.exit"
 ```
 
-#### 实时查看 UDP 收包
+| 文件 | 怎么读 |
+|---|---|
+| `<会话名>.console.log`、`<会话名>.exit` | 分别保存终端输出和检测退出码。先看最终 `VISION_RESULT`，再定位出现异常的时间段。 |
+| `vision.resolved.json` | 本次生效的监听地址、端口和视觉配置。复查视线角单位时看 `units`。 |
+| `vision.jsonl` 的 `vision_frame` | 逐包记录。看 `received_ns`、`protocol_valid`、`reason` 和 `frame_id`，分别复核收包间隔、协议结果、处理原因和帧号。 |
+| `vision.jsonl` 的 `vision_summary` | 会话统计。用末条摘要对照 `datagrams`、`protocol_valid`、`new_frames` 和 `duplicates`。这里的 `receive_hz` 是会话累计速率，终端 `rx_hz` 按最近窗口计算。 |
+| `vision.jsonl` 的 `vision_stop` | 正常收尾的最终记录。核对 `result` 和 `log_dropped`。留档通过时应为 `result=0`、`log_dropped=0`，逐包记录条数应等于最终 `datagrams`。 |
 
-采集启动后，在板端另一个 SSH 终端运行以下命令。重测时把 `vision-01` 改为本次使用的编号。
+按 [§8.1](#single-session-download) 下载会话，将示例会话名换成 `vision-01`。在电脑仓库根目录查看末条摘要和结束记录：
 
 ```sh
-tail -f /root/rk3588_onboard/logs/vision-01.console.log
+tail -n 2 rk3588_onboard/artifacts/verification/vision-01/vision-01/vision.jsonl
 ```
 
-终端约每秒显示一条 `vision_summary`。观察 `datagrams` 是否持续增加、`protocol_valid` 是否与 `datagrams` 一致，并查看 `receive_hz`。在查看终端按 `Ctrl+C` 可退出跟看，采集继续运行。测试结束后在会话目录的 `vision.jsonl` 中查看最终的 `vision_summary` 和 `vision_stop`。
+单路留档可按上表复核。飞控与视觉的双路 B02 按 §9.3 生成报告，并按 §5.2 核对视觉收包频率、最长到达间隔和日志覆盖。
 
-**UDP 收包通过条件**为退出码 0，`vision_stop.log_dropped=0`，最终 `vision_summary.datagrams > 0` 且等于 `protocol_valid`，保存的 `vision_frame` 条数与 `datagrams` 一致。帧号和采集时间按同一连续源的唯一新帧检查，另外统计 `reason=duplicate` 和其他拒收原因。待机报文用于验证协议和接收，可能没有新图像帧或有效目标。
+## 4. `control` 台架与实飞
 
-按实际输入覆盖检查采集时间。对有有效目标且通过校验的帧，核对 `reason=accepted` 并按 `capture_approximate` 分类。若设备本次只产生一类时间标志，另一类记为未覆盖。两类报文均由本机 UDP 回归覆盖。只有待机报文时，按接收和协议判据验收，目标接纳另记。独立 `vision` 的 `forwarded` 固定为 `false`。
+### 4.1 终端测试与摘要解读
 
-## 4. `control`：联合算法运行
-
-`control` 是唯一把飞控 ODOMETRY、可选视觉 UDP、共享估计器和共享跟踪控制核心放在同一个进程里的入口。
-
-### 4.1 联合台架：打开串口并发送（已授予许可）
+确认 PX4 未解锁、`ttyS9` 和视觉接收端口空闲，保留 hezi 运行。在板端执行 30 秒联合检测，显式允许写出设定值，只查看终端。
 
 ```sh
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
-  /root/rk3588_onboard/configs/control.json \
-  /dev/ttyS9 300 921600 \
-  /root/rk3588_onboard/logs/control-send-01 \
-  --odometry-hz=100 \
-  --enable-control-tx \
-  --vision-config /root/rk3588_onboard/configs/vision_hezi_v1.json \
-  > /root/rk3588_onboard/logs/control-send-01.console.log 2>&1
-
-rc=$?
-echo "$rc" > /root/rk3588_onboard/logs/control-send-01.exit
+  /dev/ttyS9 30 921600 --odometry-hz=100 --enable-control-tx
 ```
 
-#### 实时查看台架输出
+程序默认加载 `/root/rk3588_onboard/configs/control.json` 和 `/root/rk3588_onboard/configs/vision_hezi_v1.json`。用 `--config 文件` 或 `--vision-config 文件` 覆盖对应路径。只检查飞控时，在命令末尾加 `--no-vision`。两份配置先校验，再打开串口、绑定 UDP 或创建新会话目录。原有的 `control 核心配置 串口 秒数 波特率 新目录 ...` 写法仍可用。
 
-`control` 将台架状态写入会话目录的 `control.jsonl`。采集启动并生成该文件后，在板端另一个 SSH 终端运行以下命令。重测时把 `control-send-01` 改为本次使用的编号。
+#### 每秒摘要字段
+
+新版本的 `OFFBOARD` 分组显示本次摘要周期内最近一帧完整写入本机串口的设定值。数值按字段另起一行，与首行字段对齐。
+
+```text
+  OFFBOARD  frame=position msgid=84 tx_id=42 age_ms=8.20
+            xyz_ned_m=[1.25,-2.5,-3.75]
+            yaw_rad=0
+  OFFBOARD  frame=attitude msgid=82 tx_id=43 age_ms=9.10
+            q_wxyz=[1,0,0,0]
+            thrust=0.5
+  OFFBOARD  frame=none
+```
+
+下面是早先一次 RK3588 未解锁、禁发台架运行的原始终端节选。会话持续 30 秒，串口为 `/dev/ttyS9`、921600 bit/s，ODOMETRY 请求频率为 100 Hz。注释标出阶段，`...` 表示省略输出。
+
+```text
+# 启动，加载两份板端默认配置，关闭设定值发送
+CONTROL status=START
+  CONFIG    config="/root/rk3588_onboard/configs/control.json"
+            vision_config="/root/rk3588_onboard/configs/vision_hezi_v1.json"
+  SERIAL    device="/dev/ttyS9" baud=921600 odometry_request_hz=100
+  SESSION   duration_s=30 tx_enabled=0
+            session="none"
+
+# 约 13 秒，心跳和视觉收包正常，时间映射仍在等待
+CONTROL cycle=651 state="sync invalid" health=timesync_invalid
+  LINK      px4_sys=1 mode=standby heartbeat=fresh hb_age_ms=336.24
+  TIMESYNC  sync=waiting
+  ODOMETRY  odometry=waiting odom_age_ms=-1.00 odom_reason="sync_invalid"
+  VISION    rx=fresh datagrams=651 protocol_valid=651 rx_avg_hz=50.06
+            target_valid=0 observation=waiting estimator=waiting
+...
+
+# 约 14 秒，首次显示同步有效，控制周期进入预览
+CONTROL cycle=702 state="preview" health=ok
+  TIMESYNC  sync=valid
+  ODOMETRY  odometry=fresh odom_age_ms=12.01 odom_reason="ready"
+  VISION    rx=fresh datagrams=701 protocol_valid=701 rx_avg_hz=50.05
+            target_valid=0 observation=waiting estimator=reset
+  DECISION  tx_block_reason=tx_disabled reason="waiting for visual observation"
+            skipped_cycles=0 late_cycles=0
+...
+
+# 约 29 秒，飞控链路稳定，视觉继续发送无目标待机帧
+CONTROL cycle=1452 state="preview" health=ok
+  LINK      px4_sys=1 mode=standby heartbeat=fresh hb_age_ms=357.69
+  TIMESYNC  sync=valid
+  ODOMETRY  odometry=fresh odom_age_ms=12.27 odom_reason="ready"
+  VISION    rx=fresh datagrams=1452 protocol_valid=1452 rx_avg_hz=50.03
+            target_valid=0 observation=waiting estimator=target_lost
+  DECISION  tx_block_reason=tx_disabled reason="vendor_target_lost"
+            skipped_cycles=0 late_cycles=0
+  SERIAL    control_tx_frames=0 serial_tx_frames=51
+            write_errors=0 partial_writes=0 eagain=0 deadline_misses=0
+
+# 收尾，读回原间隔并输出最终累计值
+CONTROL_RESULT status=PASS reason=none exit=0 restore=CONFIRMED
+  TOTAL     cycles=1501
+  SERIAL    control_tx_frames=0 serial_tx_frames=54
+            write_errors=0 partial_writes=0 eagain=0 deadline_misses=0
+  INTERVAL  interval=SET_ACKED original_interval_us=10000
+```
+
+启动后先观察链路约 10 秒，再发起主动同步。这次约第 14 秒首次显示 `sync=valid` 和 `odometry=fresh`。若运行中从有效回到等待，或直到收尾仍在等待，按 §4.3 排查。
+
+终端约每秒显示一组。控制周期按 50 Hz 调度，`odometry_request_hz=100` 是 PX4 的 ODOMETRY 请求频率，`rx_avg_hz` 是视觉 UDP 的累计平均实收频率。需要量化 ODOMETRY 实收频率时看 [§3.2.1](#mavlink-terminal)。终端输出受阻时摘要可能跳过，串口循环继续运行。
+
+| 分组 | 字段 | 含义与单位 | 取值与现场判读 |
+|---|---|---|---|
+| 启动 | `config`、`vision_config` | 本次解析的控制和视觉配置路径。 | 核对是否为预期文件。`--no-vision` 时显示 `vision_config="disabled"`。 |
+| 启动 | `device`、`baud`、`odometry_request_hz` | 串口、波特率（bit/s）、ODOMETRY 请求频率（Hz）。 | 示例为 `/dev/ttyS9`、921600、100。请求频率默认 20 Hz。 |
+| 启动 | `duration_s`、`tx_enabled`、`session` | 检测时长（s）、设定值发送许可、会话目录。 | 本节命令预期为 30 秒、`tx_enabled=1`、`session="none"`。日志目录见 §4.2。 |
+| `CONTROL` | `cycle`、`state`、`health` | 累计执行周期数、当前状态、当前周期检查结果。 | 示例从 `timesync_invalid` 进入 `state="preview" health=ok`。是否获准发送看 `tx_block_reason`。 |
+| `LINK` | `px4_sys`、`mode` | PX4 MAVLink 系统 ID 与心跳报告的飞行模式。 | `px4_sys=0` 表示尚未识别。示例 `px4_sys=1 mode=standby` 表示系统 1 未解锁。 |
+| `LINK` | `heartbeat`、`hb_age_ms` | 心跳状态及距离最近一次心跳的时间（ms）。 | `fresh` 的年龄上限为 1200 ms，未收到心跳时为 `waiting`，年龄为 `-1.00`。 |
+| `TIMESYNC` | `sync` | PX4 到板端单调时间的映射是否可用。 | 启动收敛前为 `waiting`，映射可用后为 `valid`。 |
+| `ODOMETRY` | `odometry`、`odom_age_ms`、`odom_reason` | 当前映射状态的时效、样本年龄（ms）及最近收到的样本判定。 | `odometry=fresh` 要求样本年龄在 0～100 ms。无可用状态时年龄显示 `-1.00`。即使最近一帧曾为 `ready`，也要看当前时效。 |
+| `VISION` | `rx`、`datagrams`、`protocol_valid`、`rx_avg_hz` | 有效报文新鲜度、累计 UDP 包数、累计协议有效数、从首包起计算的平均收包速率（Hz）。 | `rx=fresh` 表示最近 1 秒内收到过协议有效包。稳态示例为 1452 包全部协议有效，实收约 50 Hz。 |
+| `VISION` | `target_valid`、`observation`、`estimator` | 新鲜帧的目标有效位、观测状态和估计器状态。 | `target_valid=0 observation=waiting estimator=target_lost` 可与 `rx=fresh` 同时出现，表示视觉链路仍在正常发送待机帧。 |
+| `DECISION` | `tx_block_reason`、`reason` | 当前周期发送阻断原因、控制状态原因。 | 省略发送许可时为 `tx_disabled`。`vendor_target_lost` 表示视觉端报告无有效目标。 |
+| `DECISION` | `skipped_cycles`、`late_cycles` | 本次调度跳过的周期数、相邻实际周期超过 30 ms 的累计次数。 | 示例两项均为 0。连续出现跳过或累计迟到增长时，检查板端负载。 |
+| `OFFBOARD` | `frame`、`msgid`、`tx_id`、`age_ms` | 指令形式、MAVLink 消息 ID、发送编号、距完整写出的时间（ms）。 | 当前摘要周期没有完整写出时显示 `frame=none`。退出摘要显示整场最后一帧；全程无写出时显示 `frame=none`。 |
+| `OFFBOARD` | `q_wxyz`、`thrust`，或 `xyz_ned_m`、`yaw_rad` | 82 使用线上 wxyz 四元数和 [0,1] 归一化推力；84 使用相对 PX4 局部 NED 原点的位置（m）和航向（rad）。 | 这些值来自本机完整写出的载荷。 |
+| `SERIAL` | `control_tx_frames`、`serial_tx_frames` | 板端串口累计完整写入的控制设定值帧数、全部 MAVLink 帧数。 | 本次收尾共写入 54 帧，其中控制设定值为 0。通信帧包含心跳、TIMESYNC 和间隔管理。 |
+| `SERIAL` | `write_errors`、`partial_writes`、`eagain`、`deadline_misses` | 累计串口写错误、控制帧部分写入终态、串口暂时不可写、发送截止时刻未满足的次数。 | 本例四项均为 0。`eagain` 记录可重试情况，结合最终写出、截止时刻和结果判断。 |
+
+#### 最终结果
+
+先看 `CONTROL_RESULT` 的 `status`、`reason`、`exit` 和 `restore`，再核对 `OFFBOARD`、串口计数和间隔恢复。按 `Ctrl+C` 后等到结果行再关闭终端。无目录会话可从摘要确认本地整帧写出，要做逐帧审计时使用 §4.2 的留档命令。
+
+| 结果 | 判定 |
+|---|---|
+| `PASS exit=0` | 普通检测按时结束。收尾前心跳新鲜、同步有效、映射里程计和控制周期通过检查，启用视觉时有近期协议有效报文，全程控制设定值写出为 0，收尾成功。 |
+| `INCOMPLETE exit=1` | 普通检测被中断，收尾未报告运行或恢复错误。 |
+| `FAIL` | 按 `reason` 定位参数、配置、链路、健康检查、日志或间隔恢复问题。见 §4.3。 |
+| `COMPLETE exit=0` | 授权发送会话正常收尾。发送验收按 §4.2 的审计条件判定。 |
+
+本次运行执行了间隔设置事务，`interval=SET_ACKED` 表示设置请求收到成功 ACK。原间隔 `10000 µs` 对应 100 Hz，与此次请求相同。`restore=CONFIRMED` 表示收尾已独立读回原间隔，`NOT_NEEDED` 表示无需恢复，`FAILED` 表示恢复未经确认。最终共执行 1501 个控制周期，零设定值写出，写错误、部分写入、暂不可写和截止超时计数均为 0。此次检测验证到未解锁台架上的通信、同步、控制预览和视觉待机收包。
+
+### 4.2 日志保存与离线分析
+
+在波特率后加一个尚不存在的会话目录即可留档。以下为明确授权发送的联合台架命令，进行禁发留档检测时省略发送许可。
 
 ```sh
-tail -f /root/rk3588_onboard/logs/control-send-01/control.jsonl |
-while IFS= read -r line; do
-  case "$line" in
-    *'"type":"transport_event"'*|*'"type":"control_transport"'*|*'"type":"control_stop"'*)
-      printf '%s\n' "$line"
-      ;;
-  esac
-done
+session=/root/rk3588_onboard/logs/control-send-01
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
+  /dev/ttyS9 300 921600 "$session" --odometry-hz=100 --enable-control-tx \
+  > "$session.console.log" 2>&1
+printf '%s\n' "$?" > "$session.exit"
 ```
 
-`transport_event` 包含 `PX4_ID`、`CLEANUP`、`STOP` 等事件。`control_transport` 约每秒生成一条，可查看 `control_tx_frames`、`write_errors` 和 `partial_writes`。日志经后台线程写入，显示可能稍有延迟。结束时会显示 `control_stop`。在查看终端按 `Ctrl+C` 可退出跟看，采集继续运行。
+`control.resolved.json` 保存配置快照、来源路径和实参。逐周期、逐包和候选写出证据在 `control.jsonl`。按 §8.1 下载目录及对应的 `.console.log`、`.exit`，按 §9.1 和 §9.2 生成报告。
 
-`.console.log` 主要用于查看启动和运行报错，正常运行时可能为空。若采集已退出但 `control.jsonl` 未生成，查看同编号的 `.console.log` 和 `.exit`。
-
-特点：
-
-- 打开串口、授予发送许可；是否在某个周期写出由日志回答，不由命令推断。
-- 仍不自动解锁、不切换 Offboard；串口同时发送身份心跳、TIMESYNC 和消息间隔管理 510/511。
-- 每条 `control_cycle` 带 `tx_block_reason`：为 `null` 表示该周期有许可且产生了可交给发送队列的候选；否则给出唯一阻断原因（`tx_disabled`、`heartbeat_stale`、`sync_invalid`、`odometry_stale`、`fault_latched`、`no_observation`、`estimator_waiting`、`target_lost`、`holding`、`no_output` 等）。
-- 每个候选有唯一终态：组帧前由 `control_candidate` 收尾，组帧后由 `control_write` 收尾（`complete` / `partial` / `error` / `cancelled`）。
-- `control_write` 保存最终帧的 `msgid`、载荷、`bytes_accepted`、写结果和时延；`control_sent` 按 `tx_id` 引用同一帧。
-- `control_transport` 每秒记录串口侧计数（`control_tx_frames`、`serial_tx_frames`、写错误、部分写、EAGAIN、deadline）。
+- `control_cycle.tx_block_reason` 为 `null` 时，本周期产生了可交给发送队列的候选。
+- 候选由 `control_candidate` 或 `control_write` 记录唯一终态。按 `tx_id` 关联最终载荷、写结果和 `control_sent`。
+- 用 `control_transport` 和 `control_stop` 对照终端的整帧写出、错误、漏写和间隔恢复计数。发送会话的 `COMPLETE` 表示运行以退出码 0 收尾，验收按下面的审计条件判定。
+- 板端写出计数表示本地操作系统完整接收。验证层级为未解锁台架，PX4 采用和飞行闭环需另行验证。
 
 **本地发送通过条件**
 
@@ -273,15 +517,14 @@ done
 - 最终 `write_errors`、`partial_writes`、`deadline_misses` 为 0。正常停机可能没有待写帧，也可能出现 `cancelled + runtime_stopping` 或 `complete + rejected_stopping`。后者计入整帧数，有完整 `CLEANUP`、`STOP`、退出汇总和零退出码时可通过。
 - 需要同时验收视觉匹配时，按 §9.2 生成报告并查看正文结论。稳态窗口内应有成功且可复算的匹配记录。待机无目标时可能只证明本地写出，报告仍可能给出「证据不足」。
 
-### 4.2 无视觉位置预热与禁发对照
+#### 无视觉位置预热与禁发对照
 
-在同一未解锁台架用 `control.json` 各跑 30 秒。两次都省略 `--vision-config`，只改变发送授权。确认心跳、同步和里程计有效后再判读。
+在同一未解锁台架用 `control.json` 各跑 30 秒。两次都使用 `--no-vision`，只改变发送授权。确认心跳、同步和里程计有效后再判读。
 
 ```sh
 (
   runtime=/root/rk3588_onboard/bin/onboard_runtime_aarch64
   logs=/root/rk3588_onboard/logs
-  configs=/root/rk3588_onboard/configs
 
   run_hold_case() {
     session="$logs/$1"
@@ -290,8 +533,8 @@ done
       printf '会话已存在，请使用新编号：%s\n' "$session" >&2
       return 2
     fi
-    "$runtime" control "$configs/control.json" /dev/ttyS9 30 921600 "$session" \
-      --odometry-hz=100 "$@" \
+    "$runtime" control /dev/ttyS9 30 921600 "$session" \
+      --odometry-hz=100 --no-vision "$@" \
       > "$session.console.log" 2>&1
     rc=$?
     printf '%s\n' "$rc" > "$session.exit"
@@ -323,35 +566,69 @@ for session in control-prewarm-01 control-inhibited-01; do
 done
 ```
 
-### 4.3 台架结论的适用范围
+### 4.3 故障定位
 
-`control.json` 使用台架标定值。两次测试使用同一份配置，只改变发送授权。台架与已有归档分别提供各自的证据，实机运行不在本文测试用例范围内。整帧写出只证明操作系统接受了字节，不证明 PX4 接收、采用或飞行闭环。
+|结果或现象|核对方法|
+|---|---|
+|`invalid_control_config`、`invalid_vision_config`|按报错路径核对文件和字段。配置无效时程序在占用端口和创建会话目录前退出。|
+|`serial_open_error`、`vision_open_error`|检查串口路径、权限与占用，或视觉 UDP 回环地址和端口占用。独立 `mavlink`、`vision` 或其他 `control` 会话可能持有资源。|
+|`timesync_invalid`、`odometry_stale`|检查心跳、新会话是否运行到同步收敛、里程计样本时间及映射结果。需要严格地址匹配时才加 `--strict-timesync-address`。|
+|`no_valid_vision_frame`、`vision_stale`|核对 hezi 是否在发、端口、协议和近期有效帧。回看 `vision_frame.reason`。观测匹配问题还应对照采集时间、近似时间标记和 `observation_match`。|
+|`interval_restore_unconfirmed`|查看 `TOTAL` 的原间隔与留档的 `RESTORE_REQUIRED`，按 §3.2 核对恢复。|
 
-### 4.4 视觉采集时间判读
-
-两个入口均使用 `vision_hezi_v1.json`。协议 v1 每帧只有一个采集时间，bit1 表示有效，bit2 表示近似。查看 `vision_frame` 的 `capture_approximate` 和 `reason` 核对精度和接纳结果。在联合会话中按 `capture_time_ns` 对应 `observation_match` 的样本时间，检查历史里程计匹配。报告的 `0/0` 表示没有样本可评估。
-
-TIMESYNC 地址方面：当前程序默认兼容，不传 `--legacy-timesync`；只有明确需要严格核对目标地址时才加 `--strict-timesync-address`，并且不能和 `--legacy-timesync` 同时使用。
-
-### 4.5 自动回归覆盖
-
-在电脑仓库根目录使用本机构建目录。视觉断流、里程计中断和串口故障注入由本机回归覆盖。下面命令只操作本机模拟端口。
+本机 PTY 和 UDP 回环回归不占用板端资源。
 
 ```sh
 ctest --test-dir rk3588_onboard/artifacts/build/runtime --output-on-failure \
-  -R '^(state_machine|python_reference|onboard_time_contract|onboard_time_cli|onboard_inspect_cli|onboard_control_contract|serial_control_pipeline|serial_control_transport_fault|onboard_vision_protocol|onboard_vision_udp|onboard_vision_control_pipeline|onboard_vision_control_report|onboard_control_report)$'
+  -R 'control|vision'
 ```
 
-|回归|验收点|
-|---|---|
-|核心和时间回归|预热候选跟随当前位置，飞控确认接管后锁点。检查 1.0 s 失视边界、100 ms 恢复确认、定位暂不可用停发和坏时间拒绝。|
-|`serial_control_pipeline`|有许可且省略旧采样开关时正常写出；无许可时 82/84 零写出且周期有 `tx_disabled`。覆盖里程计中断、锁存与 SIGUSR1 后恢复。|
-|`onboard_control_contract`、`serial_control_transport_fault`|检查候选过期、编码失败、断连和停机写出终态。|
-|视觉 PTY 与报告用例|覆盖两类视觉时间、82/84 载荷、失视和断流回退、帧号重启后恢复、稳态匹配及报告判定。|
+`serial_control_diagnostic` 覆盖配置错误、占用冲突、无目录禁发、视觉待机、视觉和里程计断流、中断、终端写阻塞和日志计数。原有控制、视觉联合和报告回归继续覆盖发送许可、候选终态和视觉匹配。
+
+有 Bubblewrap 的开发机可进一步测试默认绝对路径。隔离环境把测试配置映射到临时的 `/root`，会验证两份默认文件分别缺失的情况，并用 PTY 和回环 UDP 跑通默认配置。
+
+```sh
+python3 rk3588_onboard/test/test_control_diagnostic.py \
+  rk3588_onboard/artifacts/build/runtime/onboard_runtime --defaults-with-bwrap
+```
+
+<a id="control-flight-test"></a>
+### 4.4 真实飞行测试命令
+
+当前仓库的 `control.json` 用于台架，实飞控制配置尚未标定。完成上飞门槛并取得针对该机体验证过的控制和视觉配置后，再使用以下命令。需要核对的项目包括悬停推力、输出限幅、PX4 局部定位有效性、实机相机安装与观测时间。 [上飞前门槛](docs/reference.md#preflight-gates) [配置与限幅说明](config/README.md#旧字段与报告阈值)
+
+在 RK3588 的同一终端设置 `FLIGHT_CONTROL` 和 `FLIGHT_VISION` 为实飞 JSON 的绝对路径，`FLIGHT_SECONDS` 为本次试验总时长（含启动同步和退出 Offboard 的时间），`FLIGHT_SESSION` 为 `/root/rk3588_onboard/logs/` 下一个未使用的会话目录。以下模板要求这四项显式设置，不回退到板端台架默认配置。
+
+```sh
+(
+  : "${FLIGHT_CONTROL:?请指定实飞控制配置}" "${FLIGHT_VISION:?请指定实飞视觉配置}"
+  : "${FLIGHT_SECONDS:?请指定试验总时长（秒）}" "${FLIGHT_SESSION:?请指定新会话目录}"
+  if [ ! -r "$FLIGHT_CONTROL" ] || [ ! -r "$FLIGHT_VISION" ]; then
+    printf '%s\n' '无法读取实飞控制或视觉配置' >&2
+    exit 2
+  fi
+  if [ -e "$FLIGHT_SESSION" ] || [ -e "$FLIGHT_SESSION.console.log" ] ||
+     [ -e "$FLIGHT_SESSION.exit" ]; then
+    printf '%s\n' '请使用新的实飞会话名' >&2
+    exit 2
+  fi
+  /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
+    /dev/ttyS9 "$FLIGHT_SECONDS" 921600 "$FLIGHT_SESSION" \
+    --config "$FLIGHT_CONTROL" --vision-config "$FLIGHT_VISION" \
+    --odometry-hz=100 --enable-control-tx \
+    > "$FLIGHT_SESSION.console.log" 2>&1
+  rc=$?
+  printf '%s\n' "$rc" > "$FLIGHT_SESSION.exit"
+  exit "$rc"
+)
+```
+
+- **启动与接管**。在 PX4 未解锁时启动，核对控制和视觉配置路径、`tx_enabled=1`、心跳、同步和里程计。可从另一终端用 `tail -f "$FLIGHT_SESSION.console.log"` 查看实时摘要（该终端需设置同一个会话路径）。解锁、切换 Offboard 和接管由飞手负责。切换前以 PX4 端看到的持续设定值流为准，并核对该固件的 Offboard 丢失处置。 [PX4 Offboard 手册](https://docs.px4.io/main/en/flight_modes_mc/offboard.html)
+- **退出与验收**。在预定时限到达或停止板载程序前，由飞手先退出 Offboard 并确认接管。保存会话目录、终端日志、退出码和同次 PX4 ULog。板端 `COMPLETE` 表示正常收尾，PX4 的模式、设定值采用及飞行响应以 ULog 为依据。
 
 ## 5. 双路短时测试与 B02
 
-两种测试都要并行运行 `run` 和 `vision`，分别占用串口和 UDP。先准备两个板端终端，用相同的 `pair` 和 `seconds`。启动 A 后立即启动 B，无需等飞控同步收敛。两个进程各自按配置时长结束，分别保存退出码。两路均结束、退出文件齐全后再归档。
+两种测试都要并行运行 `mavlink` 和 `vision`，分别占用串口和 UDP。先准备两个板端终端，用相同的 `pair` 和 `seconds`。启动 A 后立即启动 B，无需等飞控同步收敛。两个进程各自按配置时长结束，分别保存退出码。两路均结束、退出文件齐全后再归档。
 
 ### 终端 A：飞控
 
@@ -359,7 +636,7 @@ ctest --test-dir rk3588_onboard/artifacts/build/runtime --output-on-failure \
 pair=b02-01
 seconds=900
 session="/root/rk3588_onboard/logs/$pair-flight"
-/root/rk3588_onboard/bin/onboard_runtime_aarch64 run \
+/root/rk3588_onboard/bin/onboard_runtime_aarch64 mavlink \
   /dev/ttyS9 "$seconds" 921600 "$session" \
   --odometry-hz=100 \
   > "$session.console.log" 2>&1
@@ -389,7 +666,7 @@ printf '%s\n' "$rc" > "$session.exit"
 
 待终端 A、B 启动后，另开 SSH 终端运行下面的查看命令。将 `pair` 改为两路采集使用的同一编号。需要同时看两路时，各开一个查看终端。
 
-**串口**看控制台的 `PX4_ID` 和周期性的 `SUMMARY`。
+**串口**看控制台的 `MAVLINK` 摘要和最终 `MAVLINK_RESULT`。
 
 ```sh
 pair=smoke-01
@@ -403,23 +680,18 @@ pair=smoke-01
 tail -f "/root/rk3588_onboard/logs/$pair-flight/timing.jsonl"
 ```
 
-**UDP**只显示视觉汇总和结束记录。核对 `datagrams` 持续增加、`protocol_valid` 与接收数一致，且 `receive_hz` 约为 50 Hz。
+**UDP**看 `VISION` 摘要和 `VISION_RESULT`。逐帧和汇总证据保存在本次会话的 `vision.jsonl`。
 
 ```sh
 pair=smoke-01
-tail -f "/root/rk3588_onboard/logs/$pair-vision/vision.jsonl" |
-while IFS= read -r line; do
-  case "$line" in
-    *'"type":"vision_summary"'*|*'"type":"vision_stop"'*) printf '%s\n' "$line" ;;
-  esac
-done
+tail -f "/root/rk3588_onboard/logs/$pair-vision.console.log"
 ```
 
 在查看终端按 `Ctrl+C` 只退出查看，采集会在终端 A、B 继续运行。
 
 ### 5.1 60 秒短时测试
 
-在 A、B 两段命令中同时改为 `pair=smoke-01` 和 `seconds=60`。通过条件为两路退出 0，飞控识别到 PX4，启动第 20 秒后有里程计样本且同步持续有效，视觉满足 §3.3 的 UDP 收包判据，结束后确认消息间隔恢复。飞控统计用 §9.4，视觉查看 `vision.jsonl`。B02 报告要求至少 899 秒的飞控运行及视觉接收跨度，短时测试使用本节判据。
+在 A、B 两段命令中同时改为 `pair=smoke-01` 和 `seconds=60`。通过条件为两路退出 0，飞控识别到 PX4，启动第 20 秒后有里程计样本且同步持续有效，视觉满足 [§3.3.1](#vision-terminal) 的 UDP 收包判据，结束后确认消息间隔恢复。飞控统计用 §9.4，视觉日志按 [§3.3.2](#vision-offline) 复核。B02 报告要求至少 899 秒的飞控运行及视觉接收跨度，短时测试使用本节判据。
 
 ### 5.2 900 秒 B02 验收
 
@@ -428,7 +700,7 @@ done
 - 两路退出 0。飞控运行时长、视觉逐帧首尾接收跨度均至少 899 秒。
 - 飞控以启动后第 20 秒至结束为稳态窗口。ODOMETRY 平均接收频率 95～105 Hz，同步有效率 100%（分母为稳态收到的里程计记录），最长接收间隔（含窗口边界）不超过 100 ms。
 - 视觉平均接收频率按整个接收阶段计算，应为 47.5～52.5 Hz。最长相邻接收间隔不超过 100 ms，并核对协议有效率、逐帧日志与漏写统计。待机可没有有效目标。
-- 飞控恢复证据包括 331 的 `MANAGED known=1 dirty=0`、没有 `RESTORE_REQUIRED`，以及 `RESULT stage=restore` 中的 `ack=0` 和 `interval_received=1`。
+- 飞控恢复证据包括 331 的 `MANAGED known=1 dirty=0`、没有 `RESTORE_REQUIRED`，以及 `RESULT stage=restore` 中的 `ack=0` 和 `interval_received=1`。原间隔已等于目标时，`INTERVAL_UNCHANGED id=331` 记录说明该会话沿用了原设置。
 
 ## 6. 实机运行的验收状态
 
@@ -437,12 +709,12 @@ done
 <a id="offline-diagnostics"></a>
 ## 7. 离线与旁路诊断
 
-在电脑仓库根目录执行。时间日志和原始帧示例使用 §3.2 采集、§8.1 下载的 `run-01`。算法回放使用仓库夹具。板端 `control` 的审计日志见 §9.2。
+在电脑仓库根目录执行。时间日志和原始帧示例使用 [§3.2.2](#mavlink-offline) 采集、§8.1 下载的 `mavlink-01`。算法回放使用仓库夹具。板端 `control` 的审计日志见 §9.2。
 
 ```sh
 runtime=rk3588_onboard/artifacts/build/runtime/onboard_runtime
 fixtures=bearing_only_guidance_core/test/fixtures
-flight=rk3588_onboard/artifacts/verification/run-01/run-01
+flight=rk3588_onboard/artifacts/verification/mavlink-01/mavlink-01
 
 # T06 批量重放。采集日志只含同步和里程计时，queries=0 属于正常结果。
 "$runtime" time-inspect "$flight/timing.jsonl"
@@ -496,7 +768,7 @@ fi
 | T07 | 检查 `matched`、`reason` 和 `velocity_sample_ns`。右样本在计算时刻之后才收到时，该次查询可返回 `waiting_right_sample`。 |
 | T08 | 回放结果可与夹具的 `guidance.expected.jsonl` 对照。原始帧看 `frames` 及 `px4_system`，其中 0 表示未识别到 PX4 心跳。 |
 
-实时排障先看采集终端的 `SUMMARY` 和 `hb_age_ms`。`run` 还会输出 `live_diagnostic`，其中 `now/now` 查询的 `waiting_right_sample` 表示当次计算还缺右样本。实际视觉观测的匹配结果看 `control.jsonl` 的 `observation_match`。
+飞控实时摘要见 [§3.2.1](#mavlink-terminal)，排障见 [§3.2.3](#mavlink-troubleshooting)。实际视觉观测的匹配结果看 `control.jsonl` 的 `observation_match`。
 
 第二终端可以只读跟随日志。将 `flight` 指向正在采集的会话目录，然后按需执行其中一条。
 
@@ -511,9 +783,10 @@ tail -n 0 -F "$flight/messages.csv"
 
 以下示例在电脑的仓库根目录执行。每次下载使用新归档目录，保留已有原始文件和报告。`scp -O` 用于兼容不支持 SFTP 子系统的板端。
 
+<a id="single-session-download"></a>
 ### 8.1 单路会话
 
-下面用 §4.1 的 `control-send-01` 演示。拉取 §3.2、§3.3 或 §4.2 的日志时，改用对应会话名。后续报告使用同一编号。
+下面用 §4.2 的 `control-send-01` 演示。拉取 §3.2.2、§3.3.2 或 §4.2 的日志时，改用对应会话名。后续报告使用同一编号。
 
 ```sh
 session=control-send-01
@@ -597,22 +870,7 @@ python3 rk3588_onboard/tools/report_stability.py \
 
 ### 9.4 单路飞控分析
 
-示例读取 §3.2 通过 §8.1 下载的归档。分析 B02 或短时测试的飞控部分时，换成 §8.2 中实际下载的飞控目录。
-
-```sh
-flight=rk3588_onboard/artifacts/verification/run-01/run-01
-python3 rk3588_onboard/tools/analyze_time.py "$flight" > "$report_dir/run-01-time.json"
-PYTHONPATH=rk3588_onboard/tools python3 - "$flight" > "$report_dir/run-01-mavlink.json" <<'PY_MAVLINK'
-import json
-import sys
-from pathlib import Path
-from analyze_mavlink import analyze
-
-print(json.dumps(analyze(Path(sys.argv[1])), indent=2, ensure_ascii=False))
-PY_MAVLINK
-```
-
-如需独立复核 `rx.bin` CRC，先确认 `crc-extra.json` 与采集时的 MAVLink 头文件来自同一次构建，再将对应清单放到 `$flight`。缺清单时报告会明确标注 CRC 未独立验证。
+单路飞控的保存、分析命令和报告判读见 [§3.2.2](#mavlink-offline)。分析 B02 或短时测试的飞控部分时，将 `flight` 换成 §8.2 下载的飞控目录。
 
 ## 10. 报告输入速查
 
@@ -629,7 +887,7 @@ PY_MAVLINK
 |现象|先检查|
 |---|---|
 |`control_cycle` 的 `tx_block_reason` 非空 | 该周期没有可发送候选或没有许可。按原因查对应字段：`heartbeat_age_ns`、`sync_valid`、`odometry_age_ns`/`odometry_reason`、`has_latest`。 |
-|`control_write` 为 `cancelled + runtime_stopping` 或 `complete + rejected_stopping` | 核对正常清理与退出证据，见 §4.1 |
+|`control_write` 为 `cancelled + runtime_stopping` 或 `complete + rejected_stopping` | 核对正常清理与退出证据，见 §4.2 |
 |`control_write` 为 `partial`/`error` 或写后校验拒绝 | 核对 `reason`、`err`、`bytes_accepted` 和 `control_transport`。缺最终帧信息时记录证据不足。 |
 |接口切换附近出现 `complete + generation_mismatch` | 核对同一 `tx_id`、前后周期的接口及锁存原因。开始写出的上一接口帧可完整写出，但不会计为已接受。当前报告将此终态列为失败，保留证据并单独复核。 |
 |报告结论为「证据不足」且 `log_version=2` | 检查 `log_dropped` 是否为 0、每个 `tx_id` 是否有终态记录、是否有 `control_ready` |

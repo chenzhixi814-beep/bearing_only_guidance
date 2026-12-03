@@ -1,5 +1,7 @@
 # 跟踪控制遥测 profile 与状态依赖拆分
 
+> 历史记录。当前板载程序的串口诊断入口见[完整通信检测](../../rk3588_onboard/TEST_COMMANDS.md#mavlink-check)。
+
 ## 状态接口
 
 `Guidance::tracking(TrackingState)` 接收采样时间（ns，与 tick 同域）、三轴 NED 速度（m/s）、NED 航向（rad）、有效标志和估计器连续性计数。`Guidance::hold_position(HoldState)` 接收独立采样时间、局部 NED 位置（m）、航向、有效标志和连续性计数。两个新类型默认无效，向量和航向默认 NaN；调用者不得把未知采样时间、有效性或重置计数补为已知。重置计数的固定顺序仍为 xy、z、vxy、vz、heading。

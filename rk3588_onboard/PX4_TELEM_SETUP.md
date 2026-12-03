@@ -82,4 +82,4 @@ mavlink stream -d /dev/ttyS0 -s ODOMETRY -r 100
 PX4 状态流使用 `vehicle_odometry`，项目板端要求姿态参考帧和速度帧均为 `LOCAL_NED`。100 Hz 将名义采样间隔缩短至 10 ms，便于找到位于视觉采集时刻前后的样本。 [PX4 发送实现](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/mavlink/streams/ODOMETRY.hpp) · [项目时间匹配说明](docs/operations.md#odometry-mapping)
 
 1. **先验证上电配置。** 在 RK3588 发出任何频率请求前，用 `mavlink status streams` 记录两个 UART 的设置，区分配置频率与降频后的估计值。若频率偏低，查看 `mavlink status` 的发送预算和 `tx rate mult`，再用 `uorb top` 查看 `vehicle_odometry` 的更新率。
-2. **再验证实收与同步。** 按 [板载测试命令](TEST_COMMANDS.md) §3.2 做单链路 `run --odometry-hz=100` 台架采集，换到另一链路时核对接线和两端波特率。`run` 会临时请求 100 Hz 并在退出时恢复读到的原间隔。用 §9.4 的 `analyze_time.py` 查看 `steady_after_20s`，核对实收 95–105 Hz、最长收包间隔 ≤100 ms、同步有效率 100%，同时记录新样本频率和样本年龄。保存参数、`mavlink status`、`mavlink status streams`、`events.log` 和 `timing.jsonl`。验收覆盖未解锁台架通信与时间对齐。
+2. **再验证实收与同步。** 按 [板载测试命令](TEST_COMMANDS.md) §3.2 做单链路 `mavlink` 完整检测（带 `--odometry-hz=100`） 台架采集，换到另一链路时核对接线和两端波特率。完整检测会临时请求 100 Hz 并在退出时恢复读到的原间隔。用 §9.4 的 `analyze_time.py` 查看 `steady_after_20s`，核对实收 95–105 Hz、最长收包间隔 ≤100 ms、同步有效率 100%，同时记录新样本频率和样本年龄。保存参数、`mavlink status`、`mavlink status streams`、`events.log` 和 `timing.jsonl`。验收覆盖未解锁台架通信与时间对齐。

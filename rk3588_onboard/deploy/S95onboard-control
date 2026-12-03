@@ -1,0 +1,92 @@
+#!/bin/sh
+
+umask 077
+base=/root/rk3588_onboard
+runtime=$base/bin/onboard_runtime_aarch64
+control_config=$base/configs/flight-control.json
+vision_config=$base/configs/flight-vision.json
+serial=/dev/ttyS9
+pidfile=/run/onboard-control.pid
+lockfile=/run/onboard-control.lock
+logdir=$base/logs
+log=$logdir/onboard-control.log
+
+running() {
+    [ -r "$pidfile" ] && read -r pid < "$pidfile" || return 1
+    case "$pid" in
+        ''|0|1|*[!0-9]*) return 1 ;;
+    esac
+    target=$(readlink "/proc/$pid/exe") || return 1
+    [ "$target" = "$runtime" ] || [ "$target" = "$runtime (deleted)" ]
+}
+
+start() {
+    if running; then
+        echo "onboard-control already running (PID $pid)"
+        return 0
+    fi
+    rm -f "$pidfile" || return 1
+    if [ ! -r "$control_config" ] || [ ! -r "$vision_config" ]; then
+        reason="onboard-control skipped: flight-control.json and flight-vision.json are required"
+        echo "$reason" >&2
+        logger -t onboard-control "$reason"
+        return 0
+    fi
+    if [ ! -x "$runtime" ] || [ ! -c "$serial" ]; then
+        echo "onboard-control: executable or serial device unavailable" >&2
+        return 1
+    fi
+    mkdir -p "$logdir" || return 1
+    read -r boot_id < /proc/sys/kernel/random/boot_id || boot_id=unknown
+    printf '\n=== onboard-control start | %s | boot_id=%s ===\n' \
+        "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$boot_id" >> "$log" || return 1
+    "$runtime" control "$serial" continuous 921600 \
+        --config "$control_config" --vision-config "$vision_config" \
+        --odometry-hz=100 --enable-control-tx </dev/null >> "$log" 2>&1 9>&- &
+    child=$!
+    if ! printf '%s\n' "$child" > "$pidfile"; then
+        kill -TERM "$child" 2>/dev/null
+        return 1
+    fi
+    sleep 1
+    if running; then
+        echo "onboard-control started (PID $pid), log $log"
+        return 0
+    fi
+    rm -f "$pidfile"
+    echo "onboard-control startup failed, see $log" >&2
+    return 1
+}
+
+stop() {
+    if running; then
+        kill -TERM "$pid" || return 1
+        remaining=15
+        while running && [ "$remaining" -gt 0 ]; do
+            sleep 1
+            remaining=$((remaining - 1))
+        done
+        if running; then
+            echo "onboard-control is still stopping (PID $pid), see $log" >&2
+            return 1
+        fi
+    fi
+    rm -f "$pidfile"
+}
+
+case "${1:-}" in
+    start|stop)
+        exec 9> "$lockfile" || exit 1
+        flock -n 9 || exit 1
+        "$1"
+        ;;
+    status)
+        if running; then
+            echo "onboard-control is running (PID $pid), log $log"
+        else
+            echo "onboard-control is stopped, log $log"
+            exit 3
+        fi
+        ;;
+    *) echo "Usage: $0 {start|stop|status}" >&2; exit 2 ;;
+esac

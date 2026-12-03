@@ -11,7 +11,7 @@
 <a id="purpose"></a>
 ## 1. 目的与范围
 
-本目录对应 `rk3588_onboard` 独立 C/C++ 板载程序：`mavlink`、`run`、`vision`、`control` 等入口，以及 MAVLink 串口、TIMESYNC、ODOMETRY、视觉 UDP 和共享跟踪控制核心。它不是 ROS 包，电脑负责构建/部署，RK3588 负责运行。
+本目录对应 `rk3588_onboard` 独立 C/C++ 板载程序：`mavlink`、`vision`、`control` 等入口，以及 MAVLink 串口、TIMESYNC、ODOMETRY、视觉 UDP 和共享跟踪控制核心。它不是 ROS 包，电脑负责构建/部署，RK3588 负责运行。
 
 <a id="status-2026-11-20"></a>
 ## 2. 当前状态（2026-11-20 实机台架）
@@ -71,7 +71,7 @@
 
 |入口|内容|
 |---|---|
-|[operations.md](operations.md)|构建/部署、7 个入口、control 门控/恢复、时间同步、视觉、日志字段、手动用例、升级/备份|
+|[operations.md](operations.md)|构建/部署、6 个入口、control 门控/恢复、时间同步、视觉、日志字段、手动用例、升级/备份|
 |[reference.md](reference.md)|SSH/环境、J11/相机、PX4 UART、视觉协议、风险 F1–F11/上飞门槛、配置夹具、ROS2 对照、历史/证据|
 |[TEST_COMMANDS.md](../TEST_COMMANDS.md)|长期维护的测试命令总表|
 |[../README.md](../README.md)|包级目录、构建和阅读顺序|
@@ -90,7 +90,7 @@ pgrep -af '[o]nboard_runtime'
 sha256sum /tmp/onboard_runtime_aarch64.new
 ```
 
-确认无测试进程后备份并替换固定入口，`--help` 自检。最小检查顺序：`mavlink` 心跳 → `run` 时间/ODOMETRY → `vision` 待机 → `control` 台架；每步看 operations 对应章节，不要把退出 0 当作验收。
+确认无测试进程后备份并替换固定入口，`--help` 自检。最小检查顺序：`mavlink` 完整通信检查 → `vision` 待机 → `control` 台架；每步看 operations 对应章节，不要把退出 0 当作验收。
 
 <a id="history"></a>
 ## 8. 历史摘要与证据
@@ -104,6 +104,9 @@ sha256sum /tmp/onboard_runtime_aarch64.new
 |11-18|部署身份/SHA256|方法保留；原始读数不可恢复|
 |11-19|配置对齐仿真名义值|配置快照，不是标定|
 |11-20|实机台架 + 300 s control + 900 s B02 通过|当前权威结果|
-|11-21|重建 ARM64：23/23 CTest，provenance 匹配|新 ARM64 SHA256 `76b4399a…`|
+|11-21|重建 ARM64：23/23 CTest，provenance 匹配|历史 ARM64 SHA256 `76b4399a…`|
+|12-02|新版 `control`，31/31 CTest 通过，RK3588 两次 30 s 未解锁台架通过|ARM64 SHA256 `5f04e6df…`，默认配置、实时摘要及零设定值写出|
+
+2026-12-02 验证使用 `/dev/ttyS9`、921600 bit/s 和 100 Hz ODOMETRY 请求。终端独立运行 1501 个周期，留档运行 1500 个周期，两次均返回 `PASS`，各有 54 个 MAVLink 整帧写出，控制设定值均为 0，两次均读回原间隔 10000 µs。留档核对了两份配置快照和终端计数，收到 1494 个协议有效的视觉待机包，映射后里程计平均接收 99.72 Hz，审计日志漏写为 0。验证层级覆盖本机 PTY/UDP 消息回归与未解锁台架，飞行闭环未验收。[台架核验记录](../artifacts/verification/control-cli-20261202-160044/bench-check.txt)
 
 当前二进制 provenance：`rk3588_onboard/artifacts/build/runtime-provenance.json`。2026-11-20 报告中的程序 SHA `6ed34f86…` 是历史程序；11-21 重建程序为 `76b4399a…`。证据是否仍在本地、哪些原始日志不可恢复，见 [reference §9](reference.md#evidence-identity)。

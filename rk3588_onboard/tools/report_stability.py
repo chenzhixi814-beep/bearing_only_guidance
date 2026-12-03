@@ -68,10 +68,15 @@ def build_report(flight, vision):
         restored = bool(managed) and all(x.get('known') == '1' and x.get('dirty') == '0' for x in managed) and not a['restore_required']
         check('测试结束后是否恢复原来的发送频率', restored, '已记录原设置且没有待恢复项' if restored else '没有足够记录证明原来的发送频率已恢复', '未通过')
         restores = [l for l in events.splitlines() if l.startswith('RESULT ') and 'stage=restore' in l and 'id=331 ' in l]
-        if not any('interval_received=1' in l and 'ack=0 ' in l for l in restores):
-            add('是否向飞控查回设置并确认恢复', '证据不足', '没有找到向飞控重新查询并确认设置的记录')
-        else:
+        unchanged = any(x.get('original') == x.get('target') and
+                        f"INTERVAL_UNCHANGED id=331 interval_us={x.get('original')}\n" in events
+                        for x in managed)
+        if any('interval_received=1' in l and 'ack=0 ' in l for l in restores):
             add('是否向飞控查回设置并确认恢复', '通过', '飞控确认设置命令，并返回了恢复后的发送间隔')
+        elif restored and unchanged:
+            add('是否向飞控查回设置并确认恢复', '通过', '查回的原间隔已等于目标，测试期间沿用该设置')
+        else:
+            add('是否向飞控查回设置并确认恢复', '证据不足', '没有找到向飞控重新查询并确认设置的记录')
         check('是否发生意外解锁或串口断开', not any(x in events for x in ('ARMED_ABORT', 'SERIAL_DISCONNECTED')), '检查意外解锁中止及串口断开事件', '未通过')
         rtt = a['accepted_rtt_ms']
         age = a['diagnostic_candidate_age_ms']

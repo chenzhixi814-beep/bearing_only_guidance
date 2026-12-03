@@ -20,7 +20,7 @@
 
 SITL 原始记录位于仓库根的 `data/sessions/`。实机测试用例与验收结果另有记录。 [测试与日志判读](docs/operations.md#manual-cases) · [RK3588 台架报告](docs/README.md#status-2026-11-20)
 
-统一程序提供 `mavlink`、`run`、`vision`、`control`、`replay`、`inspect` 和 `time-inspect` 七个入口。在线跟踪控制使用 `control`。原始 MAVLink 字节和时间日志可分别用 `inspect`、`time-inspect` 离线检查。 [入口与参数](docs/operations.md#entrypoints) · [测试指令](TEST_COMMANDS.md)
+统一程序提供 `mavlink`、`vision`、`control`、`replay`、`inspect` 和 `time-inspect` 六个入口。在线跟踪控制使用 `control`。原始 MAVLink 字节和时间日志可分别用 `inspect`、`time-inspect` 离线检查。 [入口与参数](docs/operations.md#entrypoints) · [测试指令](TEST_COMMANDS.md)
 
 ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/reference.md#ros2-board-comparison)。
 
@@ -31,6 +31,8 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/refe
 ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/operations.md#state-match-offboard)
 
 这里是独立的 C/C++ 板载开发目录。开发电脑构建主机版用于本机测试和 SITL，交叉编译 ARM64 版部署到 RK3588。
+
+同型 RK3588 设备的上电启动文件和复制部署步骤见[开机部署说明](deploy/README.md)。
 
 厂家 hezi 的后续交付版本统一放在 [vendor/hezi/](vendor/hezi/README.md)，每版分别保存程序、配置及版本记录；现已预留“设备入口已释放、尚无时间戳”的 v001 和“带时间戳”的 v002 目录。
 
@@ -118,7 +120,7 @@ hezi 或模拟视觉 UDP → v1 适配 → 共享 LOS / 跟踪控制核心 → M
 1. [当前验证范围](#当前验证范围)记录 SITL 和 RK3588 台架分别验证到了哪里。
 2. [构建、运行与部署](docs/operations.md#build-deploy)：电脑与板卡各执行什么。
 3. [运行接口与数据语义](docs/operations.md#runtime-interfaces)：模式、坐标系、时间与有效性。
-4. [串口探针操作](tools/mavlink_probe/README.md)：采集、恢复与分析。
+4. [MAVLink 检测](TEST_COMMANDS.md#mavlink-check)：采集、恢复与分析。
 
 按需查阅：
 
@@ -203,9 +205,8 @@ bearing_only_guidance/                       # 仓库根目录
 │   │   ├── test_time_cli.py               # 批量与单点时间查询、退出码
 │   │   ├── test_inspect_cli.py            # 原始帧、PX4 身份、文件与 stdin
 │   │   ├── test_probe.py                  # 模拟串口心跳、CRC、超时与设置恢复
-│   │   ├── test_telemetry.py              # 遥测收发与退出恢复
+│   │   ├── test_telemetry.py              # PTY 报文夹具
 │   │   ├── test_faults.py                 # 超时、断线、日志失败等故障处理
-│   │   ├── test_guidance_profile.py       # 高频遥测流管理与恢复
 │   │   ├── test_time_pipeline.py          # 模拟PX4时间链路、实时处理与离线结果比较
 │   │   └── test_profile_analysis.py       # 分析工具对重复采样、间断和频率不足的识别
 │   │
@@ -298,13 +299,15 @@ build_runtime.sh
 
 ## control 入口
 
-`run` 仍只做通信与时间诊断；实际跟踪控制使用新增的 `control`：
+手动通信与时序检测使用 `mavlink`，在线跟踪控制使用 `control`。
 
 ```text
-onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [options]
+onboard_runtime_aarch64 control device seconds baud [NEW_SESSION] [options]
 ```
 
 默认不发送设定值；`--enable-control-tx` 显式开启。打开串口、授予许可、该周期具备发送条件相互独立，实际写出看 `control.jsonl` 的 `control_cycle`/`control_write`。人工负责解锁和切换 Offboard，程序不会发送这些命令。无可用视觉时，共享 LOS 核心用有效局部位置预热，接管或失视超时后锁存位置。
+
+板端默认加载 `configs/control.json` 和 `configs/vision_hezi_v1.json`，配置目录为 `/root/rk3588_onboard/configs/`。`--config` 和 `--vision-config` 可覆盖默认文件，`--no-vision` 用于无视觉检查。显式授予发送许可后，可省略会话目录并通过终端的 `OFFBOARD` 摘要查看完整写出的设定值。需要配置快照和逐帧日志时指定新会话目录。 [台架命令与摘要判读](TEST_COMMANDS.md#41-终端测试与摘要解读)
 
 故障后不会因心跳自动回到非 Offboard 而恢复。需恢复状态、人工退出 Offboard，对进程发送 `SIGUSR1`，再等待新鲜非 Offboard 心跳和重新预热。完整参数、时间语义、日志及操作见[control 运行说明](docs/operations.md#control-runtime)。
 

@@ -33,14 +33,13 @@ pgrep -af '[o]nboard_runtime'
 确认没有测试进程后，备份并同目录替换；`--help` 成功只证明入口可执行，不代表串口、PX4 或飞行验收。回退时成对恢复旧二进制及其配套的完整 JSON，并重新核对哈希。旧程序要求两个现已可选的字段，详见[板端配置说明](../config/README.md)。构建目录可重建；`artifacts/verification` 中的原始证据需单独保留。
 
 <a id="entrypoints"></a>
-## 2. 七个运行入口
+## 2. 六个运行入口
 
-同一个程序提供 7 个入口，另有 `--help`。入口名跟在程序名后。
+同一个程序提供 6 个入口，另有 `--help`。入口名跟在程序名后。
 
 |入口|用途|输入|控制发送|
 |---|---|---|---|
-|`mavlink`|飞控通信检查、消息间隔管理|串口|否|
-|`run`|里程计、时间同步和诊断日志|串口|否|
+|`mavlink`|完整飞控通信检查、实时摘要、消息间隔管理|串口|否|
 |`vision`|独立视觉 UDP 诊断|本机 UDP|否，不打开飞控串口|
 |`control`|共享估计/跟踪控制核心并发送设定值|串口，可选视觉 UDP|显式许可后才可能写出|
 |`replay`|按事件重新运行算法|JSON 配置 + stdin 事件|否|
@@ -48,15 +47,16 @@ pgrep -af '[o]nboard_runtime'
 |`time-inspect`|复算时间匹配，支持按行重放和历史单点查询|`timing.jsonl` 路径或 `-`，可选时间参数与 `--assert`|否|
 
 ```text
-程序 mavlink 串口 时长秒 波特率
-程序 run 串口 时长秒 波特率 新日志目录 [时间选项]
-程序 vision 时长秒 新日志目录 [--vision-config 配置]
-程序 control 核心配置 串口 时长秒 波特率 新日志目录 [选项]
+程序 mavlink 串口 时长秒 波特率 [新日志目录] [时间选项]
+程序 vision 时长秒 [新日志目录] [--vision-config 配置]
+程序 control 串口 时长秒 波特率 [新日志目录] [选项]
 程序 inspect <rx.bin|->
 程序 time-inspect <timing.jsonl|-> [--sample-ns N --now-ns N] [--assert]
 ```
 
-`mavlink` 子命令包括 `telemetry`、`telemetry-readback`、`guidance-telemetry`、`guidance-readback`、`time-telemetry`、`time-readback`。readback 只查询，其他对应命令可临时请求频率并在结束时恢复。同一时间只能有一个串口读取者；`vision` 与接入视觉的 `control` 不能同时占 UDP 12345。离线入口不访问飞控，程序不会自动解锁或切模式。
+完整 `mavlink` 检测省略新日志目录时只输出终端摘要和最终结果。
+
+`mavlink` 自动检测心跳、TIMESYNC 和 ODOMETRY，并在退出时恢复并读回本次可能改动的 ODOMETRY 间隔。同一时间只能有一个串口读取者。
 
 `inspect` 和 `time-inspect` 的输入参数写 `-` 时从 stdin 读取。`replay` 执行共享算法，`inspect` 检查 MAVLink 原始帧，`time-inspect` 使用日志中的接收时刻和映射样本复算时间匹配。输出字段和退出码见 [TEST_COMMANDS §2.1](../TEST_COMMANDS.md#offline-entrypoints)。
 
@@ -66,7 +66,7 @@ pgrep -af '[o]nboard_runtime'
 - `replay`：完整配置 JSON + stdin 事件 JSONL，stdout 为核心 JSONL。
 - `inspect` 读取原始 MAVLink 字节，输出有效帧数、PX4 身份和固定契约诊断字段。
 - `time-inspect` 默认按日志行序处理，遇到内嵌观测即查询。单点模式用同次板端启动的单调时钟纳秒值，按接收时刻重放截至历史计算时刻的同步与里程计，再查询一次。
-- `run`：单串口所有者，接收心跳、TIMESYNC、ODOMETRY，写诊断日志；不发送控制设定值。
+- `mavlink`：单串口所有者，接收心跳、TIMESYNC、ODOMETRY，写诊断日志；不发送控制设定值。
 - `control`：同一 50 Hz 循环先估计、后跟踪控制；可选视觉 UDP；发送默认关闭。
 
 配置由共享导出器从 `guidance`、`camera`、`los_estimator`、`vehicle` 生成 `core.resolved.json`；板端只读该快照。ODOMETRY 要求 `frame_id`/`child_frame_id` 为 `LOCAL_NED`，位置 m、速度 m/s、四元数 wxyz 为 FRD→NED。采样时间 `time_usec` 按 PX4 生产端契约表示 `timestamp_sample`；转换见 §5。位置与速度有效性分别检查，quality 不作为门槛。
@@ -75,6 +75,8 @@ pgrep -af '[o]nboard_runtime'
 
 <a id="control-runtime"></a>
 ## 4. control 运行与发送门控
+
+板端默认配置是 `/root/rk3588_onboard/configs/{control.json,vision_hezi_v1.json}`。用 `--enable-control-tx` 显式授权发送，省略会话目录即可只看终端的 `OFFBOARD` 帧摘要。需要配置快照和逐帧审计日志时指定新目录。SITL 继续指定自己的两份配置。实飞显式指定经验证的专用配置和新目录。 [台架命令与摘要判读](../TEST_COMMANDS.md#41-终端测试与摘要解读) [真实飞行测试命令](../TEST_COMMANDS.md#control-flight-test)
 
 <a id="tx-gating"></a>
 ### 4.1 三个独立状态
@@ -177,7 +179,7 @@ sample_ns = time_usec_µs × 1000 − offset_ns
 |video_mode|可配 0/32/160/128；未指定时固定本会话首个可接入模式|
 |帧号|uint32，mod 2³² 回绕；同帧同内容去重，同号不同内容拒绝|
 
-监听固定 `127.0.0.1:12345`（可在 vision 配置指定 port），启动时独占绑定。`vision` 独立运行不打开串口；`control` 用 `--vision-config` 同时接入。有效目标、真实曝光精度和飞行闭环仍未验收。
+监听固定 `127.0.0.1:12345`（可在 vision 配置指定 port），启动时独占绑定。独立 `vision` 默认加载 `/root/rk3588_onboard/configs/vision_hezi_v1.json`，`--vision-config` 可显式指定其他文件。`vision` 独立运行不打开串口；`control` 默认接入同一视觉配置，可用 `--vision-config` 覆盖，或用 `--no-vision` 跳过。有效目标、真实曝光精度和飞行闭环仍未验收。
 
 <a id="log-fields"></a>
 ## 7. 日志与字段速查
@@ -195,10 +197,7 @@ timing.jsonl    每行同步或 ODOMETRY 时间记录
 
 ### 7.1 终端与 events.log
 
-- `RX HEARTBEAT`：`sys/comp`、`autopilot/type`、`armed`、`px4_fresh`；地面站心跳的 `armed=1` 不代表飞机解锁。
-- `STATS/STOP`：`bytes` 是原始字节，`frames` 是 CRC 有效帧，`heartbeat` 含所有来源，`tx_heartbeat` 是本程序发送数；计数不是 Hz。
-- `SUMMARY`：`px4` 为 `fresh/TIMEOUT/STOPPING`，`hb_age_ms` 是心跳接收年龄；`id331_count/age_ms` 等是接收统计。显示 `fresh` 的 331/32 年龄阈值 1000 ms、245/1 为 3000 ms，仅是显示阈值。
-- `HEARTBEAT/局部位置/状态`：`base_mode` 是位图；`custom_mode` 不猜名称；`landed_state` 0 未定义/1 地面/2 空中/3 起飞/4 降落；`SYS_STATUS` 的 present/enabled/health 是位图，不能替代位置有效位。
+- 完整检测的 `MAVLINK` 每秒分行显示链路、同步、里程计实收与有效样本频率、间隔事务和完整串口写入统计。结束时输出 `MAVLINK_RESULT`，包括原因与恢复状态。
 - `events.log`：`START`、`CLOCK_POLICY`、`PX4_ID`、`SEND`（510 查询/511 设置）、`RESULT`（ACK、`interval_received`、`original`）、`PROFILE_READY`、`TIMESYNC_ADDRESS`、`TIMESYNC`、`CLOCK_DRIFT`、`CLEANUP`、`MANAGED`、`STOP`、`ARMED_ABORT`、`SERIAL_DISCONNECTED`、`RESTORE_REQUIRED`。
 - `ack=0` 是接受；`ack=-1` 是未取得匹配 ACK，不是飞控拒绝。`MANAGED.dirty=0` 也可能只是从未设置；`RESTORE_REQUIRED` 表示仍需独立 GET 读回。
 
@@ -212,7 +211,7 @@ timing.jsonl    每行同步或 ODOMETRY 时间记录
 
 ### 7.3 退出码与报告
 
-串口模式：0 见过 PX4 且未见错误；1 系统/日志/恢复错误或意外解锁；2 参数错误；3 未见 PX4。离线入口按自身解析结果返回，不能套用串口表。
+完整 `mavlink` 检测退出码为 0 通过、1 失败或未完成、2 参数错误、3 超时未识别 PX4。
 
 `control` 报告：`--scope inhibited` 复查禁发会话，`--scope enabled` 审计本地编码/写出和发送间隔。报告结论优先级：未通过 > 证据不足 > 需复核 > 通过；缺 `.exit`、坏行、缺关键字段、计数关系不成立或本地写出无对应证据时判证据不足。
 
@@ -224,7 +223,7 @@ timing.jsonl    每行同步或 ODOMETRY 时间记录
 
 - T01 程序启动/帮助：不打开串口，确认 `--help` 和前置说明。
 - T02 飞控心跳：独占串口，确认 PX4 身份、未解锁、心跳新鲜。
-- T03 实时遥测/时间同步：`run` 采集，核对 ODOMETRY、TIMESYNC 和日志。
+- T03 实时遥测/时间同步：`mavlink` 采集，核对 ODOMETRY、TIMESYNC 和日志。
 - T04 独立读回消息间隔：查询后必须有 ACK 和可核对原值；退出 0 不够。
 - T05 Ctrl+C 正常退出与恢复：确认消息间隔恢复或 `RESTORE_REQUIRED`。
 - T06 用 `time-inspect` 批量检查时间日志。
@@ -242,7 +241,7 @@ timing.jsonl    每行同步或 ODOMETRY 时间记录
 - B04 有效观测与算法：有效目标、方向、匹配、回放；不等于飞行。
 - B05 控制接口：独立 `control` 台架；发送与 PX4 采用分别验收。
 
-B02 在电脑开两个 SSH 终端登录同一板卡，分别启动 `run` 和 `vision`，使用新会话目录，不覆盖旧日志。视觉建议 900 s；飞控 `run` 使用 `--odometry-hz=100`。两路退出后保存各自 `.exit`，执行：
+B02 在电脑开两个 SSH 终端登录同一板卡，分别启动 `mavlink` 和 `vision`，使用新会话目录，不覆盖旧日志。视觉建议 900 s；飞控 `mavlink` 使用 `--odometry-hz=100`。两路退出后保存各自 `.exit`，执行：
 
 ```sh
 python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
@@ -264,7 +263,7 @@ python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
  > /root/rk3588_onboard/logs/control-hold-01.console.log 2>&1
 ```
 
-新目录必须不存在；保留 hezi 运行；不要同时跑独立 `run`/`vision`/另一个 `control`。判定看 `control_cycle.tx_block_reason`、`control_write` 终态、`control_stop` 计数和 `.exit`；本地写出不等于 PX4 采用。
+新目录必须不存在；保留 hezi 运行；不要同时跑独立 `mavlink`/`vision`/另一个 `control`。判定看 `control_cycle.tx_block_reason`、`control_write` 终态、`control_stop` 计数和 `.exit`；本地写出不等于 PX4 采用。
 
 <a id="state-match-offboard"></a>
 ### 8.4 状态匹配与未解锁 Offboard 台架

@@ -35,7 +35,11 @@ class ReportTest(unittest.TestCase):
             root = Path(directory)
             flight = root / 'flight'
             flight.mkdir()
-            (flight / 'events.log').write_text('START monotonic_ms=0\nSTOP monotonic_ms=900000\n')
+            (flight / 'events.log').write_text(
+                'START monotonic_ms=0\n'
+                'INTERVAL_UNCHANGED id=331 interval_us=10000\n'
+                'MANAGED id=331 target=10000 original=10000 known=1 dirty=0\n'
+                'STOP monotonic_ms=900000\n')
             rows = []
             for seconds, sync_valid, reason, age in [
                     (21, True, 'ready', 5_000_000),
@@ -52,6 +56,7 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(status, '未通过')
             self.assertIn('同步有效率 60.00%', report)
             self.assertIn('里程计检查通过 2/5（40.00%）', report)
+            self.assertIn('查回的原间隔已等于目标，测试期间沿用该设置', report)
             self.assertIn('同步失效共 2 段，最长 11.000 秒', report)
             self.assertIn('持续 5.000 秒', report)
             self.assertIn('样本在收到时的年龄中位数 6.00 毫秒，P95 7.00 毫秒', report)

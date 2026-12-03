@@ -21,12 +21,14 @@ def check(executable, shim, config, parent, mode):
     master, slave = pty.openpty()
     tty.setraw(slave)
     session = parent / mode
-    child = subprocess.Popen(
-        [executable, 'control', str(config), os.ttyname(slave), '25',
-         '460800', str(session), '--sample-verified', '--enable-control-tx'],
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-        env=dict(os.environ, LD_PRELOAD=shim, ONBOARD_TEST_FAULT=mode),
-    )
+    console_path = parent / f'{mode}.console.log'
+    with console_path.open('w') as console:
+        child = subprocess.Popen(
+            [executable, 'control', str(config), os.ttyname(slave), '25',
+             '460800', str(session), '--sample-verified', '--no-vision', '--enable-control-tx'],
+            stdout=console, stderr=subprocess.PIPE,
+            env=dict(os.environ, LD_PRELOAD=shim, ONBOARD_TEST_FAULT=mode),
+        )
     start = time.monotonic()
     next_sample = start + 0.1
     buffer = b''
@@ -71,6 +73,11 @@ def check(executable, shim, config, parent, mode):
         assert candidates == terminals and all(count == 1 for count in terminals.values()), mode
         writes = [row for row in rows if row['type'] == 'control_write']
         assert rows[-1]['type'] == 'control_stop' and rows[-1]['log_dropped'] == 0
+        periodic, final = console_path.read_text().split('\nCONTROL_RESULT ')
+        assert 'OFFBOARD  frame=position' not in periodic
+        if mode != 'shutdown':
+            assert 'OFFBOARD  frame=none' in final
+            assert 'OFFBOARD  frame=position' not in final
         if mode == 'link_error':
             assert not writes and rows[-1]['write_errors'] == 1
             return
@@ -89,6 +96,8 @@ def check(executable, shim, config, parent, mode):
         assert written['post_write'] == ('rejected_stopping' if mode == 'shutdown' else None)
         assert not any(row['type'] == 'control_sent' for row in rows)
         assert rows[-1]['serial_total'] == (1 if mode == 'shutdown' else 0)
+        if mode == 'shutdown':
+            assert f"OFFBOARD  frame=position msgid=84 tx_id={written['tx_id']} " in final
     finally:
         if child.poll() is None:
             child.kill()
