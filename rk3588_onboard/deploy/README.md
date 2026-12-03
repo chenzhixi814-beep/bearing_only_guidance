@@ -10,7 +10,7 @@
 |`onboard_runtime_aarch64`|`/root/rk3588_onboard/bin/onboard_runtime_aarch64`|
 |该设备验证过的两份 JSON|`/root/rk3588_onboard/configs/flight-control.json` 和 `/root/rk3588_onboard/configs/flight-vision.json`|
 
-ARM64 产物由仓库的 `tools/build_runtime.sh` 生成。部署包含 `SHA256SUMS`，解包后用 `sha256sum -c SHA256SUMS` 核对。实机配置随设备准备，两份文件缺任意一份时服务跳过启动。默认 `control.json` 是台架配置。
+ARM64 产物由仓库的 `tools/build_runtime.sh` 生成。部署包含 `SHA256SUMS`，解包后用 `sha256sum -c SHA256SUMS` 核对。实机配置随设备准备，两份文件缺任意一份时服务跳过启动。仓库 `config/` 下的同名文件用于台架，台架复制路径见[测试指令](../TEST_COMMANDS.md)。
 
 在目标设备维护窗口内，先用 `status` 检查旧服务是否运行，停止现有板载 `control`，备份旧二进制和已有的 `S95onboard-control`。将新文件按表安装，脚本与二进制权限均为 `0755`。文件安装后，下次上电将启动服务。`hezi` 及厂家启动文件沿用现有安装。
 

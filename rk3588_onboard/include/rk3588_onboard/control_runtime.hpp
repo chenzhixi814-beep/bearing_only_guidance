@@ -1355,7 +1355,7 @@ namespace onboard {
         }
     };
 
-    inline constexpr auto board_vision_config = "/root/rk3588_onboard/configs/vision_hezi_v1.json";
+    inline constexpr auto board_vision_config = "/root/rk3588_onboard/configs/flight-vision.json";
     inline volatile std::sig_atomic_t vision_running = 1;
     inline void stop_vision(int) { vision_running = 0; }
     // 独立诊断与 control 共用 UDP 解码，按需保存原有会话日志。
@@ -1603,7 +1603,7 @@ namespace onboard {
     // Validate both configs before reserving UDP or creating any audit files.
     inline int control_main(int argc, char **argv) {
         constexpr auto usage = "control <device> <seconds|continuous> <baud> [new_session] [options]";
-        constexpr auto default_config = "/root/rk3588_onboard/configs/control.json";
+        constexpr auto default_config = "/root/rk3588_onboard/configs/flight-control.json";
         if (argc == 3 && std::string(argv[2]) == "--help") {
             std::cout << usage << '\n'
                       << "  Legacy: control <config> <device> <seconds|continuous> <baud> <new_session> [options]\n"

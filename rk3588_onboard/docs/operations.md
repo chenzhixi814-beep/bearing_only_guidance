@@ -76,7 +76,7 @@ pgrep -af '[o]nboard_runtime'
 <a id="control-runtime"></a>
 ## 4. control 运行与发送门控
 
-板端默认配置是 `/root/rk3588_onboard/configs/{control.json,vision_hezi_v1.json}`。用 `--enable-control-tx` 显式授权发送，省略会话目录即可只看终端的 `OFFBOARD` 帧摘要。需要配置快照和逐帧审计日志时指定新目录。SITL 继续指定自己的两份配置。实飞显式指定经验证的专用配置和新目录。 [台架命令与摘要判读](../TEST_COMMANDS.md#41-终端测试与摘要解读) [真实飞行测试命令](../TEST_COMMANDS.md#control-flight-test)
+板端默认配置是 `/root/rk3588_onboard/configs/{flight-control.json,flight-vision.json}`。用 `--enable-control-tx` 显式授权发送，省略会话目录即可只看终端的 `OFFBOARD` 帧摘要。需要配置快照和逐帧审计日志时指定新目录。SITL 继续指定自己的两份配置。实飞显式指定经验证的专用配置和新目录。 [台架命令与摘要判读](../TEST_COMMANDS.md#41-终端测试与摘要解读) [真实飞行测试命令](../TEST_COMMANDS.md#control-flight-test)
 
 <a id="tx-gating"></a>
 ### 4.1 三个独立状态
@@ -179,7 +179,7 @@ sample_ns = time_usec_µs × 1000 − offset_ns
 |video_mode|可配 0/32/160/128；未指定时固定本会话首个可接入模式|
 |帧号|uint32，mod 2³² 回绕；同帧同内容去重，同号不同内容拒绝|
 
-监听固定 `127.0.0.1:12345`（可在 vision 配置指定 port），启动时独占绑定。独立 `vision` 默认加载 `/root/rk3588_onboard/configs/vision_hezi_v1.json`，`--vision-config` 可显式指定其他文件。`vision` 独立运行不打开串口；`control` 默认接入同一视觉配置，可用 `--vision-config` 覆盖，或用 `--no-vision` 跳过。有效目标、真实曝光精度和飞行闭环仍未验收。
+监听固定 `127.0.0.1:12345`（可在 vision 配置指定 port），启动时独占绑定。独立 `vision` 默认加载 `/root/rk3588_onboard/configs/flight-vision.json`，`--vision-config` 可显式指定其他文件。`vision` 独立运行不打开串口；`control` 默认接入同一视觉配置，可用 `--vision-config` 覆盖，或用 `--no-vision` 跳过。有效目标、真实曝光精度和飞行闭环仍未验收。
 
 <a id="log-fields"></a>
 ## 7. 日志与字段速查
@@ -252,14 +252,14 @@ python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
 <a id="control-bench"></a>
 ### 8.3 control 联合台架
 
-`control.json` 是台架配置，发送授权决定是否写出预热帧。truth=false、10° 相机安装角、悬停推力等来自仿真。
+仓库中的 `flight-control.json` 用于台架，发送授权决定是否写出预热帧。相机安装角和悬停推力等参数来自仿真。按 [测试指令](../TEST_COMMANDS.md) 将台架配置上传到 `bench-configs/` 后运行。
 
 ```sh
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
- /root/rk3588_onboard/configs/control.json /dev/ttyS9 300 921600 \
+ /root/rk3588_onboard/bench-configs/flight-control.json /dev/ttyS9 300 921600 \
  /root/rk3588_onboard/logs/control-hold-01 \
  --enable-control-tx --odometry-hz=100 \
- --vision-config /root/rk3588_onboard/configs/vision_hezi_v1.json \
+ --vision-config /root/rk3588_onboard/bench-configs/flight-vision.json \
  > /root/rk3588_onboard/logs/control-hold-01.console.log 2>&1
 ```
 
@@ -268,7 +268,7 @@ python3 rk3588_onboard/tools/report_stability.py 飞控目录 视觉目录
 <a id="state-match-offboard"></a>
 ### 8.4 状态匹配与未解锁 Offboard 台架
 
-两次都用 `control.json`。先做 300 s 无发送许可的匹配，再明确授予发送许可。QGC 先记录：
+两次都用 `flight-control.json`。先做 300 s 无发送许可的匹配，再明确授予发送许可。QGC 先记录：
 
 ```sh
 param show COM_OF_LOSS_T

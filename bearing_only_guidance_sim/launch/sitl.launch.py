@@ -800,7 +800,7 @@ def generate_launch_description():
                               default_value=str(source / 'rk3588_onboard/artifacts/build/runtime/onboard_runtime'),
                               description='Host-built onboard_runtime used by guidance_backend:=onboard'),
         DeclareLaunchArgument('onboard_vision_config',
-                              default_value=str(source / 'rk3588_onboard/config/vision_hezi_v1.json'),
+                              default_value=str(source / 'rk3588_onboard/config/flight-vision.json'),
                               description='Shared hezi v1 mapping for sensor encoder and onboard decoder'),
         DeclareLaunchArgument('onboard_baud', default_value='460800',
                               description='Onboard control PTY baud: 57600/115200/460800/921600'),

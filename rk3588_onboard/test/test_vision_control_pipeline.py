@@ -8,7 +8,7 @@ cfg['guidance']['methods']['pn']['truth']=False;cfg['guidance']['allow_unobserve
 cfg['guidance']['target_loss_hold_timeout_s']=.2
 config=parent/'resolved.json';config.write_text(json.dumps(cfg))
 sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];sock.close()
-vision=json.loads((BASE/'../config/vision_hezi_v1.json').read_text());vision.update(port=port,allow_approximate_time=False)
+vision=json.loads((BASE/'../config/flight-vision.json').read_text());vision.update(port=port,allow_approximate_time=False)
 vc=parent/'vision.json';vc.write_text(json.dumps(vision));sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 m,s=pty.openpty();before=termios.tcgetattr(s);console=(parent/'console.log').open('wb')
 p=subprocess.Popen([str(EXE),'control',str(config),os.ttyname(s),'25','460800',str(parent/'session'),'--odometry-hz=100','--enable-control-tx','--vision-config',str(vc)],stdout=console,stderr=subprocess.PIPE)

@@ -204,7 +204,7 @@ def test_legacy_time_switch_is_ignored_and_omitted_from_snapshot(tmp_path, legac
 
 
 def test_project_vision_config_is_encodable():
-    config = json.loads((REPO / 'rk3588_onboard/config/vision_hezi_v1.json').read_text())
+    config = json.loads((REPO / 'rk3588_onboard/config/flight-vision.json').read_text())
     mapping = Mapping.from_config(config)
     packet = mapping.encode(math.radians(1.0), math.radians(-2.0), True, 1, 1, 2)
     assert_checksum(packet)

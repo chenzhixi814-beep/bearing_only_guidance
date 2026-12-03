@@ -415,7 +415,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py --show-args
 | `vehicle_performance_config` | 安装目录 `config/custom_drone.yaml` | 自定义机体配置 |
 | `guidance_backend` | `ros` | `ros` 启动 ROS `core_nodes`；`onboard` 启动板载 `control`，不启动 ROS guidance/estimator |
 | `onboard_runtime` | 源码根下 `rk3588_onboard/artifacts/build/runtime/onboard_runtime` | 主机版板载程序；ARM 二进制会因架构不符在启动检查中报错 |
-| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/vision_hezi_v1.json` | 测角编码和板载解码共用的 v1 映射，`port` 缺省 12345 |
+| `onboard_vision_config` | 源码根下 `rk3588_onboard/config/flight-vision.json` | 测角编码和板载解码共用的 v1 映射，`port` 缺省 12345 |
 | `onboard_baud` | `460800` | 板载 control 的串口/PTY 波特率，可选 57600/115200/460800/921600 |
 | `onboard_seconds` | `3600` | 板载 control 会话上限；超长会话需重新启动 |
 | `onboard_odometry_delay_ms` | `10` | SITL 板载桥的 MAVLink ODOMETRY（331）附加传输延迟，范围 0–100 ms |

@@ -24,7 +24,7 @@
     guidance_backend:=onboard guidance_config:=/绝对路径/guidance.yaml
   ```
 
-- **直接运行板载程序**时，由命令行指定控制 JSON，可使用 [板端 `control.json`](../../rk3588_onboard/config/control.json)。通过 SITL launch 运行板载程序时，控制输入是本次会话生成的 `core.resolved.json`。板载 SITL 的视觉协议配置另由 `onboard_vision_config` 指定。 [板端配置说明](../../rk3588_onboard/config/README.md)
+- **直接运行板载程序**时，由命令行指定控制 JSON，可使用 [板端 `flight-control.json`](../../rk3588_onboard/config/flight-control.json)。通过 SITL launch 运行板载程序时，控制输入是本次会话生成的 `core.resolved.json`。板载 SITL 的视觉协议配置另由 `onboard_vision_config` 指定。 [板端配置说明](../../rk3588_onboard/config/README.md)
 
 ## 查实际生效值
 

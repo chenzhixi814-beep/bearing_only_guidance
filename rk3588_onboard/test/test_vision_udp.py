@@ -113,7 +113,7 @@ sock.close()
 
 help_result = subprocess.run([str(EXE), 'vision', '--help'], capture_output=True, text=True)
 assert help_result.returncode == 0 and '[new_session]' in help_result.stdout
-default_config = Path('/root/rk3588_onboard/configs/vision_hezi_v1.json')
+default_config = Path('/root/rk3588_onboard/configs/flight-vision.json')
 assert str(default_config) in help_result.stdout
 if not os.access(default_config, os.R_OK):
     no_config = subprocess.run([str(EXE), 'vision', '1'], capture_output=True, text=True)

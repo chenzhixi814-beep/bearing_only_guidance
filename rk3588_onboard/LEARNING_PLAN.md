@@ -77,7 +77,7 @@ ctest --test-dir "$reading_build" -R '^onboard_control_contract$' --output-on-fa
 | --- | --- | --- | --- |
 | `ODOMETRY.time_usec` / `sample_ns` / `received_ns` | 观测时间 | PX4 采样微秒 / 同一采样映射到板端单调时钟的纳秒 / 板端接收纳秒 | `odometry.h` 的 `mapped` 检查与 `timing.jsonl`；先有有效 TIMESYNC，再使用映射。 |
 | `capture_time_ns` / `result_time_ns` | 观测时间 | v1 帧携带的采集、处理完成时刻，板端单调时钟纳秒。适配器另记接收时间。 | `VisionAdapter::ingest()` 逐帧检查。bit1 表示采集时间有效，bit2 标注近似，bit3 表示结果时间有效。满足其他校验的近似采集时间可被使用。 |
-| `alpha` / `beta` | 观测角 | 以相机为参考。X 向右、Y 向上，输入以度表示时，当前夹具映射为 `alpha = Y × π/180`、`beta = −X × π/180`。 | 选定的视觉配置启动时载入，逐帧转换。看 [视觉夹具](config/vision_hezi_v1.json) 和会话解析配置。估计器配置同名系数是无量纲权重。 |
+| `alpha` / `beta` | 观测角 | 以相机为参考。X 向右、Y 向上，输入以度表示时，当前夹具映射为 `alpha = Y × π/180`、`beta = −X × π/180`。 | 选定的视觉配置启动时载入，逐帧转换。看 [视觉夹具](config/flight-vision.json) 和会话解析配置。估计器配置同名系数是无量纲权重。 |
 | `--enable-control-tx` | 控制入口参数 | 启动时给出的会话级布尔许可 | 解析快照看 `board_runtime.enable_control_tx`；逐周期看 `tx_block_reason`；写出结果看 `control_write`。 |
 
 第 3、5 课各追一遍匹配。诊断入口使用 `TimeMatcher`。在线视觉接入时的匹配诊断使用 `BoardControl::match_states_`，共享估计器处理观测时也使用自己的历史状态。读到插值时，标出是谁发起查询、用哪个时刻、查询结果交给谁。

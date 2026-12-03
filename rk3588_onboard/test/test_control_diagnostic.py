@@ -21,7 +21,7 @@ from test_telemetry import EXTRA, frame, heartbeat, packets
 EXTRA.update({331: 91, 82: 49, 84: 143})
 EXE = Path(sys.argv[1]).resolve()
 CONFIG = Path(__file__).resolve().parents[1] / 'config'
-CORE = CONFIG / 'control.json'
+CORE = CONFIG / 'flight-control.json'
 BOARD_CONFIG = Path('/root/rk3588_onboard/configs')
 DEFAULTS = '--defaults-with-bwrap' in sys.argv[2:]
 
@@ -30,14 +30,14 @@ def board_defaults(core=None, vision=None):
     # The host's /root is untouched. Expose only these fixtures in the sandbox.
     command = ['bwrap', '--ro-bind', '/', '/', '--dev-bind', '/dev', '/dev',
                '--proc', '/proc', '--tmpfs', '/root']
-    for name, path in [('control.json', core), ('vision_hezi_v1.json', vision)]:
+    for name, path in [('flight-control.json', core), ('flight-vision.json', vision)]:
         if path is not None:
             command += ['--ro-bind', path, BOARD_CONFIG / name]
     return command + ['--', EXE]
 
 
 def vision_config(path, port):
-    config = json.loads((CONFIG / 'vision_hezi_v1.json').read_text())
+    config = json.loads((CONFIG / 'flight-vision.json').read_text())
     config['port'] = port
     path.write_text(json.dumps(config))
 
@@ -75,8 +75,8 @@ def invalid_startup(base):
             assert f'CONTROL_RESULT status=FAIL reason={reason}' in result.stdout, result
             assert not session.exists()
     help_text = subprocess.check_output([EXE, 'control', '--help'], text=True)
-    assert str(BOARD_CONFIG / 'control.json') in help_text
-    assert str(BOARD_CONFIG / 'vision_hezi_v1.json') in help_text
+    assert str(BOARD_CONFIG / 'flight-control.json') in help_text
+    assert str(BOARD_CONFIG / 'flight-vision.json') in help_text
     assert '<seconds|continuous>' in help_text
     for entry, duration in [('control', '0'), ('control', '3601'), ('mavlink', 'continuous')]:
         result = subprocess.run([EXE, entry, '/dev/does-not-exist', duration, '460800'],
@@ -209,10 +209,10 @@ def run(base, case):
                 assert os.get_blocking(write_pipe)
             if not blocked:
                 output = (base / 'console.log').read_text()
-                core_path = BOARD_CONFIG / 'control.json' if DEFAULTS else CORE
+                core_path = BOARD_CONFIG / 'flight-control.json' if DEFAULTS else CORE
                 assert f'config="{core_path}"' in output
                 if DEFAULTS:
-                    vision_path = BOARD_CONFIG / 'vision_hezi_v1.json'
+                    vision_path = BOARD_CONFIG / 'flight-vision.json'
                 else:
                     vision_path = config if vision else 'disabled'
                 assert f'vision_config="{vision_path}"' in output

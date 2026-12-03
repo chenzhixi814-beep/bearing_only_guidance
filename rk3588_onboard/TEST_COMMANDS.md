@@ -34,7 +34,7 @@
 - 固定程序：`/root/rk3588_onboard/bin/onboard_runtime_aarch64`
 - 配置目录：`/root/rk3588_onboard/configs/`
 - 日志目录：`/root/rk3588_onboard/logs/`
-- 视觉配置：`vision_hezi_v1.json`，两个入口均接纳通过校验的采集时间，包括近似值。
+- 视觉配置：`flight-vision.json`，两个入口均接纳通过校验的采集时间，包括近似值。
 
 先登录板卡，在登录后的 shell 中执行以下检查。
 
@@ -69,15 +69,16 @@ sha256sum /root/rk3588_onboard/bin/onboard_runtime_aarch64
 sha256sum rk3588_onboard/artifacts/build/arm64/onboard_runtime
 ```
 
-确认使用本轮二进制后，从电脑上传配置并对照两端哈希。
+确认使用本轮二进制后，把仓库的台架配置上传到 `bench-configs/` 并对照两端哈希。板端 `configs/` 供开机服务和程序默认入口读取，保留其中经设备验证的配置。
 
 ```sh
+ssh root@192.168.1.164 'mkdir -p /root/rk3588_onboard/bench-configs'
 scp -O \
-  rk3588_onboard/config/control.json \
-  rk3588_onboard/config/vision_hezi_v1.json \
-  root@192.168.1.164:/root/rk3588_onboard/configs/
-sha256sum rk3588_onboard/config/control.json rk3588_onboard/config/vision_hezi_v1.json
-ssh root@192.168.1.164 'sha256sum /root/rk3588_onboard/configs/control.json /root/rk3588_onboard/configs/vision_hezi_v1.json'
+  rk3588_onboard/config/flight-control.json \
+  rk3588_onboard/config/flight-vision.json \
+  root@192.168.1.164:/root/rk3588_onboard/bench-configs/
+sha256sum rk3588_onboard/config/flight-control.json rk3588_onboard/config/flight-vision.json
+ssh root@192.168.1.164 'cd /root/rk3588_onboard/bench-configs && sha256sum flight-control.json flight-vision.json'
 ```
 
 记录实际 PX4 固件版本。已核实版本时，可在板端 shell 设置 `PX4_FIRMWARE_REVISION`，供 `control.resolved.json` 记录。
@@ -288,7 +289,7 @@ PY_MAVLINK
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 vision 30
 ```
 
-省略会话目录时只显示终端输出。程序默认加载 `/root/rk3588_onboard/configs/vision_hezi_v1.json`，也可用 `--vision-config 文件` 指定其他配置。默认文件缺失或配置无效时，程序报出错误并退出。
+省略会话目录时只显示终端输出。程序默认加载 `/root/rk3588_onboard/configs/flight-vision.json`，也可用 `--vision-config 文件` 指定其他配置。默认文件缺失或配置无效时，程序报出错误并退出。
 
 ##### 每秒摘要字段
 
@@ -296,7 +297,7 @@ PY_MAVLINK
 
 ```text
 VISION status=WAITING listen=127.0.0.1:12345 duration_s=30 session=none
-  CONFIG  file=/root/rk3588_onboard/configs/vision_hezi_v1.json units=deg mapping_verified=1 alpha_from=+y beta_from=-x
+  CONFIG  file=/root/rk3588_onboard/configs/flight-vision.json units=deg mapping_verified=1 alpha_from=+y beta_from=-x
 ...
 
 VISION status=OK elapsed_s=12.00 reason=none
@@ -356,7 +357,7 @@ VISION_RESULT status=PASS reason=none exit=0
 ```bash
 session=/root/rk3588_onboard/logs/vision-01
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 vision 30 "$session" \
-  --vision-config /root/rk3588_onboard/configs/vision_hezi_v1.json \
+  --vision-config /root/rk3588_onboard/configs/flight-vision.json \
   2>&1 | tee "$session.console.log"
 rc=${PIPESTATUS[0]}
 printf '%s\n' "$rc" > "$session.exit"
@@ -386,10 +387,12 @@ tail -n 2 rk3588_onboard/artifacts/verification/vision-01/vision-01/vision.jsonl
 
 ```sh
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
-  /dev/ttyS9 30 921600 --odometry-hz=100 --enable-control-tx
+  /dev/ttyS9 30 921600 --odometry-hz=100 --enable-control-tx \
+  --config /root/rk3588_onboard/bench-configs/flight-control.json \
+  --vision-config /root/rk3588_onboard/bench-configs/flight-vision.json
 ```
 
-程序默认加载 `/root/rk3588_onboard/configs/control.json` 和 `/root/rk3588_onboard/configs/vision_hezi_v1.json`。用 `--config 文件` 或 `--vision-config 文件` 覆盖对应路径。只检查飞控时，在命令末尾加 `--no-vision`。两份配置先校验，再打开串口、绑定 UDP 或创建新会话目录。原有的 `control 核心配置 串口 秒数 波特率 新目录 ...` 写法仍可用。
+程序默认加载 `/root/rk3588_onboard/configs/flight-control.json` 和 `/root/rk3588_onboard/configs/flight-vision.json`。用 `--config 文件` 或 `--vision-config 文件` 覆盖对应路径。只检查飞控时，在命令末尾加 `--no-vision`。两份配置先校验，再打开串口、绑定 UDP 或创建新会话目录。原有的 `control 核心配置 串口 秒数 波特率 新目录 ...` 写法仍可用。
 
 #### 每秒摘要字段
 
@@ -410,8 +413,8 @@ tail -n 2 rk3588_onboard/artifacts/verification/vision-01/vision-01/vision.jsonl
 ```text
 # 启动，加载两份板端默认配置，关闭设定值发送
 CONTROL status=START
-  CONFIG    config="/root/rk3588_onboard/configs/control.json"
-            vision_config="/root/rk3588_onboard/configs/vision_hezi_v1.json"
+  CONFIG    config="/root/rk3588_onboard/bench-configs/flight-control.json"
+            vision_config="/root/rk3588_onboard/bench-configs/flight-vision.json"
   SERIAL    device="/dev/ttyS9" baud=921600 odometry_request_hz=100
   SESSION   duration_s=30 tx_enabled=0
             session="none"
@@ -499,6 +502,8 @@ CONTROL_RESULT status=PASS reason=none exit=0 restore=CONFIRMED
 session=/root/rk3588_onboard/logs/control-send-01
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
   /dev/ttyS9 300 921600 "$session" --odometry-hz=100 --enable-control-tx \
+  --config /root/rk3588_onboard/bench-configs/flight-control.json \
+  --vision-config /root/rk3588_onboard/bench-configs/flight-vision.json \
   > "$session.console.log" 2>&1
 printf '%s\n' "$?" > "$session.exit"
 ```
@@ -519,7 +524,7 @@ printf '%s\n' "$?" > "$session.exit"
 
 #### 无视觉位置预热与禁发对照
 
-在同一未解锁台架用 `control.json` 各跑 30 秒。两次都使用 `--no-vision`，只改变发送授权。确认心跳、同步和里程计有效后再判读。
+在同一未解锁台架用 `flight-control.json` 各跑 30 秒。两次都使用 `--no-vision`，只改变发送授权。确认心跳、同步和里程计有效后再判读。
 
 ```sh
 (
@@ -534,6 +539,7 @@ printf '%s\n' "$?" > "$session.exit"
       return 2
     fi
     "$runtime" control /dev/ttyS9 30 921600 "$session" \
+      --config /root/rk3588_onboard/bench-configs/flight-control.json \
       --odometry-hz=100 --no-vision "$@" \
       > "$session.console.log" 2>&1
     rc=$?
@@ -595,9 +601,9 @@ python3 rk3588_onboard/test/test_control_diagnostic.py \
 <a id="control-flight-test"></a>
 ### 4.4 真实飞行测试命令
 
-当前仓库的 `control.json` 用于台架，实飞控制配置尚未标定。完成上飞门槛并取得针对该机体验证过的控制和视觉配置后，再使用以下命令。需要核对的项目包括悬停推力、输出限幅、PX4 局部定位有效性、实机相机安装与观测时间。 [上飞前门槛](docs/reference.md#preflight-gates) [配置与限幅说明](config/README.md#旧字段与报告阈值)
+当前仓库的 `flight-control.json` 用于台架，实飞控制配置尚未标定。完成上飞门槛并取得针对该机体验证过的控制和视觉配置后，再使用以下命令。需要核对的项目包括悬停推力、输出限幅、PX4 局部定位有效性、实机相机安装与观测时间。 [上飞前门槛](docs/reference.md#preflight-gates) [配置与限幅说明](config/README.md#旧字段与报告阈值)
 
-在 RK3588 的同一终端设置 `FLIGHT_CONTROL` 和 `FLIGHT_VISION` 为实飞 JSON 的绝对路径，`FLIGHT_SECONDS` 为本次试验总时长（含启动同步和退出 Offboard 的时间），`FLIGHT_SESSION` 为 `/root/rk3588_onboard/logs/` 下一个未使用的会话目录。以下模板要求这四项显式设置，不回退到板端台架默认配置。
+在 RK3588 的同一终端设置 `FLIGHT_CONTROL` 和 `FLIGHT_VISION` 为实飞 JSON 的绝对路径，`FLIGHT_SECONDS` 为本次试验总时长（含启动同步和退出 Offboard 的时间），`FLIGHT_SESSION` 为 `/root/rk3588_onboard/logs/` 下一个未使用的会话目录。以下模板要求显式设置这四项。
 
 ```sh
 (
@@ -653,7 +659,7 @@ seconds=900
 session="/root/rk3588_onboard/logs/$pair-vision"
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 vision \
   "$seconds" "$session" \
-  --vision-config /root/rk3588_onboard/configs/vision_hezi_v1.json \
+  --vision-config /root/rk3588_onboard/configs/flight-vision.json \
   > "$session.console.log" 2>&1
 
 rc=$?
@@ -905,7 +911,7 @@ python3 rk3588_onboard/tools/report_stability.py \
 - 运行时不会发送解锁或切模式命令；串口仍发送用于消息间隔管理的 COMMAND_LONG 510/511 与 TIMESYNC。
 - B02 分项判读连续接收、时间映射和恢复确认，各项以对应日志证据为准。
 - 按[板端配置说明](config/README.md)核对本次输入和旧字段。
-- `control.json` 只用于台架；不要把测试夹具当作实机标定。无目标且未接管时，84 帧是位置预热。跟踪、失视保持和自动恢复已有本机测试覆盖，RK3588 拆桨台架结果按本文逐项记录。
+- `flight-control.json` 只用于台架；不要把测试夹具当作实机标定。无目标且未接管时，84 帧是位置预热。跟踪、失视保持和自动恢复已有本机测试覆盖，RK3588 拆桨台架结果按本文逐项记录。
 - 配置对齐是手动复制；修改仿真 YAML 后需要重新生成和比较，不会自动同步到板端 JSON。
 
 相关文档：
