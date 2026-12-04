@@ -24,7 +24,7 @@
   },
   "los_estimator": {
     "alpha": 0.85,
-    "beta": 0.182144335206
+    "beta": 0.051215211040
   },
   "schema_version": 1
 }

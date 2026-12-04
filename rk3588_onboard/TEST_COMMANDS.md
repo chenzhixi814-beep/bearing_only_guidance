@@ -388,8 +388,8 @@ tail -n 2 rk3588_onboard/artifacts/verification/vision-01/vision-01/vision.jsonl
 ```sh
 /root/rk3588_onboard/bin/onboard_runtime_aarch64 control \
   /dev/ttyS9 30 921600 --odometry-hz=100 --enable-control-tx \
-  --config /root/rk3588_onboard/bench-configs/flight-control.json \
-  --vision-config /root/rk3588_onboard/bench-configs/flight-vision.json
+  --config /root/rk3588_onboard/configs/flight-control.json \
+  --vision-config /root/rk3588_onboard/configs/flight-vision.json
 ```
 
 程序默认加载 `/root/rk3588_onboard/configs/flight-control.json` 和 `/root/rk3588_onboard/configs/flight-vision.json`。用 `--config 文件` 或 `--vision-config 文件` 覆盖对应路径。只检查飞控时，在命令末尾加 `--no-vision`。两份配置先校验，再打开串口、绑定 UDP 或创建新会话目录。原有的 `control 核心配置 串口 秒数 波特率 新目录 ...` 写法仍可用。

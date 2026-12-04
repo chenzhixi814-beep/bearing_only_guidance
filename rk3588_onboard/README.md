@@ -89,19 +89,46 @@ export MAVLINK_HEADERS="$HOME/Projects/mavlink/out"
 test -r "$MAVLINK_HEADERS/common/mavlink.h"
 ```
 
-#### 编译并核对产物
+#### 只交叉编译 RK3588 程序
 
-从本项目的 Git checkout 根目录执行。脚本先编译主机版本并运行全部 CTest，再编译 ARM64 静态程序，生成文件校验值和构建来源记录。
+在新电脑的本项目 Git checkout 根目录执行。命令从当前工作区源码构建，包括尚未提交的修改。板载 CMake 构建独立于 ROS 2 工作空间，无需运行 colcon。
 
 ```bash
-MAVLINK_HEADERS="$MAVLINK_HEADERS" sh rk3588_onboard/tools/build_runtime.sh
-artifact=rk3588_onboard/artifacts/build/onboard_runtime_aarch64
-file "$artifact"
-readelf -h "$artifact" | grep AArch64
-sha256sum "$artifact"
+(
+  set -eu
+  export MAVLINK_HEADERS="${MAVLINK_HEADERS:-$HOME/Projects/mavlink/out}"
+  test -r "$MAVLINK_HEADERS/common/mavlink.h"
+  python-zig version
+
+  out="$PWD/rk3588_onboard/artifacts/build"
+  mkdir -p "$out/toolchain"
+  printf '#!/bin/sh\nexec python-zig cc -target aarch64-linux-musl "$@"\n' > "$out/toolchain/cc"
+  printf '#!/bin/sh\nexec python-zig c++ -target aarch64-linux-musl "$@"\n' > "$out/toolchain/cxx"
+  chmod +x "$out/toolchain/cc" "$out/toolchain/cxx"
+
+  cmake -S rk3588_onboard -B "$out/arm64" \
+    -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+    -DCMAKE_C_COMPILER="$out/toolchain/cc" -DCMAKE_CXX_COMPILER="$out/toolchain/cxx" \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static \
+    -DMAVLINK_HEADERS="$MAVLINK_HEADERS"
+  cmake --build "$out/arm64" --target onboard_runtime --parallel 4
+
+  readelf -h "$out/arm64/onboard_runtime" | grep AArch64
+  artifact="$out/onboard_runtime_aarch64"
+  install -m 755 "$out/arm64/onboard_runtime" "$artifact.new"
+  mv -f "$artifact.new" "$artifact"
+  python3 rk3588_onboard/tools/runtime_provenance.py
+  python3 rk3588_onboard/tools/mavlink_provenance.py "$MAVLINK_HEADERS" "$out"
+  file "$artifact"
+  sha256sum "$artifact"
+)
 ```
 
-`file` 应显示 AArch64 静态链接可执行文件。`artifacts/build/` 下的 `runtime-provenance.json` 和 `provenance.json` 记录源文件、头文件与构建环境信息。保留这两份文件和终端输出的 SHA256，便于核对具体的交付版本。RK3588 固定部署入口为 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置目录为 `/root/rk3588_onboard/configs/`。 [构建与部署说明](docs/operations.md#build-deploy)
+`file` 应显示 AArch64 静态链接可执行文件。构建输出为 `artifacts/build/arm64/onboard_runtime`，验证架构后复制到固定的本地交付路径 `artifacts/build/onboard_runtime_aarch64`。保留同目录的 `runtime-provenance.json`、`provenance.json` 和输出的 SHA-256，便于核对当前版本。
+
+需要先构建主机版本并跑完整 CTest 时，从仓库根目录执行 `MAVLINK_HEADERS="$MAVLINK_HEADERS" sh rk3588_onboard/tools/build_runtime.sh`。主机测试产物在 `artifacts/build/runtime/onboard_runtime`。
+
+RK3588 固定部署入口为 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置目录为 `/root/rk3588_onboard/configs/`。上述构建只更新本地文件。 [构建与部署说明](docs/operations.md#build-deploy)
 
 ## 接入主机 ROS 2 闭环仿真
 

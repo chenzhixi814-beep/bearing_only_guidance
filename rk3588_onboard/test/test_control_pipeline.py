@@ -17,7 +17,7 @@ def scenario(enabled):
  if enabled:command.append('--enable-control-tx')
  else:command.append('--sample-verified')  # Legacy flag is compatible, not send authorization.
  p=subprocess.Popen(command,stdout=console,stderr=subprocess.PIPE)
- start=time.monotonic();next_rx=start+.1;buf=b'';current=10000;restored=False;sets=0;controls=[];stale_at=None;rearm=False;resume=False;engaged=False
+ start=time.monotonic();next_rx=start+.1;buf=b'';current=10000;restored=False;sets=0;controls=[];stale_at=None;resume=False;engaged=False
  captured_payloads=Counter()
  try:
   while p.poll() is None:
@@ -54,13 +54,11 @@ def scenario(enabled):
       assert struct.unpack_from('<3f',payload.ljust(53,b'\0'),4)==(4.,5.,-3.)
       captured_payloads[payload.hex()]+=1
       controls.append(now)
-      if len(controls)==20:engaged=True
-      if len(controls)==70 and stale_at is None:stale_at=now
-      if rearm:resume=True
+      if len(controls)==60:engaged=True
+      if len(controls)==110 and stale_at is None:stale_at=now
+      if stale_at is not None and now-stale_at>1.15:resume=True
    if stale_at and .3<now-stale_at<.6:
-    assert not controls or now-controls[-1]>.15,'stale state still sends control'
-   if stale_at and now-stale_at>1.0 and not rearm:
-    engaged=False;p.send_signal(signal.SIGUSR1);rearm=True
+    assert controls and now-controls[-1]<.15,'frozen hold interrupted during odometry outage'
    if resume and len(controls)>100:p.send_signal(signal.SIGTERM)
    assert now-start<35,'runtime/cleanup timeout'
   _,err=p.communicate(timeout=3);assert p.returncode==0,err
@@ -89,6 +87,8 @@ def scenario(enabled):
    gaps=[b-a for a,b in zip(controls,controls[1:]) if b-a<.1]
    assert gaps and .01<sorted(gaps)[len(gaps)//2]<.04
    assert any(r['type']=='control_fault' and r['latched'] for r in rows)
+   assert any(r.get('frozen_hold') is True for r in sent)
+   assert any(r['type']=='control_recovered' for r in rows)
    assert stop['encoded_total']>0 and stop['sent_total']>0
    assert stop['serial_total']>0
    writes=[r for r in rows if r['type']=='control_write']

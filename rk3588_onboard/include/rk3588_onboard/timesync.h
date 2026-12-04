@@ -18,17 +18,22 @@ typedef struct {
     unsigned samples;
     // 时间/状态连续性段编号。匹配缓存不跨段；估计器重置也可只增加epoch而保留同步。
     uint64_t epoch;
+    const char *epoch_reason;
     int64_t drift_ppb; /* offset 的变化速率，ns/s；用于连续跟踪时钟频率差。 */
 } onboard_timesync;
 // 清除同步质量、在途请求与漂移估计，同时开启新段。
 // 旧offset/rtt可能仍保留供诊断，但samples=0使它们不能通过有效性检查。
-static inline void onboard_sync_reset(onboard_timesync *s) {
+static inline void onboard_sync_reset_reason(onboard_timesync *s, const char *reason) {
+    s->epoch_reason = reason;
     s->samples = 0;
     s->pending = 0;
     s->last = 0;
     s->remote = 0;
     s->drift_ppb = 0;
     s->epoch++;
+}
+static inline void onboard_sync_reset(onboard_timesync *s) {
+    onboard_sync_reset_reason(s, "timesync_reinitialized");
 }
 // 同步可用需要至少5个接受样本、板端时间未回退，且最近响应距今严格小于3秒。
 static inline int onboard_sync_valid(const onboard_timesync *s, int64_t now) {
@@ -48,7 +53,7 @@ static inline int onboard_sync_reply(onboard_timesync *s, int64_t tc1,
     s->pending = 0;
     int64_t rtt = now - ts1;
     if (rtt > 20000000) {
-        onboard_sync_reset(s);
+        onboard_sync_reset_reason(s, "timesync_rtt_exceeded");
         return 0;
     }
     // 假设去/回程延迟近似对称，以发送和接收的中点估计远端响应对应的本机时刻：
@@ -65,7 +70,11 @@ static inline int onboard_sync_reply(onboard_timesync *s, int64_t tc1,
     if ((s->last && (now < s->last || now - s->last >= 3000000000LL)) ||
         (s->remote && tc1 < s->remote) ||
         (s->samples && (delta > 5000000 || delta < -5000000)))
-        onboard_sync_reset(s);
+        onboard_sync_reset_reason(s,
+            now < s->last ? "timesync_local_time_reversed" :
+            s->last && now - s->last >= 3000000000LL ? "timesync_reply_gap" :
+            s->remote && tc1 < s->remote ? "timesync_remote_time_reversed" :
+            "timesync_offset_residual");
     // alpha-beta 跟踪偏移与频率差；5 ms
     // 检查针对预测残差，不针对逐渐累积的时钟漂移。 第二个样本初始化斜率，之后
     // alpha=1/2、beta=1/4；不放宽既有质量门槛。
@@ -78,7 +87,7 @@ static inline int onboard_sync_reply(onboard_timesync *s, int64_t tc1,
         __int128 filtered = s->samples == 1 ? offset : predicted + delta / 2;
         if (rate > INT64_MAX || rate < INT64_MIN || filtered > INT64_MAX ||
             filtered < INT64_MIN) {
-            onboard_sync_reset(s);
+            onboard_sync_reset_reason(s, "timesync_filter_overflow");
             return 0;
         }
         s->drift_ppb = (int64_t)rate;

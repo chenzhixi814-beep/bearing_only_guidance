@@ -60,7 +60,7 @@
 - **发送门控**：串口打开、`--enable-control-tx`、周期 `tx_block_reason` 是三个独立状态；默认不发送；程序不发送解锁/模式命令。
 - **本地写出 ≠ PX4 采用**；`published`/`complete` 只代表本地 OS 写入；`priming_only` 只代表预热。
 - **时间**：RTT ≤20 ms、≥5 样本、3 s 时效、残差 >5 ms 重建、alpha-beta 1/2 与 1/4；ODOMETRY 年龄 100 ms；心跳 1.2 s。
-- **故障**：已发送状态下同步/串口/状态异常会锁存停发；恢复必须人工退出 Offboard + `SIGUSR1` + 新鲜非 Offboard 心跳 + 重新预热。
+- **故障**：可恢复异常锁存跟踪，Offboard 期间以冻结的位置和航向保持。输入恢复后自动解除，视觉重新确认后恢复跟踪。串口断开由 PX4 的 Offboard 丢失保护处理。
 - **视觉**：bit0 目标有效、bit2 近似时间、bit3 result 有效；capture/result ns；帧号 mod 2³²；同帧冲突拒绝；100 ms 年龄。
 - **配置用途**：控制 JSON 用于仿真和台架。参数边界、旧字段和运行时核对见[板端配置说明](../config/README.md)。
 - **hezi 保持运行**：测试前只查 `/proc/*/fd` 和端口占用，不停止用户会话、不 `pkill -9`。

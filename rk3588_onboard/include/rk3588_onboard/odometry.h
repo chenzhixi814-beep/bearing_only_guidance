@@ -44,10 +44,11 @@ onboard_odometry_update_checked(onboard_odometry *o, const mavlink_message_t *m,
     // 原始采样时间倒退可能意味着时钟/运行段变化，保守重建同步。
     // 仅估计器计数变化时，下面只隔离状态缓存，不把它等同飞控时钟重启。
     if (o->last_us && v->time_usec < o->last_us)
-        onboard_sync_reset(s);
+        onboard_sync_reset_reason(s, "odometry_sample_time_reversed");
     else if (o->have_reset && v->reset_counter != o->last_reset) {
         // 估计状态跳变只隔离几何缓存；时钟并未重启，不丢弃已收敛的时钟映射。
         s->epoch++;
+        s->epoch_reason = "odometry_reset_counter_changed";
     }
     o->last_us = v->time_usec;
     o->last_reset = v->reset_counter;

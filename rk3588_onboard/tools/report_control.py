@@ -211,10 +211,12 @@ def report(directory, scope='inhibited'):
     encoded = len(groups['control_encoded'])
     sent_rows = groups['control_sent']
     sent = len(sent_rows)
-    priming = execution = unknown_write_kind = 0
+    priming = execution = frozen_hold = unknown_write_kind = 0
     for line, row in sent_rows:
         flag = row.get('priming_only')
-        if flag is True:
+        if row.get('frozen_hold') is True and flag is False:
+            frozen_hold += 1
+        elif flag is True:
             priming += 1
         elif flag is False:
             execution += 1
@@ -740,6 +742,7 @@ def report(directory, scope='inhibited'):
     else:
         item('发送请求周期数', send_requests)
         item('已确认的执行写出记录数', execution)
+        item('冻结位置保持写出记录数', frozen_hold)
         item('类型未知的写出记录数', unknown_write_kind)
         item('ready_for_manual_offboard 记录数', ready_for_offboard)
     item('已编码设定值记录数', encoded)

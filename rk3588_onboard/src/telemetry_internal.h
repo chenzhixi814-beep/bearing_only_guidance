@@ -359,7 +359,7 @@ static int telemetry_main(int argc, char **argv) {
         // 没有新响应时也主动使旧同步失效；消费者还会独立检查超时，避免只依赖新报文触发。
         if (sync.samples && sync.last > 0 &&
             onboard_now_ns() - sync.last >= 3000000000LL)
-            onboard_sync_reset(&sync);
+            onboard_sync_reset_reason(&sync, "timesync_timeout");
         if (cleanup &&
             ((interval_done && !olen) || now >= finish || disconnected)) {
             if (control_packet) {

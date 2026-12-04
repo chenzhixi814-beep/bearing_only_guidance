@@ -139,6 +139,7 @@ namespace bog {
 
         // 请求发布设定值；预览结果有值也可不发布，成功后调用 published()。
         bool send = false;
+        bool frozen_hold = false;
 
         // 姿态/归一化推力及诊断，可为预览、新指令或视线丢失时重复的上次指令。
         std::optional<AttitudeCommand> attitude;

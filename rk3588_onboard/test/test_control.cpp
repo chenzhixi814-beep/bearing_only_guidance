@@ -3,6 +3,10 @@
 using namespace onboard;
 namespace onboard {
     struct BoardControlTestAccess {
+        static std::optional<double> current_thrust(const BoardControl &controller,
+                                                    bog::Time now) {
+            return controller.current_thrust(now);
+        }
         static void make_position_unencodable(BoardControl &controller) {
             assert(controller.latest_);
             controller.latest_->position.x() =
@@ -63,6 +67,31 @@ int main(int argc,char **argv) {
     const bog::Time start=10000000000LL;
     onboard_timesync sync{};sync.samples=5;sync.last=start;
     uint8_t bytes[MAVLINK_MAX_PACKET_LEN];int64_t until=0;
+    {
+        BoardControl controller(config(), .85, .18, false, log);
+        const auto current = [&](bog::Time now) {
+            return BoardControlTestAccess::current_thrust(controller, now);
+        };
+        const auto feedback = [&](uint8_t sys, uint8_t comp, uint8_t mask, float thrust) {
+            const float q[4]{1, 0, 0, 0};
+            mavlink_message_t message{};
+            mavlink_msg_attitude_target_pack(sys, comp, &message, 0, mask, q, 0, 0, 0, thrust);
+            controller.frame(message, start);
+        };
+        feedback(1, 1, 0, .5f);
+        assert(!current(start)); // No PX4 identified.
+        heartbeat(controller, start);
+        feedback(2, 1, 0, .6f);
+        feedback(1, 2, 0, .6f);
+        assert(!current(start));
+        feedback(1, 1, 0, .5f);
+        assert(current(start) == .5 && current(start + 1000000000LL) == .5);
+        assert(!current(start + 1000000001LL));
+        feedback(1, 1, 64, .5f);
+        assert(!current(start));
+        feedback(1, 1, 0, 1.1f);
+        assert(!current(start));
+    }
     {
         auto cfg=config();
         bog::Guidance waiting(cfg);
@@ -141,7 +170,7 @@ int main(int argc,char **argv) {
         strict.cycle(sync, next, true);
         assert(!strict.take(next, 1, bytes, until));
     }
-    // Only SITL before arming can recover from sync loss without a manual reset.
+    // Offboard sends the frozen point while the clock is invalid and during recovery.
     for (bool sitl_recovery : {false, true}) {
         for (bool offboard : {false, true}) {
             BoardControl controller(config(), .85, .18, true, log, false, sitl_recovery);
@@ -162,19 +191,60 @@ int main(int argc,char **argv) {
             auto t = start + BoardControl::period;
             heartbeat(controller, t, offboard);
             onboard_sync_reset(&clock);
-            assert(!step(clock, t, false));
+            assert(step(clock, t, false) == offboard);
             t += BoardControl::period;
             clock.last = t;
             clock.samples = 5;
-            assert(!step(clock, t, false)); // The previous epoch's sample is gone.
+            assert(step(clock, t, false) == offboard); // Only the frozen point is usable.
             t += BoardControl::period;
             heartbeat(controller, t);
-            assert(step(clock, t, true) == (sitl_recovery && !offboard));
+            for (unsigned cycle = 0; cycle < 6; ++cycle, t += BoardControl::period) {
+                const bool sent = step(clock, t, true);
+                if (cycle == 5)
+                    assert(sent);
+            }
             if (sitl_recovery && !offboard) {
                 controller.fault("serial disconnect");
                 t += BoardControl::period;
                 assert(!step(clock, t, true));
             }
+        }
+    }
+    {
+        BoardControl controller(config(), .85, .18, true, log);
+        auto clock = sync;
+        heartbeat(controller, start, true);
+        auto initial = sample(start);
+        initial.value.x = 4;
+        controller.sample(clock, &initial, start, "ready");
+        for (unsigned i = 0; i < 13; ++i) {
+            const auto now = start + i * BoardControl::period;
+            if (i == 1)
+                onboard_sync_reset_reason(&clock, "odometry_sample_time_reversed");
+            if (i == 7) {
+                clock.samples = 5;
+                clock.last = now;
+                ++clock.epoch;
+                clock.epoch_reason = "odometry_reset_counter_changed";
+            }
+            if (i >= 7) {
+                auto updated = sample(now, clock.epoch);
+                updated.value.x = 19;
+                controller.sample(clock, &updated, now, "ready");
+            }
+            controller.cycle(clock, now, i < 2 || i >= 7);
+            const int size = controller.take(now, 1, bytes, until);
+            assert(size > 0 && controller.hooks.valid_packet(now, &controller));
+            onboard_parser parser{};
+            mavlink_message_t message{};
+            bool parsed = false;
+            for (int j = 0; j < size; ++j)
+                parsed |= onboard_parse(&parser, bytes[j], &message);
+            assert(parsed && message.msgid == MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED);
+            mavlink_set_position_target_local_ned_t target{};
+            mavlink_msg_set_position_target_local_ned_decode(&message, &target);
+            assert(target.x == 4 && target.z == -3 && target.yaw == 0);
+            controller.sent(now);
         }
     }
     BoardControl c(config(),.85,.18,true,log);
@@ -214,9 +284,16 @@ int main(int argc,char **argv) {
     auto now=start+1300000000LL;c.request_rearm();heartbeat(c,now);
     auto o=sample(now);c.sample(sync,&o,now,"ready");c.cycle(sync,now,true);
     assert(c.take(now,1,bytes,until)>0);c.sent(now);
-    // Estimator reset while engaged requires another manual exit.
-    now+=BoardControl::period;heartbeat(c,now,true);o=sample(now,1);
-    c.sample(sync,&o,now,"ready");c.cycle(sync,now,true);assert(!c.take(now,1,bytes,until));
+    // An estimator reset establishes a new tracking segment without latching.
+    now += BoardControl::period;
+    heartbeat(c, now, true);
+    auto reset_clock = sync;
+    reset_clock.epoch = 1;
+    reset_clock.epoch_reason = "odometry_reset_counter_changed";
+    o = sample(now, 1);
+    c.sample(reset_clock, &o, now, "ready");
+    c.cycle(reset_clock, now, true);
+    assert(c.take(now, 1, bytes, until) > 0);
     // The same estimator and tracking core produce attitude/thrust after a
     // caller supplies time-aligned observations. No CLI fake-target generator.
     {
@@ -260,6 +337,34 @@ int main(int argc,char **argv) {
             tracking.sent(t);if(expected.send)direct.published(expected);
         }
         assert(saw_attitude);
+    }
+    {
+        BoardControl lost(config(), .85, .18, true, log);
+        heartbeat(lost, start, true);
+        lost.observe({start, 0, 0, false, "vision", 0, 3, "vendor_target_lost", start});
+        const int length = lost.take(start, 1, bytes, until);
+        assert(length > 0);
+        onboard_parser parser{};
+        mavlink_message_t message{};
+        for (int i = 0; i < length; ++i)
+            onboard_parse(&parser, bytes[i], &message);
+        assert(message.msgid == MAVLINK_MSG_ID_COMMAND_LONG);
+        mavlink_command_long_t request{};
+        mavlink_msg_command_long_decode(&message, &request);
+        assert(request.command == 176 && request.param2 == 3);
+        onboard_tx_result write{};
+        write.outcome = ONBOARD_TX_COMPLETE;
+        lost.tx_result(write);
+        lost.observe({start + 1, 0, 0, true, "vision", 0, {}, "vendor_valid", start + 1});
+        assert(!lost.take(start + BoardControl::period, 1, bytes, until));
+        assert(lost.take(start + 250000000, 1, bytes, until) > 0);
+        lost.tx_result(write);
+        mavlink_msg_command_ack_pack(1, 1, &message, 176, MAV_RESULT_DENIED,
+                                     0, 0, 1, 191);
+        lost.frame(message, start + 260000000);
+        assert(!lost.take(start + 500000000, 1, bytes, until));
+        heartbeat(lost, start + 600000000);
+        assert(!lost.take(start + 600000000, 1, bytes, until));
     }
     // Dedicated log for the counters written by ControlLog::finish().
     {
