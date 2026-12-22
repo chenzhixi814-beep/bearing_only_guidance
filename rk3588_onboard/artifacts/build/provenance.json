@@ -1,0 +1,34 @@
+{
+  "header_root": "/home/lazzzy/Projects/mavlink/out",
+  "header_manifest_sha256": "108bdb2e1fdaedcf1dd0e72c86dbd1dc3b290a35276bf5d6f9f39150c2d0f48f",
+  "compilers": {
+    "host": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "arm64": "0.17.1"
+  },
+  "artifacts": {
+    "onboard_runtime_aarch64": "b3e16c2fdda42d997366d75365b6d5288eda6eb7e75945f155e81119a2946c7c"
+  },
+  "sources": {
+    "build_runtime.sh": "f9395f5cd0d86f6f003c63878ac354a8c070d78bd890580fcd64a233bc81c09a",
+    "analyze_time.py": "f4ea815b43489b98976471e2ba57f01fcd2635109fd827e9691b3f3521de7de6",
+    "report_control.py": "2258bfc49ccbba1658b4e82679bb56df939e031d88ab3af4d53404372c5c0ceb",
+    "mavlink_provenance.py": "a76b9d94ff85d980bb4e7cf9f8b75abaefd007f36dc0a029ec76462cb6633d6f",
+    "runtime_provenance.py": "1307a3a9e14a645796f325fe2b735e47c1a8f6c5ffc4347f51fff271f6c17033",
+    "analyze_mavlink.py": "fb5f3686ee983820adc331cf7a3d4e38512f7885e01bc0dc35c7d72fc2ca7295",
+    "report_stability.py": "639f466a4bde6a7d6de07a7bf3d7a4794207b0c944e4e659a701951f3b9a8cf9"
+  },
+  "shared_headers": {
+    "include/rk3588_onboard/clock.h": "63dd1322cfc08fc4f90d529e4e203ae16f755ab20b2465afdb0c9a275de25c0f",
+    "include/rk3588_onboard/communication.h": "9e5fc44261a7fd9cbfda86feda7bb88022487dfb339ff28a329f774205ba2a4d",
+    "include/rk3588_onboard/control_runtime.hpp": "66d5a4a3839904e1d0c8570b302ce73e6028962ad6774d6ea91e703912b3be6c",
+    "include/rk3588_onboard/core_adapter.hpp": "577feec2f25f1c7f2c9cb4552df204c1d4e473be9cdf25c69af1a41df9bd7f4a",
+    "include/rk3588_onboard/mavlink.hpp": "be359d9457cfd126d326a983a5f7c59656927f37dc612b188c5af5732e91c2b4",
+    "include/rk3588_onboard/odometry.h": "327e65dba634a81abd84da3167f87745ea5ad5a711d95842cfbd7450d3396b93",
+    "include/rk3588_onboard/parser.h": "954b9b06fb9a884564af6515a9f95845d1797f53122a7f20deaa877499ec04da",
+    "include/rk3588_onboard/serial.h": "93e9d2fb9e3782967fe23d3df442476c2dbbc6d7de26dc3aca96ebecf8ce7521",
+    "include/rk3588_onboard/time_match.hpp": "1dc72aab300e261c43d708105732df451f0e23824391febdbd6ae89c1919e32f",
+    "include/rk3588_onboard/timesync.h": "0fef54d7f8264adec49ae67c08860573415fdffaec5f309e90671bc6ee05696a",
+    "include/rk3588_onboard/vision.hpp": "2d8299867b4a533818b1870e816a3c46ae99895f1b96858a33941a7846ac2598",
+    "include/rk3588_onboard/vision_udp.hpp": "0f18583cd777711d19e2bcef088f6761a6aba3962681cce330a445312a4a5732"
+  }
+}

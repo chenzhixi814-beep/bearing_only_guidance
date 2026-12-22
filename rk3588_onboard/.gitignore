@@ -1,3 +1,10 @@
-/artifacts/
+/artifacts/*
+!/artifacts/build/
+/artifacts/build/*
+!/artifacts/build/onboard_runtime_aarch64
+!/artifacts/build/provenance.json
+!/artifacts/build/runtime-provenance.json
+!/artifacts/build/mavlink-headers.sha256.json
+!/artifacts/build/crc-extra.json
 /build/
 /logs/
