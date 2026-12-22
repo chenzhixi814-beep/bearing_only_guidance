@@ -50,18 +50,18 @@ inline void schema(const Json &j) {
       j.at("schema_version") != 1)
     throw std::invalid_argument("unsupported resolved config version");
 }
+inline double camera_tilt(const Json &j) {
+  if (!j.contains("camera_tilt_deg") || j.contains("camera_tilt_rad"))
+    throw std::invalid_argument("camera tilt configuration requires camera_tilt_deg in degrees");
+  return number(j.at("camera_tilt_deg")) * (std::acos(-1.0) / 180.0);
+}
 inline GuidanceConfig config(const Json &j, bool reference = false) {
   schema(j);
   const auto &g = j.at("guidance");
   const auto &p = g.at("methods").at("pn");
   const auto &a = g.at("attitude_guidance");
   GuidanceConfig c;
-  c.pn = {number(p.at("gain")),
-          number(p.at("closing_speed")),
-          number(p.at("closing_speed_gain")),
-          number(p.at("forward_accel_min")),
-          number(p.at("startup_speed")),
-          number(g.at("accel_max"))};
+  c.pn = {number(p.at("gain")), number(g.at("accel_max"))};
   c.thrust = {number(g.at("hover_thrust")), number(g.at("thrust_min")),
               number(g.at("thrust_max"))};
   c.truth = boolean(p.at("truth"));
@@ -70,7 +70,10 @@ inline GuidanceConfig config(const Json &j, bool reference = false) {
   c.align_yaw = boolean(g.at("align_yaw_to_target"));
   c.attitude_mode = a.at("mode").get<std::string>();
   c.blend_weight = number(a.at("blend_weight"));
-  c.camera_tilt = number(j.at("camera_tilt_rad"));
+  c.camera_tilt = camera_tilt(j);
+  if (j.contains("los_estimator") &&
+      j.at("los_estimator").contains("center_los_cutoff_hz"))
+    c.center_los_cutoff_hz = number(j.at("los_estimator").at("center_los_cutoff_hz"));
   const auto &timeout = g.at("target_loss_hold_timeout_s");
   if (timeout.is_null()) {
     if (!reference)
@@ -110,6 +113,8 @@ inline Estimate estimate(const Json &j) {
   e.los_valid = boolean(j.at("los_valid"));
   e.rate_valid = boolean(j.at("rate_valid"));
   e.velocity_valid = boolean(j.at("velocity_valid"));
+  if (j.contains("direction_only"))
+    e.direction_only = boolean(j.at("direction_only"));
   if (e.los_valid)
     e.los = vec(j.at("los_ned"));
   if (e.rate_valid)
@@ -122,7 +127,7 @@ inline Estimate estimate(const Json &j) {
 }
 // 估计结果及有效标志的 JSON 诊断格式。
 inline Json output(const Estimate &e) {
-  return {{"receive_stamp", e.receive_stamp},
+  Json result = {{"receive_stamp", e.receive_stamp},
           {"stamp", e.stamp},
           {"publish_stamp", e.publish_stamp},
           {"run_id", e.run_id},
@@ -140,11 +145,14 @@ inline Json output(const Estimate &e) {
           {"elevation", e.elevation},
           {"azimuth_rate", e.azimuth_rate},
           {"elevation_rate", e.elevation_rate}};
+  if (e.direction_only)
+    result["direction_only"] = true;
+  return result;
 }
 // 输出最终姿态、PN/对准姿态及推力诊断。
 inline Json output(const AttitudeCommand &a) {
   return {{"quaternion", array(a.quaternion)},
-          {"pn_quaternion", array(a.pn)},
+          {"pn_quaternion", a.pn ? array(*a.pn) : Json(nullptr)},
           {"center_quaternion", a.center ? array(*a.center) : Json(nullptr)},
           {"tilt", a.tilt},
           {"thrust", a.thrust},
@@ -157,7 +165,7 @@ inline Json output(const AttitudeCommand &a) {
 inline Json output(const Allocation &a) {
   return {{"formula", "priority_allocation"},
           {"gain", a.gain}, {"accel_max", a.maximum},
-          {"closing_speed", a.closing}, {"desired_closing_speed", a.desired_closing},
+          {"closing_speed", a.closing},
           {"saturation_ratio", nullptr},
           {"command", array(a.command)},
           {"unsaturated", array(a.unsaturated)},
@@ -165,13 +173,9 @@ inline Json output(const Allocation &a) {
           {"lateral_allocated", array(a.lateral)},
           {"rate_radial", a.rate_radial},
           {"own_speed", a.own_speed},
-          {"closing_speed_error", a.error},
           {"lateral_limit", a.lateral_limit},
-          {"forward_desired", a.desired},
-          {"forward_reserve", a.reserve},
-          {"forward_available", a.available},
+          {"forward_available", a.forward},
           {"forward_allocated", a.forward},
-          {"startup_reserve_enabled", a.startup},
           {"allocation_limited", a.limited}};
 }
 // 输出发布决策与诊断；不直接执行传输，也不序列化 input。

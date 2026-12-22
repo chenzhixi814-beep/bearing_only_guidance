@@ -57,10 +57,10 @@
 <a id="safety-rules"></a>
 ## 5. 安全规则速查
 
-- **发送门控**：串口打开、`--enable-control-tx`、周期 `tx_block_reason` 是三个独立状态；默认不发送；程序不发送解锁/模式命令。
+- **发送门控**：串口打开、`--enable-control-tx`、周期 `tx_block_reason` 是三个独立状态；默认不发送。程序可请求切换模式，解锁由飞手控制。
 - **本地写出 ≠ PX4 采用**；`published`/`complete` 只代表本地 OS 写入；`priming_only` 只代表预热。
 - **时间**：RTT ≤20 ms、≥5 样本、3 s 时效、残差 >5 ms 重建、alpha-beta 1/2 与 1/4；ODOMETRY 年龄 100 ms；心跳 1.2 s。
-- **故障**：可恢复异常锁存跟踪，Offboard 期间以冻结的位置和航向保持。输入恢复后自动解除，视觉重新确认后恢复跟踪。串口断开由 PX4 的 Offboard 丢失保护处理。
+- **故障**：健康待命时发送固定位置和航向，连续匹配视觉后切为姿态推力。持续无可用指令时请求 Position，串口断开由 PX4 的 Offboard 丢失保护处理。飞手负责切入 Offboard。
 - **视觉**：bit0 目标有效、bit2 近似时间、bit3 result 有效；capture/result ns；帧号 mod 2³²；同帧冲突拒绝；100 ms 年龄。
 - **配置用途**：控制 JSON 用于仿真和台架。参数边界、旧字段和运行时核对见[板端配置说明](../config/README.md)。
 - **hezi 保持运行**：测试前只查 `/proc/*/fd` 和端口占用，不停止用户会话、不 `pkill -9`。

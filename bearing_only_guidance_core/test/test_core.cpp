@@ -8,7 +8,7 @@ void check(bool value, const char *reason) {
     throw std::runtime_error(reason);
 }
 GuidanceConfig config() {
-  return {{3, 30, 1, 2, 2, 60},
+  return {{3, 60},
           {1. / 6, .03, 1},
           false,
           true,
@@ -31,13 +31,84 @@ Estimate sample(Time t, Status status = OK) {
   return e;
 }
 void feed(Guidance &g, Time t, Status status = OK, double x = 0,
-          bool offboard = true, unsigned epoch = 0) {
+          bool offboard = true, unsigned epoch = 0, bool direction_only = false) {
   g.position({t, {x, 0, -10}, {2, 0, 0}, .4, true, true, {0, 0, 0, 0, 0}});
   g.mode({t, true, offboard});
   g.attitude(t, Quat::Identity());
   auto estimate = sample(t, status);
   estimate.epoch = epoch;
+  estimate.direction_only = direction_only;
   g.estimate(estimate);
+}
+void visual_center_test() {
+  const Time start = 1000000000;
+  for (double tilt : {0., std::acos(-1.) / 18, -std::acos(-1.) / 18}) {
+    auto c = config();
+    c.attitude_mode = "center";
+    c.camera_tilt = tilt;
+    c.align_yaw = false;
+    LosEstimator estimator(tilt, .85, .18, c.direction_cutoff());
+    estimator.attitude(start, Quat::Identity());
+    estimator.observe({start, 0, 0, true, "center", 0, {}, ""});
+    auto e = estimator.tick(start);
+    const Vec axis(std::sin(tilt), 0, -std::cos(tilt));
+    check(e.direction_only && e.los_valid && e.status == OK && !e.rate_valid &&
+              !e.velocity_valid && (e.los - axis).norm() < 1e-12,
+          "first centered observation follows the configured optical axis");
+    Guidance guidance(c);
+    guidance.mode({start, true, true});
+    guidance.attitude(start, Quat::Identity());
+    guidance.estimate(e);
+    auto centered = guidance.tick(start);
+    check(centered.send && !centered.allocation && !centered.attitude->pn &&
+              centered.attitude->quaternion.angularDistance(Quat::Identity()) < 1e-12,
+          "a centered target needs no correction at nonzero installation tilt");
+    const auto control = start + 20000000;
+    const Quat actual(Eigen::AngleAxisd(.2, Vec::UnitY()));
+    guidance.attitude(control, actual);
+    const auto command = guidance.tick(control);
+    check(command.attitude &&
+              (command.attitude->quaternion * axis - axis).norm() < 1e-12 &&
+              command.attitude->thrust == c.thrust.upper,
+          "center corrects from the current body attitude at the configured thrust");
+    e.rate = {1e8, -1e8, 1e8};
+    e.rate_valid = true;
+    guidance.estimate(e);
+    const auto noisy_rate = guidance.tick(control);
+    check(noisy_rate.attitude && noisy_rate.attitude->quaternion.angularDistance(
+              command.attitude->quaternion) < 1e-12,
+          "rate noise never enters the center attitude");
+    e.direction_only = false;
+    guidance.estimate(e);
+    check(!guidance.tick(control).attitude, "legacy LOS is rejected for visual center");
+  }
+  LosEstimator a(0, .85, .18, 5.), b(0, .2, .9, 5.);
+  Vec filtered(0, 0, -1);
+  Time previous = start;
+  for (const auto& [t, angle] : {std::pair{start, 0.}, {start + 17000000, .3},
+                                {start + 53000000, -.15}}) {
+    const Vec observed(-std::sin(angle), 0, -std::cos(angle));
+    const double w = -std::expm1(-2 * std::acos(-1.) * 5. * double(t - previous) / 1e9);
+    filtered = ((1 - w) * filtered + w * observed).normalized();
+    for (auto* estimator : {&a, &b}) {
+      estimator->attitude(t, Quat::Identity());
+      estimator->observe({t, angle, 0, true, "center", 0, {}, ""});
+      auto estimate = estimator->tick(t);
+      check(estimate.direction_only && (estimate.los - filtered).norm() < 1e-12,
+            "direction low-pass uses sample interval and ignores alpha and beta");
+    }
+    previous = t;
+  }
+  a.observe({previous, .9, 0, true, "center", 0, {}, ""});
+  check((a.tick(previous).los - filtered).norm() < 1e-12, "duplicate frame ignored");
+  const Time lost = previous + 20000000;
+  a.observe({lost, 0, 0, false, "center", 0, 3, ""});
+  check(a.tick(lost).status == TARGET_LOST, "center reports target loss");
+  const Time recovered = lost + 20000000;
+  a.attitude(recovered, Quat::Identity());
+  a.observe({recovered, 0, 0, true, "center", 0, {}, ""});
+  check((a.tick(recovered).los + Vec::UnitZ()).norm() < 1e-12,
+        "reacquisition initializes the direction filter");
 }
 void visual_zenith_heading_test() {
   auto c = config();
@@ -66,7 +137,10 @@ void loss_test(const std::string &mode) {
   c.attitude_mode = mode;
   Guidance g(c);
   Time start = 1000000000;
-  feed(g, start);
+  const auto feed_mode = [&](Time t, Status status = OK, double x = 0) {
+    feed(g, t, status, x, true, 0, c.visual_center());
+  };
+  feed_mode(start);
   auto initial = g.tick(start);
   check(initial.send && initial.state == "tracking", "initial tracking");
   g.published(initial);
@@ -75,7 +149,7 @@ void loss_test(const std::string &mode) {
             << " position_interface_at_ns=" << start + 3000000000LL << "\n";
   for (int i = 1; i <= 170; ++i) {
     Time t = start + i * 20000000LL;
-    feed(g, t, TARGET_LOST, i);
+    feed_mode(t, TARGET_LOST, i);
     auto o = g.tick(t);
     check(!g.locked(), "loss is not a fault");
     if (i < 150) {
@@ -98,7 +172,7 @@ void loss_test(const std::string &mode) {
   ControlOutput o;
   for (int i = 171; i <= 176; ++i) {
     Time t = start + i * 20000000LL;
-    feed(g, t);
+    feed_mode(t);
     o = g.tick(t);
     check(o.state == (i < 176 ? "holding" : "tracking"),
           "automatic recovery needs 100 ms of distinct matches");
@@ -106,7 +180,7 @@ void loss_test(const std::string &mode) {
   }
   for (int i = 177; i <= 326; ++i) {
     Time t = start + i * 20000000LL;
-    feed(g, t, TARGET_LOST);
+    feed_mode(t, TARGET_LOST);
     o = g.tick(t);
     check(o.state == (i < 326 ? "holding_last_command" : "holding"),
           "new loss interval starts at recovered sample");
@@ -229,16 +303,21 @@ void offboard_position_recovery() {
   check(!out.send && g.locked(), "silent estimator is a latched fault");
 }
 void pn_and_attitude_math() {
-  const PnConfig config{6., 30., 1., 2., 2., 30.};
+  const PnConfig config{6., 30.};
   auto allocate = [&](const Vec &relative_velocity, const Vec &own_velocity) {
     return acceleration(geometry({10., 0., 0.}, relative_velocity), own_velocity, config);
   };
   auto result = allocate({-5., 4., 0.}, {5., -4., 0.});
-  check(result.command.isApprox(Vec(25., 12., 0.)), "lateral priority and forward allocation");
+  check(result.command.isApprox(Vec(std::sqrt(30. * 30. - 12. * 12.), 12., 0.)),
+        "the forward allocation fills the lateral remainder");
   result = allocate({-5., 200., 0.}, {5., -200., 0.});
   check(result.command.isApprox(Vec(0., 30., 0.)), "lateral demand consumes budget");
   result = allocate({5., 4., 0.}, {5., 4., 0.});
   check(result.command.isApprox(Vec(30., 0., 0.)), "nonclosing geometry keeps forward command");
+  result = allocate({-100., 0., 0.}, {100., 0., 0.});
+  check(result.command.isApprox(Vec(30., 0., 0.)), "rapid closure keeps the full forward remainder");
+  result = acceleration({{1., 0., 0.}, {0., 2., 0.}, 5.}, Vec::Zero(), config);
+  check(result.command.isApprox(Vec(0., 30., 0.)), "lateral priority also applies at low own speed");
 
   const auto projected = acceleration({{1., 0., 0.}, {1e-5, .2, 0.}, 5.},
                                       {5., 0., 0.}, config);
@@ -314,6 +393,7 @@ int main() {
   try {
     pn_and_attitude_math();
     estimator_bandwidth_and_camera_geometry();
+    visual_center_test();
     split_state_tests();
     visual_zenith_heading_test();
     offboard_position_recovery();
@@ -451,8 +531,7 @@ int main() {
     }
     {
       auto c = config(); c.truth = true;
-      c.pn.closing_speed = 9.80665; c.pn.maximum = 9.80665;
-      c.pn.forward_accel_min = 0;
+      c.pn.maximum = 9.80665;
       Guidance g(c);
       Time t = 1000000000;
       g.mode({t, false, false});

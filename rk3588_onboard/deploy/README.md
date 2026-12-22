@@ -18,7 +18,7 @@ ARM64 产物由仓库的 `tools/build_runtime.sh` 生成。部署包含 `SHA256S
 
 1. 拆桨，保持 PX4 未解锁。重新上电，确认厂家 `hezi` 正常运行。
 2. 执行 `/etc/init.d/S95onboard-control status` 检查 `control` 只有一个实例。用 `tail -n 80 /root/rk3588_onboard/logs/onboard-control.log` 核对视觉收包、飞控心跳、TIMESYNC 和 ODOMETRY。服务向 `/dev/ttyS9` 请求 `100 Hz` ODOMETRY，波特率为 `921600` bit/s。
-3. 核对 `control_tx_frames` 增长，并在 QGC 检查对应的预热设定值帧。解锁与 Offboard 均由操作者控制。
+3. 核对日志中的 `CONTROL mavlink_ready`。未解锁且局部位置有效时，核对输出为位置预热。解锁和切入 Offboard 由操作者控制。
 4. 执行 `/etc/init.d/S95onboard-control stop`，查看最终 `CONTROL_RESULT`。正常停止可能显示 `INCOMPLETE reason=interrupted`，间隔恢复应为 `CONFIRMED`，未修改间隔时可为 `NOT_NEEDED`。`status` 应报告已停止。关机阶段同样由 `rcK` 调用 `stop`。
 
 程序以 `continuous` 运行，无 3600 秒会话上限。启动时在板端 `/root/rk3588_onboard/logs/onboard-control.log` 末尾追加分隔行，再写入本次终端摘要。分隔行记录设备 UTC 时间和 Linux boot ID，设备时钟未校准时仍可按 boot ID 区分各次上电。服务不会自动清理该文件。台架逐帧审计仍使用独立的定时会话目录。

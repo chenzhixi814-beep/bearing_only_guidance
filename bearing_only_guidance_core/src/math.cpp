@@ -115,12 +115,8 @@ namespace bog {
         return {u, (v - u * radial) / d, -radial};
     }
     void PnConfig::validate() const {
-        for (double x :
-             {gain, closing_speed, closing_speed_gain, startup_speed, maximum})
+        for (double x : {gain, maximum})
             require(std::isfinite(x) && x > 0, "invalid PN positive bound");
-        require(std::isfinite(forward_accel_min) && forward_accel_min >= 0 &&
-                    forward_accel_min <= maximum,
-                "invalid PN reserve");
     }
     Allocation acceleration(const Geometry &g, const Vec &velocity,
                             const PnConfig &p) {
@@ -134,7 +130,6 @@ namespace bog {
         r.gain = p.gain;
         r.maximum = p.maximum;
         r.closing = g.closing;
-        r.desired_closing = p.closing_speed;
         r.rate_radial = g.los.dot(g.rate);
         require(std::abs(r.rate_radial) <=
                     1e-3 * std::max(1., g.rate.stableNorm()),
@@ -142,60 +137,17 @@ namespace bog {
         // 去除容差内的径向残差，保证横向与前向加速度正交。
         Vec rate = g.rate - r.rate_radial * g.los;
         r.own_speed = velocity.stableNorm();
-        r.error = p.closing_speed - g.closing;
-        r.startup = r.own_speed < p.startup_speed && r.error > 0;
-        // 低速且接近速度不足时，先为前向启动保留预算。
-        r.reserve = r.startup ? p.forward_accel_min : 0;
-        r.desired =
-            std::min(p.maximum, std::max(r.reserve, p.closing_speed_gain *
-                                                        std::max(r.error, 0.)));
         r.lateral_raw = p.gain * std::max(g.closing, 0.) * rate;
-        // 分配规则：先保护前向启动预留量，再优先满足横向跟踪控制，最后把剩余
-        // 预算分给前向。以下加速度标量及向量分量的单位均为 m/s²，平方为 m²/s⁴。
-        // p.maximum 是调用方配置的净加速度模长上限，不是推力或倾角上限。
-        // 横向与沿 LOS 的前向正交，因此总模长² = 横向模长² + 前向大小²。
-
-        // 1. 为前向保留 reserve 后，用勾股关系求横向最多能用多少预算。
-        //    非启动阶段 reserve=0，横向可用全部
-        //    maximum；启动阶段则给前向留空间。 max(0, ...)
-        //    防止浮点舍入导致根号内出现微小负数。
-        r.lateral_limit = std::sqrt(
-            std::max(0., p.maximum * p.maximum - r.reserve * r.reserve));
-
-        // 2. 求未限幅横向指令的模长 n；只缩放大小，保持其方向不变。
-        //    n <= lateral_limit：比例为 1，原样保留；否则按 lateral_limit/n
-        //    缩小。 三元表达式 n ? ... : 1. 在 n=0 时使用比例 1，避免除零。
-        double n = r.lateral_raw.stableNorm();
-        r.lateral =
-            r.lateral_raw * (n ? std::min(1., r.lateral_limit / n) : 1.);
-
-        // 3. 横向指令确定后，用实际占用的横向预算计算剩余前向容量。
-        //    横向没用满时，前向可获得超过 reserve 的预算；reserve 是预留量，
-        //    不是前向上限。理论上 available >= reserve。
-        r.available = std::sqrt(
-            std::max(0., p.maximum * p.maximum - r.lateral.squaredNorm()));
-
-        // 4. 前向实际分配量取“期望量”和“剩余容量”的较小值。
-        //    desired 在上游已限制到 [reserve, maximum]，此处再受横向占用约束。
-        r.forward = std::min(r.desired, r.available);
-
-        // 5. 沿单位 LOS 构造前向向量，与限幅后的横向向量相加，形成 NED
-        // 净加速度。
+        r.lateral_limit = p.maximum;
+        const double lateral_magnitude = r.lateral_raw.stableNorm();
+        r.limited = lateral_magnitude > r.lateral_limit;
+        r.lateral = r.lateral_raw * (r.limited ? r.lateral_limit / lateral_magnitude : 1.);
+        // 横向与 LOS 正交，前向使用球形净加速度预算中的全部余量。
+        const double lateral_fraction = std::min(1., lateral_magnitude / p.maximum);
+        r.forward = p.maximum * std::sqrt((1 - lateral_fraction) * (1 + lateral_fraction));
         r.command = r.lateral + r.forward * g.los;
+        r.unsaturated = r.lateral_raw + r.forward * g.los;
 
-        // 6.
-        // 保留本轮横向/前向预算分配前的请求，供诊断对比，不作为最终控制指令。
-        //    注意 desired 已经过上游限幅，所以 unsaturated 不是完全原始的请求。
-        r.unsaturated = r.lateral_raw + r.desired * g.los;
-
-        // 7. 任一方向的请求超过本轮容量，就标记发生了预算限幅。
-        //    此标志只描述这里的两次限幅，不包含上游 desired
-        //    的限幅，也不是推力限幅。
-        r.limited = n > r.lateral_limit || r.desired > r.available;
-
-        // 8. 检查输出有限，且最终净加速度模长未超过
-        // maximum（允许微小数值容差）。
-        //    检查失败就抛异常；这里不会再做一次缩放来掩盖异常结果。
         require(r.command.allFinite() && r.unsaturated.allFinite() &&
                     r.command.stableNorm() <=
                         p.maximum + 1e-9 * std::max(1., p.maximum),

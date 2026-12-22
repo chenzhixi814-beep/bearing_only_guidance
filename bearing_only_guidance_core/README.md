@@ -15,8 +15,8 @@ cmake --install /tmp/bog-core/build
   < bearing_only_guidance_core/test/fixtures/guidance.events.jsonl
 ```
 
-For old-behavior equivalence use `fixtures/reference.json --test-reference`. Production
-configuration rejects a null loss timeout. Each JSONL line is an event; each output line
+The frozen replay fixtures use `fixtures/reference.json --test-reference` to allow
+a null loss timeout. Production configuration rejects a null loss timeout. Each JSONL line is an event; each output line
 contains its one-based event index, type and result. All timestamps are integer ns;
 event arrival order is preserved, including future samples. `tick` generates a command;
 only a subsequent matching `published` event acknowledges successful transport.

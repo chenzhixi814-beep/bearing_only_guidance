@@ -6,15 +6,16 @@
 
 ## 配置与数据流
 
-`guidance_core.py` 只负责配置与 20 ms 仿真周期；C++ `bog::acceleration()` 是 PN 分配入口。节点先计算一次 PN 参考，再调用现有 `convert_acceleration()` 和 `apply_attitude_guidance()`，预览、诊断和发布复用结果。
+`guidance_core.py` 负责配置与 20 ms 仿真周期。PN 分配在 C++ `bog::acceleration()` 中计算。视觉 `center` 直接对准方向低通后的视线，与 PN 分配分开。
 
 | 参数 | 类别/单位 | 参考与来源 |
 |---|---|---|
-| methods.pn | 跟踪控制；速度 m/s、加速度 m/s²、增益无量纲或 1/s | guidance.yaml；truth 决定真值或观测输入 |
+| methods.pn | 跟踪控制；增益无量纲 | guidance.yaml；truth 决定真值或观测输入 |
 | accel_max | 控制预算 m/s² | NED 净运动加速度，不含重力；只限制 PN 参考 |
 | attitude_guidance.mode | 控制选择 | pn / center / blend，默认 pn |
 | blend_weight | 控制权重，无量纲 [0,1] | 默认 0.5；pn/center 有效权重为 0/1 |
 | tilt_deg、position_flu_m | 观测几何；度、米 | camera_up.yaml；安装角与光心位置 |
+| center_los_cutoff_hz | 视觉 center 方向低通截止频率，Hz | 默认 5，ROS 2 从 los_estimator.yaml 读取，板端从 flight-control.json 的 los_estimator 读取 |
 | thrust_min/max、hover_thrust | 控制标定，无量纲 | 机体配置与会话 SDF 标定 |
 | speed_max | PX4 位置控制参数 | 机体配置 |
 | MPC_TILTMAX_AIR | PX4 位置控制倾角上限（°） | PX4 管理，用于位置 holding |
@@ -27,9 +28,9 @@
 
 令 R_pn 为转换姿态、c_B 为 camera_axes(tilt)[0]、u 为共用单位 LOS。光轴 c_N=R_pn·c_B；最短修正轴为 c_N×u，角度 atan2(|cross|,dot)。平行时不修正；反平行依次投影上一姿态 body x、body y，最后确定性坐标轴。R_center=R_delta·R_pn，绕光轴自由度继承 PN。
 
-pn 保持原姿态/推力；center 使用居中姿态和 thrust_max；blend 用最短路径 SLERP(R_pn,R_center,w)，推力始终沿用 PN。权重 1 仅姿态等于 center。最终四元数与上一发布姿态符号连续；这不保证方向变化率连续，也不是姿态速率限制。
+pn 输出基础姿态和推力。blend 对基础姿态和上述对准姿态做 SLERP，推力沿用 PN。真值 center 使用上述对准姿态和 thrust_max。
 
-center 和 PN 共用 inputs.geo[0]，本轮不增加杆臂修正：truth 为质心 LOS，估计链为光心 LOS。非零杆臂时两者有残差；truth 的视场外跟踪不代表测角设备捕获。
+视觉 center 用观测时刻姿态和相机安装角，将测角转换为光心到目标的 NED 单位视线。按采样间隔 Δt 以权重 1−exp(−2πf_cΔt) 更新一阶低通，再将方向归一化。用控制时刻实测姿态替代 R_pn 作为对准参考，推力取 thrust_max。两个时刻使用相同的安装角。失视、坐标重置或采样中断后从首个有效观测重新初始化。方向低通不估计角速率，输出四元数的连续符号也不构成姿态变化率限制。
 
 ## 消息、状态与诊断
 
@@ -37,7 +38,7 @@ tracking 只发 `/fmu/in/vehicle_attitude_setpoint_v1`，q_d=wxyz，thrust_body=
 
 发布顺序为心跳→控制→状态；只有成功 publish 才更新历史和 executed。ROS 发布成功不证明 PX4 接受。输入/估计器故障沿用锁存，需要人工离开 Offboard 后重入。
 
-`/sim/guidance/constraints` 保留 PN 参考与分配诊断，新增 attitude_mode、blend_weight/effective、q_pn/q_center、optical_error_rad、centering_correction_rad、thrust_policy、desired_tilt_rad/desired_thrust。最终姿态仅在成功发布的 executed.quaternion 中，另有 thrust、limited、degenerate；center 的 limited=false 表示主动选择最大推力，并非未饱和证明。
+`/sim/guidance/constraints` 保留 PN 参考与分配诊断。视觉 center 在同一主题记录方向来源、观测时间、姿态与推力，PN 姿态和加速度分配为空。center 的 limited=false 表示主动选择最大推力。
 
 原 acceleration_command_ned/frd、acceleration_setpoint/frd 均为 PN 参考观测，不是融合后或实际加速度。50 Hz 是仿真定时频率，不等于 DDS 接收率或界面刷新率。
 

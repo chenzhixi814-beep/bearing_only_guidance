@@ -190,12 +190,12 @@ source install/setup.bash
 ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
 ```
 
-板载后端要求 `methods.pn.truth: false`。无可用视觉时可用有效局部位置预热，接管后锁存当前位置。在 QGroundControl 中人工起飞并让目标进入测角设备视场。确认本次会话的 `onboard/control-01/control.jsonl` 中仍在预热，且最新的 `control_sent` 记录为 `ready_for_manual_offboard=true` 后，再人工切换 Offboard。用 PX4 listener 或 ULog 确认 PX4 进入 Offboard 并采用板载设定值。
+板载后端要求 `methods.pn.truth: false`。无目标时可用有效局部位置预热，飞手切入后固定当前位置和航向。连续匹配视觉且生成有效姿态推力后，切换为姿态设定值。若飞手尚未切入 Offboard，板端持续发送有效姿态推力预热。在 QGroundControl 中人工起飞并让目标进入测角设备视场。确认本次会话的 `onboard/control-01/control.jsonl` 中仍在预热，且最新的 `control_sent` 记录为 `ready_for_manual_offboard=true` 后，再人工切换 Offboard。用 PX4 listener 或 ULog 确认 PX4 进入 Offboard 并采用板载设定值。
 
 - 板载 `control` 只通过 PTY/MAVLink 与 PX4 交互，模拟测角设备通过 hezi v1 UDP 交互，默认 `127.0.0.1:12345`，端口由视觉 JSON 的 `port` 指定；ROS `guidance_node`/`los_estimator` 不启动，PX4 设定值只有板载一个来源。
 - `TruthSnapshot.header.stamp` 仍是 Gazebo 仿真时间。新增的 `capture_monotonic_ns` 来自同一个 Gazebo 采样点，直接写入 v1 采集时间。结果时间取测角计算结束时的主机 `CLOCK_MONOTONIC`，两者单位均为 ns。重复、乱序或时间无效的快照会跳过，采样源切换或世界重置后需重启会话。离线分析器用类型哈希或内嵌定义识别 MCAP 布局，也能在缺少版本信息时读取符合旧布局的记录。旧布局只有仿真时间，可用于离线统计。主机时间只用于录制它的会话。
-- 启动后可在 `launch.resolved.json` 的 `onboard_effective` 核对运行时 SHA-256、两端端口和视觉快照路径，在 `vision.resolved.json` 与 `onboard/control-01/control.resolved.json` 核对发送与接收映射。采样以仿真时间每 20 ms 为计划周期，板载 UDP 接收频率以主机单调时间统计。
-- 失视后先出现 `holding_last_command`，超过 `target_loss_hold_timeout_s` 后转为 **msgid=84** 位置保持；PX4 是否采用看 PX4 listener/ULog，不能只看板载本地写出。
+- 板载 SITL 默认读取源码目录 `rk3588_onboard/config/` 下的 `flight-control.json` 和 `flight-vision.json`。修改后重启仿真，在 `launch.resolved.json` 的 `onboard_effective` 核对源路径，在 `onboard/control-01/control.resolved.json` 核对生效值。采样以仿真时间每 20 ms 为计划周期，板载 UDP 接收频率以主机单调时间统计。
+- 正常失视时，最多续发旧姿态推力 150 ms，然后切回 Offboard 位置等待。定位重置后旧保持点失效。连续无有效设定值达到 150 ms 时请求 Position，以飞控心跳和 ULog 核对实际行为。
 - `[READY]` 只代表 ROS 侧数据流；板载是否就绪要看 `onboard/control-01/control.jsonl` 的 `control_ready`、TIMESYNC、ODOMETRY 和视觉帧。
 - 板载 SITL 会话的 `px4-control-mode.jsonl` 记录 DDS 收到的第一条 PX4 控制模式及解锁、实际 Offboard 状态变化。用 `received_monotonic_ns` 与同一会话板载 `control.jsonl` 的 `flight_mode.received_ns` 和 `control_cycle.now_ns` 对齐，可区分 DDS 到达、心跳到达和板载控制周期。PX4 的 DDS 消息时间字段原样记为 `message_timestamp_us`。此记录只用于诊断。
 - SITL 板载桥默认给 **ODOMETRY**（MAVLink 331）增加 10 ms 传输缓冲，以覆盖短时仿真时钟映射偏差。对照试验可用 `onboard_odometry_delay_ms:=0` 关闭缓冲。如果 PX4 采样时间经映射后晚于板载当前时间，日志会记录 `future_sample`。
@@ -203,7 +203,7 @@ ros2 launch bearing_only_guidance_sim sitl.launch.py guidance_backend:=onboard
 - `onboard/bridge.jsonl` 中的 `px4_timing_rx` 记录仿真桥收到 MAVLink 331/111 的主机单调时间和帧序号。用附近时间及序号匹配 `onboard/control-01/control.jsonl`，ODOMETRY 还可核对原始 `sample_us_px4`。即使样本被拒收，板载也会保留 `mapped_candidate_ns`、`sync_offset_ns` 和有符号的 `candidate_age_ns`。TIMESYNC 记录保留原始 `ts1_ns`、`tc1_ns` 及响应接收时刻。桥的接收时刻是 PX4 发包后的首个本项目观测点。
 - 带发送诊断的 PX4 SITL 构建会在板载会话生成 `px4-odometry-tx.csv`。其中 `send_us_px4` 和 `send_monotonic_ns` 是调用 UDP `sendto` 前分别读取的 PX4 仿真时钟和主机单调时钟。用帧序号和 `sample_us_px4` 将发送、桥接接收和板载接收对齐。`udp_bytes` 为本次发送的返回值，负值表示发送调用失败。
 - SITL 中 PX4 未解锁且处于非 Offboard 时，单独的时间同步失效会暂停设定值发送。同步恢复、里程计重新通过时效检查后自动开始预热。
-- `control.jsonl` 出现 `latched=true`/`fault_latched` 后，按板载流程先人工退出 Offboard，再对 launch 的 onboard_backend PID 执行 `kill -USR1`，并等待新鲜非 Offboard 心跳后再重新预热。
+- `control.jsonl` 出现 `latched=true`/`fault_latched` 后，可恢复故障会在输入连续健康后解除锁存。核对 `control_recovered`、`control_offboard_exit_confirmed` 事件。
 - 静态工况使用 `motion.mode: hover`。板载 LOS 估计需要避开近垂直视线，请配置带水平偏移的目标点位。
 - 结束时在 launch 终端按 Ctrl+C；板载 orchestrator 会先停 control、继续 PTY↔UDP 转发直到消息间隔恢复，再写 `px4_release` 释放 PX4。已用 PTY/控制终端验证：Ctrl+C 后 `launch_rc=0`、约 0.3 s 退出、`cleanup_complete=true`、`control_stop.result=0`、`px4_release` 写出。不要用 detached `timeout`/`kill -9` 代替；`session-status.json` 只有 `cleanup_complete=true` 才算清理完成。
 

@@ -19,7 +19,7 @@ def test_json_and_yaml_share_calibrated_values(tmp_path):
     assert document['schema_version']==1
     assert document['guidance']==load_limits(legacy)==limits
     assert document['guidance']['target_loss_hold_timeout_s']==3
-    assert document['camera_tilt_rad']==camera.tilt
+    assert document['camera_tilt_deg']==camera.config['tilt_deg']
 
 
 @pytest.mark.parametrize('timeout',[None,True,0,-1,float('inf'),float('nan')])

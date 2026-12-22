@@ -223,8 +223,9 @@ def test_sim_sender_against_onboard_decoder(tmp_path):
         reservation.bind(('127.0.0.1', 0))
         port = reservation.getsockname()[1]
     config_path = tmp_path / 'vision.json'
-    config_path.write_text(json.dumps(dict(CONFIG, port=port)))
-    mapping, _ = load_vision_config(config_path)
+    config_path.write_text(json.dumps(dict(CONFIG, port=port, expected_rate_hz=40)))
+    mapping, resolved = load_vision_config(config_path)
+    assert resolved['expected_rate_hz'] == 40
     session = tmp_path / 'session'
     console_path = tmp_path / 'console.log'
     sender = UdpSender(mapping, '127.0.0.1', port)
@@ -234,7 +235,7 @@ def test_sim_sender_against_onboard_decoder(tmp_path):
             stdout=console, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 3
-            while 'Listening exclusively' not in console_path.read_text():
+            while f'listen=127.0.0.1:{port}' not in console_path.read_text():
                 assert process.poll() is None and time.monotonic() < deadline, console_path.read_text()
                 time.sleep(0.01)
             result_ns = time.monotonic_ns()
@@ -252,7 +253,8 @@ def test_sim_sender_against_onboard_decoder(tmp_path):
                     break
                 time.sleep(0.01)
             process.send_signal(signal.SIGINT)
-            assert process.wait(timeout=3) == 0, console_path.read_text()
+            assert process.wait(timeout=3) == 1, console_path.read_text()
+            assert "VISION_RESULT status=INCOMPLETE reason=interrupted" in console_path.read_text()
         finally:
             if process.poll() is None:
                 process.kill()
@@ -266,3 +268,4 @@ def test_sim_sender_against_onboard_decoder(tmp_path):
     assert (frames[1]['x_raw'], frames[1]['y_raw']) == (456, 123)
     assert frames[1]['capture_time_ns'] == capture_ns
     assert frames[1]['result_time_ns'] == result_ns
+    assert any(row.get("expected_rate_hz") == 40 for row in rows if row["type"] == "vision_summary")

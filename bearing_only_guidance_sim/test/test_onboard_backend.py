@@ -112,6 +112,7 @@ def write_inputs(tmp_path, vision_port):
     config = tmp_path / 'core.json'
     config.write_text(json.dumps({
         'schema_version': 1,
+        'camera_tilt_deg': 10,
         'guidance': {
             'methods': {'pn': {'truth': False}},
             'allow_unobserved_hold': False,
@@ -410,6 +411,19 @@ def test_control_config_rejects_truth_and_accepts_legacy_hold(tmp_path, key):
     expected = 'truth=false' if key == 'truth' else 'timed out waiting for PX4 MAVLink data'
     assert expected in result.stderr
     assert not (tmp_path / 'onboard' / 'px4_uart').exists()
+
+
+def test_control_config_requires_camera_tilt_in_degrees(tmp_path):
+    _, config, _ = write_inputs(tmp_path, free_udp_ports(1)[0])
+    data = onboard_backend.load_control_config(config)
+    assert data['camera_tilt_deg'] == 10
+    data['camera_tilt_rad'] = 0.0
+    for old_only in (False, True):
+        if old_only:
+            del data['camera_tilt_deg']
+        config.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match='camera_tilt_deg'):
+            onboard_backend.load_control_config(config)
 
 
 def test_vision_port_mismatch_fails_before_px4(tmp_path):

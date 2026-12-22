@@ -20,9 +20,11 @@ from algorithm_inputs import fixed_camera, fixed_limits
 from resolved_core_config import export_resolved_core
 
 
-def test_installed_visual_guidance_loss_and_recovery(tmp_path):
+@pytest.mark.parametrize('tracking_mode', ['pn', 'center'])
+def test_installed_visual_guidance_loss_and_recovery(tmp_path, tracking_mode):
     limits = fixed_limits()
     limits['methods']['pn']['truth'] = False
+    limits['attitude_guidance']['mode'] = tracking_mode
     limits['target_loss_hold_timeout_s'] = .1
     config = tmp_path / 'core.resolved.json'
     export_resolved_core(config, limits, fixed_camera().config, dict(alpha=.85, beta=.18))
@@ -120,13 +122,19 @@ def test_installed_visual_guidance_loss_and_recovery(tmp_path):
                 cycle(i)
             wait(lambda: statuses[-1].state == 'tracking' and bool(attitudes))
             _, stamp = cycle(8)
-            wait(lambda: any(e.header.stamp == stamp and e.rate_valid for e in estimates))
-            assert any(e.header.stamp == stamp and e.velocity_stamp == stamp
-                       and e.los_valid and e.rate_valid and e.velocity_valid
-                       and e.velocity_at_observation == pytest.approx([2., 0., 0.])
-                       for e in estimates)
+            if tracking_mode == 'center':
+                assert any(e.header.stamp == stamp and e.los_valid and e.direction_only
+                           and not e.rate_valid and not e.velocity_valid for e in estimates)
+            else:
+                wait(lambda: any(e.header.stamp == stamp and e.rate_valid for e in estimates))
+                assert any(e.header.stamp == stamp and e.velocity_stamp == stamp
+                           and e.los_valid and e.rate_valid and e.velocity_valid
+                           and e.velocity_at_observation == pytest.approx([2., 0., 0.])
+                           for e in estimates)
             tracking = attitudes[-1]
             assert tracking.thrust_body[2] < 0.
+            if tracking_mode == 'center':
+                assert tracking.thrust_body[2] == pytest.approx(-limits['thrust_max'])
             assert heartbeats[-1].attitude and not heartbeats[-1].position
 
             for i in range(9, 18):

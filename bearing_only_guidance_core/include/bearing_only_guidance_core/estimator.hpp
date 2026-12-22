@@ -1,4 +1,6 @@
 #pragma once
+
+#include <functional>
 #include "math.hpp"
 #include <limits>
 #include <tuple>
@@ -18,6 +20,7 @@ namespace bog {
     inline double nan() { return std::numeric_limits<double>::quiet_NaN(); }
     // 水平投影过小时，方位及其派生诊断量不可用。
     inline constexpr double los_horizontal_min = 1e-3;
+    inline constexpr double default_center_los_cutoff_hz = 5.0;
     // 估计结果；位置方向统一为 NED，角度为弧度。
     struct Estimate {
         // 依次为观测、结果发布、匹配速度采样、观测接收时间（纳秒）。
@@ -36,6 +39,7 @@ namespace bog {
         bool los_valid = false, rate_valid = false, velocity_valid = false;
         Status status = WAITING_ATTITUDE;
         std::string reason = "waiting for inputs";
+        bool direction_only = false;
     };
     // 相机观测；stamp 为采样时间，alpha/beta 为相机角（弧度），不是滤波增益。
     struct Observation {
@@ -50,12 +54,13 @@ namespace bog {
         std::string reason;
         Time receive_stamp = 0; // 0 表示未记录。
     };
-    // 有状态的 LOS α-β 滤波器；所有方法须串行调用。
+    // LOS 估计器使用 α-β 或独立的方向低通；所有方法须串行调用。
     class LosEstimator {
       public:
         void odometry(const OdometryState &state);
         // tilt 为相机安装角（弧度）；alpha、beta 是 (0,1] 内的有限滤波增益。
-        explicit LosEstimator(double tilt, double alpha, double beta);
+        explicit LosEstimator(double tilt, double alpha, double beta,
+                              std::optional<double> direction_cutoff_hz = {});
         // 清空匹配缓存与滤波状态，下次 tick 返回一次 RESET。
         void reset(const std::string &reason);
         // 输入 FRD → NED 姿态及 PX4 姿态重置计数；计数变化触发重置。
@@ -66,7 +71,7 @@ namespace bog {
         // 排队观测；分段变化或时间倒退触发重置，同分段已见时间戳去重。
         void observe(const Observation &obs);
         // 处理不晚于 now 的观测并输出状态；等待姿态包围样本，不使用未来遥测。
-        Estimate tick(Time now);
+        Estimate tick(Time now, const std::function<void(const Estimate &)> &processed = {});
 
       private:
         std::optional<std::uint64_t> odometry_epoch_;
@@ -82,6 +87,7 @@ namespace bog {
             std::optional<Vec> rate;
         };
         double tilt_, alpha_, beta_;
+        std::optional<double> direction_cutoff_hz_;
         AttitudeBuffer attitudes_;
         StateBuffer states_;
         std::deque<Velocity> velocities_;

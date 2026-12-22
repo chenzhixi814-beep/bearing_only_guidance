@@ -16,13 +16,14 @@ namespace onboard {
     class VisionUdp {
         int fd_ = -1;
         VisionAdapter adapter_;
+        const double expected_rate_hz_;
         uint64_t rx_ = 0, valid_ = 0, unique_ = 0, accepted_ = 0,
                  duplicates_ = 0;
         std::optional<bog::Time> first_, last_, last_valid_, last_capture_;
 
       public:
         VisionUdp(const VisionConfig &config, const std::string &run)
-            : adapter_(config, run) {
+            : adapter_(config, run), expected_rate_hz_(config.expected_rate_hz) {
             // 设置非阻塞和执行其他程序时关闭描述符；构造成功后由本对象负责关闭套接字。
             fd_ = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
             if (fd_ < 0)
@@ -158,6 +159,8 @@ namespace onboard {
                 {"protocol_valid", valid_},
                 {"new_frames", unique_},
                 {"eligible_observations", accepted_},
+                {"expected_rate_hz", expected_rate_hz_},
+                {"eligible_observation_hz", elapsed > 0 ? double(accepted_) / elapsed : 0},
                 {"duplicates", duplicates_},
                 {"receive_hz", elapsed > 0 ? double(rx_) / elapsed : 0},
                 {"new_frame_hz", elapsed > 0 ? double(unique_) / elapsed : 0},

@@ -74,6 +74,7 @@ namespace onboard {
     // 映射参数指定 alpha、beta 分别取 X 或 Y、各自符号和输入单位。video_mode=-1 表示未要求固定配置值。
     struct VisionConfig {
         unsigned port = 12345;
+        double expected_rate_hz = 50.;
         bool mapping_verified = false;
         std::string units, alpha_source, beta_source;
         int alpha_sign = 1, beta_sign = 1, video_mode = -1;
@@ -86,7 +87,8 @@ namespace onboard {
                 if (k != "bind_address" && k != "port" &&
                     k != "mapping_verified" && k != "allow_approximate_time" &&
                     k != "units" && k != "alpha_source" && k != "beta_source" &&
-                    k != "alpha_sign" && k != "beta_sign" && k != "video_mode")
+                    k != "alpha_sign" && k != "beta_sign" && k != "video_mode" &&
+                    k != "expected_rate_hz")
                     throw std::invalid_argument("unknown vision config key: " +
                                                 k);
             }
@@ -106,6 +108,10 @@ namespace onboard {
             if (port < 1 || port > 65535)
                 throw std::invalid_argument("invalid vision port");
             c.port = unsigned(port);
+            if (j.contains("expected_rate_hz"))
+                c.expected_rate_hz = bog::runtime::number(j.at("expected_rate_hz"));
+            if (c.expected_rate_hz <= 0)
+                throw std::invalid_argument("expected_rate_hz must be positive");
             if (j.contains("mapping_verified"))
                 c.mapping_verified =
                     bog::runtime::boolean(j.at("mapping_verified"));
@@ -137,6 +143,7 @@ namespace onboard {
         bog::runtime::Json json() const {
             return {{"bind_address", "127.0.0.1"},
                     {"port", port},
+                    {"expected_rate_hz", expected_rate_hz},
                     {"mapping_verified", mapping_verified},
                     {"units", units},
                     {"alpha_source", alpha_source},

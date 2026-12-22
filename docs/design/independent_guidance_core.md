@@ -38,9 +38,9 @@ JSON schema_version=1，C++ 不合并 YAML、不补字段；校验版本、必�
 
 | 配置 | 类别/单位 | 来源与生效 |
 |---|---|---|
-| camera_tilt_rad | 观测，rad，C→FRD 安装关系 | camera YAML 的 tilt_deg，经会话导出；重建安装配置并新建会话 |
+| camera_tilt_deg | 观测，°，C→FRD 安装关系 | ROS 2 从 camera YAML 的 tilt_deg 导出，板载从控制 JSON 读取。核心读入时换算为弧度 |
 | alpha/beta | 观测，无量纲，(0,1] | los_estimator YAML；新建会话 |
-| PN gain/closing_speed/closing_speed_gain/startup_speed/forward_accel_min | 控制，无量纲、m/s、1/s、m/s、m/s² | tracking YAML methods.pn；新建会话 |
+| PN gain | 控制，无量纲 | 跟踪 YAML 的 methods.pn；板载从控制 JSON 读取，新建会话后生效 |
 | accel_max | 控制，NED 净加速度球形额度 m/s²，不含重力 | tracking YAML |
 | hover/lower/upper thrust | 控制，归一化 [0,1] | 机体唯一标定；要求 0<min<hover<max≤1 |
 | align_yaw_to_target、attitude mode/weight | 控制；航向 NED rad；混合权重无量纲 [0,1] | tracking YAML |

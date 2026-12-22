@@ -96,23 +96,17 @@ namespace bog {
     // 由目标减本机的位置（米）和速度（米/秒）求几何量；距离须大于 1e-6 米。
     Geometry geometry(const Vec &relative, const Vec &relative_velocity);
     struct PnConfig {
-        // 依次为 PN 系数、期望接近速度（米/秒）、速度误差增益（1/秒）、
-        // 启动前向预留（米/秒²）、启动速度阈值（米/秒）、加速度模长上限（米/秒²）。
-        double gain, closing_speed, closing_speed_gain, forward_accel_min,
-            startup_speed, maximum;
-        // 除前向预留允许为零外均须为正有限值；预留不得超过 maximum。
+        // PN 系数和 NED 净加速度模长上限（米/秒²），均须为正有限值。
+        double gain, maximum;
         void validate() const;
     };
     struct Allocation {
         // NED 加速度（米/秒²）：最终值、未限幅值、原始横向值、分配后横向值。
         Vec command, unsaturated, lateral_raw, lateral;
-        // 依次为径向导数残差（1/秒）、本机速率与接近速度误差（米/秒）；
-        // 其余为横向上限、期望/预留/可用/分配的前向加速度（米/秒²）。
-        double gain, maximum, closing, desired_closing;
-        double rate_radial, own_speed, error, lateral_limit, desired, reserve,
-            available, forward;
-        // 是否启用启动预留、是否触发加速度分配限幅。
-        bool startup, limited;
+        double gain, maximum, closing;
+        // 径向导数残差（1/秒）、本机速率（米/秒）、横向上限和前向分配（米/秒²）。
+        double rate_radial, own_speed, lateral_limit, forward;
+        bool limited;
     };
     // 分配不含重力的 NED 净加速度；输入无效或不满足几何约束时抛异常。
     Allocation acceleration(const Geometry &geo, const Vec &velocity,
@@ -129,8 +123,8 @@ namespace bog {
         double tilt, thrust;
         // 推力是否限幅、合力是否退化；limited 不表示倾角受限。
         bool limited, degenerate;
-        // 光轴修正前的 PN 姿态。
-        Quat pn;
+        // 光轴修正前的 PN 姿态；视觉 center 没有 PN 参考。
+        std::optional<Quat> pn;
         // 完全对准光轴的姿态；pn 模式为空。
         std::optional<Quat> center;
         // 最终光轴误差与修正前所需对准角（弧度）。

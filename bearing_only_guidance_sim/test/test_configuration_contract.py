@@ -25,7 +25,6 @@ def test_current_user_configuration_propagates(tmp_path):
     vehicle = load_performance(PACKAGE/'config/custom_drone.yaml')
     limits = load_limits(PACKAGE/'config/guidance.yaml', vehicle=vehicle)
     camera_config = load_camera_config(PACKAGE/'config/camera_up.yaml')
-    camera = CameraModel(camera_config)
     for name, value in raw.items():
         assert limits[name] == value
     assert 'tilt_max_deg' not in limits
@@ -41,7 +40,7 @@ def test_current_user_configuration_propagates(tmp_path):
     config = export_resolved_core(tmp_path/'core.resolved.json', limits, camera_config, filter_config)
     assert config['guidance'] == limits
     assert config['los_estimator'] == filter_config
-    assert config['camera_tilt_rad'] == camera.tilt
+    assert config['camera_tilt_deg'] == camera_config['tilt_deg']
     targets = load_target_config(PACKAGE/'config/targets.yaml')
     assert targets['motion']['mode'] == yaml.safe_load((PACKAGE/'config/targets.yaml').read_text())['motion']['mode']
     resolved = tmp_path/'guidance.resolved.yaml'
@@ -60,7 +59,7 @@ def test_alternative_tuning_is_consumed(tmp_path, gain, angle):
     camera_config['tilt_deg'] = angle
     config = export_resolved_core(tmp_path/'core.resolved.json', limits, camera_config, None)
     assert config['guidance']['methods']['pn']['gain'] == gain
-    assert config['camera_tilt_rad'] == pytest.approx(math.radians(angle))
+    assert config['camera_tilt_deg'] == angle
     assert config['guidance']['attitude_guidance']['mode'] == raw['attitude_guidance']['mode']
 
 

@@ -91,7 +91,7 @@ struct GuidanceRuntime {
 };
 ```
 
-初始化宿主配置时逐项设置 `pn.gain`、`pn.closing_speed`、`pn.closing_speed_gain`、`pn.forward_accel_min`、`pn.startup_speed`、`pn.maximum`，以及 `thrust.hover/lower/upper`。校验约束见下节；程序启动失败应报告配置错误，不能忽略异常继续执行。
+初始化宿主配置时逐项设置 `pn.gain`、`pn.maximum`，以及 `thrust.hover/lower/upper`。校验约束见下节。
 
 ## 4. 数学接口完整用法
 
@@ -106,7 +106,7 @@ struct GuidanceRuntime {
 | `AttitudeBuffer::add(t,q)` | 按时间非递减的姿态 | 同时刻替换，保留最近 2 秒；倒退异常 |
 | `AttitudeBuffer::at(t)` | 观测时间 | 精确匹配或两端间隔 ≤100 ms 的插值；无包围样本返回空，不外推 |
 | `geometry(r,v)` | 同步 `r=target_position-own_position`，`v=target_velocity-own_velocity` | `los=r/‖r‖`，`rate=(v-los*(los·v))/‖r‖`，`closing=-los·v`；距离须 >1e-6 米 |
-| `PnConfig::validate()` | 已初始化全部字段 | gain、closing_speed、closing_speed_gain、startup_speed、maximum 均正有限；forward_accel_min 在 [0,maximum] |
+| `PnConfig::validate()` | 已初始化全部字段 | gain、maximum 均为正有限值 |
 | `ThrustConfig::validate()` | 已初始化全部字段 | `0 < lower < hover < upper <= 1`，均有限 |
 | `acceleration(geo,own_velocity,pn)` | NED 几何和本机速度 | `Allocation`；LOS 模长误差 ≤1e-6，导数径向残差 ≤`1e-3*max(1,‖rate‖)` |
 | `convert_acceleration(a,heading,limits,previous,actual)` | NED **净加速度**、航向、推力标定；可选上次指令/实际姿态 | `AttitudeCommand`；内部计算比力 `a-(0,0,g)`，不能预先再扣一次重力 |

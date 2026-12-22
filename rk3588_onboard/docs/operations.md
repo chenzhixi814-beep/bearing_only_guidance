@@ -69,7 +69,7 @@ pgrep -af '[o]nboard_runtime'
 - `mavlink`：单串口所有者，接收心跳、TIMESYNC、ODOMETRY，写诊断日志；不发送控制设定值。
 - `control`：同一 50 Hz 循环先估计、后跟踪控制；可选视觉 UDP；发送默认关闭。
 
-配置由共享导出器从 `guidance`、`camera`、`los_estimator`、`vehicle` 生成 `core.resolved.json`；板端只读该快照。ODOMETRY 要求 `frame_id`/`child_frame_id` 为 `LOCAL_NED`，位置 m、速度 m/s、四元数 wxyz 为 FRD→NED。采样时间 `time_usec` 按 PX4 生产端契约表示 `timestamp_sample`；转换见 §5。位置与速度有效性分别检查，quality 不作为门槛。
+板载 SITL 默认读取仓库的 `rk3588_onboard/config/flight-control.json` 和 `flight-vision.json`。会话的 `onboard/control-01/control.resolved.json` 记录程序实际解析值。ODOMETRY 要求 `frame_id`/`child_frame_id` 为 `LOCAL_NED`，位置 m、速度 m/s、四元数 wxyz 为 FRD→NED。采样时间 `time_usec` 按 PX4 生产端契约表示 `timestamp_sample`；转换见 §5。位置与速度有效性分别检查，quality 不作为门槛。
 
 82/84 编码：82 为 `SET_ATTITUDE_TARGET`（q + thrust，mask=7）；84 为 `SET_POSITION_TARGET_LOCAL_NED`（位置 + yaw，mask=2552）。完整写出只代表本地 OS 接受字节，不代表 PX4 接收或采用。
 
@@ -98,18 +98,16 @@ pgrep -af '[o]nboard_runtime'
 |串口/时长/波特率|命令行；支持 57600/115200/460800/921600，两端一致|
 |ODOMETRY 请求|默认 20 Hz，可显式 100 Hz；仅临时请求，能恢复原间隔才设置|
 
-Offboard 接管后，只有满足自主跟踪条件才发送姿态与油门设定值。进入保持时冻结最后一组有效的 NED 位置与航向，持续发送位置设定值，直到恢复跟踪或退出 Offboard。已有冻结点不随里程计更新、超时或 `reset_counter` 变化而改变。参考系重置后，同一坐标可能对应不同的物理位置。
+板端开机后校验 PX4 心跳、TIMESYNC 和里程计。链路健康后记录 `control_link_ready`。短暂失视只重新确认视觉。链路故障恢复时重新校验有效输入，可恢复故障连续 5 个健康周期后解除锁存。
 
 <a id="fault-recovery"></a>
-### 4.3 故障锁存与恢复
+### 4.3 Offboard 退出与恢复
 
-锁存阻止姿态跟踪。已确认进入 Offboard 且串口可写时，保持帧使用冻结坐标，采样倒退、同步失效或心跳过期期间也继续发送。串口断开或会话终止导致设定值流中断时，PX4 执行自身配置的 Offboard 丢失保护。
+手动切入 Offboard 前，无目标时用有效 NED 位置和航向预热；连续匹配并生成有效制导指令后改发姿态推力预热。PX4 切入 Offboard 后可采用已经在发送的姿态指令，板端用后续心跳确认模式。进入 Offboard 后锁存最近有效位置和航向，直到连续匹配 `offboard_matched_frames` 个独立视觉帧并生成姿态推力指令。默认 3 帧，切换设定值类型时 PX4 保持 Offboard。
 
-`reset_counter` 变化只清理跟踪状态。采样倒退、同步重建和同步超时分别记录。可恢复的输入故障连续 5 个周期通过检查后自动解除。发送超时需要 5 帧按时、完整且通过发送后检查的位置保持帧。全部故障恢复后，视觉仍须重新匹配并确认才恢复跟踪。终止类故障由新会话重新验证；现有非 Offboard 人工恢复入口保留。
+定位、姿态和通信健康时，视觉中断后可续发上一条完整写出的新姿态推力指令。其有效时段自首次写出起最多 `offboard_command_timeout_ms` 毫秒，默认 150，重复写出不延长该期限。超时后回到位置等待并锁存最近有效点。等待期间新里程计继续刷新缓存，正在发送的保持点固定。仅同一参考系内允许在里程计暂时失效时继续保持旧点。检测到定位重置或飞控时间倒退时，立即撤销旧点，等待新参考系有效样本。
 
-保持帧在 `control_sent` 中标为 `frozen_hold=true`。控制台在保持开始、故障新增、锁存解除和跟踪恢复时记录事件。
-
-已解锁且处于 Offboard 时，视觉明确报告失视，或已匹配视线超过 100 ms 时效，板端停发设定值并请求 PX4 切换到 Position。以 PX4 心跳确认退出。请求未获确认时，PX4 的 Offboard 失联保护仍可接管。确认退出且收到新的有效观测后，板端仅恢复预热，飞手须手动切入 Offboard。验收前读回 `COM_OF_LOSS_T` 和 `COM_OBL_RC_ACT`，并核对 Position 所需的定位和遥控输入。
+已解锁 Offboard 下，无可用设定值能完整写出达到同一时限时，板端请求 Position，以 PX4 心跳确认实际模式。串口断开时由 PX4 自身的失联保护处理。实机验收前读回 `COM_OF_LOSS_T` 和 `COM_OBL_RC_ACT`。退出后恢复位置预热，飞手重新切入 Offboard。
 
 终端和自启动摘要的 `VISION` 行显示当前帧 X/Y 和 α/β（均为度）及匹配状态。姿态帧显示板端期望和 ODOMETRY 当前姿态的横滚、俯仰、偏航（度）。`desired_thrust` 是板端发送值，`px4_thrust_sp` 是被动接收的 PX4 `ATTITUDE_TARGET.thrust`（消息 83），两者均归一化。没有有效回传时显示 `N/A`，板端不会为此修改飞控发流配置。
 

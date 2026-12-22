@@ -1,13 +1,12 @@
 """Export the already validated session result; no second set of algorithm defaults."""
 import argparse
 import json
-import math
 from pathlib import Path
 
 
 def export_resolved_core(path, guidance, camera, estimator):
     resolved = dict(schema_version=1, guidance=guidance,
-                    camera_tilt_rad=math.radians(camera['tilt_deg']),
+                    camera_tilt_deg=camera['tilt_deg'],
                     los_estimator=estimator)
     if estimator is None:
         resolved.pop('los_estimator')

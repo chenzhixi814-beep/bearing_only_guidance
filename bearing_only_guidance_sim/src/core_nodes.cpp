@@ -69,6 +69,7 @@ namespace {
         e.los_valid = m.los_valid;
         e.rate_valid = m.rate_valid;
         e.velocity_valid = m.velocity_valid;
+        e.direction_only = m.direction_only;
         if (m.status <= INVALID_INPUT)
             e.status = static_cast<Status>(m.status);
         else {
@@ -109,14 +110,16 @@ namespace {
         // 调用方：main() 的 estimator 分支通过 make_shared 创建节点。
         // 处理：构造 LosEstimator，注册相机/PX4 订阅以及 20 ms 定时器。
         // 输出：一个可被 ROS executor 调度的节点；估计结果由 cycle() 异步发布。
-        EstimatorNode(const runtime::Json &config)
+        EstimatorNode(const runtime::Json &config, std::optional<double> direction_cutoff)
             : Node("los_estimator",
                    rclcpp::NodeOptions().parameter_overrides(
                        {rclcpp::Parameter("use_sim_time", true)})),
               // 从已解析配置取安装角（rad）和滤波增益，不在节点内维护算法默认值。
-              core_(runtime::number(config.at("camera_tilt_rad")),
+              core_(runtime::camera_tilt(config),
                     runtime::number(config.at("los_estimator").at("alpha")),
-                    runtime::number(config.at("los_estimator").at("beta"))) {
+                    runtime::number(config.at("los_estimator").at("beta")), direction_cutoff) {
+            if (direction_cutoff)
+                RCLCPP_INFO(get_logger(), "center_los_cutoff_hz=%g", *direction_cutoff);
             // 仅供测试注入失视；正常运行仍以相机消息的有效位和状态为准。
             if (const char *gate = std::getenv("BOG_TEST_OBSERVATION_GATE");
                 gate && std::string(gate) == "1") {
@@ -200,6 +203,7 @@ namespace {
             m.los_valid = r.los_valid;
             m.rate_valid = r.rate_valid;
             m.velocity_valid = r.velocity_valid;
+            m.direction_only = r.direction_only;
             m.status = r.status;
             m.reason = r.reason;
             m.azimuth = r.azimuth;
@@ -369,12 +373,12 @@ namespace {
                                           [this] { cycle(); });
             RCLCPP_INFO(get_logger(),
                         "C++ core config: pn.source=%s "
-                        "attitude_guidance.mode=%s gain=%g closing=%gm/s "
+                        "attitude_guidance.mode=%s gain=%g "
                         "accel_max=%gm/s^2 hover=%.4f thrust=[%g,%g] "
                         "camera_tilt=%gdeg -> core.resolved.json",
                         config_.truth ? "truth" : "los",
                         config_.attitude_mode.c_str(), config_.pn.gain,
-                        config_.pn.closing_speed, config_.pn.maximum,
+                        config_.pn.maximum,
                         config_.thrust.hover, config_.thrust.lower,
                         config_.thrust.upper,
                         config_.camera_tilt * 180.0 / std::acos(-1.0));
@@ -560,7 +564,8 @@ namespace {
                 if (o.attitude) {
                     d["desired_tilt_rad"] = o.attitude->tilt;
                     d["desired_thrust"] = o.attitude->thrust;
-                    d["q_pn"] = runtime::array(o.attitude->pn);
+                    d["q_pn"] = o.attitude->pn ? runtime::array(*o.attitude->pn)
+                                               : runtime::Json(nullptr);
                     d["q_center"] = o.attitude->center
                                         ? runtime::array(*o.attitude->center)
                                         : runtime::Json(nullptr);
@@ -573,6 +578,21 @@ namespace {
                     std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - start)
                         .count();
+                std_msgs::msg::String m;
+                m.data = d.dump();
+                diagnostics_->publish(m);
+            } else if (config_.visual_center() && o.attitude && o.input) {
+                auto d = runtime::output(o);
+                d["method"] = "center";
+                d["attitude_mode"] = "center";
+                d["source"] = "direction_low_pass";
+                d["center_los_cutoff_hz"] = config_.center_los_cutoff_hz;
+                d["source_stamp_ns"] = o.input->stamp;
+                d["control_stamp_ns"] = t;
+                d["executed"] = s.setpoint_published && o.state == "tracking"
+                                    ? runtime::output(*o.attitude) : runtime::Json(nullptr);
+                if (!d["executed"].is_null())
+                    d["executed"]["interface"] = "attitude_tracking";
                 std_msgs::msg::String m;
                 m.data = d.dump();
                 diagnostics_->publish(m);
@@ -601,7 +621,7 @@ int main(int argc, char **argv) {
         rclcpp::init(argc, argv);
         std::shared_ptr<rclcpp::Node> node;
         if (kind == "estimator")
-            node = std::make_shared<EstimatorNode>(config);
+            node = std::make_shared<EstimatorNode>(config, runtime::config(config).direction_cutoff());
         else if (kind == "guidance")
             node = std::make_shared<GuidanceNode>(config);
         else

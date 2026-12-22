@@ -30,7 +30,12 @@ namespace bog {
         // 超时且局部位置新鲜时转入位置保持；nullopt 仅禁用此超时。
         std::optional<Time> loss_timeout = 3000000000;
 
-        // Shared opt-in: prime a local-position hold before any visual target.
+        double center_los_cutoff_hz = default_center_los_cutoff_hz;
+        bool visual_center() const { return !truth && attitude_mode == "center"; }
+        std::optional<double> direction_cutoff() const {
+            if (visual_center()) return center_los_cutoff_hz;
+            return {};
+        }
 
         // 校验配置；无效时抛出 std::invalid_argument，构造 Guidance 时调用。
         void validate() const;
@@ -139,7 +144,6 @@ namespace bog {
 
         // 请求发布设定值；预览结果有值也可不发布，成功后调用 published()。
         bool send = false;
-        bool frozen_hold = false;
 
         // 姿态/归一化推力及诊断，可为预览、新指令或视线丢失时重复的上次指令。
         std::optional<AttitudeCommand> attitude;
@@ -178,7 +182,7 @@ namespace bog {
         // 清除执行状态；已接管时锁存故障，须手动离开 Offboard 后重入。
         void invalidate(const std::string &reason);
         // 按 now 选择输入并生成发布决策；调用本身不发送消息。
-        ControlOutput tick(Time now);
+        ControlOutput tick(Time now, bool external_handoff = false);
         // 仅在传输层发布成功后调用；不代表飞控已接受指令。
         void published(const ControlOutput &output);
         // 查询故障是否锁存。

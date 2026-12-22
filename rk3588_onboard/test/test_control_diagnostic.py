@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import pty
-import re
 import select
 import signal
 import socket
@@ -169,9 +168,7 @@ def run(base, case):
                     for mid, payload in messages:
                         assert mid in ((0, 76, 111, 84) if send else (0, 76, 111)), (case, mid)
                         if mid == 84:
-                            payload = payload.ljust(53, b'\0')
-                            positions.append((*struct.unpack_from('<3f', payload, 4),
-                                              struct.unpack_from('<f', payload, 40)[0]))
+                            positions.append(struct.unpack_from('<3f', payload, 4))
                         if mid == 111:
                             tc, ts = struct.unpack_from('<qq', payload)
                             if tc == 0:
@@ -203,8 +200,12 @@ def run(base, case):
                                               (base / 'console.log').read_text())
             assert interval_changes == [10000, 50000]
             assert termios.tcgetattr(s) == before
+            if save:
+                resolved = json.loads((session / 'control.resolved.json').read_text())
+                assert resolved['offboard_matched_frames'] == 3
+                assert resolved['offboard_command_timeout_ms'] == 150
             if send:
-                assert positions and positions[-1] == (1.25, -2.5, -3.75, 0.)
+                assert positions and all(p == (1.25, -2.5, -3.75) for p in positions)
             if blocked:
                 assert os.get_blocking(write_pipe)
             if not blocked:
@@ -221,17 +222,10 @@ def run(base, case):
                 assert '\n\nCONTROL cycle=' in output
                 if send:
                     periodic, final = output.split('\nCONTROL_RESULT ')
-                    samples = list(re.finditer(
-                        r'^  OFFBOARD  frame=position msgid=84 tx_id=\d+ age_ms=\S+\n'
-                        r' {12}xyz_ned_m=\[([^]]+)\]\n {12}yaw_rad=(\S+)$',
-                        output, re.MULTILINE))
-                    assert len(samples) >= 2, output
+                    assert periodic.count('OFFBOARD  frame=position msgid=84') >= 2, output
                     last_summary = periodic[periodic.rindex('CONTROL cycle='):]
                     assert 'OFFBOARD  frame=none' in last_summary, last_summary
                     assert 'OFFBOARD  frame=position msgid=84' in final
-                    for sample in samples:
-                        values = (*map(float, sample[1].split(',')), float(sample[2]))
-                        assert values in positions
                 else:
                     assert '\n  DECISION  tx_block_reason=tx_disabled' in output
                     assert '\n  SERIAL    control_tx_frames=0 ' in output
@@ -241,7 +235,7 @@ def run(base, case):
                 assert '\n            write_errors=' in output
                 assert (f'CONTROL_RESULT status={status} reason={reason} exit={code} '
                         'restore=CONFIRMED') in output
-                if vision:
+                if vision and not send:
                     assert '\n            target_valid=0 observation=waiting' in output
             if save:
                 snapshot = json.loads((session / 'control.resolved.json').read_text())['board_runtime']

@@ -4,10 +4,6 @@ methods:
   pn:
     truth: true
     gain: 3.0
-    closing_speed: 30.0
-    closing_speed_gain: 1.0
-    forward_accel_min: 2.0
-    startup_speed: 2.0
 accel_max: 60.0
 attitude_guidance:
   mode: pn

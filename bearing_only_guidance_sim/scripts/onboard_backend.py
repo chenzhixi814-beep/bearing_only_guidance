@@ -17,6 +17,7 @@ import argparse
 import errno
 import hashlib
 import json
+import math
 import os
 import pty
 import select
@@ -139,6 +140,10 @@ def load_control_config(path):
         raise ValueError('control config requires guidance.methods.pn.truth=false')
     if not isinstance(data.get('los_estimator'), dict):
         raise ValueError('control config requires los_estimator alpha/beta')
+    tilt = data.get('camera_tilt_deg')
+    if ('camera_tilt_rad' in data or type(tilt) not in (int, float)
+            or not math.isfinite(tilt)):
+        raise ValueError('camera tilt configuration requires a finite camera_tilt_deg in degrees')
     return data
 
 

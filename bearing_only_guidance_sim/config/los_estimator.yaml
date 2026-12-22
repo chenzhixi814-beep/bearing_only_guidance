@@ -1,4 +1,5 @@
 # Rate estimate -3 dB bandwidth: approximately 2 Hz at 50 Hz observation updates.
 # Relative to the continuous true angular rate; angle output has a different response.
 alpha: 0.85  # 方向修正系数，无量纲，(0, 1]
-beta: 0.182144335206  # 角速度修正系数，无量纲，(0, 1]
+beta: 0.051215211040  # 角速度修正系数，无量纲，(0, 1]
+center_los_cutoff_hz: 5.0  # 视觉 center 的 NED 视线方向低通截止频率，Hz

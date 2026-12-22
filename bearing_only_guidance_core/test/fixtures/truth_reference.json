@@ -4,11 +4,7 @@
     "methods": {
       "pn": {
         "truth": true,
-        "gain": 3.0,
-        "closing_speed": 30.0,
-        "closing_speed_gain": 1.0,
-        "forward_accel_min": 2.0,
-        "startup_speed": 2.0
+        "gain": 3.0
       }
     },
     "accel_max": 60.0,
@@ -24,7 +20,7 @@
     "align_yaw_to_target": true,
     "target_loss_hold_timeout_s": null
   },
-  "camera_tilt_rad": 0.0,
+  "camera_tilt_deg": 0.0,
   "los_estimator": {
     "alpha": 0.85,
     "beta": 0.182144335206

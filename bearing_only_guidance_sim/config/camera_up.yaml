@@ -12,14 +12,14 @@ gz_info_topic: /sim/camera/up/camera_info
 seeker_width: 1920
 seeker_height: 1080
 seeker_fov:
-  horizontal_fov_deg: 13.2 #13.2
-  vertical_fov_deg: 7.4   #7.4
+  horizontal_fov_deg: 25.0 #13.2
+  vertical_fov_deg: 20.0   #7.4
 # 每侧边距占对应图像宽度或高度的比例 [0, 0.5)，0 表示无边距。
 margin_x: 0.05
 margin_y: 0.05
 
 # 安装角填有限角度（°），0 朝上、+90 朝前。
-tilt_deg: 10.0
+tilt_deg: 0.0
 # 相对 base_link 原点的 [前, 左, 上] 偏移（m），填三个有限数。
 position_flu_m: [0.0, 0.0, 0.0]
 frame_id: camera_up_optical  # 非空光学坐标系名称

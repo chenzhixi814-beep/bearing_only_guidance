@@ -44,7 +44,7 @@ from vehicle_identity import MODEL_NAME, ENTITY_NAME, AIRFRAME_ID
 from vehicle_parameters import load_parameters, snapshot_vehicle, sha256
 from install_custom_airframe import check_built, NAME as AIRFRAME_NAME
 from backend_selection import resolve_backends, expected_component_states
-from onboard_backend import probe_runtime
+from onboard_backend import load_control_config, probe_runtime
 from vision_v1 import LOOPBACK, load_vision_config
 from yolo_preview import load_config as load_yolo_config
 from session_recording import default_data_dir, relocate_session, source_root
@@ -201,7 +201,8 @@ def _start_session(context):
     performance = load_performance(performance_path)
     check_built(px4_dir, package_share / 'environment/px4/airframes' / AIRFRAME_NAME)
     limits = load_limits(LaunchConfiguration('guidance_config').perform(context), vehicle=performance)
-    los_required = enable_guidance and not limits['methods']['pn']['truth']
+    los_required = enable_guidance and (
+        guidance_backend == 'onboard' or not limits['methods']['pn']['truth'])
     backends = resolve_backends(
         guidance_backend=guidance_backend,
         enable_guidance=enable_guidance,
@@ -214,13 +215,17 @@ def _start_session(context):
     enable_seeker = backends.enable_seeker
     los_config = LaunchConfiguration('los_estimator_config').perform(context)
     from los_estimator_config import load_config as load_los_config
-    estimator_config = load_los_config(los_config) if (ros_estimator or onboard_active) else None
+    estimator_config = load_los_config(los_config) if ros_estimator else None
     if onboard_active:
-        if limits['methods']['pn']['truth']:
-            raise RuntimeError('onboard backend requires methods.pn.truth=false')
         source = source_root(package_share)
         build_hint = source / 'rk3588_onboard/tools/build_runtime.sh'
         onboard_runtime = Path(LaunchConfiguration('onboard_runtime').perform(context)).expanduser()
+        control_source = Path(LaunchConfiguration('onboard_control_config').perform(context)).expanduser().resolve()
+        try:
+            onboard_control = load_control_config(control_source)
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f'invalid onboard control config {control_source}: {exc}') from exc
+        estimator_config = onboard_control['los_estimator']
         onboard_vision_config = Path(LaunchConfiguration('onboard_vision_config').perform(context)).expanduser()
         if not onboard_runtime.is_file() or not os.access(onboard_runtime, os.X_OK):
             raise RuntimeError(
@@ -273,6 +278,8 @@ def _start_session(context):
     if not foxglove_port.isdecimal() or not 1 <= int(foxglove_port) <= 65535:
         raise RuntimeError('foxglove_port must be a TCP port from 1 to 65535')
     camera_config = load_camera_config(LaunchConfiguration('camera_config').perform(context))
+    if onboard_active:
+        camera_config['tilt_deg'] = onboard_control['camera_tilt_deg']
     camera_tilt = math.radians(camera_config['tilt_deg'])
     qw, qx, qy, qz = camera_optical_quaternion(camera_tilt)
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -306,6 +313,8 @@ def _start_session(context):
         onboard_config_evidence['onboard_effective'] = {
             'runtime': str(onboard_runtime.resolve()),
             'runtime_sha256': sha256(onboard_runtime),
+            'control_source': str(control_source),
+            'control_sha256': sha256(control_source),
             'vision_source': str(vision_source.resolve()),
             'vision_snapshot': str(onboard_vision_config),
             'vision_address': LOOPBACK,
@@ -391,18 +400,21 @@ def _start_session(context):
           f"video={video_camera.width}x{video_camera.height} "
           f"seeker={seeker_camera.width}x{seeker_camera.height}@{camera_config['rate']:g}Hz "
           '-> camera.resolved.json', flush=True)
-    Path(guidance_path).write_text(yaml.safe_dump(limits))
+    active_guidance = onboard_control['guidance'] if onboard_active else limits
+    Path(guidance_path).write_text(yaml.safe_dump(active_guidance))
     from resolved_core_config import export_resolved_core
     guidance_files = 'guidance.resolved.yaml'
     if ros_guidance or ros_estimator or onboard_active:
-        export_resolved_core(run_dir / 'core.resolved.json', limits, camera_config, estimator_config)
+        # Retain shared-core replay fields for session tools. The board reads control_source.
+        export_resolved_core(run_dir / 'core.resolved.json', limits | active_guidance, camera_config, estimator_config)
         guidance_files += ', core.resolved.json'
     if enable_guidance or not enable_yolo:
-        pn = limits['methods']['pn']
+        pn = active_guidance['methods']['pn']
         source = 'truth' if pn['truth'] else 'los'
         print(f"[CONFIG] guidance pn.source={source} gain={pn['gain']:g} "
-              f"closing={pn['closing_speed']:g}m/s accel_max={limits['accel_max']:g}m/s² "
-              f"hover={limits['hover_thrust']:.4f} thrust=[{limits['thrust_min']:g},{limits['thrust_max']:g}] "
+              f"accel_max={active_guidance['accel_max']:g}m/s² "
+              f"hover={active_guidance['hover_thrust']:.4f} "
+              f"thrust=[{active_guidance['thrust_min']:g},{active_guidance['thrust_max']:g}] "
               f"px4.speed_max={limits['speed_max']:g}m/s "
               f"-> {guidance_files}", flush=True)
     px4_parameter_overrides = {
@@ -426,6 +438,8 @@ def _start_session(context):
     }
     if onboard_active:
         px4_parameter_overrides['PX4_PARAM_MAV_FWDEXTSP'] = '1'
+        # Let the onboard SITL standby wait for a target without an arming timeout.
+        px4_parameter_overrides['PX4_PARAM_COM_DISARM_PRFLT'] = '-1'
     if performance:
         # Vertical limits are independent vehicle parameters.
         for name, key in (('MPC_Z_VEL_MAX_UP', 'speed_max_up'), ('MPC_Z_VEL_MAX_DN', 'speed_max_down')):
@@ -434,10 +448,12 @@ def _start_session(context):
             'PX4_PARAM_FD_FAIL_R': str(performance['failure_angle_deg']),
             'PX4_PARAM_FD_FAIL_P': str(performance['failure_angle_deg'])})
     px4_parameter_overrides.update(PX4_PARAM_FD_FAIL_R='0', PX4_PARAM_FD_FAIL_P='0')
+    attitude_guidance = active_guidance.get('attitude_guidance', {})
+    attitude_mode = attitude_guidance.get('mode', 'pn')
+    blend_weight = attitude_guidance.get('blend_weight', 0.5)
     (run_dir / 'guidance_interface.resolved.json').write_text(json.dumps(dict(
-        interface='attitude', attitude_mode=limits['attitude_guidance']['mode'],
-        blend_weight=limits['attitude_guidance']['blend_weight'],
-        blend_weight_effective={'pn':0., 'center':1., 'blend':limits['attitude_guidance']['blend_weight']}[limits['attitude_guidance']['mode']],
+        interface='attitude', attitude_mode=attitude_mode, blend_weight=blend_weight,
+        blend_weight_effective={'pn':0., 'center':1., 'blend':blend_weight}[attitude_mode],
         configured_failure_angle_deg=performance['failure_angle_deg'] if performance else None,
         effective_fd_request={k: v for k, v in px4_parameter_overrides.items() if 'FD_FAIL_' in k}), indent=2))
     if performance and calibration.get('allocation_parameters'):
@@ -469,7 +485,7 @@ def _start_session(context):
             'world_timeout', 'init_timeout', 'imu_timeout', 'joystick_mapping',
             'enable_los_estimator', 'los_estimator_config', 'enable_guidance', 'vehicle_performance_config', 'guidance_config',
             'enable_camera', 'enable_yolo', 'yolo_config', 'yolo_model', 'yolo_python',
-            'guidance_backend', 'onboard_runtime', 'onboard_vision_config',
+            'guidance_backend', 'onboard_runtime', 'onboard_control_config', 'onboard_vision_config',
             'onboard_baud', 'onboard_seconds', 'onboard_odometry_delay_ms')
         } | px4_parameter_overrides | {
             'backend_effective': asdict(backends),
@@ -699,7 +715,7 @@ def _start_session(context):
         onboard = TrackedExecuteProcess(
             cmd=[sys.executable, str(package_share / 'scripts/onboard_backend.py'),
                  '--runtime', str(onboard_runtime),
-                 '--config', str(run_dir / 'core.resolved.json'),
+                 '--config', str(control_source),
                  '--session-parent', str(run_dir / 'onboard'),
                  '--vision-config', str(onboard_vision_config),
                  '--px4-local-port', str(_PX4_LOCAL_PORT),
@@ -799,6 +815,9 @@ def generate_launch_description():
         DeclareLaunchArgument('onboard_runtime',
                               default_value=str(source / 'rk3588_onboard/artifacts/build/runtime/onboard_runtime'),
                               description='Host-built onboard_runtime used by guidance_backend:=onboard'),
+        DeclareLaunchArgument('onboard_control_config',
+                              default_value=str(source / 'rk3588_onboard/config/flight-control.json'),
+                              description='Control JSON read by onboard_runtime in SITL'),
         DeclareLaunchArgument('onboard_vision_config',
                               default_value=str(source / 'rk3588_onboard/config/flight-vision.json'),
                               description='Shared hezi v1 mapping for sensor encoder and onboard decoder'),

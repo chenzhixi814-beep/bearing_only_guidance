@@ -45,7 +45,7 @@ try:
      if cmd==511:current=int(v[1]);sets+=1
      os.write(m,frame(77,struct.pack('<HBBiBB',cmd,0,0,0,1,191)))
      if cmd==510:os.write(m,frame(244,struct.pack('<iH',current,331)))
-    elif mid==82 and primed is None:
+    elif mid==84 and primed is None:
      primed=now
   if primed and not engaged and now-primed>1.2:engaged=True
   assert now-start<40

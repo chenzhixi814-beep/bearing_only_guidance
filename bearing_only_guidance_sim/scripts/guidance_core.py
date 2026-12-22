@@ -8,23 +8,16 @@ GUIDANCE_PERIOD_S = 0.02
 
 
 def validate_parameters(config, maximum):
-    """校验 PN 参数：正增益/速度，0 <= 前向预留 <= 需求上限 <= 合额度。"""
+    """校验 PN 增益及净加速度额度。"""
     if 'forward_accel_max' in config:
         raise ValueError('forward_accel_max was removed; use public accel_max')
-    positive = ('gain', 'closing_speed', 'closing_speed_gain', 'startup_speed')
-    bounds = ('forward_accel_min',)
-    required = set(positive + bounds)
-    allowed = required
-    if not required <= set(config) or set(config) - allowed:
+    if config.keys() != {'gain'}:
         raise ValueError('unknown or missing fields in methods.pn')
-    for name in positive + bounds:
-        value = config[name]
-        if type(value) not in (int, float) or not math.isfinite(value) or (
-                value <= 0 if name in positive else value < 0):
-            raise ValueError(f'methods.pn.{name} has invalid finite bound')
-    if not math.isfinite(maximum) or maximum <= 0 or not (
-            0 <= config['forward_accel_min'] <= maximum):
-        raise ValueError('PN requires 0 <= forward_accel_min <= accel_max')
+    gain = config['gain']
+    if type(gain) not in (int, float) or not math.isfinite(gain) or gain <= 0:
+        raise ValueError('methods.pn.gain must be finite and positive')
+    if not math.isfinite(maximum) or maximum <= 0:
+        raise ValueError('accel_max must be finite and positive')
 
 
 def load_limits(path=None, vehicle=None):
@@ -84,6 +77,11 @@ def load_limits(path=None, vehicle=None):
     pn = methods['pn']
     if type(pn.get('truth')) is not bool:
         raise ValueError('methods.pn.truth must be boolean')
+    for key in ('closing_speed', 'closing_speed_gain', 'forward_accel_min', 'startup_speed'):
+        if key in pn:
+            pn.pop(key)
+            warnings.warn(f'methods.pn.{key} is retired; forward uses the remaining acceleration',
+                          stacklevel=2)
     validate_parameters({k:v for k,v in pn.items() if k != 'truth'}, config['accel_max'])
     mode = config.setdefault('attitude_guidance', {})
     if not isinstance(mode, dict) or set(mode) - {'mode', 'blend_weight'}:

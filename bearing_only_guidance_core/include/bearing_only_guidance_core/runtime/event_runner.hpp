@@ -19,7 +19,8 @@ inline int run_events(int argc, char **argv, std::istream &input, std::ostream &
     std::optional<LosEstimator> estimator;
     if (j.contains("los_estimator")) {
       const auto &l = j.at("los_estimator");
-      estimator.emplace(c.camera_tilt, number(l.at("alpha")), number(l.at("beta")));
+      estimator.emplace(c.camera_tilt, number(l.at("alpha")), number(l.at("beta")),
+                        c.direction_cutoff());
     }
     Guidance guidance(c);
     // 保存最近一次 tick 结果，仅匹配的 published 事件可确认发布。

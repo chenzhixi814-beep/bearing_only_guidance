@@ -518,11 +518,11 @@ printf '%s\n' "$?" > "$session.exit"
 **本地发送通过条件**
 
 - 退出码 0，`control_stop.log_dropped=0`。每个候选 `tx_id` 恰有一条终态，每条 `control_sent` 都对应同一 ID 的 `complete + accepted`。
-- 有与场景预期相符的整帧写出，且 `sent_total ≤ serial_total = control_tx_frames ≤ serial_tx_frames`。未接管时，无可用视觉应产生位置预热 84，有可用姿态候选时可产生姿态预热 82。两类都应有 `control_sent.priming_only=true`。验证前确认心跳、TIMESYNC 和里程计可用。
+- 有与场景预期相符的整帧写出，且 `sent_total ≤ serial_total = control_tx_frames ≤ serial_tx_frames`。未接管时，以有效位置和航向发送位置预热帧 84，并记录 `control_sent.priming_only=true`。验证前确认心跳、TIMESYNC 和里程计可用。
 - 最终 `write_errors`、`partial_writes`、`deadline_misses` 为 0。正常停机可能没有待写帧，也可能出现 `cancelled + runtime_stopping` 或 `complete + rejected_stopping`。后者计入整帧数，有完整 `CLEANUP`、`STOP`、退出汇总和零退出码时可通过。
 - 需要同时验收视觉匹配时，按 §9.2 生成报告并查看正文结论。稳态窗口内应有成功且可复算的匹配记录。待机无目标时可能只证明本地写出，报告仍可能给出「证据不足」。
 
-#### 无视觉位置预热与禁发对照
+#### 无视觉时核对发送门控
 
 在同一未解锁台架用 `flight-control.json` 各跑 30 秒。两次都使用 `--no-vision`，只改变发送授权。确认心跳、同步和里程计有效后再判读。
 
@@ -554,18 +554,18 @@ printf '%s\n' "$?" > "$session.exit"
 
 |发送授权|通过条件（两次均要求退出 0、有效状态与完整日志）|
 |---|---|
-|开启发送授权|稳态期间有 84 整帧写出，且 `control_sent.priming_only=true`。|
-|省略发送授权|有效周期有 `priming=true`、`output_interface=position`、`tx_block_reason=tx_disabled`。`control_tx_frames=0`，没有 82/84 写出。|
+|开启发送授权|链路应就绪，有位置预热帧 84 完整写出。|
+|省略发送授权|有效周期显示 `tx_block_reason=tx_disabled`。`control_tx_frames=0`，没有 82/84 写出。|
 
-两次都按本节预期和退出汇总判定。预热使用候选位姿，`send_requested=false` 是正常结果。未接视觉的报告可能提示缺少匹配证据，按预热与禁发分项判读。下载后可在电脑核对周期和写出记录。
+两次都按本节预期和退出汇总判定。两种情况都应有 `control_link_ready`。这个对照用于确认有无发送许可时的报告和无视觉时的门控。下载后可在电脑核对周期和写出记录。
 
 ```sh
 base=rk3588_onboard/artifacts/verification
 for session in control-prewarm-01 control-inhibited-01; do
   printf '%s\n' "$session"
   jq -s '
-  {position_prewarm_cycles: map(select(.type == "control_cycle" and .priming == true and .output_interface == "position")) | length,
-   blocked_prewarm_cycles: map(select(.type == "control_cycle" and .priming == true and .tx_block_reason == "tx_disabled")) | length,
+  {link_ready: map(select(.type == "control_link_ready")) | length,
+   tx_disabled_cycles: map(select(.type == "control_cycle" and .tx_block_reason == "tx_disabled")) | length,
    sent_by_interface: map(select(.type == "control_sent")) | group_by([.interface, .priming_only]) | map({interface: .[0].interface, priming_only: .[0].priming_only, count: length}),
    stop: map(select(.type == "control_stop")) | last}
 ' "$base/$session/$session/control.jsonl"
@@ -911,7 +911,7 @@ python3 rk3588_onboard/tools/report_stability.py \
 - 运行时不会发送解锁或切模式命令；串口仍发送用于消息间隔管理的 COMMAND_LONG 510/511 与 TIMESYNC。
 - B02 分项判读连续接收、时间映射和恢复确认，各项以对应日志证据为准。
 - 按[板端配置说明](config/README.md)核对本次输入和旧字段。
-- `flight-control.json` 只用于台架；不要把测试夹具当作实机标定。无目标且未接管时，84 帧是位置预热。跟踪、失视保持和自动恢复已有本机测试覆盖，RK3588 拆桨台架结果按本文逐项记录。
+- `flight-control.json` 只用于台架；不要把测试夹具当作实机标定。无目标且局部定位有效时可发送位置预热。连续匹配后的首帧姿态写出、失效超时和模式切换由本机 PTY/UDP 回归核对，RK3588 拆桨台架结果按本文逐项记录。
 - 配置对齐是手动复制；修改仿真 YAML 后需要重新生成和比较，不会自动同步到板端 JSON。
 
 相关文档：

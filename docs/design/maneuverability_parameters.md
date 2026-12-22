@@ -20,7 +20,7 @@
 | 控制限制 | speed_max/up/down | m/s，水平/上升/下降 | custom_drone.yaml → PX4速度控制限制；姿态接口不自动受速度环约束 |
 | 控制/保护 | MC_AIRMODE、failure_angle_deg | 模式、deg | 启动器固定AIRMODE=2；attitude模式覆盖FD_FAIL_R/P=0，配置85°不生效 |
 | 跟踪控制 | attitude_guidance、accel_max、align_yaw_to_target | 模式/权重、m/s²（NED净参考加速度）、布尔 | guidance.yaml → 会话resolved；默认 pn |
-| 跟踪控制 | PN gain、closing_speed/gain、forward_accel_min/startup_speed | 无量纲、m/s、1/s、m/s²、m/s | guidance.yaml methods.pn；决定指令需求，不增加物理能力 |
+| 跟踪控制 | PN gain | 无量纲 | guidance.yaml methods.pn；决定横向加速度需求 |
 | 参考字段 | level_speed_m_s | m/s | 理论参考，不自动重算阻力，不是实际限速 |
 | 显示 | visual_mesh/scale/pose | m、rad，FLU | 只影响外观，不增强动力 |
 

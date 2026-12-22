@@ -25,7 +25,8 @@ void GuidanceConfig::validate() const {
   if ((attitude_mode != "pn" && attitude_mode != "center" &&
        attitude_mode != "blend") ||
       !std::isfinite(blend_weight) || blend_weight < 0 || blend_weight > 1 ||
-      !std::isfinite(camera_tilt) || (loss_timeout && *loss_timeout <= 0))
+      !std::isfinite(camera_tilt) || !std::isfinite(center_los_cutoff_hz) ||
+      center_los_cutoff_hz <= 0 || (loss_timeout && *loss_timeout <= 0))
     throw std::invalid_argument("invalid tracking config");
 }
 Guidance::Guidance(const GuidanceConfig &config) : config_(config) {
@@ -151,7 +152,7 @@ std::optional<Quat> Guidance::actual(Time now) const {
     return v->second;
   return {};
 }
-ControlOutput Guidance::tick(Time now) {
+ControlOutput Guidance::tick(Time now, bool external_handoff) {
   if (last_now_ && now < *last_now_) {
     last_estimate_publication_.reset();
     invalidate("simulation time moved backward");
@@ -192,6 +193,8 @@ ControlOutput Guidance::tick(Time now) {
     fixed_heading_ = local->heading;
   std::optional<GuidanceInput> input;
   std::optional<std::string> wait;
+  const bool visual_center = config_.visual_center();
+  const auto actual_attitude = visual_center ? actual(now) : std::optional<Quat>{};
   // 真值短时缺口允许转位置保持；估计器模式另有目标丢失宽限。
   if (config_.truth) {
     input = latest(truths_, [&](auto &v) {
@@ -218,10 +221,28 @@ ControlOutput Guidance::tick(Time now) {
       invalidate("local odometry timeout");
     else if (!m)
       wait = "waiting for visual observation";
-    else if (m->status != OK || !m->los_valid || !m->rate_valid)
+    else if (m->status != OK || !m->los_valid)
+      wait = m->reason;
+    else if (m->direction_only != visual_center)
+      wait = "LOS source does not match attitude guidance mode";
+    else if (!visual_center && !m->rate_valid)
       wait = m->reason;
     else if (m->stamp > now || now - m->stamp > age)
       wait = "stale LOS observation";
+    else if (visual_center) {
+      if (!actual_attitude || !actual_attitude->coeffs().allFinite() ||
+          std::abs(actual_attitude->norm() - 1) > .001)
+        wait = "missing or stale actual attitude for centering";
+      else if (!m->los.allFinite() || std::abs(m->los.norm() - 1) > 1e-6)
+        wait = "invalid LOS direction";
+      else {
+        input = GuidanceInput{m->stamp, {m->los, Vec::Constant(nan()), nan()},
+                              yaw(*actual_attitude), Vec::Constant(nan()),
+                              *actual_attitude, nan(), m->run_id, m->epoch,
+                              m->receive_stamp};
+        last_valid_los_ = m->stamp;
+      }
+    }
     else if (!local || now - local->stamp > age || !local->valid ||
              !local->velocity.allFinite())
       wait = "current tracking velocity unavailable";
@@ -261,7 +282,7 @@ ControlOutput Guidance::tick(Time now) {
   }
   out.input = input;
   double heading = nan();
-  if (input) {
+  if (input && !visual_center) {
     try {
       out.allocation = acceleration(input->geo, input->velocity, config_.pn);
     } catch (const std::exception &e) {
@@ -278,17 +299,18 @@ ControlOutput Guidance::tick(Time now) {
     } else
       heading = fixed_heading_.value_or(input->heading);
     nominal_heading_ = heading;
-  }
+  } else if (input)
+    heading = input->heading;
   out.heading = heading;
   std::optional<std::string> reason;
-  if (engaged && !config_.align_yaw && !fixed_heading_ &&
+  if (engaged && !visual_center && !config_.align_yaw && !fixed_heading_ &&
       (config_.truth || input))
     reason = "missing or stale local heading for yaw hold";
   else if ((!input && !wait) || !flight || now - flight->stamp > 1200000000)
     reason = (locked_ || (!config_.truth && !input && !wait))
                  ? fault_
                  : "missing or stale truth/control mode";
-  else if (last_publish_ && now - *last_publish_ > age)
+  else if (!external_handoff && last_publish_ && now - *last_publish_ > age)
     reason = "control publication gap exceeded 100 ms";
   if (reason) {
     bool established = active_ || since_ || locked_;
@@ -318,6 +340,13 @@ ControlOutput Guidance::tick(Time now) {
   out.interface = Interface::attitude;
   out.reason = out.ready ? "ready: switch to Offboard using the mode switch"
                          : "priming heartbeat (>1 s)";
+  if (external_handoff && wait) {
+    out.state = "preview";
+    out.reason = *wait;
+    out.heartbeat = false;
+    out.interface = Interface::none;
+    return out;
+  }
   bool grace =
       !config_.loss_timeout ||
       (last_valid_los_ && now - *last_valid_los_ < *config_.loss_timeout);
@@ -372,24 +401,34 @@ ControlOutput Guidance::tick(Time now) {
                           ? std::optional<Quat>(last_command_->quaternion)
                           : std::optional<Quat>{};
       // 首次执行必须取得新鲜实际姿态，不能从占位四元数初始化。
-      if (engaged && !previous) {
+      if (engaged && !previous && !visual_center) {
         previous = actual(now);
         if (!previous)
           throw std::invalid_argument("missing or stale actual attitude for "
                                       "initialization or fallback");
       }
-      // 转换函数仅在退化分支需要实际姿态。
-      auto command =
-          convert_acceleration(out.allocation->command, heading, config_.thrust,
-                               previous, actual(now));
-      out.attitude = apply_attitude_guidance(
-          command, camera_axes(config_.camera_tilt).row(0).transpose(),
-          input->geo.los, config_.attitude_mode, config_.blend_weight,
-          config_.thrust, previous);
+      const Vec optical_axis = camera_axes(config_.camera_tilt).row(0).transpose();
+      if (visual_center) {
+        const AttitudeCommand reference{*actual_attitude, 0, config_.thrust.upper,
+                                        false, false, {}, {}};
+        out.attitude = apply_attitude_guidance(
+            reference, optical_axis, input->geo.los, "center", config_.blend_weight,
+            config_.thrust, previous);
+        out.attitude->pn.reset();
+      } else {
+        // 转换函数仅在退化分支需要实际姿态。
+        auto command =
+            convert_acceleration(out.allocation->command, heading, config_.thrust,
+                                 previous, actual(now));
+        out.attitude = apply_attitude_guidance(
+            command, optical_axis, input->geo.los, config_.attitude_mode,
+            config_.blend_weight, config_.thrust, previous);
+      }
       if (engaged) {
         hold_.reset();
         out.state = "tracking";
-        out.reason = "attitude Offboard active (pn)";
+        out.reason = visual_center ? "attitude Offboard active (center)"
+                                   : "attitude Offboard active (pn)";
         out.send = !last_publish_ || *last_publish_ != now;
       }
     } catch (const std::exception &e) {

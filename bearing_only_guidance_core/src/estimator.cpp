@@ -13,13 +13,18 @@ template <class T> void bounded_push(std::deque<T> &q, const T &v) {
   q.push_back(v);
 }
 } // namespace
-LosEstimator::LosEstimator(double tilt, double alpha, double beta)
-    : tilt_(tilt), alpha_(alpha), beta_(beta) {
+LosEstimator::LosEstimator(double tilt, double alpha, double beta,
+                           std::optional<double> direction_cutoff_hz)
+    : tilt_(tilt), alpha_(alpha), beta_(beta),
+      direction_cutoff_hz_(direction_cutoff_hz) {
   for (double v : {alpha, beta})
     if (!std::isfinite(v) || v <= 0 || v > 1)
       throw std::invalid_argument("alpha and beta must be finite in (0,1]");
   if (!std::isfinite(tilt))
     throw std::invalid_argument("invalid tilt");
+  if (direction_cutoff_hz_ &&
+      (!std::isfinite(*direction_cutoff_hz_) || *direction_cutoff_hz_ <= 0))
+    throw std::invalid_argument("center_los_cutoff_hz must be finite and positive");
 }
 void LosEstimator::reset(const std::string &reason) {
   attitudes_.samples.clear();
@@ -99,6 +104,24 @@ Estimate LosEstimator::update(const Observation &o, const Quat &q) {
   r.epoch = o.epoch;
   r.los = u;
   r.los_valid = true;
+  if (direction_cutoff_hz_) {
+    if (filter_ && o.stamp > filter_->stamp && o.stamp - filter_->stamp <= age &&
+        filter_->los.dot(u) > -1.0 + 1e-9) {
+      const double dt = double(o.stamp - filter_->stamp) / 1e9;
+      const double weight =
+          -std::expm1(-2 * std::acos(-1.) * *direction_cutoff_hz_ * dt);
+      r.los = unit(Vec((1 - weight) * filter_->los + weight * u));
+    }
+    filter_ = Filter{o.stamp, r.los, {}};
+    r.direction_only = true;
+    r.status = OK;
+    r.reason = "ok";
+    const double horizontal = std::hypot(r.los.x(), r.los.y());
+    r.elevation = std::atan2(-r.los.z(), horizontal);
+    if (horizontal > los_horizontal_min)
+      r.azimuth = std::atan2(r.los.y(), r.los.x());
+    return r;
+  }
   r.status = WAITING_RATE;
   r.reason = "initializing angular rate";
   for (auto i = velocities_.rbegin(); i != velocities_.rend(); ++i)
@@ -166,7 +189,7 @@ Estimate LosEstimator::state(Time now, Status status,
   r.reason = reason;
   return r;
 }
-Estimate LosEstimator::tick(Time now) {
+Estimate LosEstimator::tick(Time now, const std::function<void(const Estimate &)> &processed) {
   if (now_ && now < *now_)
     reset("simulation time moved backward");
   now_ = now;
@@ -184,6 +207,10 @@ Estimate LosEstimator::tick(Time now) {
       first_due_ = o.stamp;
     if (now - o.stamp > age) {
       expired = true;
+      if (direction_cutoff_hz_)
+        filter_.reset();
+      if (processed)
+        processed(state(now, INPUT_TIMEOUT, "observation expired"));
       pending_.pop_front();
       continue;
     }
@@ -204,6 +231,8 @@ Estimate LosEstimator::tick(Time now) {
                      ? (!o.valid ? "target lost" : "non-finite observation")
                      : o.reason;
       result_ = r;
+      if (processed)
+        processed(*result_);
       continue;
     }
     // 必须已有不晚于 now 的右侧姿态样本；不向观测时刻外推姿态。
@@ -221,6 +250,8 @@ Estimate LosEstimator::tick(Time now) {
     }
     pending_.pop_front();
     result_ = update(o, *q);
+    if (processed)
+      processed(*result_);
   }
   std::optional<Time> at, vt;
   for (auto i = attitudes_.samples.rbegin(); i != attitudes_.samples.rend();
@@ -235,7 +266,10 @@ Estimate LosEstimator::tick(Time now) {
       break;
     }
   // 分别检查观测、姿态和速度是否超龄，发布旧结果不能刷新观测年龄。
-  bool timeout = first_due_ && now - *first_due_ > age && (!at || !vt);
+  if (direction_cutoff_hz_)
+    vt.reset();
+  bool timeout = first_due_ && now - *first_due_ > age &&
+                 (!at || (!direction_cutoff_hz_ && !vt));
   for (auto t : {last_due_, at, vt})
     if (t && now - *t > age)
       timeout = true;

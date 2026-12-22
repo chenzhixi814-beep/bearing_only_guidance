@@ -1,5 +1,5 @@
 motion:
-  mode: hover  # hover | straight | sine
+  mode: straight  # hover | straight | sine
   # Gazebo 世界 ENU，单位 m，X 东、Y 北、Z 上。
   hover:
     position: {x: 0, y: 0, z: 50}
@@ -7,7 +7,7 @@ motion:
     start: {x: 200, y: 0, z: 50}
     heading_deg: 270  # 正北 0°，向东为正
     distance_m: 400  # 单程距离
-    speed_mps: 10
+    speed_mps: 5
   sine:
     start: {x: 200, y: 0, z: 50}
     axis_heading_deg: 270

@@ -8,7 +8,7 @@ int main(){
  assert(onboard_sync_valid(&sync,5001000000LL));assert(!onboard_sync_valid(&sync,9000000000LL));
  onboard::Observation obs;bool invalid=false;try{onboard::core_observation(obs);}catch(const std::invalid_argument&){invalid=true;}assert(invalid);obs.sample_ns=100;obs.run_id="fixture";obs.status=onboard::VisualStatus::valid;assert(onboard::core_observation(obs).valid);
  // Missing position validity must not block a complete velocity contract.
- bog::GuidanceConfig config{{3,30,1,2,2,60},{1./6,.03,1}};
+ bog::GuidanceConfig config{{3,60},{1./6,.03,1}};
  bog::Guidance guidance(config);bog::LosEstimator estimator(0,.85,.182144335206);
  onboard::LocalState local;local.sample_ns=1000000000;local.velocity={2,0,0};
  local.velocity_valid=true;local.resets=std::array<unsigned,5>{0,0,0,0,0};

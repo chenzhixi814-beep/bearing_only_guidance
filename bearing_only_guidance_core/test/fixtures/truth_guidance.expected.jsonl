@@ -27,116 +27,116 @@ null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8637619614601135, 0.005592151079326868, -0.5038127303123474, 0.007535798940807581], "thrust": 0.5360332727432251}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8208200588019702, 0.0051502079689394, -0.5711236479853328, 0.0067590782013883495], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8637442588806152, 0.006394177675247192, -0.5038120150566101, 0.008858147077262402], "thrust": 0.5360422134399414}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8208054681955375, 0.0060289154441689205, -0.5711199078233947, 0.008005401093555764], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8637240529060364, 0.007196046411991119, -0.5038108229637146, 0.010180261917412281], "thrust": 0.5360510945320129}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8207884851839138, 0.006907493944390846, -0.5711155385278257, 0.009251527926554672], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.863701343536377, 0.007997741922736168, -0.5038092136383057, 0.011502114124596119], "thrust": 0.5360599756240845}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8207691112048011, 0.007785927495264347, -0.5711105404222518, 0.010497430339037378], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8636761903762817, 0.00879924837499857, -0.5038070678710938, 0.012823672965168953], "thrust": 0.536068856716156}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8207473478875521, 0.008664200139720073, -0.5711049138675212, 0.011743079998859885], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.863648533821106, 0.009600549004971981, -0.5038045048713684, 0.01414490770548582], "thrust": 0.5360777378082275}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8207231970527942, 0.009542295939725711, -0.5710986592616297, 0.012988448606674582], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8636183738708496, 0.010401630774140358, -0.5038014650344849, 0.01546578761190176], "thrust": 0.5360865592956543}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8206966607120073, 0.010420198978046025, -0.5710917770396391, 0.0142335078995128], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8635857701301575, 0.011202475987374783, -0.5037979483604431, 0.016786282882094383], "thrust": 0.536095380783081}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8206677410670602, 0.01129789335999681, -0.5710842676735912, 0.015478229654356059], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8635506629943848, 0.012003069743514061, -0.5037940144538879, 0.018106363713741302], "thrust": 0.5361042022705078}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8206364405097031, 0.0121753632151923, -0.5710761316724126, 0.01672258569169496], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8635130524635315, 0.012803396210074425, -0.5037895441055298, 0.019425999373197556], "thrust": 0.5361130237579346}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8206027616210193, 0.013052592699285537, -0.5710673695818139, 0.0179665478790746], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8634729981422424, 0.013603441417217255, -0.5037846565246582, 0.020745158195495605], "thrust": 0.5361217856407166}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8205667071708325, 0.013929565995701266, -0.5710579819841839, 0.01921008813462557], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8634304404258728, 0.014403187669813633, -0.5037792921066284, 0.022063814103603363], "thrust": 0.5361306071281433}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8205282801170737, 0.01480626731736075, -0.5710479694984748, 0.020453178430579196], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8633854389190674, 0.01520262099802494, -0.5037734508514404, 0.023381933569908142], "thrust": 0.5361393094062805}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8204874836051052, 0.015682680908398233, -0.5710373327800823, 0.0216957907967663], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8633379936218262, 0.016001727432012558, -0.503767192363739, 0.024699488654732704], "thrust": 0.5361480712890625}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8204443209670046, 0.016558791045868396, -0.5710260725207205, 0.02293789732409823], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8632880449295044, 0.01680048741400242, -0.5037604570388794, 0.026016447693109512], "thrust": 0.5361567735671997}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8203987957208055, 0.017434582041444404, -0.571014189448288, 0.024179470168029096], "thrust": 1.0}}
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8632880449295044, 0.01680048741400242, -0.5037604570388794, 0.026016447693109512], "thrust": 0.5361567735671997}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8203987957208055, 0.017434582041444404, -0.571014189448288, 0.024179470168029096], "thrust": 1.0}}
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8632880449295044, 0.01680048741400242, -0.5037604570388794, 0.026016447693109512], "thrust": 0.5361567735671997}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8203987957208055, 0.017434582041444404, -0.571014189448288, 0.024179470168029096], "thrust": 1.0}}
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8632880449295044, 0.01680048741400242, -0.5037604570388794, 0.026016447693109512], "thrust": 0.5361567735671997}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8203987957208055, 0.017434582041444404, -0.571014189448288, 0.024179470168029096], "thrust": 1.0}}
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8632880449295044, 0.01680048741400242, -0.5037604570388794, 0.026016447693109512], "thrust": 0.5361567735671997}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8203987957208055, 0.017434582041444404, -0.571014189448288, 0.024179470168029096], "thrust": 1.0}}
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8632880449295044, 0.01680048741400242, -0.5037604570388794, 0.026016447693109512], "thrust": 0.5361567735671997}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8203987957208055, 0.017434582041444404, -0.571014189448288, 0.024179470168029096], "thrust": 1.0}}
 null
 null
 null
@@ -167,301 +167,301 @@ null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8625779151916504, 0.025559846311807632, -0.5036560297012329, 0.040455278009176254], "thrust": 0.5362516641616821}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8197432755797753, 0.027042772434741045, -0.5708426139415954, 0.03779365964166399], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8624988794326782, 0.02635330893099308, -0.503643810749054, 0.04176280274987221], "thrust": 0.5362601280212402}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8196697399214466, 0.027913524910507564, -0.5708233268519612, 0.0390266845355522], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8624173998832703, 0.02714623138308525, -0.5036311149597168, 0.043069347739219666], "thrust": 0.5362686514854431}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.819593903894069, 0.02878375819917484, -0.5708034296333354, 0.04025882117539962], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8623335957527161, 0.0279386006295681, -0.5036180019378662, 0.044374894350767136], "thrust": 0.5362771153450012}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8195157735173555, 0.029653457269056164, -0.5707829235028951, 0.041490042970947084], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8622474074363708, 0.028730405494570732, -0.5036044120788574, 0.04567940533161163], "thrust": 0.5362855792045593}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8194353549809397, 0.03052260714712914, -0.5707618097112976, 0.04272032344549733], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8621587753295898, 0.029521627351641655, -0.5035904049873352, 0.046982862055301666], "thrust": 0.5362940430641174}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8193526546430168, 0.03139119292052516, -0.570740089542457, 0.043949636238946786], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8620678782463074, 0.030312253162264824, -0.5035759210586548, 0.04828522726893425], "thrust": 0.5363024473190308}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8192676790289524, 0.032259199738002495, -0.5707177643133122, 0.045177955110783055], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8619745373725891, 0.031102269887924194, -0.5035610198974609, 0.04958647862076759], "thrust": 0.5363108515739441}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8191804348298561, 0.033126612811402785, -0.5706948353735931, 0.046405253943047335], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8618789315223694, 0.03189166262745857, -0.5035456418991089, 0.05088658258318901], "thrust": 0.5363192558288574}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8190909289011264, 0.03399341741709046, -0.5706713041055805, 0.047631506743260936], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8617809414863586, 0.03268041834235191, -0.5035298466682434, 0.05218552052974701], "thrust": 0.536327600479126}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8189991682609614, 0.03485959889737488, -0.5706471719238606, 0.04885668764731516], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8616805672645569, 0.033468518406152725, -0.5035136342048645, 0.0534832589328289], "thrust": 0.5363359451293945}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8189051600888406, 0.035725142661914726, -0.5706224402750754, 0.05008077092232394], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8615779280662537, 0.03425595536828041, -0.5034969449043274, 0.054779767990112305], "thrust": 0.5363442897796631}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8188089117239752, 0.03659003418910448, -0.570597110637668, 0.05130373096943837], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8614729642868042, 0.03504271060228348, -0.5034798383712769, 0.05607502907514572], "thrust": 0.5363526344299316}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8187104306637296, 0.03745425902744271, -0.5705711845216246, 0.05252554232662262], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8613656759262085, 0.03582877293229103, -0.5034622550010681, 0.05736900493502617], "thrust": 0.5363609194755554}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8186097245620146, 0.03831780279688164, -0.5705446634682094, 0.05374617967139052], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8612561225891113, 0.036614131182432175, -0.503444254398346, 0.058661676943302155], "thrust": 0.5363692045211792}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8185068012276512, 0.03918065119015804, -0.570517549049698, 0.054965617823501935], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8611442446708679, 0.03739876300096512, -0.5034258365631104, 0.05995301529765129], "thrust": 0.5363774299621582}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.818401668622707, 0.04004278997410488, -0.5704898428691031, 0.056183831747618845], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.861030101776123, 0.038182664662599564, -0.5034069418907166, 0.06124299392104149], "thrust": 0.5363856554031372}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8182943348608076, 0.04090420499094379, -0.5704615465599001, 0.057400796555919995], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8609136939048767, 0.03896581381559372, -0.5033876299858093, 0.06253158301115036], "thrust": 0.5363938808441162}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8181848082054195, 0.04176488215955763, -0.570432661785745, 0.058616487510673915], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8607949614524841, 0.03974820673465729, -0.5033679008483887, 0.06381876021623611], "thrust": 0.5364020466804504}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8180730970681086, 0.04262480747674339, -0.5704031902401896, 0.05983088002676926], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8606740236282349, 0.04052982106804848, -0.5033477544784546, 0.06510449945926666], "thrust": 0.5364102721214294}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8179592100067743, 0.043483967018444994, -0.5703731336463926, 0.0610439496742029], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8605508208274841, 0.04131064936518669, -0.5033271312713623, 0.06638877838850021], "thrust": 0.5364183783531189}}
+{"state": "tracking", "engaged": true, "ready": false, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8178431557238591, 0.04434234694096555, -0.5703424937568281, 0.06225567218052394], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8604254126548767, 0.042090676724910736, -0.5033061504364014, 0.06767155975103378], "thrust": 0.5364265441894531}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8177249430645351, 0.045199933482159386, -0.5703112723529876, 0.06346602343323446], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8602977395057678, 0.04286988824605942, -0.5032846927642822, 0.06895282864570618], "thrust": 0.5364346504211426}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8176045810148665, 0.04605671296260299, -0.5702794712450808, 0.06467497948214525], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8601678609848022, 0.04364827647805214, -0.5032628178596497, 0.07023255527019501], "thrust": 0.536442756652832}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8174820786999544, 0.04691267178674516, -0.5702470922717319, 0.06588251654168752], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.86003577709198, 0.04442582279443741, -0.5032405257225037, 0.07151071727275848], "thrust": 0.5364508032798767}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.817357445382054, 0.04776779644403614, -0.5702141372996725, 0.06708861099317882], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.859901487827301, 0.04520251601934433, -0.5032178163528442, 0.07278728485107422], "thrust": 0.5364588499069214}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8172306904586778, 0.04862207351003508, -0.5701806082234308, 0.06829323938704344], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8597650527954102, 0.045978348702192307, -0.5031946897506714, 0.07406224310398102], "thrust": 0.5364668965339661}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.817101823460675, 0.04947548964749639, -0.5701465069650182, 0.06949637844498706], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8596264123916626, 0.04675329849123955, -0.5031710863113403, 0.0753355547785759], "thrust": 0.536474883556366}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.816970854050293, 0.05032803160743415, -0.5701118354736129, 0.07069800506212466], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8594855666160583, 0.047527361661195755, -0.5031471252441406, 0.07660720497369766], "thrust": 0.5364828705787659}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8168377920192218, 0.05117968623016485, -0.5700765957252385, 0.07189809630906197], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.859342634677887, 0.048300523310899734, -0.5031227469444275, 0.07787715643644333], "thrust": 0.5364908576011658}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8167026472866199, 0.052030440446328284, -0.5700407897224432, 0.07309662943392993], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8591974973678589, 0.04907276853919029, -0.5030979514122009, 0.0791454017162323], "thrust": 0.5364988446235657}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8165654298971229, 0.05288028127788612, -0.5700044194939724, 0.07429358186437163], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8590502738952637, 0.04984408989548683, -0.5030727386474609, 0.08041191101074219], "thrust": 0.5365067720413208}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8164261500188382, 0.05372919583909842, -0.5699674870944409, 0.0754889312094817], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8589009046554565, 0.05061446875333786, -0.5030471086502075, 0.0816766619682312], "thrust": 0.5365146398544312}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8162848179413223, 0.05457717133747796, -0.5699299946040016, 0.07668265526169804], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8587493896484375, 0.05138390138745308, -0.5030210614204407, 0.08293962478637695], "thrust": 0.5365225672721863}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8161414440735455, 0.055424195074722, -0.5698919441280129, 0.07787473199864527], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8585958480834961, 0.052152369171381, -0.5029945969581604, 0.08420077711343765], "thrust": 0.5365304350852966}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8159960389418409, 0.056270254447621536, -0.5698533377967012, 0.07906513958493007], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8584401607513428, 0.052919864654541016, -0.5029677748680115, 0.0854601040482521], "thrust": 0.5365382432937622}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8158486131878429, 0.057115336948948006, -0.5698141777648229, 0.0802538563738878], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8582823872566223, 0.05368637293577194, -0.5029404759407043, 0.08671757578849792], "thrust": 0.5365461111068726}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8156991775664109, 0.05795943016831744, -0.5697744662113249, 0.08144086090928072], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8581225872039795, 0.05445188656449318, -0.5029128193855286, 0.08797317743301392], "thrust": 0.5365538597106934}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8155477429435439, 0.058802521793031734, -0.5697342053390002, 0.0826261319269474], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8579607009887695, 0.05521639063954353, -0.5028848052024841, 0.08922687917947769], "thrust": 0.5365616679191589}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8153943202942827, 0.05964459960889728, -0.5696933973741445, 0.08380964835640314], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8577967882156372, 0.05597987398505211, -0.5028563141822815, 0.09047865867614746], "thrust": 0.5365694165229797}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8152389207006031, 0.060485651501020685, -0.5696520445662093, 0.08499138932239148], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8576308488845825, 0.05674232915043831, -0.5028274655342102, 0.09172849357128143], "thrust": 0.5365771651268005}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.815081555349299, 0.06132566545458153, -0.5696101491874526, 0.08617133414638634], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8574629426002502, 0.05750374123454094, -0.5027981996536255, 0.09297636896371841], "thrust": 0.5365849137306213}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8149222355298585, 0.062164629555582544, -0.5695677135325897, 0.08734946234804565], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8572929501533508, 0.058264099061489105, -0.5027685761451721, 0.09422225505113602], "thrust": 0.5365926027297974}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8147609726323305, 0.06300253199157667, -0.5695247399184412, 0.08852575364661515], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8571209907531738, 0.05902339518070221, -0.5027385354042053, 0.09546613693237305], "thrust": 0.5366002917289734}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8145977781451852, 0.06383936105237104, -0.569481230683579, 0.08970018796228317], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8569470643997192, 0.05978161841630936, -0.5027081370353699, 0.09670799225568771], "thrust": 0.5366079211235046}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8144326636531687, 0.06467510513070845, -0.5694371881879732, 0.09087274541748658], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8567711710929871, 0.06053875386714935, -0.502677321434021, 0.09794779866933823], "thrust": 0.5366155505180359}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8142656408351512, 0.06550975272292564, -0.5693926148126343, 0.09204340633816706], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8565933108329773, 0.0612947940826416, -0.5026460886001587, 0.09918554127216339], "thrust": 0.5366231799125671}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8140967214619708, 0.0663432924295886, -0.5693475129592572, 0.09321215125497839], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8564134836196899, 0.06204972788691521, -0.5026145577430725, 0.10042119026184082], "thrust": 0.5366307497024536}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8139259173942731, 0.0671757129561054, -0.5693018850498627, 0.09437896090444507], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8562317490577698, 0.06280355155467987, -0.5025825500488281, 0.10165473073720932], "thrust": 0.5366383790969849}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8137532405803475, 0.06800700311331559, -0.5692557335264379, 0.09554381623007106], "thrust": 1.0}}
 null
 null
 null
 null
 null
-{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8560481071472168, 0.0635562390089035, -0.5025502443313599, 0.1028861403465271], "thrust": 0.5366458892822266}}
+{"state": "tracking", "engaged": true, "ready": true, "heartbeat": true, "send": true, "interface": "attitude", "attitude": {"quaternion": [0.8135787030539607, 0.06883715181805748, -0.5692090608505762, 0.09670669838340075], "thrust": 1.0}}
 null
 null
 null

@@ -1,5 +1,5 @@
 {
-  "camera_tilt_rad": 0.0,
+  "camera_tilt_deg": 0.0,
   "guidance": {
     "accel_max": 60.0,
     "align_yaw_to_target": true,
@@ -10,11 +10,7 @@
     "hover_thrust": 0.16666666666666666,
     "methods": {
       "pn": {
-        "closing_speed": 30.0,
-        "closing_speed_gain": 1.0,
-        "forward_accel_min": 2.0,
         "gain": 3.0,
-        "startup_speed": 2.0,
         "truth": false
       }
     },

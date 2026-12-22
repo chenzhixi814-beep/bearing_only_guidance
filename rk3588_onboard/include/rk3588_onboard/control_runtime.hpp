@@ -208,6 +208,39 @@ namespace onboard {
 
     // 串口事件循环在同一线程处理 PX4 遥测、可选的视觉 UDP 和控制周期。
     // 板载适配层把这些输入交给共享的 LosEstimator 和 Guidance。
+    struct BoardHandoffConfig {
+        bog::Time command_timeout = 150000000;
+        unsigned matched_frames = 3;
+        std::optional<double> ground_standby_thrust;
+
+        static BoardHandoffConfig parse(bog::runtime::Json &j) {
+            auto integer = [](const bog::runtime::Json &value, std::int64_t min,
+                              std::int64_t max, const char *name) {
+                const auto number = bog::runtime::number(value);
+                if (!value.is_number_integer() || number < min || number > max)
+                    throw std::invalid_argument(std::string("invalid ") + name);
+                return value.get<std::int64_t>();
+            };
+            BoardHandoffConfig c;
+            const auto timeout = integer(j.value("offboard_command_timeout_ms",
+                bog::runtime::Json(150)), 1, 3600000, "offboard_command_timeout_ms");
+            c.command_timeout = timeout * 1000000;
+            c.matched_frames = integer(j.value("offboard_matched_frames",
+                bog::runtime::Json(3)), 1, UINT32_MAX, "offboard_matched_frames");
+            j["offboard_command_timeout_ms"] = timeout;
+            j["offboard_matched_frames"] = c.matched_frames;
+            if (j.contains("ground_standby_thrust")) {
+                const auto thrust = bog::runtime::number(j.at("ground_standby_thrust"));
+                if (thrust < 0 || thrust > 1)
+                    throw std::invalid_argument("ground_standby_thrust must be in [0, 1]");
+                c.ground_standby_thrust = thrust;
+            }
+            if (j.erase("auto_resume_rc"))
+                std::cerr << "deprecated auto_resume_rc ignored; enter Offboard manually\n";
+            return c;
+        }
+    };
+
     class BoardControl {
         friend struct BoardControlTestAccess;
         bog::GuidanceConfig config_;
@@ -235,49 +268,120 @@ namespace onboard {
         enum class Handoff { idle, exiting, waiting_reentry };
         Handoff handoff_ = Handoff::idle;
         bool mode_request_inflight_ = false, mode_request_answered_ = false;
+        bool link_ready_ = false;
+        unsigned matched_frames_ = 0;
+        std::optional<bog::Time> matched_stamp_, last_command_at_, last_tracking_at_;
+        std::optional<bog::AttitudeCommand> last_tracking_;
+        std::optional<bog::OdometryState> latest_pose_, hold_pose_;
+        struct LandReport {
+            bog::Time received;
+            std::uint8_t state;
+        };
+        // EXTENDED_SYS_STATE has no PX4 sample timestamp.
+        static constexpr bog::Time land_report_max_age = 1500000000LL;
+        std::optional<LandReport> land_report_;
+        bog::Time hold_started_ = 0;
+        std::optional<unsigned> pose_reset_counter_;
+        const BoardHandoffConfig handoff_config_;
         unsigned mode_attempts_ = 0;
         bog::Time next_mode_request_ = 0, handoff_confirmed_at_ = 0;
-        std::optional<bog::Time> matched_vision_stamp_;
         unsigned system_ = 0;
         bog::Time hb_ = -1, fault_hb_ = -1, last_cycle_ = 0;
         std::optional<bog::OdometryState> state_;
         std::optional<std::uint64_t> epoch_, observed_epoch_;
         std::uint64_t previous_sample_us_ = 0;
-        std::optional<bog::OdometryState> last_position_, hold_position_;
         struct Recovery {
             unsigned long fault_cycle;
-            unsigned long sent_at_fault;
             unsigned healthy_cycles = 0;
         };
         std::map<std::string, Recovery> faults_;
 
-        static bool is_hold(const bog::ControlOutput &output) {
-            return output.frozen_hold;
+        void reset_matches() {
+            matched_frames_ = 0;
+            matched_stamp_.reset();
         }
 
-        bog::ControlOutput holding(bog::Time now, const char *reason) {
-            if (!hold_position_ && last_position_) {
-                hold_position_ = last_position_;
-                log_.put({{"type", "control_hold"}, {"reason", reason},
-                          {"sample_ns", hold_position_->stamp},
-                          {"epoch", hold_position_->epoch}});
-                std::cerr << "CONTROL holding reason=" << std::quoted(reason) << '\n';
-            }
+        bool engaged() const { return armed_ && offboard_; }
+
+        static bool terminal_fault(const std::string &reason) {
+            return reason == "runtime stopping" || reason == "control log write failed" ||
+                   reason == "visual socket failure" || reason == "serial disconnect" ||
+                   reason.find("exception") != std::string::npos;
+        }
+
+        bool can_send_hold(bog::Time now) const {
+            if (!heartbeat_fresh(now) || log_.failed || handoff_ == Handoff::exiting ||
+                std::any_of(faults_.begin(), faults_.end(), [](const auto &fault) {
+                    return terminal_fault(fault.first);
+                }))
+                return false;
+            if (engaged())
+                return hold_pose_.has_value();
+            return !offboard_ && !latched_ && odometry_fresh(now) && latest_pose_ &&
+                   latest_pose_->stamp == state_->stamp;
+        }
+
+        bog::ControlOutput position_hold(bog::Time now) {
             bog::ControlOutput output;
             output.stamp = now;
-            output.engaged = armed_ && offboard_;
-            output.state = "holding";
-            output.frozen_hold = true;
-            output.heartbeat = true;
-            output.reason = reason;
-            if (hold_position_) {
-                const auto rotation = hold_position_->attitude.toRotationMatrix();
-                output.position = hold_position_->position;
-                output.heading = std::atan2(rotation(1, 0), rotation(0, 0));
-                output.interface = bog::Interface::position;
-                output.send = true;
+            output.engaged = engaged();
+            output.state = engaged() ? "holding" : "preview";
+            output.reason = "waiting for tracking";
+            if (engaged() && !hold_pose_ && latest_pose_) {
+                hold_pose_ = latest_pose_;
+                hold_started_ = now;
+                log_.put({{"type", "control_hold"}, {"now_ns", now},
+                          {"sample_ns", hold_pose_->stamp}, {"epoch", hold_pose_->epoch}});
             }
+            if (!can_send_hold(now))
+                return output;
+            const auto &pose = engaged() ? *hold_pose_ : *latest_pose_;
+            output.interface = bog::Interface::position;
+            output.position = pose.position;
+            output.heading = bog::yaw(pose.attitude);
+            output.heartbeat = true;
+            output.send = engaged();
+            last_tracking_.reset();
+            last_tracking_at_.reset();
             return output;
+        }
+
+        void invalidate_pose(bog::Time now) {
+            latest_pose_.reset();
+            hold_pose_.reset();
+            last_tracking_.reset();
+            last_tracking_at_.reset();
+            queue({}, false);
+            log_.put({{"type", "control_hold_invalidated"}, {"now_ns", now}});
+        }
+
+        bool ground_standby_available(bog::Time now) const {
+            return land_report_ && land_report_->state == MAV_LANDED_STATE_ON_GROUND &&
+                   land_report_->received <= now &&
+                   now - land_report_->received < land_report_max_age &&
+                   (!hold_pose_ || land_report_->received >= hold_started_) &&
+                   (!last_tracking_at_ ||
+                    land_report_->received >= *last_tracking_at_ + handoff_config_.command_timeout) &&
+                   state_ && latest_pose_ && latest_pose_->stamp == state_->stamp;
+        }
+
+        static bool ground_standby_attitude(const bog::ControlOutput &output) {
+            return output.interface == bog::Interface::attitude &&
+                   (output.state == "ground_standby" || output.state == "ground_standby_preview");
+        }
+
+        bool can_send_attitude(const bog::ControlOutput &output, bog::Time now) const {
+            const bool mode_matches = output.engaged ? engaged() : !offboard_;
+            return mode_matches && heartbeat_fresh(now) && !latched_ && !log_.failed &&
+                   odometry_fresh(now) && state_->position.allFinite() && state_->velocity.allFinite() &&
+                   (!ground_standby_attitude(output) || ground_standby_available(now)) &&
+                   (output.state != "holding_last_command" ||
+                    (last_tracking_at_ && now - *last_tracking_at_ < handoff_config_.command_timeout));
+        }
+
+        void command_gap(bog::Time now) {
+            if (last_command_at_ && now - *last_command_at_ >= handoff_config_.command_timeout)
+                exit_offboard(now, "command_timeout");
         }
 
         void exit_offboard(bog::Time now, const char *reason) {
@@ -287,18 +391,18 @@ namespace onboard {
             mode_attempts_ = 0;
             mode_request_answered_ = false;
             next_mode_request_ = now;
-            matched_vision_stamp_.reset();
+            reset_matches();
             ++generation_;
             queue({}, false);
             std::cerr << "CONTROL offboard_exit_requested reason=" << std::quoted(reason) << '\n';
-            log_.put({{"type", "control_offboard_exit"}, {"reason", reason}, {"now_ns", now}});
+            log_.put({{"type", "control_offboard_exit"}, {"reason", reason}, {"now_ns", now},
+                      {"last_command_ns", last_command_at_ ? bog::runtime::Json(*last_command_at_) : nullptr}});
         }
 
         void queue(const bog::ControlOutput &output, bool produce) {
             if (inflight_ && inflight_generation_ == generation_ &&
                 (!produce || output.interface != inflight_->interface ||
-                 output.engaged != inflight_->engaged ||
-                 is_hold(output) != is_hold(*inflight_)))
+                 output.engaged != inflight_->engaged || output.state != inflight_->state))
                 ++generation_;
             if (latest_) {
                 log_.put({{"type", "control_candidate"}, {"tx_id", latest_tx_},
@@ -319,21 +423,15 @@ namespace onboard {
                 return;
             for (auto it = faults_.begin(); it != faults_.end();) {
                 auto &[reason, recovery] = *it;
-                const bool transport = reason == "queued control expired" ||
-                    reason == "sent control expired" || reason == "control transmission deadline";
-                const bool terminal = reason == "runtime stopping" ||
-                    reason == "control log write failed" || reason == "visual socket failure" ||
-                    reason == "serial disconnect" ||
-                    reason.find("exception") != std::string::npos;
+                const bool terminal = terminal_fault(reason);
                 const bool core = reason.compare(0, 6, "core: ") == 0;
                 const bool healthy = !terminal && recovery.fault_cycle != cycle_id_ &&
-                    (transport ? hold_sent_total_ - recovery.sent_at_fault >= 5 :
-                     inputs_healthy && (!core || tracking_healthy));
+                    inputs_healthy && (!core || tracking_healthy);
                 if (!healthy)
                     recovery.healthy_cycles = 0;
                 else
                     ++recovery.healthy_cycles;
-                if (recovery.healthy_cycles >= (transport ? 1U : 5U))
+                if (recovery.healthy_cycles >= 5)
                     it = faults_.erase(it);
                 else
                     ++it;
@@ -389,7 +487,6 @@ namespace onboard {
         bog::Time write_take_stamp_ = 0;
         std::uint64_t generation_ = 0, inflight_generation_ = 0;
         bool inflight_stopping_ = false;
-        std::optional<bog::Time> first_sent_, last_sent_;
         std::string reason_;
         // Sending audit: one decision per scheduling slot, one terminal state per
         // candidate, and exactly one control_write per framed candidate.
@@ -408,7 +505,7 @@ namespace onboard {
         // owner, including frames rejected after the write by the checks in
         // sent(). sent_total_ and priming_total_ count only accepted writes.
         unsigned long encoded_total_ = 0, serial_total_ = 0, sent_total_ = 0,
-                      priming_total_ = 0, hold_sent_total_ = 0;
+                      priming_total_ = 0;
         std::unique_ptr<VisionUdp> vision_;
         bog::Time vision_report_ = 0;
         static bog::GuidanceConfig board_config(bog::GuidanceConfig c) {
@@ -566,6 +663,10 @@ namespace onboard {
                 {"armed", armed_},
                 {"offboard", offboard_},
                 {"mode", mode_name()},
+                {"landed_state", land_report_ ? bog::runtime::Json(land_report_->state)
+                                             : bog::runtime::Json(nullptr)},
+                {"landed_received_ns", land_report_ ? bog::runtime::Json(land_report_->received)
+                                                   : bog::runtime::Json(nullptr)},
                 {"heartbeat_age_ns",
                  hb_ < 0 ? bog::runtime::Json(nullptr)
                          : bog::runtime::Json(now - hb_)},
@@ -704,6 +805,8 @@ namespace onboard {
                      << " datagrams=" << stats.at("datagrams")
                      << " protocol_valid=" << stats.at("protocol_valid")
                      << " rx_avg_hz=" << stats.at("receive_hz").get<double>()
+                     << " accepted_hz=" << stats.at("eligible_observation_hz").get<double>()
+                     << " expected_hz=" << stats.at("expected_rate_hz").get<double>()
                      << "\n            target_valid=" << target
                      << " observation=" << (matched ? "matched" : "waiting")
                      << " estimator=" << estimator_status_;
@@ -781,13 +884,13 @@ namespace onboard {
         // 构造共享核心对象，再注册 C 回调。回调通过 context 找回当前控制对象。
         BoardControl(bog::GuidanceConfig c, double alpha, double beta,
                      bool enabled, ControlLog &log, bool sitl_skip_future_odometry = false,
-                     bool sitl_resume_prearm_sync = false)
+                     bool sitl_resume_prearm_sync = false, BoardHandoffConfig policy = {})
             : config_(board_config(c)), guidance_(config_),
-              estimator_(c.camera_tilt, alpha, beta), estimator_alpha_(alpha),
+              estimator_(c.camera_tilt, alpha, beta, c.direction_cutoff()), estimator_alpha_(alpha),
               estimator_beta_(beta), log_(log),
               sitl_skip_future_odometry_(sitl_skip_future_odometry),
               sitl_resume_prearm_sync_(sitl_resume_prearm_sync),
-              enabled_(enabled) {
+              enabled_(enabled), handoff_config_(policy) {
             hooks.context = this;
             hooks.input_fd = -1;
             hooks.event = [](const char *line, void *p) {
@@ -829,11 +932,11 @@ namespace onboard {
                 if (c.mode_request_inflight_)
                     return int(c.handoff_ == Handoff::exiting && c.offboard_ &&
                                c.armed_ && c.heartbeat_fresh(now));
-                return int(c.handoff_ != Handoff::exiting && c.inflight_ &&
-                           c.inflight_generation_ == c.generation_ &&
-                           (is_hold(*c.inflight_) ? c.offboard_ && !c.log_.failed :
-                            !c.latched_ && c.state_ && now >= c.state_->stamp &&
-                           now - c.state_->stamp <= bog::age));
+                if (c.handoff_ == Handoff::exiting || !c.inflight_ ||
+                    c.inflight_generation_ != c.generation_)
+                    return 0;
+                return int(c.inflight_->interface == bog::Interface::position ?
+                    c.can_send_hold(now) : c.can_send_attitude(*c.inflight_, now));
             };
             hooks.sent = [](int64_t now, void *p) {
                 static_cast<BoardControl *>(p)->sent(now);
@@ -936,7 +1039,7 @@ namespace onboard {
                     rearm_requested_ = false;
                 latched_ = true;
                 newly_active = faults_.find(reason) == faults_.end();
-                faults_[reason] = {cycle_id_, hold_sent_total_};
+                faults_[reason] = {cycle_id_};
                 if (newly_active) {
                     std::cerr << "CONTROL fault_latched reason=" << std::quoted(reason);
                     if (!detail.empty())
@@ -945,8 +1048,9 @@ namespace onboard {
                 }
                 fault_hb_ = hb_;
             }
-            if (latched_ && offboard_ && last_position_)
-                holding(last_now_, reason.c_str());
+            if (reason.compare(0, 6, "core: ") != 0)
+                link_ready_ = false;
+            reset_matches();
             if (latest_) {
                 log_.put({{"type", "control_candidate"},
                           {"tx_id", latest_tx_},
@@ -959,8 +1063,6 @@ namespace onboard {
             match_states_.samples.clear();
             state_.reset();
             latest_.reset();
-            first_sent_.reset();
-            last_sent_.reset();
             ++generation_;
             if (reason != "odometry_reset_counter_changed" &&
                 (newly_active || (!latched_ && reason_ != reason))) {
@@ -990,8 +1092,17 @@ namespace onboard {
             fault("sync invalid", !recover);
         }
         void request_rearm() { rearm_requested_ = true; }
-        // 从已识别的 PX4 心跳更新解锁和 Offboard 状态。
+        // 接收 PX4 状态。落地报告只用于位置保持诊断。
         void frame(const mavlink_message_t &m, bog::Time now) {
+            if (m.msgid == MAVLINK_MSG_ID_EXTENDED_SYS_STATE) {
+                if (system_ && m.sysid == system_ &&
+                    m.compid == MAV_COMP_ID_AUTOPILOT1 && heartbeat_fresh(now)) {
+                    mavlink_extended_sys_state_t report{};
+                    mavlink_msg_extended_sys_state_decode(&m, &report);
+                    land_report_ = LandReport{now, report.landed_state};
+                }
+                return;
+            }
             if (m.msgid == MAVLINK_MSG_ID_ATTITUDE_TARGET && system_ &&
                 m.sysid == system_ && m.compid == MAV_COMP_ID_AUTOPILOT1) {
                 mavlink_attitude_target_t feedback{};
@@ -1028,27 +1139,38 @@ namespace onboard {
             if (m.sysid != system_)
                 return;
             hb_ = now;
+            const bool was_armed = armed_;
             armed_ = h.base_mode & MAV_MODE_FLAG_SAFETY_ARMED;
             const bool was_offboard = offboard_;
             offboard_ = (h.base_mode & MAV_MODE_FLAG_CUSTOM_MODE_ENABLED) &&
                         ((h.custom_mode >> 16) & 255) == 6;
+            const auto mode = (h.custom_mode >> 16) & 255;
+            if (!armed_ || !offboard_) {
+                if (was_armed && was_offboard)
+                    land_report_.reset();
+                last_command_at_.reset();
+                last_tracking_.reset();
+                last_tracking_at_.reset();
+                hold_pose_.reset();
+            }
+            if (engaged() && (!was_offboard || !was_armed)) {
+                last_command_at_ = now;
+                handoff_ = Handoff::idle;
+                queue({}, false);
+                log_.put({{"type", "control_offboard_enter_confirmed"}, {"now_ns", now}});
+            }
             if (was_offboard && !offboard_) {
                 if (handoff_ == Handoff::exiting) {
-                    handoff_ = Handoff::waiting_reentry;
-                    matched_vision_stamp_.reset();
-                    handoff_confirmed_at_ = now;
-                    const auto mode = (h.custom_mode >> 16) & 255;
-                    std::cerr << "CONTROL offboard_exit_confirmed px4_main_mode=" << mode << '\n';
                     log_.put({{"type", "control_offboard_exit_confirmed"},
                               {"px4_main_mode", mode}, {"now_ns", now}});
                 }
-                hold_position_.reset();
+                handoff_ = Handoff::waiting_reentry;
+                handoff_confirmed_at_ = now;
+                reset_matches();
                 guidance_ = bog::Guidance(config_);
                 if (state_)
                     guidance_.odometry(*state_);
-                ++generation_;
-                if (latest_)
-                    queue(*latest_, false);
+                queue({}, false);
             }
             // 解除锁存要求运行中收到恢复请求，并观察到故障之后的新鲜非 Offboard 心跳。
             if (latched_ && rearm_requested_ && !offboard_ && hb_ > fault_hb_) {
@@ -1133,6 +1255,9 @@ namespace onboard {
                   {o->value.q[0], o->value.q[1], o->value.q[2], o->value.q[3]}},
                  {"position", {o->value.x, o->value.y, o->value.z}},
                  {"velocity", {o->value.vx, o->value.vy, o->value.vz}}});
+            if (pose_reset_counter_ && *pose_reset_counter_ != o->value.reset_counter)
+                invalidate_pose(now);
+            pose_reset_counter_ = o->value.reset_counter;
             previous_sample_us_ = o->value.time_usec;
             check_epoch(sync);
             if (!onboard_sync_valid(&sync, now)) {
@@ -1156,8 +1281,9 @@ namespace onboard {
                                  o->epoch};
             state_ = s;
             if (s.position.allFinite() && s.attitude.coeffs().allFinite() &&
-                std::abs(s.attitude.norm() - 1.0) <= 0.001)
-                last_position_ = s;
+                std::abs(s.attitude.norm() - 1.) <= .001 &&
+                (!latest_pose_ || s.epoch != latest_pose_->epoch || s.stamp > latest_pose_->stamp))
+                latest_pose_ = s;
             match_states_.add(s);
             guidance_.odometry(s);
             estimator_.odometry(s);
@@ -1168,8 +1294,10 @@ namespace onboard {
                 throw std::invalid_argument("observation time/run contract");
             has_observation_ = true;
             last_observation_ = o.receive_stamp;
-            if (!o.valid && o.reason == "vendor_target_lost")
-                exit_offboard(o.receive_stamp, "vendor_target_lost");
+            if (!o.valid) {
+                reset_matches();
+                queue({}, false);
+            }
             estimator_.observe(o);
         }
         void check_epoch(const onboard_timesync &sync) {
@@ -1182,16 +1310,17 @@ namespace onboard {
             const bool reset_counter = reason == "odometry_reset_counter_changed";
             const bool reversed = reason == "odometry_sample_time_reversed";
             const bool timeout = reason == "timesync_timeout";
+            if (reset_counter || reversed || reason == "timesync_remote_time_reversed")
+                invalidate_pose(last_now_);
             fault(reset_counter || reversed || timeout ? reason : "timesync_reinitialized",
                   !reset_counter && !sitl_prearm(), reason);
             log_.put({{"type", "control_epoch"}, {"epoch", sync.epoch},
                       {"reason", reason}});
-            if (offboard_ && reset_counter && last_position_)
-                holding(last_now_, "odometry_reset_counter_changed");
             if (!reset_counter && !reversed)
                 std::cerr << "CONTROL timesync_reinitialized detail=" << reason << '\n';
             guidance_ = bog::Guidance(config_);
-            estimator_ = bog::LosEstimator(config_.camera_tilt, estimator_alpha_, estimator_beta_);
+            estimator_ = bog::LosEstimator(config_.camera_tilt, estimator_alpha_, estimator_beta_,
+                                           config_.direction_cutoff());
             has_observation_ = false;
             if (vision_)
                 vision_->reset();
@@ -1257,117 +1386,106 @@ namespace onboard {
                 fault("odometry stale", !sitl_prearm() || epoch_.has_value());
             }
             if (!heartbeat_ok || !sync_ok || !odometry_ok) {
-                if ((vision_ || has_observation_) && matched_vision_stamp_ &&
-                    now - *matched_vision_stamp_ > bog::age)
-                    exit_offboard(now, "matched_vision_expired");
                 recover(false, false);
-                auto output = offboard_ ? holding(now, cycle_issue_) : bog::ControlOutput{};
-                if (handoff_ == Handoff::exiting || handoff_ == Handoff::waiting_reentry)
-                    output = {};
-                queue(output, output.send);
-                decision(sync, now, output.send && enabled_ ? nullptr : block(cycle_issue_),
+                auto output = engaged() && heartbeat_ok ? position_hold(now) : bog::ControlOutput{};
+                command_gap(now);
+                const bool send = output.send && handoff_ != Handoff::exiting;
+                queue(output, send);
+                decision(sync, now, send && enabled_ ? nullptr : block(cycle_issue_),
                          skipped, &output, nullptr, false, false, period_ns);
                 return;
             }
-            if (!latched_)
-                reason_.clear();
-            guidance_.mode({hb_, armed_, offboard_});
-            // This is local enablement, not an assertion of PX4's user
-            // intention.
-            guidance_.intention(now, enabled_ || offboard_);
-            // 先更新估计，再把估计结果交给制导核心。两次计算使用本周期同一单调时刻。
-            auto estimate = estimator_.tick(now);
-            const bool matched = has_observation_ && estimate.los_valid &&
-                now >= estimate.stamp && now - estimate.stamp <= bog::age &&
-                (handoff_ != Handoff::waiting_reentry || estimate.stamp > handoff_confirmed_at_);
-            if (matched && handoff_ != Handoff::exiting)
-                matched_vision_stamp_ = estimate.stamp;
-            if (enabled_ && armed_ && offboard_ && (vision_ || has_observation_) &&
-                (!matched_vision_stamp_ || now - *matched_vision_stamp_ > bog::age))
-                exit_offboard(now, "matched_vision_expired");
+            if (!link_ready_) {
+                link_ready_ = true;
+                log_.put({{"type", "control_link_ready"}, {"now_ns", now}});
+                std::cerr << "CONTROL mavlink_ready\n";
+            }
             if (handoff_ == Handoff::exiting) {
-                bog::ControlOutput output;
-                output.state = "exiting_offboard";
-                output.reason = "waiting for PX4 mode confirmation";
-                queue(output, false);
-                decision(sync, now, "offboard_exit_pending", skipped, &output,
-                         &estimate, has_observation_, false, period_ns);
+                queue({}, false);
+                decision(sync, now, "offboard_exit_pending", skipped, nullptr, nullptr,
+                         false, false, period_ns);
                 return;
             }
-            const bool estimate_forwarded = has_observation_;
-            if (estimate_forwarded)
+            guidance_.mode({hb_, armed_, offboard_});
+            guidance_.intention(now, enabled_ || offboard_);
+            auto estimate = estimator_.tick(now, [&](const bog::Estimate &sample) {
+                if (!sample.los_valid ||
+                    (handoff_ == Handoff::waiting_reentry && sample.stamp <= handoff_confirmed_at_)) {
+                    reset_matches();
+                    return;
+                }
+                if (matched_stamp_ && sample.stamp <= *matched_stamp_)
+                    return;
+                if (matched_stamp_ && sample.stamp - *matched_stamp_ > bog::age)
+                    reset_matches();
+                matched_stamp_ = sample.stamp;
+                if (matched_frames_ < handoff_config_.matched_frames &&
+                    ++matched_frames_ == handoff_config_.matched_frames)
+                    log_.put({{"type", "control_vision_confirmed"}, {"now_ns", now},
+                              {"sample_ns", sample.stamp}, {"frames", matched_frames_}});
+            });
+            if (!estimate.los_valid)
+                reset_matches();
+            const bool visual_ready = matched_frames_ >= handoff_config_.matched_frames &&
+                estimate.los_valid && (config_.visual_center()
+                    ? estimate.direction_only
+                    : estimate.rate_valid && estimate.velocity_valid);
+            if (has_observation_ && estimate.status != bog::RESET)
                 guidance_.estimate(estimate);
-            auto output = guidance_.tick(now);
-            if (!ready_ && output.state != "fault") {
-                ready_ = true;
-                log_.put({{"type", "control_ready"},
-                          {"now_ns", now},
-                          {"cycle_id", cycle_id_},
-                          {"mode", mode_name()}});
-            }
-            // DDS has OffboardControlMode; MAVLink needs a real setpoint stream
-            // before engagement. Send only a valid core preview, with explicit
-            // TX permission, and do not acknowledge that preview as tracking
-            // execution.
-            // MAVLink 预热发送的是可用设定值。接管前的预热与接管后的控制分别记录。
+            auto output = guidance_.tick(now, true);
+            const bool attitude = output.attitude && output.interface == bog::Interface::attitude &&
+                                  output.preview_error.empty();
             const bool core_fault = output.state == "fault";
             if (core_fault)
                 fault("core: " + output.reason);
-            recover(!scheduling_gap && !core_fault,
-                    (output.send && (output.state == "tracking" || output.state == "holding")) ||
-                    (!offboard_ && priming(output)));
-            const bool tracking = !latched_ && !core_fault && output.send &&
-                output.interface == bog::Interface::attitude && output.state == "tracking";
-            if (handoff_ == Handoff::waiting_reentry && armed_ && offboard_) {
-                if (!tracking || !matched) {
-                    exit_offboard(now, "vision_not_ready_on_reentry");
-                    return;
+            recover(!scheduling_gap && !core_fault, attitude && visual_ready);
+            const bool usable = visual_ready && attitude && !latched_ && !core_fault;
+            const bool tracking = usable && output.engaged && output.send && output.state == "tracking";
+            // PX4 can adopt the attitude stream as soon as it switches modes,
+            // before the next mode heartbeat reaches the companion.
+            const bool attitude_prime = usable && !offboard_ && !output.engaged && output.heartbeat;
+            if (!tracking && !attitude_prime) {
+                output.state = "holding_last_command";
+                if (last_tracking_ && can_send_attitude(output, now)) {
+                    output.attitude = last_tracking_;
+                    output.interface = bog::Interface::attitude;
+                    output.heartbeat = output.engaged = output.send = true;
+                    output.reason = "visual loss within attitude grace period";
+                } else if (!core_fault && handoff_config_.ground_standby_thrust &&
+                           ground_standby_available(now)) {
+                    output = {};
+                    output.stamp = now;
+                    output.engaged = engaged();
+                    output.state = output.engaged ? "ground_standby" : "ground_standby_preview";
+                    output.reason = "PX4 reports landed: current attitude with standby thrust";
+                    output.interface = bog::Interface::attitude;
+                    const auto &attitude = latest_pose_->attitude;
+                    const auto tilt = std::acos(std::clamp(
+                        (attitude * bog::Vec::UnitZ()).z(), -1.0, 1.0));
+                    output.attitude = bog::AttitudeCommand{
+                        attitude, tilt,
+                        *handoff_config_.ground_standby_thrust, false, false, {}, {}};
+                    output.heartbeat = true;
+                    output.send = output.engaged;
+                    if (!can_send_attitude(output, now))
+                        output = position_hold(now);
+                } else {
+                    output = position_hold(now);
                 }
-                handoff_ = Handoff::idle;
-                std::cerr << "CONTROL offboard_reentered\n";
-                log_.put({{"type", "control_offboard_reentered"}, {"now_ns", now}});
             }
-            if (offboard_ && (vision_ || has_observation_) && !tracking && !matched && !latched_) {
-                queue(output, false);
-                decision(sync, now, "waiting_for_matched_vision", skipped, &output,
-                         &estimate, estimate_forwarded, false, period_ns);
-                return;
-            }
-            if (offboard_ && !tracking)
-                output = holding(now, latched_ ? "fault_latched" : "tracking_unavailable");
-            else if (tracking && hold_position_) {
-                hold_position_.reset();
-                std::cerr << "CONTROL tracking_resumed\n";
-                log_.put({{"type", "control_tracking_resumed"}, {"cycle_id", cycle_id_}});
-            }
-            const bool prime = !latched_ && !is_hold(output) && priming(output) &&
-                (handoff_ != Handoff::waiting_reentry ||
-                 (matched && output.interface == bog::Interface::attitude));
-            const bool produce = (output.send && (!latched_ || is_hold(output))) || prime;
+            command_gap(now);
+            const bool prime = !offboard_ && priming(output);
+            const bool produce = handoff_ != Handoff::exiting && (output.send || prime);
             queue(output, produce);
-            const char *why;
-            if (!enabled_)
-                why = "tx_disabled";
-            else if (output.state == "fault")
-                why = "core_fault";
-            else if (produce)
-                why = nullptr;
-            else if (!estimate_forwarded)
-                why = "no_observation";
-            else if (estimate.status == bog::WAITING_ATTITUDE ||
-                     estimate.status == bog::WAITING_RATE)
-                why = "estimator_waiting";
-            else if (estimate.status == bog::TARGET_LOST ||
-                     !estimate.los_valid)
-                why = "target_lost";
-            else if (output.state == "holding" ||
-                     output.state == "holding_last_command")
-                why = "holding";
-            else
-                why = "no_output";
-            cycle_issue_ = latched_ ? "fault_latched" : core_fault ? "core_fault" : nullptr;
-            decision(sync, now, why, skipped, &output, &estimate,
-                     estimate_forwarded, prime, period_ns);
+            cycle_issue_ = latched_ ? "fault_latched" : nullptr;
+            if (!ready_ && usable) {
+                ready_ = true;
+                log_.put({{"type", "control_ready"}, {"now_ns", now}, {"mode", mode_name()}});
+            }
+            const char *why = !enabled_ ? "tx_disabled" : produce ? nullptr :
+                latched_ ? "fault_latched" : usable ? "mode_or_authorization" : "no_usable_command";
+            decision(sync, now, why, skipped, &output,
+                     &estimate, has_observation_, prime, period_ns);
         }
         // 串口可接收下一帧时取走最新候选，核对许可、目标系统和时效后编码。
         int take(bog::Time now, unsigned sys, uint8_t *out, int64_t &until) {
@@ -1396,10 +1514,6 @@ namespace onboard {
                 mode_request_inflight_ = true;
                 return mavlink_msg_to_send_buffer(out, &request);
             }
-            if (latched_ && (!latest_ || !is_hold(*latest_))) {
-                last_take_block_ = "fault_latched";
-                return 0;
-            }
             if (!latest_)
                 return 0;
             if (!sys) {
@@ -1427,10 +1541,20 @@ namespace onboard {
                 fault("queued control expired");
                 return 0;
             }
+            if (o.interface == bog::Interface::position ?
+                !can_send_hold(now) : !can_send_attitude(o, now)) {
+                last_take_block_ = "unsafe_setpoint";
+                disposition("unsafe_setpoint");
+                return 0;
+            }
             std::vector<uint8_t> bytes;
             try {
                 ControlCodec codec(sys);
                 until = o.stamp + bog::age;
+                if (o.state == "holding_last_command")
+                    until = std::min(until, *last_tracking_at_ + handoff_config_.command_timeout);
+                if (ground_standby_attitude(o))
+                    until = std::min(until, land_report_->received + land_report_max_age);
                 if (o.interface == bog::Interface::position) {
                     bytes = codec.position(
                         now, until,
@@ -1507,8 +1631,9 @@ namespace onboard {
                 post_write_ = "generation_mismatch";
                 return;
             }
-            if (latched_ && !is_hold(o)) {
-                post_write_ = "rejected_latched";
+            if (o.interface == bog::Interface::position ?
+                !can_send_hold(now) : !can_send_attitude(o, now)) {
+                post_write_ = "rejected_invalid_state";
                 return;
             }
             if (now < o.stamp || now - o.stamp >= bog::age) {
@@ -1517,20 +1642,22 @@ namespace onboard {
                 return;
             }
             post_write_ = "accepted";
-            if (is_hold(o))
-                ++hold_sent_total_;
-            if (o.engaged && o.send)
+            if (o.engaged)
+                last_command_at_ = now;
+            if (o.state == "tracking") {
                 guidance_.published(o);
+                last_tracking_ = o.attitude;
+                last_tracking_at_ = now;
+                hold_pose_.reset();
+            } else if (o.engaged && ground_standby_attitude(o)) {
+                hold_pose_.reset();
+                last_tracking_.reset();
+                last_tracking_at_.reset();
+            }
             ++sent_total_;
-            if (!o.engaged && !is_hold(o))
+            if (!o.engaged)
                 ++priming_total_;
             sent_any_ = true;
-            if (!is_hold(o)) {
-                if (!last_sent_ || now - *last_sent_ > bog::age)
-                    first_sent_ = now;
-                last_sent_ = now;
-            }
-            // 记录本地连续发送窗口。人工接管提示依据这个窗口，飞控模式仍由心跳确认。
             log_.put({{"type", "control_sent"},
                       {"tx_id", write_tx_},
                       {"cycle_id", write_cycle_},
@@ -1539,10 +1666,10 @@ namespace onboard {
                       {"interface", o.interface == bog::Interface::position
                                         ? "position"
                                         : "attitude"},
-                      {"priming_only", !o.engaged && !is_hold(o)},
-                      {"frozen_hold", is_hold(o)},
-                      {"ready_for_manual_offboard",
-                       !is_hold(o) && first_sent_ && now - *first_sent_ > 1000000000LL}});
+                      {"priming_only", !o.engaged},
+                      {"frozen_hold", o.engaged && o.interface == bog::Interface::position},
+                      {"attitude_grace", o.state == "holding_last_command"},
+                      {"ready_for_manual_offboard", !o.engaged}});
         }
         static std::string hex(const unsigned char *data, int len) {
             static const char digits[] = "0123456789abcdef";
@@ -2020,18 +2147,27 @@ namespace onboard {
             bog::GuidanceConfig c;
             double alpha, beta;
             bool ignored_hold;
+            BoardHandoffConfig policy;
             try {
                 std::ifstream input(core_path);
                 if (!input || !(input >> j))
                     throw std::invalid_argument("cannot read config");
-                c = bog::runtime::config(j);
+                policy = BoardHandoffConfig::parse(j);
+                j.at("guidance").erase("target_loss_hold_timeout_s");
+                auto shared = j;
+                shared["guidance"]["target_loss_hold_timeout_s"] = policy.command_timeout / 1e9;
+                c = bog::runtime::config(shared);
+                if (policy.ground_standby_thrust && *policy.ground_standby_thrust >= c.thrust.hover)
+                    throw std::invalid_argument("ground_standby_thrust must be below hover thrust");
                 ignored_hold = j.at("guidance").erase("allow_unobserved_hold") != 0;
                 alpha = bog::runtime::number(j.at("los_estimator").at("alpha"));
                 beta = bog::runtime::number(j.at("los_estimator").at("beta"));
                 c.validate();
                 if (c.truth)
                     throw std::invalid_argument("control config truth must be false");
-                bog::LosEstimator validate(c.camera_tilt, alpha, beta);
+                bog::LosEstimator validate(c.camera_tilt, alpha, beta, c.direction_cutoff());
+                if (c.visual_center())
+                    j["los_estimator"]["center_los_cutoff_hz"] = c.center_los_cutoff_hz;
             } catch (const std::exception &e) {
                 throw std::invalid_argument(std::string(core_path) + ": " + e.what());
             }
@@ -2054,7 +2190,7 @@ namespace onboard {
             const bool sitl_resume_prearm_sync = sitl_resume && std::strcmp(sitl_resume, "1") == 0;
             ControlLog log;
             BoardControl controller(c, alpha, beta, enabled, log, sitl_skip_future_odometry,
-                                    sitl_resume_prearm_sync);
+                                    sitl_resume_prearm_sync, policy);
             controller.link(device, baud);
             if (vision_config) {
                 failure = "vision_open_error";
@@ -2108,6 +2244,8 @@ namespace onboard {
                     << " odometry_request_hz=" << odometry_hz
                     << "\n  SESSION   duration_s=" << argv[serial + 1] << " tx_enabled=" << enabled
                     << "\n            session=" << std::quoted(path.empty() ? "none" : path.string()) << '\n';
+            if (c.visual_center())
+                startup << "  CONFIG    center_los_cutoff_hz=" << c.center_los_cutoff_hz << '\n';
             failure = "runtime_error";
             ControlConsole console(startup.str());
             controller.console(console);

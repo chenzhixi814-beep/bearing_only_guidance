@@ -26,3 +26,5 @@ uint8 RESET=5
 uint8 INVALID_INPUT=6
 uint8 status
 string reason
+# True when los_ned comes from the direction-only low-pass filter.
+bool direction_only

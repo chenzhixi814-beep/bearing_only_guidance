@@ -1,13 +1,9 @@
 # PN reference: NED net acceleration, m/s^2. Rebuild and restart after editing.
-# methods 当前只接受 pn。gain、closing_speed、closing_speed_gain 和 startup_speed 均为有限正数。
+# methods 当前只接受 pn。横向优先，前向使用全部剩余净加速度额度。
 methods:
   pn:
     truth: false  # false 使用相机测角 LOS（板载后端要求此值） | true 使用仿真同步真值
     gain: 6.0  # dimensionless navigation coefficient
-    closing_speed: 100.0  # m/s, desired closing speed; surrogate in LOS mode
-    closing_speed_gain: 3.0  # 1/s, positive closing-speed error gain
-    forward_accel_min: 5.0  # 低速启动预留，单位 m/s²，范围 [0, accel_max]
-    startup_speed: 2.0  # m/s, own-speed norm threshold
 accel_max: 60.0  # 有限正数，NED 净加速度额度（m/s²），不含重力
 align_yaw_to_target: true  # true 对准目标方位 | false 保持解锁进入 Offboard 时的航向
 attitude_guidance:

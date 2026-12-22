@@ -33,7 +33,7 @@ FLAG_RESULT = 0x08
 VALID_STATUS = 0  # BearingObservation.VALID; kept local so this module is ROS-free.
 
 _ALLOWED_KEYS = {
-    'bind_address', 'port', 'mapping_verified', 'allow_approximate_time',
+    'bind_address', 'port', 'mapping_verified', 'allow_approximate_time', 'expected_rate_hz',
     'units', 'alpha_source', 'beta_source', 'alpha_sign', 'beta_sign',
     'video_mode',
 }

@@ -1,4 +1,5 @@
 {
+  "expected_rate_hz": 50,
   "mapping_verified": true,
   "units": "deg",
   "alpha_source": "y",

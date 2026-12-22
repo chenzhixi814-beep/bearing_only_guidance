@@ -1,30 +1,29 @@
 {
-  "camera_tilt_rad": 0.17453292519943295,
+  "camera_tilt_deg": 0.0,
   "guidance": {
-    "accel_max": 60.0,
+    "accel_max": 10.0,
     "align_yaw_to_target": true,
     "attitude_guidance": {
       "blend_weight": 0.0,
       "mode": "pn"
     },
-    "hover_thrust": 0.16666666666666666,
+    "hover_thrust": 0.1666,
     "methods": {
       "pn": {
-        "closing_speed": 100.0,
-        "closing_speed_gain": 3.0,
-        "forward_accel_min": 5.0,
-        "gain": 6.0,
-        "startup_speed": 2.0,
+        "gain": 4.5,
         "truth": false
       }
     },
-    "target_loss_hold_timeout_s": 1.0,
-    "thrust_max": 1.0,
+    "thrust_max": 0.6,
     "thrust_min": 0.03
   },
   "los_estimator": {
     "alpha": 0.85,
-    "beta": 0.051215211040
+    "beta": 0.051215211040,
+    "center_los_cutoff_hz": 5.0
   },
+  "offboard_command_timeout_ms": 150,
+  "offboard_matched_frames": 3,
+  "ground_standby_thrust": 0.03,
   "schema_version": 1
 }
