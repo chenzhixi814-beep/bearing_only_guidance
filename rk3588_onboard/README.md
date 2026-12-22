@@ -20,7 +20,7 @@
 
 SITL 原始记录位于仓库根的 `data/sessions/`。实机测试用例与验收结果另有记录。 [测试与日志判读](docs/operations.md#manual-cases) · [RK3588 台架报告](docs/README.md#status-2026-11-20)
 
-统一程序提供 `mavlink`、`vision`、`control`、`replay`、`inspect` 和 `time-inspect` 六个入口。在线跟踪控制使用 `control`。原始 MAVLink 字节和时间日志可分别用 `inspect`、`time-inspect` 离线检查。 [入口与参数](docs/operations.md#entrypoints) · [测试指令](TEST_COMMANDS.md)
+统一程序提供 `mavlink`、`run`、`vision`、`control`、`replay`、`inspect` 和 `time-inspect` 七个入口。在线跟踪控制使用 `control`。原始 MAVLink 字节和时间日志可分别用 `inspect`、`time-inspect` 离线检查。 [入口与参数](docs/operations.md#entrypoints) · [测试指令](TEST_COMMANDS.md)
 
 ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/reference.md#ros2-board-comparison)。
 
@@ -31,8 +31,6 @@ ROS2 与板端的共用部分、时间及通信差异见[最终对照](docs/refe
 ODOMETRY 姿态、位置和速度按观测时刻插值；采用近似视觉时间需要显式允许。实机位置保持与 PX4 采用仍待验收。[时间匹配与未解锁 Offboard 台架手册](docs/operations.md#state-match-offboard)
 
 这里是独立的 C/C++ 板载开发目录。开发电脑构建主机版用于本机测试和 SITL，交叉编译 ARM64 版部署到 RK3588。
-
-同型 RK3588 设备的上电启动文件和复制部署步骤见[开机部署说明](deploy/README.md)。
 
 厂家 hezi 的后续交付版本统一放在 [vendor/hezi/](vendor/hezi/README.md)，每版分别保存程序、配置及版本记录；现已预留“设备入口已释放、尚无时间戳”的 v001 和“带时间戳”的 v002 目录。
 
@@ -56,79 +54,30 @@ cmake --build rk3588_onboard/artifacts/build/runtime --target onboard_runtime -j
 
 ### RK3588 ARM64 交叉编译
 
-在开发电脑上编译，RK3588 负责运行生成的 ELF。以下步骤适用于只构建板载程序的 Ubuntu 开发电脑。已验证的主机环境为 Ubuntu 26.04.1 LTS x86_64、GCC 15.2.0、CMake 4.2.3，交叉编译器为 Zig 0.17.1，目标为 `aarch64-linux-musl`。构建此目标只需要本节依赖。
-
-#### 新电脑准备工具
+准备部署到 RK3588 时，在仓库根目录执行完整构建脚本。
 
 ```bash
-sudo apt update
-sudo apt install build-essential cmake git python3 libeigen3-dev nlohmann-json3-dev file binutils
-uv tool install ziglang==0.17.1
-export PATH="$HOME/.local/bin:$PATH"
-python-zig version
+cd /home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance
+sh rk3588_onboard/tools/build_runtime.sh
 ```
 
-Zig 通过 `uv tool` 独立安装。如果尚未安装 `uv`，先按其官方说明安装。 [uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
+脚本依次执行：本机编译 → 全部 CTest 测试 → ARM64 静态交叉编译 → 输出 SHA256 和构建来源记录。任一步失败即停止；不需要运行 `colcon`，也不需要在板卡上编译。
 
-#### 准备 MAVLink C 头文件
+编译成功后，复制到 RK3588 的程序是：
 
-以下命令用于新电脑上的独立 MAVLink checkout。固定 XML 仓库提交和匹配的 `pymavlink` 子模块，生成 MAVLink 2 `all` 方言及其包含的 `common` 等头文件。已有原环境的完整 `out/` 时，也可直接复制该目录并设置 `MAVLINK_HEADERS`。头文件的生成日期会写入 `version.h`，重新生成后的文件校验值可能因日期变化而不同。
+```text
+/home/lazzzy/Projects/ros2_ws/src/bearing_only_guidance/rk3588_onboard/artifacts/build/onboard_runtime_aarch64
+```
+
+RK3588 固定部署入口为 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置目录为 `/root/rk3588_onboard/configs/`，会话目录为 `/root/rk3588_onboard/logs/`。部署及回退使用同一固定入口。 [构建与部署说明](docs/operations.md#build-deploy)
+
+交叉编译额外依赖 `python-zig`，需提前安装。两种构建都可通过环境变量 `MAVLINK_HEADERS` 指定生成的头文件目录。以下是完整构建脚本的用法。
 
 ```bash
-mkdir -p "$HOME/Projects"
-git clone https://github.com/mavlink/mavlink.git "$HOME/Projects/mavlink"
-(
-  cd "$HOME/Projects/mavlink" || exit
-  git checkout --detach 6bf60db460579d3e98c40b8581a51f579ec1b33c &&
-    git submodule update --init --recursive &&
-    uv run --no-project --python 3.12 --with fastcrc==0.5.0 --with lxml==6.1.3 \
-      python -m pymavlink.tools.mavgen --lang=C --wire-protocol=2.0 \
-      --output=out message_definitions/v1.0/all.xml
-)
-export MAVLINK_HEADERS="$HOME/Projects/mavlink/out"
-test -r "$MAVLINK_HEADERS/common/mavlink.h"
+MAVLINK_HEADERS=/实际路径/mavlink/out sh rk3588_onboard/tools/build_runtime.sh
 ```
 
-#### 只交叉编译 RK3588 程序
-
-在新电脑的本项目 Git checkout 根目录执行。命令从当前工作区源码构建，包括尚未提交的修改。板载 CMake 构建独立于 ROS 2 工作空间，无需运行 colcon。
-
-```bash
-(
-  set -eu
-  export MAVLINK_HEADERS="${MAVLINK_HEADERS:-$HOME/Projects/mavlink/out}"
-  test -r "$MAVLINK_HEADERS/common/mavlink.h"
-  python-zig version
-
-  out="$PWD/rk3588_onboard/artifacts/build"
-  mkdir -p "$out/toolchain"
-  printf '#!/bin/sh\nexec python-zig cc -target aarch64-linux-musl "$@"\n' > "$out/toolchain/cc"
-  printf '#!/bin/sh\nexec python-zig c++ -target aarch64-linux-musl "$@"\n' > "$out/toolchain/cxx"
-  chmod +x "$out/toolchain/cc" "$out/toolchain/cxx"
-
-  cmake -S rk3588_onboard -B "$out/arm64" \
-    -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
-    -DCMAKE_C_COMPILER="$out/toolchain/cc" -DCMAKE_CXX_COMPILER="$out/toolchain/cxx" \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static \
-    -DMAVLINK_HEADERS="$MAVLINK_HEADERS"
-  cmake --build "$out/arm64" --target onboard_runtime --parallel 4
-
-  readelf -h "$out/arm64/onboard_runtime" | grep AArch64
-  artifact="$out/onboard_runtime_aarch64"
-  install -m 755 "$out/arm64/onboard_runtime" "$artifact.new"
-  mv -f "$artifact.new" "$artifact"
-  python3 rk3588_onboard/tools/runtime_provenance.py
-  python3 rk3588_onboard/tools/mavlink_provenance.py "$MAVLINK_HEADERS" "$out"
-  file "$artifact"
-  sha256sum "$artifact"
-)
-```
-
-`file` 应显示 AArch64 静态链接可执行文件。构建输出为 `artifacts/build/arm64/onboard_runtime`，验证架构后复制到固定的本地交付路径 `artifacts/build/onboard_runtime_aarch64`。保留同目录的 `runtime-provenance.json`、`provenance.json` 和输出的 SHA-256，便于核对当前版本。
-
-需要先构建主机版本并跑完整 CTest 时，从仓库根目录执行 `MAVLINK_HEADERS="$MAVLINK_HEADERS" sh rk3588_onboard/tools/build_runtime.sh`。主机测试产物在 `artifacts/build/runtime/onboard_runtime`。
-
-RK3588 固定部署入口为 `/root/rk3588_onboard/bin/onboard_runtime_aarch64`，配置目录为 `/root/rk3588_onboard/configs/`。上述构建只更新本地文件。 [构建与部署说明](docs/operations.md#build-deploy)
+上面的命令仍从仓库根目录执行。部署和运行方法见[构建、运行与部署](docs/operations.md#build-deploy)。
 
 ## 接入主机 ROS 2 闭环仿真
 
@@ -169,7 +118,7 @@ hezi 或模拟视觉 UDP → v1 适配 → 共享 LOS / 跟踪控制核心 → M
 1. [当前验证范围](#当前验证范围)记录 SITL 和 RK3588 台架分别验证到了哪里。
 2. [构建、运行与部署](docs/operations.md#build-deploy)：电脑与板卡各执行什么。
 3. [运行接口与数据语义](docs/operations.md#runtime-interfaces)：模式、坐标系、时间与有效性。
-4. [MAVLink 检测](TEST_COMMANDS.md#mavlink-check)：采集、恢复与分析。
+4. [串口探针操作](tools/mavlink_probe/README.md)：采集、恢复与分析。
 
 按需查阅：
 
@@ -254,8 +203,9 @@ bearing_only_guidance/                       # 仓库根目录
 │   │   ├── test_time_cli.py               # 批量与单点时间查询、退出码
 │   │   ├── test_inspect_cli.py            # 原始帧、PX4 身份、文件与 stdin
 │   │   ├── test_probe.py                  # 模拟串口心跳、CRC、超时与设置恢复
-│   │   ├── test_telemetry.py              # PTY 报文夹具
+│   │   ├── test_telemetry.py              # 遥测收发与退出恢复
 │   │   ├── test_faults.py                 # 超时、断线、日志失败等故障处理
+│   │   ├── test_guidance_profile.py       # 高频遥测流管理与恢复
 │   │   ├── test_time_pipeline.py          # 模拟PX4时间链路、实时处理与离线结果比较
 │   │   └── test_profile_analysis.py       # 分析工具对重复采样、间断和频率不足的识别
 │   │
@@ -348,15 +298,13 @@ build_runtime.sh
 
 ## control 入口
 
-手动通信与时序检测使用 `mavlink`，在线跟踪控制使用 `control`。
+`run` 仍只做通信与时间诊断；实际跟踪控制使用新增的 `control`：
 
 ```text
-onboard_runtime_aarch64 control device seconds baud [NEW_SESSION] [options]
+onboard_runtime_aarch64 control resolved.json device seconds baud NEW_SESSION [options]
 ```
 
 默认不发送设定值；`--enable-control-tx` 显式开启。打开串口、授予许可、该周期具备发送条件相互独立，实际写出看 `control.jsonl` 的 `control_cycle`/`control_write`。人工负责解锁和切换 Offboard，程序不会发送这些命令。无可用视觉时，共享 LOS 核心用有效局部位置预热，接管或失视超时后锁存位置。
-
-板端默认加载 `configs/flight-control.json` 和 `configs/flight-vision.json`，配置目录为 `/root/rk3588_onboard/configs/`。`--config` 和 `--vision-config` 可覆盖默认文件，`--no-vision` 用于无视觉检查。显式授予发送许可后，可省略会话目录并通过终端的 `OFFBOARD` 摘要查看完整写出的设定值。需要配置快照和逐帧日志时指定新会话目录。 [台架命令与摘要判读](TEST_COMMANDS.md#41-终端测试与摘要解读)
 
 故障后不会因心跳自动回到非 Offboard 而恢复。需恢复状态、人工退出 Offboard，对进程发送 `SIGUSR1`，再等待新鲜非 Offboard 心跳和重新预热。完整参数、时间语义、日志及操作见[control 运行说明](docs/operations.md#control-runtime)。
 
